@@ -28,6 +28,8 @@ const GATE_DEFINES = {
   comparison: '__CRYKIT_MANAGED_COMPARISON_QUALIFICATION__',
 }
 export const DISABLED_GATES = Object.freeze({ catalog: false, comparison: false })
+export const QUALIFICATION_INPUT_DIRECTORY = 'inputs'
+export const QUALIFICATION_INPUT_RECEIPT = 'inputs.json'
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 
 function validPath(path) {
@@ -81,11 +83,12 @@ export async function installVerifiedFiles(source, destination, files, targets) 
   }
 }
 
-export async function snapshotFileHashes(root) {
+export async function snapshotFileHashes(root, { ignoreFinderMetadata = false } = {}) {
+  if (!(await lstat(root)).isDirectory()) throw new Error('Qualification input snapshot must be a directory')
   const files = []
   async function walk(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (entry.name === '.DS_Store') continue
+      if (ignoreFinderMetadata && entry.name === '.DS_Store') continue
       const path = resolve(directory, entry.name)
       if (entry.isDirectory()) await walk(path)
       else if (entry.isFile()) files.push([relative(root, path).split(sep).join('/'), sha256(await readFile(path))])
@@ -176,7 +179,8 @@ export async function readRetainedInputs(options) {
   const oldFiles = parseOldManifest(oldManifest)
   let readerFiles
   if (options.catalogReader) {
-    readerFiles = await snapshotFileHashes(await realpath(options.catalogReader))
+    // Preserve the inventory rule used when the historical reader digest was pinned
+    readerFiles = await snapshotFileHashes(await realpath(options.catalogReader), { ignoreFinderMetadata: true })
     if (!Object.hasOwn(readerFiles, 'index.html') || sha256(JSON.stringify(readerFiles)) !== OMITTED_CATALOG_READER_SHA256) {
       throw new Error('Retained catalog-omitted reader tree SHA-256 mismatch')
     }
