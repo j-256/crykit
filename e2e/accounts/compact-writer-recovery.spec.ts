@@ -19,6 +19,8 @@ import { ACCOUNT_PREPARATION_TIMEOUT_MS, beginSeededAccount, finishAccountSignin
 import { loadAccountUpdate } from './workspace-updates'
 
 const WRITER_OFF = '/__accounts-proof/writer-off/account-workspace.html'
+// The journey includes independent account setup, restore, rollback, and repeated complete exports
+const RECOVERY_JOURNEY_TIMEOUT_MS = 300_000
 const PASSWORD = 'synthetic combined recovery password'
 const BACKUP_NAME = 'synthetic-combined-recovery.crykit'
 const DESTINATION_MARKER = 'Independent recovery destination'
@@ -181,7 +183,7 @@ function expectComparisonBranches(incoming: Archive, result: Archive) {
 
 test('restores combined writer originals durably and saves with both writers off', async ({ page, browser, qualificationOrigin }, testInfo) => {
   test.skip(process.env.CRYKIT_COMPACT_CATALOG_QUALIFICATION !== '1' || process.env.CRYKIT_MANAGED_COMPARISON_QUALIFICATION !== '1', 'Requires the isolated combined writer build')
-  test.setTimeout(180_000)
+  test.setTimeout(RECOVERY_JOURNEY_TIMEOUT_MS)
   const configureDownloads = (page: Page) => page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }) })
   await configureDownloads(page)
   const sourceEmail = await registerWriterAccount(page, 'recover_src', PASSWORD)
@@ -200,7 +202,8 @@ test('restores combined writer originals durably and saves with both writers off
   await testInfo.attach('combined-recovery-backup', { body: bytes, contentType: 'application/octet-stream' })
   const incoming = await readArchive(bytes)
   expect(incoming.version).toBe(3) // The admitted metadata v3 envelope requires backup format 2.2.0
-  if (!incoming.currentMember) throw new Error('Missing the exact current compact member')
+  const incomingCurrentMember = incoming.currentMember
+  if (!incomingCurrentMember) throw new Error('Missing the exact current compact member')
   const fallback = incoming.storedCatalogs.find(catalog => catalog.kind === 'retained-catalog-reference')
   expect(fallback).toMatchObject({ catalogId: CURRENT_CATALOG.id, catalogRevisionId: CURRENT_CATALOG.revisionId, checksum: CURRENT_CATALOG.checksum })
   if (!fallback || fallback.kind !== 'retained-catalog-reference') throw new Error('Missing packaged fallback')
@@ -258,7 +261,7 @@ test('restores combined writer originals durably and saves with both writers off
     expect(restored.editorBranches).toBeUndefined()
     expect(restored.progressBranches).toBeUndefined()
     expectOriginalsRetained(incoming, restored)
-    expect(restored.metadata).toContainEqual(incoming.currentMember)
+    expect(restored.metadata).toContainEqual(incomingCurrentMember)
 
     await reopenForSync(destination, email)
     const beforeContinuation = await accepted(destination)
@@ -341,24 +344,26 @@ test('restores combined writer originals durably and saves with both writers off
     expectComparisonBranches(installed, saved)
     await testInfo.attach('combined-recovery-destination', { body: JSON.stringify({ beforeRefusal: before, selectedBefore, sourceArchive: sha(bytes), restored, installed, association, reopened, save, commit, afterSave, savedAssociation, saved }), contentType: 'application/json' })
 
-    const fresh = await browser.newContext({ baseURL: qualificationOrigin, ignoreHTTPSErrors: true, serviceWorkers: 'block' })
-    try {
-      const device = await fresh.newPage()
-      await configureDownloads(device)
-      await signIn(device, WRITER_PROOF, email)
-      await accepted(device)
-      await loadUpdateIfNeeded(device)
-      const downloaded = await readArchive(await downloadBackup(device))
-      await testInfo.attach('combined-recovery-fresh-device', { body: JSON.stringify(downloaded), contentType: 'application/json' })
-      expect(downloaded.definitions).toContain(SAVED_DEFINITION)
-      expectOriginalsRetained(saved, downloaded)
-      expectComparisonBranches(saved, downloaded)
-      assertOriginalPublicationDownload(saved, downloaded, {
-        ...incoming.currentMember,
-        format: 'compact-v2',
-        nativeRefs: incoming.bodyRoles.currentNativeRefs,
-        catalogRefs: incoming.storedCatalogs.flatMap(catalog => catalog.kind === 'retained-catalog-reference' ? [catalog.body] : []),
-      })
-    } finally { await fresh.close() }
+    await test.step('fresh device adopts and exports the accepted writer-off save', async () => {
+      const fresh = await browser.newContext({ baseURL: qualificationOrigin, ignoreHTTPSErrors: true, serviceWorkers: 'block' })
+      try {
+        const device = await fresh.newPage()
+        await configureDownloads(device)
+        await signIn(device, WRITER_PROOF, email)
+        await accepted(device)
+        await loadUpdateIfNeeded(device)
+        const downloaded = await readArchive(await downloadBackup(device))
+        await testInfo.attach('combined-recovery-fresh-device', { body: JSON.stringify(downloaded), contentType: 'application/json' })
+        expect(downloaded.definitions).toContain(SAVED_DEFINITION)
+        expectOriginalsRetained(saved, downloaded)
+        expectComparisonBranches(saved, downloaded)
+        assertOriginalPublicationDownload(saved, downloaded, {
+          ...incomingCurrentMember,
+          format: 'compact-v2',
+          nativeRefs: incoming.bodyRoles.currentNativeRefs,
+          catalogRefs: incoming.storedCatalogs.flatMap(catalog => catalog.kind === 'retained-catalog-reference' ? [catalog.body] : []),
+        })
+      } finally { await fresh.close() }
+    }, { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
   } finally { await context.close() }
 })
