@@ -155,6 +155,60 @@ it('stagesLargeAdditiveClosureWithinWireBoundsAndReplacesRemoteOnlyUnitsAtTheirE
   expect(JSON.stringify(target.entries)).toBe(targetIdentity)
 })
 
+it('replaces a published conflict with a tombstone while retaining its recovery envelope', async () => {
+  const { prepareAccountWorkspace } = await import('../../workspace/account-graph')
+  const { createWorkspaceConflict } = await import('../../workspace/conflicts')
+  const { editorClosureFixture } = await import('../../workspace/test-helpers')
+  const { readOriginalPublication } = await import('./conflict-authority')
+  const { assertProjectionSuccessor, openRemoteProjection, readPublicationPages } = await import('./projection')
+  const { preparePublicationAttempt, PublicationControlSchema, RecoveryPageSchema } = await import('./publication')
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  const account = database = new AccountDatabase(token.accountId)
+  const fixture = await editorClosureFixture()
+  const state = { ...fixture.state, editorDocuments: [fixture.file], retainedContent: [], blobs: fixture.blobs.filter(blob => blob.ref.encoding === 'utf16le') }
+  const base = await prepareAccountWorkspace(account, token, state)
+  await account.encryptedRevisions.bulkAdd(base.records)
+  const lineageId = accountLocalId()
+  const bodyOf = (workspace: typeof base) => workspace.entries.find(entry => entry.kind === 'editor')!
+  const ancestor = await stagePublicationRecord(account, token, bodyOf(base), lineageId)
+  const branch = async (filename: string) => {
+    const prepared = await prepareAccountWorkspace(account, token, { ...state, editorDocuments: [{ ...fixture.file, revision: 1, filename }] }, base.opened)
+    await account.encryptedRevisions.bulkAdd(prepared.records)
+    const record = await stagePublicationRecord(account, token, bodyOf(prepared), lineageId, cipherRef(ancestor))
+    return { prepared, publication: await readOriginalPublication(account, token, cipherRef(record)) }
+  }
+  const local = await branch('Local.json'), cloud = await branch('Cloud.json')
+  const privateKey = bodyOf(base).key
+  const authority = {
+    version: 1, lineageId, unit: { kind: 'record', privateKey },
+    commonAncestor: { kind: 'present', publication: await readOriginalPublication(account, token, cipherRef(ancestor)) },
+    branches: [{ role: 'local-pending', publication: local.publication }, { role: 'accepted-cloud', publication: cloud.publication }],
+  } satisfies import('../../workspace/conflict-authority').ConflictAuthority
+  const { conflict, blobs } = await createWorkspaceConflict({ base: base.opened, local: local.prepared.opened, remote: cloud.prepared.opened, privateKey, authority })
+  const conflicted = await prepareAccountWorkspace(account, token, { ...cloud.prepared.opened.state, conflicts: [conflict], blobs }, cloud.prepared.opened)
+  await account.encryptedRevisions.bulkAdd(conflicted.records)
+  const conflictKey = JSON.stringify(['conflict', conflict.id])
+  const initial = await preparePublicationAttempt(account, token, conflicted.opened, null, new Map(), 0, undefined, 'additive', undefined, { authorities: new Map([[conflictKey, authority]]) })
+  const heads = new Map(initial.final.heads.map(ref => [ref.documentId, ref.revisionId]))
+  const remote = (await openRemoteProjection(account, token, heads, conflicted.head, 0))!
+  const prior = remote.units.get(conflictKey)!
+  expect(prior.conflictAuthority).toEqual(authority)
+
+  const replace = await preparePublicationAttempt(account, token, cloud.prepared.opened, remote, heads, 1, [], 'replace')
+  const nextHeads = new Map([...heads, ...replace.final.heads.map(ref => [ref.documentId, ref.revisionId] as const)])
+  const next = (await openRemoteProjection(account, token, nextHeads, cloud.prepared.head, 0))!
+  await assertProjectionSuccessor(account, token, next, remote)
+  expect(next.workspace.state.conflicts).toEqual([])
+  const removed = next.units.get(conflictKey)!
+  expect(removed.body.kind).toBe('tombstone')
+  expect(removed.conflictAuthority).toBeUndefined()
+  expect((await account.encryptedRevisions.get(removed.ref.revisionId))?.descriptor.parents).toEqual([prior.ref.revisionId])
+  const control = await openAccountJson(account, token, next.control, PublicationControlSchema)
+  const recovery = await readPublicationPages(account, token, control.recovery!, RecoveryPageSchema, entry => [entry.ref])
+  expect(recovery).toContainEqual({ key: prior.ref.documentId, ref: prior.ref })
+  expect((await openAccountJson(account, token, prior.ref, PublicationRecordSchema)).conflictAuthority).toEqual(authority)
+})
+
 it('resolutionUsesTwoActualSameDocumentEnvelopeParentsWithoutRewritingBodies', async () => {
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
   database = new AccountDatabase(token.accountId)
