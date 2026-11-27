@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:https'
 import { randomBytes } from 'node:crypto'
-import { cp, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { dirname, extname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { readAccountMigrations } from './account-acceptance-migrations.mjs'
 
 let options
 try { options = parseArgs({ options: { help: { type: 'boolean', short: 'h' } }, strict: true }).values }
@@ -23,23 +24,31 @@ try {
   ;({ unstable_splitSqlQuery: splitSqlQuery } = await import('wrangler'))
   opaque = await import('@serenity-kit/opaque')
 } catch { console.error('Pinned account dependencies are missing; run npm ci'); process.exit(3) }
+const preparedInputs = process.env.CRYKIT_ACCOUNT_INPUTS || undefined
+const bundleNames = ['local', 'production', 'wasm', 'opaque-adapter']
+const browserInputs = preparedInputs ? ['assets/index.html', 'assets/__accounts-proof/crypto-proof.html'] : ['dist/index.html', '.account-tests/browser/crypto-proof.html']
 try {
-  await Promise.all(['dist/index.html', '.account-tests/browser/crypto-proof.html', '.account-tests/local/manifest.json', '.account-tests/production/manifest.json', '.account-tests/wasm/manifest.json', '.account-tests/opaque-adapter/manifest.json'].map(name => readFile(resolve(root, name))))
-} catch { console.error('Missing built acceptance inputs; run build:assets, build:account-tests and vite build --config vite.accounts.config.ts'); process.exit(2) }
+  const bundleInputs = bundleNames.map(name => resolve(preparedInputs ?? output, name, 'manifest.json'))
+  await Promise.all([...browserInputs.map(name => resolve(preparedInputs ?? root, name)), ...bundleInputs].map(name => readFile(name)))
+} catch (error) {
+  console.error(preparedInputs ? `Missing prepared acceptance input: ${error.path ?? error.code}` : 'Missing built acceptance inputs; run build:assets, build:account-tests and vite build --config vite.accounts.config.ts')
+  process.exit(2)
+}
+const migrations = await readAccountMigrations(root, preparedInputs, process.env.CRYKIT_ACCOUNT_FROZEN_MIGRATIONS === '1')
 await mkdir(output, { recursive: true })
 const directory = await mkdtemp(resolve(output, 'acceptance-'))
 // Publication prepares one immutable input snapshot; each runtime still owns its TLS and storage
-const inputDirectory = process.env.CRYKIT_ACCOUNT_INPUTS ?? directory
+const inputDirectory = preparedInputs ?? directory
 const assets = resolve(inputDirectory, 'assets')
-if (!process.env.CRYKIT_ACCOUNT_INPUTS) {
+if (!preparedInputs) {
   await cp(resolve(root, 'dist'), assets, { recursive: true })
   await cp(resolve(output, 'browser'), resolve(assets, '__accounts-proof'), { recursive: true })
   await cp(resolve(assets, '__accounts-proof/crypto-proof.html'), resolve(assets, '__accounts-proof/index.html'))
 }
 const bundles = {}
-for (const name of ['local', 'production', 'wasm', 'opaque-adapter']) {
+for (const name of bundleNames) {
   const source = resolve(output, name), target = resolve(inputDirectory, name)
-  if (!process.env.CRYKIT_ACCOUNT_INPUTS) await cp(source, target, { recursive: true })
+  if (!preparedInputs) await cp(source, target, { recursive: true })
   const manifest = JSON.parse(await readFile(resolve(target, 'manifest.json'), 'utf8'))
   bundles[name] = manifest.modules.map(module => ({ ...module, path: resolve(target, relative(source, module.path)) }))
 }
@@ -83,7 +92,7 @@ async function asset(request) {
 }
 await opaque.ready
 // Use the same native limiter configuration as local Wrangler, frozen with the other inputs
-const localConfiguration = JSON.parse(await readFile(resolve(process.env.CRYKIT_ACCOUNT_INPUTS ?? root, 'wrangler.local.jsonc'), 'utf8'))
+const localConfiguration = JSON.parse(await readFile(resolve(preparedInputs ?? root, 'wrangler.local.jsonc'), 'utf8'))
 const ratelimits = Object.fromEntries(localConfiguration.ratelimits.map(binding => [binding.name, { namespace_id: binding.namespace_id, simple: binding.simple }]))
 const bindings = { ACCOUNTS_ACTIVE: 'true', SIGNUP_ACTIVE: 'true', SERVICE_ORIGIN: origin, STORAGE_CAP_BYTES: '2147483648', EMAIL_SENDING_ACTIVE: 'true', EMAIL_HEADROOM: 'available', OPAQUE_SERVER_SETUP: opaque.server.createSetup(), SERVICE_BACKUP_POLICY: '' }
 for (const name of ['SERVICE_BACKUP_KEY', 'DUMMY_IDENTITY_SECRET', 'SESSION_SECRET', 'CURSOR_SECRET', 'CAPABILITY_SECRET', 'EMAIL_STATE_SECRET']) bindings[name] = randomBytes(32).toString('base64url')
@@ -106,7 +115,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({ host: '127.0.0.1', port: 0,
 ] }))
 await mf.ready
 const db = await mf.getD1Database('DB', 'local')
-for (const name of (await readdir(resolve(root, 'worker/migrations'))).filter(name => /^\d+[-\w]*\.sql$/.test(name)).sort()) await db.batch(splitSqlQuery(await readFile(resolve(root, 'worker/migrations', name), 'utf8')).map(sql => db.prepare(sql)))
+for (const { bytes } of migrations) await db.batch(splitSqlQuery(bytes.toString('utf8')).map(sql => db.prepare(sql)))
 server.on('request', async (request, response) => {
   try {
     // Owned connectivity listeners preserve Host so strict admin origin checks see the browser's real origin
