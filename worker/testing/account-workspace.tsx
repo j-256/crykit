@@ -61,6 +61,11 @@ async function signinProgressFixture(label: string, marker: string) {
 const accountBootstrapProof = {
   // Fixture-only composition preserves the real auth choice while seeding before provider admission
   signIn: signInProfile,
+  async compactWriterCapabilities() {
+    const { compactCatalogWritersEnabled } = await import('../../src/workspace/catalog-writer-capability')
+    const { managedComparisonWritesEnabled } = await import('../../src/workspace/managed-copy-comparisons')
+    return { catalog: compactCatalogWritersEnabled(), comparison: managedComparisonWritesEnabled() }
+  },
   readLiveSigninSyncDiagnostics,
   enableSigninMergeDiagnostics,
   signinMergeDiagnostics: readSigninMergeDiagnostics,
