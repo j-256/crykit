@@ -3,6 +3,7 @@ import { closeSync, openSync } from 'node:fs'
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { build, resolveConfig } from 'vite'
+import { copyAccountRuntimeInput } from '../../scripts/account-acceptance-metadata.mjs'
 import { freezeAccountMigrations } from '../../scripts/account-acceptance-migrations.mjs'
 import {
   assertBuildGates, DISABLED_GATES, gateDefines, installRetainedInputs, qualificationOptions,
@@ -90,7 +91,7 @@ export default async function prepareCompactWriterQualification() {
   await mkdir(directory)
   const migrations = await freezeAccountMigrations(process.cwd(), directory)
   // Build gated browser bytes directly into the snapshot so ordinary prepared acceptance stays writer-disabled
-  await prepareAccountInputs(directory, target => buildProof(options.gates, proofBase, target))
+  await prepareAccountInputs(directory, target => buildProof(options.gates, proofBase, target), copyAccountRuntimeInput)
   await buildProof(DISABLED_GATES, writerOffBase, resolve(proof, 'writer-off'))
   if (options.gates.catalog) await buildCatalogFallbackReader(proof)
   const baseline = await installRetainedInputs(proof, options, retained)
