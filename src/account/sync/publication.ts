@@ -151,7 +151,10 @@ export async function preparePublicationAttempt(database: AccountDatabase, token
     if (mapping && JSON.stringify(mapping.record.body) !== JSON.stringify(entry.ref)) await (await import('./mapping-selection')).assertEditorTransportBinding(database, token, mapping.record, entry.ref)
     const parent = mapping?.record.ref ?? (changedEntry?.before && mode !== 'replace' ? captured?.parents.get(changedEntry.before.revisionId) : remote?.units.get(entry.key)?.ref)
     if (!mapping && changedEntry?.before && remote && mode !== 'replace' && (!parent || captured?.lineageId !== remote.lineageId || parent.revisionId !== remote.units.get(entry.key)?.ref.revisionId)) throw new SyncError('HEAD_CONFLICT')
-    const authority = options?.authorities?.get(entry.key) ?? remote?.units.get(entry.key)?.conflictAuthority
+    // A tombstone preserves the prior conflict through its parent and the bulk recovery page
+    // Only a live conflict envelope carries the archived branch authority
+    const previousAuthority = entry.kind === 'conflict' ? remote?.units.get(entry.key)?.conflictAuthority : undefined
+    const authority = options?.authorities?.get(entry.key) ?? previousAuthority
     const ref = cipherRef(await stagePublicationRecord(database, token, entry, lineageId, options?.resolutionParents?.get(entry.key) ?? parent, authority, !bulk && !options?.resolutionParents?.has(entry.key) && !options?.mappingResolutions?.has(entry.key)))
     bindings.push({ body: entry.ref, publication: ref }); selected.set(entry.key, { key: entry.key, ref, physical: heads.get(ref.documentId) ?? null, body: entry }); return ref
   }
