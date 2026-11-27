@@ -3,6 +3,7 @@ import { assertQualificationResults } from './compact-writer-qualification.mjs'
 const INPUT_SMOKE = 'compact-writer-inputs.spec.ts'
 const CATALOG_WRITER = 'catalog-writer-qualification.spec.ts'
 const COMPARISON_WRITER = 'managed-comparisons-qualification.spec.ts'
+const COMBINED_RECOVERY = 'compact-writer-recovery.spec.ts'
 const SIGNIN_ORIGINALS = 'signin-merge-originals.spec.ts'
 const PROJECTS = ['desktop', 'firefox', 'webkit']
 
@@ -33,6 +34,7 @@ export function expectedQualificationCases(gates) {
       add(COMPARISON_WRITER, 'publishes managed comparisons and preserves originals on an independent device')
       add(SIGNIN_ORIGINALS, 'small retained-source Merge preserves originals across devices and isolates old nested Progress refusal')
     }
+    if (gates.catalog && gates.comparison) add(COMBINED_RECOVERY, 'restores combined writer originals durably and saves with both writers off')
   }
   return cases
 }

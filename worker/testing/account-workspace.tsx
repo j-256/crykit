@@ -193,16 +193,17 @@ const accountBootstrapProof = {
         pending, localWatermark: remote.watermark, serviceWatermark: service.watermark, localEpoch: remote.publicationEpoch, serviceEpoch: service.publicationEpoch, hasMore: service.hasMore }
     } finally { database.close() }
   },
-  async seedManagedComparisonDestination() {
+  async seedManagedComparisonDestination({ marker }: { marker?: string } = {}) {
     const { progress } = await import('../../src/workspace/signin-merge.test-helpers')
     const { editorClosureFixture } = await import('../../src/workspace/test-helpers')
     const token = currentProfileToken()!, database = new AccountDatabase(token.accountId), fixture = await editorClosureFixture()
     try {
       if (await database.profileMeta.get('active')) throw new Error('Comparison qualification requires fresh synthetic storage')
-      await seedManagedWorkspace(database, token, { ...progress('account', true), editorDocuments: [fixture.file], blobs: fixture.blobs })
+      const state = marker ? await signinProgressFixture(marker, 'account') : progress('account', true)
+      await seedManagedWorkspace(database, token, { ...state, editorDocuments: [fixture.file], blobs: fixture.blobs })
     } finally { database.close() }
   },
-  async stageManagedComparisonFixture({ compactSource = false } = {}) {
+  async stageManagedComparisonFixture({ compactSource = false, importedContent = false } = {}) {
     const { managedComparisonWritesEnabled } = await import('../../src/workspace/managed-copy-comparisons')
     if (!managedComparisonWritesEnabled()) throw new Error('Synthetic comparison capability is disabled')
     const { progress, now } = await import('../../src/workspace/signin-merge.test-helpers')
@@ -218,6 +219,14 @@ const accountBootstrapProof = {
       state.planner = { ...state.planner, catalogs: [CURRENT_CATALOG] }
       // A selected library layer binds the real catalog into the Progress comparison source
       state.libraryDefaults = { version: 1, layers: [{ catalogId: CURRENT_CATALOG.id, catalogRevisionId: CURRENT_CATALOG.revisionId, enabled: true }] }
+    }
+    if (importedContent) {
+      const { previewCrystalEdit } = await import('../../src/interchange/crystal-edit')
+      const filename = 'synthetic-combined-recovery.json'
+      const input = new TextEncoder().encode('{ "ID": "Synthetic combined recovery", "EditorVersion": 34, "Items": [{ "ID": 9000, "Name": "Unknown stock" }] }')
+      const imported = await previewCrystalEdit(input, filename), { bytes, ...source } = imported.proposed.sources[0]!
+      const original = await fixture.add(bytes, 'combined-crystal-edit-original', 'bytes')
+      state.planner = { ...state.planner, catalogs: [...state.planner.catalogs, ...imported.proposed.catalogs], sources: [{ ...source, original }] }
     }
     const token = currentProfileToken()!, database = new AccountDatabase(token.accountId)
     const original = ownWorkspaceSnapshot({ dataGeneration: state.planner.localData.dataGeneration, version: 1, snapshotId: 'managed-comparison-qualification-original', capturedAt: now, revisionVector: {}, state }, { async check() { assertActiveProfile(token) }, async dispose() {} })
@@ -242,6 +251,11 @@ const accountBootstrapProof = {
     try {
       return Object.fromEntries(await Promise.all(database.tables.map(async table => [table.name, await sha256(new TextEncoder().encode(JSON.stringify(await table.toArray(), (_key, value) => value instanceof Uint8Array ? Array.from(value) : value)))])))
     } finally { database.close() }
+  },
+  async recoveryEvidenceAssociation() { return (await import('./signin-merge-qualification')).recoveryEvidenceAssociation() },
+  async saveRecoveryDefinition(name: string) {
+    if (mounted) throw new Error('Recovery save inspection requires an unmounted fixture')
+    return (await import('./signin-merge-qualification')).saveRecoveryDefinition(name)
   },
   async qualifyOldIntentSchema(path: string, exportName: string, copyId: string) {
     if (!/^\/__accounts-proof\/assets\/account-graph-[a-zA-Z0-9_-]+\.js$/.test(path)) throw new Error('Expected an immutable local graph asset')
@@ -328,10 +342,18 @@ const accountBootstrapProof = {
     window.history.replaceState(null, '', `${window.location.pathname}#/settings/account`)
     mountWorkspaceProof()
   },
-  async mount() {
+  async mount({ reopenSelected = false } = {}) {
     const token = currentProfileToken()!
-    await writeDeviceSelection({ key: 'selected', version: 1, kind: 'guest' }, () => assertActiveProfile(token))
-    fixtureAdmission = token
+    if (reopenSelected) {
+      // An installed account must follow remembered startup without a synthetic Guest handoff
+      const { readDeviceSelection } = await import('../../src/workspace/device-selection')
+      const selected = await readDeviceSelection()
+      assertActiveProfile(token)
+      if (selected?.kind !== 'account' || selected.accountId !== token.accountId) throw new Error('Synthetic reopen requires the selected account')
+    } else {
+      await writeDeviceSelection({ key: 'selected', version: 1, kind: 'guest' }, () => assertActiveProfile(token))
+      fixtureAdmission = token
+    }
     // Normal hash navigation must not drop a fixture query and accidentally reload an unremembered profile
     window.history.replaceState(null, '', `${window.location.pathname}#/builds`)
     mountWorkspaceProof()
