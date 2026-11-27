@@ -344,15 +344,19 @@ test('restores combined writer originals durably and saves with both writers off
     expectComparisonBranches(installed, saved)
     await testInfo.attach('combined-recovery-destination', { body: JSON.stringify({ beforeRefusal: before, selectedBefore, sourceArchive: sha(bytes), restored, installed, association, reopened, save, commit, afterSave, savedAssociation, saved }), contentType: 'application/json' })
 
-    await test.step('fresh device adopts and exports the accepted writer-off save', async () => {
+    await test.step('fresh device syncs and exports the accepted writer-off save', async () => {
       const fresh = await browser.newContext({ baseURL: qualificationOrigin, ignoreHTTPSErrors: true, serviceWorkers: 'block' })
       try {
         const device = await fresh.newPage()
         await configureDownloads(device)
         await signIn(device, WRITER_OFF, email)
         expect(await device.evaluate(() => (window as any).accountBootstrapProof.compactWriterCapabilities())).toEqual({ catalog: false, comparison: false })
+        await expect(syncStatus(device)).toHaveText(/^(Synced|Conflicting versions)$/, { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
         await accepted(device)
         await loadUpdateIfNeeded(device)
+        const freshAssociation = await device.evaluate(() => (window as any).accountBootstrapProof.recoveryEvidenceAssociation())
+        expect(freshAssociation.native).toEqual(expect.objectContaining({ documentId: expect.any(String), revisionId: expect.any(String) }))
+        expect(freshAssociation.associated).toEqual(freshAssociation.native)
         const downloaded = await readArchive(await downloadBackup(device))
         await testInfo.attach('combined-recovery-fresh-device', { body: JSON.stringify(downloaded), contentType: 'application/json' })
         expect(downloaded.definitions).toContain(SAVED_DEFINITION)

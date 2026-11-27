@@ -74,8 +74,8 @@ async function captureAccountWorkspace(database: AccountDatabase, token: Profile
         publicationValidatedEvidence = validatedEvidence
       } else inheritedEvidence = await ensureIncrementalAccountEvidence(database, token, store, selected, check, (handle, release) => {
         publicationValidatedEvidence = handle
-        releasePublication = release
-      })
+        if (handle !== validatedEvidence) releasePublication = release
+      }, { existingEvidence: validatedEvidence })
     }
     await check()
     // Keep mapped and full-publication authority distinct and scoped to this capture

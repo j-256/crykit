@@ -71,7 +71,7 @@ export async function readIncrementalAccountEvidence(database: AccountDatabase, 
 }
 
 // A retained reader transfers cleanup to the enclosing mapper; ordinary callers release it before returning
-export async function ensureIncrementalAccountEvidence(database: AccountDatabase, token: ProfileToken, store: ReturnType<typeof createAccountLocalStore>, local: AdmittedLocalSnapshot, checkpoint: () => Promise<void> = async () => {}, retain?: (handle: AccountInheritedEvidence, dispose: () => Promise<void>) => void, recheckMappingInput?: () => Promise<void>): Promise<CipherRef | undefined> {
+export async function ensureIncrementalAccountEvidence(database: AccountDatabase, token: ProfileToken, store: ReturnType<typeof createAccountLocalStore>, local: AdmittedLocalSnapshot, checkpoint: () => Promise<void> = async () => {}, retain?: (handle: AccountInheritedEvidence, dispose: () => Promise<void>) => void, options?: { readonly recheckMappingInput?: () => Promise<void>; readonly existingEvidence?: CipherRef | AccountInheritedEvidence }): Promise<CipherRef | undefined> {
   const check = async () => { assertActiveProfile(token); await checkpoint(); assertActiveProfile(token) }
   const source = await captureAccountMappingEvidence(database, token, store, local, check)
   if (!source) return undefined
@@ -89,7 +89,7 @@ export async function ensureIncrementalAccountEvidence(database: AccountDatabase
       return mapped
     } finally { if (!retained) await evidence.dispose() }
   }
-  const prepared = await source.prepare()
+  const prepared = await source.prepare(options?.existingEvidence)
   let retained = false
   try {
     if (prepared.handle.setDigest !== inherited.setDigest) throw new Error('Managed historical preparation differs')
@@ -102,7 +102,7 @@ export async function ensureIncrementalAccountEvidence(database: AccountDatabase
       // This association is independently visible even when the enclosing mapping later aborts
       // Bind its source index and installed rows in the first CAS together with the native graph
       await prepared.recheckAssociationInTransaction()
-      await recheckMappingInput?.()
+      await options?.recheckMappingInput?.()
       if (await database.syncState.get(key)) throw new Error('Managed historical association was already selected')
       await database.syncState.add({ id: key, ref: cipherRef(record) })
     })
@@ -122,8 +122,8 @@ async function prepareNativeLocal(database: AccountDatabase, token: ProfileToken
   let verified: AccountInheritedEvidence | undefined
   // The existing mapping cleanup scope owns this reader until its receipt is staged
   // Reuse producer validation only within that scope; another realm must reopen durable ciphertext
-  const inherited = await ensureIncrementalAccountEvidence(database, token, store, local, check, (handle, dispose) => { verified = handle; cleanup.push(dispose) }, recheckMappingInput)
   const previousEvidence = previous?.inheritedEvidence
+  const inherited = await ensureIncrementalAccountEvidence(database, token, store, local, check, (handle, dispose) => { verified = handle; cleanup.push(dispose) }, { recheckMappingInput, existingEvidence: previousEvidence })
   let native: PreparedAccountWorkspace
   if (!inherited || same(previousEvidence, inherited)) native = await prepareAccountWorkspace(database, token, state, previous, undefined, historyReuse)
   else if (!previousEvidence) native = await prepareAccountWorkspaceWithExistingEvidence(database, token, state, verified ?? inherited, previous, undefined, historyReuse)
@@ -247,7 +247,7 @@ export async function prepareIncrementalMapping(database: AccountDatabase, token
     let comparisonEvidence: AccountInheritedEvidence | undefined
     if (intent.version === 2) {
       const admitted = await readManagedCopyComparisons(database, token, store.adapter, intent, before, check, original.ref)
-      const inherited = await ensureIncrementalAccountEvidence(database, token, store, admitted.source, check, (handle, dispose) => { comparisonEvidence = handle; cleanup.push(dispose) }, recheckMappingInput)
+      const inherited = await ensureIncrementalAccountEvidence(database, token, store, admitted.source, check, (handle, dispose) => { comparisonEvidence = handle; cleanup.push(dispose) }, { recheckMappingInput })
       if (!inherited || !comparisonEvidence) throw new Error('Managed comparison native originals are missing')
       // Keep the exact original planner, including inert journals, in the comparison source
       // The semantic target's publication-only checkpoint elision does not apply to originals
