@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { hasAccountInputMetadataSegment, isAccountInputMetadataName, OS_METADATA_NAME } from './account-acceptance-metadata.mjs'
 
 const PROOF_PREFIX = 'assets/__accounts-proof/'
 const OLD_WORKSPACE = PROOF_PREFIX + 'account-workspace.html'
@@ -83,15 +84,18 @@ export async function installVerifiedFiles(source, destination, files, targets) 
   }
 }
 
-export async function snapshotFileHashes(root, { ignoreFinderMetadata = false } = {}) {
+export async function snapshotFileHashes(root, { historicalReader = false } = {}) {
   if (!(await lstat(root)).isDirectory()) throw new Error('Qualification input snapshot must be a directory')
   const files = []
   async function walk(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (ignoreFinderMetadata && entry.name === '.DS_Store') continue
+      if (historicalReader && entry.name === OS_METADATA_NAME) continue
+      // The fixture's loaders cannot consume these regular OS metadata files, which may appear after setup
+      const metadata = !historicalReader && isAccountInputMetadataName(entry.name)
       const path = resolve(directory, entry.name)
-      if (entry.isDirectory()) await walk(path)
-      else if (entry.isFile()) files.push([relative(root, path).split(sep).join('/'), sha256(await readFile(path))])
+      if (entry.isFile()) {
+        if (!metadata) files.push([relative(root, path).split(sep).join('/'), sha256(await readFile(path))])
+      } else if (entry.isDirectory() && !metadata) await walk(path)
       else throw new Error(`Unsupported qualification asset type: ${relative(root, path)}`)
     }
   }
@@ -180,7 +184,7 @@ export async function readRetainedInputs(options) {
   let readerFiles
   if (options.catalogReader) {
     // Preserve the inventory rule used when the historical reader digest was pinned
-    readerFiles = await snapshotFileHashes(await realpath(options.catalogReader), { ignoreFinderMetadata: true })
+    readerFiles = await snapshotFileHashes(await realpath(options.catalogReader), { historicalReader: true })
     if (!Object.hasOwn(readerFiles, 'index.html') || sha256(JSON.stringify(readerFiles)) !== OMITTED_CATALOG_READER_SHA256) {
       throw new Error('Retained catalog-omitted reader tree SHA-256 mismatch')
     }
@@ -191,7 +195,7 @@ export async function readRetainedInputs(options) {
 export async function installRetainedInputs(proof, options, { oldFiles, readerFiles }) {
   const oldTargets = { [OLD_WORKSPACE]: 'old-account-workspace.html' }
   for (const file of Object.keys(oldFiles)) {
-    if (basename(file) === '.DS_Store') continue
+    if (hasAccountInputMetadataSegment(file)) continue
     if (file.startsWith(PROOF_PREFIX + 'assets/')) oldTargets[file] = file.slice(PROOF_PREFIX.length)
     // The unchanged public HTML uses relative URLs, so keep its complete static tree together
     else if (file.startsWith('assets/') && !file.startsWith(PROOF_PREFIX)) oldTargets[file] = 'old-public/' + file.slice('assets/'.length)
@@ -199,7 +203,7 @@ export async function installRetainedInputs(proof, options, { oldFiles, readerFi
   await installVerifiedFiles(options.oldInput, proof, oldFiles, oldTargets)
   if (readerFiles) {
     await installVerifiedFiles(options.catalogReader, proof, readerFiles, Object.fromEntries(
-      Object.keys(readerFiles).map(path => [path, 'catalog-reader/' + path]),
+      Object.keys(readerFiles).filter(path => !hasAccountInputMetadataSegment(path)).map(path => [path, 'catalog-reader/' + path]),
     ))
   }
   return {

@@ -5,6 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { dirname, extname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { hasAccountInputMetadataSegment } from './account-acceptance-metadata.mjs'
 import { readAccountMigrations } from './account-acceptance-migrations.mjs'
 
 let options
@@ -50,7 +51,11 @@ for (const name of bundleNames) {
   const source = resolve(output, name), target = resolve(inputDirectory, name)
   if (!preparedInputs) await cp(source, target, { recursive: true })
   const manifest = JSON.parse(await readFile(resolve(target, 'manifest.json'), 'utf8'))
-  bundles[name] = manifest.modules.map(module => ({ ...module, path: resolve(target, relative(source, module.path)) }))
+  bundles[name] = manifest.modules.map(module => {
+    const modulePath = relative(source, module.path)
+    if (hasAccountInputMetadataSegment(modulePath)) throw new Error('Account module manifest includes OS metadata')
+    return { ...module, path: resolve(target, modulePath) }
+  })
 }
 const config = resolve(directory, 'openssl.cnf'), key = resolve(directory, 'key.pem'), cert = resolve(directory, 'cert.pem')
 await writeFile(config, '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=127.0.0.1\n[ext]\nsubjectAltName=IP:127.0.0.1,DNS:localhost\n')
@@ -79,7 +84,10 @@ const assetProxies = (await readFile(resolve(assets, '_redirects'), 'utf8').catc
 async function asset(request) {
   const url = new URL(request.url)
   const pathname = assetProxies.find(rule => rule.from.test(url.pathname))?.to ?? url.pathname
-  const path = resolve(assets, '.' + decodeURIComponent(pathname), pathname.endsWith('/') ? 'index.html' : '')
+  const decodedPath = decodeURIComponent(pathname)
+  // Reject aliases before reading any metadata that is outside the composed input inventory
+  if (hasAccountInputMetadataSegment(decodedPath)) return new LocalResponse('Not found', { status: 404 })
+  const path = resolve(assets, '.' + decodedPath, pathname.endsWith('/') ? 'index.html' : '')
   if (!path.startsWith(assets + '/')) return new LocalResponse('Not found', { status: 404 })
   const headers = { 'content-type': mime[extname(path)] ?? 'application/octet-stream' }
   for (const rule of staticHeaders) if (rule.path.endsWith('*') ? url.pathname.startsWith(rule.path.slice(0, -1)) : url.pathname === rule.path) Object.assign(headers, rule.headers)
