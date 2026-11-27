@@ -159,34 +159,58 @@ export async function qualificationScan() {
   } finally { database.close() }
 }
 
-// This negative fixture is not a compact-to-legacy export: only its synthetic container is v1
-// The published Progress record and every native body association remain untouched
-export async function qualifyOldPublishedProgress(repository: import('../../src/workspace/repository').WorkspaceRepository) {
-  const { captureWorkspaceSnapshot, validateWorkspaceSnapshot, disposeWorkspaceSnapshot } = await import('../../src/workspace/snapshot')
+function oldProgressConflictControl(): import('../../src/workspace/documents').WorkspaceConflict {
+  const key = (id: string) => JSON.stringify(['progress', 'frozen-schema-control', id])
+  const ref = (documentId: string) => ({ documentId, revisionId: '1', byteLength: 1, sha256: '0'.repeat(64), encoding: 'bytes' as const })
+  const closure = (name: string) => ({ version: 1 as const, root: ref(`${name}-root`), index: ref(`${name}-index`) })
+  return {
+    version: 1, id: 'frozen-progress-v1-schema-control', unit: { kind: 'record', privateKey: key('destination') },
+    progressIdentity: { version: 1, sourceKey: key('source'), destinationKey: key('destination'), sourceIdentity: '1'.repeat(64), sourceDigest: '2'.repeat(64), sourceMetadata: ref('control-source-metadata') },
+    commonAncestor: { kind: 'absent' },
+    branches: [{ role: 'local-pending', closure: closure('control-pending') }, { role: 'accepted-cloud', closure: closure('control-cloud') }],
+    disposition: { kind: 'unresolved' },
+  }
+}
+
+export async function qualifyOldPublishedProgress(repository: import('../../src/workspace/repository').WorkspaceRepository, privateKey: string) {
+  const { captureWorkspaceSnapshot, validateWorkspaceSnapshot, assertOwnedWorkspaceSnapshot, disposeWorkspaceSnapshot } = await import('../../src/workspace/snapshot')
+  const { capturedBackupEvidence } = await import('../../src/interchange/workspace-backup-evidence')
+  const { archiveTypedReferences } = await import('../../src/workspace/closure')
   const { hashBlob } = await import('../../src/workspace/blobs')
   const captured = await captureWorkspaceSnapshot(repository)
   try {
-    const conflict = captured.state.conflicts.find(value => value.progressIdentity?.version === 2)
-    if (!conflict || conflict.progressIdentity?.version !== 2) throw new Error('Qualification requires an actual published compact Progress comparison')
-    const synthetic = Object.freeze({ version: 1 as const, dataGeneration: captured.dataGeneration, snapshotId: 'synthetic-old-progress-reader-container', capturedAt: captured.capturedAt, revisionVector: {}, state: Object.freeze({ ...captured.state, conflicts: Object.freeze([conflict]) }) })
-    await validateWorkspaceSnapshot(synthetic)
-    const bodyDigests = async () => Promise.all(synthetic.state.blobs.map(async body => ({ ref: body.ref, digest: await hashBlob(body.content) })))
+    const conflict = captured.state.conflicts.find(value => value.unit.kind === 'record' && value.unit.privateKey === privateKey)
+    if (conflict?.progressIdentity?.destinationKey !== privateKey || conflict.disposition.kind !== 'unresolved') throw new Error('Qualification requires the published unresolved Progress comparison')
+    await validateWorkspaceSnapshot(captured)
+    const bodySources = [...captured.state.blobs, ...capturedBackupEvidence(captured).catalogBodies ?? []]
+    const bodyDigests = async () => Promise.all(bodySources.map(async body => ({ ref: body.ref, digest: await hashBlob(body.content) })))
     const before = await bodyDigests()
     for (const body of before) if (body.ref.sha256 !== body.digest) throw new Error('Published qualification body differs from its full ref')
-    // Immutable export f is the original complete snapshot validator in the retained binary
-    // The separate supported control proves the failure is not a v1 envelope or body incompatibility
-    const path = '/__accounts-proof/assets/snapshot-DPL1MswI.js'
+    const conflictBefore = JSON.stringify(conflict)
+    const digestsByRef = new Map(before.map(body => [JSON.stringify(body.ref), body.digest]))
+    const associatedBodies = archiveTypedReferences('conflict', conflict).map(ref => {
+      const digest = digestsByRef.get(JSON.stringify(ref))
+      if (digest !== ref.sha256) throw new Error('Published Progress association lacks its exact original body')
+      return { ref, digest }
+    })
+
+    // The old full validator can reject current catalog inputs before reaching this exact conflict schema
+    // Exercise the frozen schema directly on the downloaded record and a separate synthetic structural control
+    const path = '/__accounts-proof/assets/file-schemas-o4Hl7LYB.js'
     const old = await import(/* @vite-ignore */ path)
-    if (typeof old.f !== 'function') throw new Error('Missing immutable old snapshot validator')
-    await old.f({ ...synthetic, state: { ...synthetic.state, conflicts: [] } })
-    let oldAccepted = false, issues: { code: string; path: (string | number)[] }[] = []
-    try { await old.f(synthetic); oldAccepted = true }
-    catch (error) {
-      const value = error as { name?: string; issues?: { code: string; path: (string | number)[] }[] }
-      if (value.name !== 'ZodError' || !Array.isArray(value.issues)) throw error
-      issues = value.issues.map(({ code, path }) => ({ code, path }))
-    }
+    if (typeof old.c?.safeParse !== 'function') throw new Error('Missing immutable old conflict schema')
+    const control = old.c.safeParse(oldProgressConflictControl())
+    if (!control.success) throw new Error('Frozen conflict schema refused the structural V1 control', { cause: control.error })
+    const admitted = old.c.safeParse(conflict)
+    const issues = admitted.success ? [] : (admitted.error.issues as { code: string; path: (string | number)[]; keys?: string[] }[]).map(
+      ({ code, path, keys }) => ({ code, path, ...(keys ? { keys: [...keys].sort() } : {}) }),
+    )
     const after = await bodyDigests()
-    return { candidateAccepted: true, compatibleControlAccepted: true, oldAccepted, issues, conflictId: conflict.id, identity: conflict.progressIdentity, bodies: before, bodyAssociationsPreserved: JSON.stringify(before) === JSON.stringify(after) }
+    await assertOwnedWorkspaceSnapshot(captured)
+    return {
+      candidateAccepted: true, compatibleControlAccepted: true, oldAccepted: admitted.success, issues,
+      schema: path, conflictId: conflict.id, identity: conflict.progressIdentity, associatedBodies, bodies: before,
+      bodyAssociationsPreserved: conflictBefore === JSON.stringify(conflict) && JSON.stringify(before) === JSON.stringify(after),
+    }
   } finally { await disposeWorkspaceSnapshot(captured) }
 }

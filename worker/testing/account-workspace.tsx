@@ -501,7 +501,8 @@ function WorkspaceProof() {
       },
       async seedQualificationChoices(baseline: 'default' | 'retained') { return (await import('./signin-merge-qualification')).seedQualificationChoices(workspace.repository, baseline) },
       async qualificationEvidence() { return (await import('./signin-merge-qualification')).qualificationEvidence(workspace.repository) },
-      async qualifyOldPublishedProgress() { return (await import('./signin-merge-qualification')).qualifyOldPublishedProgress(workspace.repository) },
+      async drainQualificationSync() { return (await import('../../src/account/sync/scheduler')).drainSyncSchedulers() },
+      async qualifyOldPublishedProgress(privateKey: string) { return (await import('./signin-merge-qualification')).qualifyOldPublishedProgress(workspace.repository, privateKey) },
       async seedGuestProgress(label: string) {
         if (workspace.repository.kind !== 'guest') throw new Error('Guest fixture requires the device workspace')
         const before = await workspace.repository.load()
