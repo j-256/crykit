@@ -8,6 +8,9 @@ const https = process.env.CRYKIT_ACCOUNTS_HTTPS === '1'
 const baseURL = `${https ? 'https' : 'http'}://127.0.0.1:${port}`
 export default defineConfig({
   testDir: './e2e/accounts', fullyParallel: false, workers: 1, forbidOnly: true, retries: 0,
+  // Node controls use .test.ts; compact suites require their own frozen snapshot and per-case service
+  testMatch: '**/*.spec.ts',
+  testIgnore: ['compact-writer-*.spec.ts', 'catalog-writer-qualification.spec.ts', 'managed-comparisons-qualification.spec.ts', 'signin-merge-originals.spec.ts'],
   use: { baseURL, ignoreHTTPSErrors: https, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },

@@ -145,6 +145,46 @@ test('a matrix rejects a smoke-only or incomplete inventory and a filtered smoke
   ]), /did not execute and pass once/)
 })
 
+test('a passing browser result requires the exact composed input files from setup', async t => {
+  const { default: CompactWriterReporter } = await import('../e2e/accounts/compact-writer-reporter.mjs')
+  const { qualificationSource } = await import('./compact-writer-qualification.mjs')
+  const source = await qualificationSource()
+  const migration = 'migrations/0001-test.sql'
+  const asset = 'assets/index.html'
+  const files = { [asset]: sha256('<title>Proof</title>'), [migration]: sha256('select 1;') }
+  const expected = [{ project: 'desktop', file: 'compact-writer-inputs.spec.ts', title: 'immutable input smoke' }]
+  const [selected] = expected
+
+  for (const [description, mutation, error] of [
+    ['unchanged snapshot', undefined, undefined],
+    ['changed migration bytes', directory => writeFile(join(directory, migration), 'select 1; -- same query'), /changed: migrations\/0001-test\.sql/],
+    ['missing browser asset', directory => rm(join(directory, asset)), /missing: assets\/index\.html/],
+    ['additional browser asset', directory => writeFile(join(directory, 'assets/extra.js'), 'void 0'), /additional: assets\/extra\.js/],
+  ]) await t.test(description, async t => {
+    const { root: attempt } = await fixture(t)
+    const directory = join(attempt, 'inputs')
+    await mkdir(join(directory, 'assets'), { recursive: true })
+    await mkdir(join(directory, 'migrations'))
+    await writeFile(join(directory, asset), '<title>Proof</title>')
+    await writeFile(join(directory, migration), 'select 1;')
+    await writeFile(join(attempt, 'inputs.json'), JSON.stringify({ source, files }))
+    await writeFile(join(attempt, 'source.json'), JSON.stringify(source))
+    await mutation?.(directory)
+
+    const reporter = new CompactWriterReporter({ attempt, variant: 'comparison', selection: { mode: 'matrix' }, expected })
+    reporter.onBegin(undefined, { allTests: () => [{
+      parent: { project: () => ({ name: selected.project }) }, location: { file: selected.file }, title: selected.title,
+      expectedStatus: 'passed', results: [{ status: 'passed' }],
+    }] })
+    const status = await reporter.onEnd({ status: 'passed' })
+    const verdict = JSON.parse(await readFile(join(attempt, 'qualification.json'), 'utf8'))
+    assert.equal(verdict.nativeStatus, 'passed')
+    assert.equal(verdict.verdict, error ? 'failed' : 'qualified')
+    assert.deepEqual(status, error ? { status: 'failed' } : undefined)
+    if (error) assert.match(verdict.error, error)
+  })
+})
+
 test('the qualification command rejects a reporter override before a selected skip can run', () => {
   const entry = fileURLToPath(new URL('./run-compact-writer-qualification.mjs', import.meta.url))
   const run = spawnSync(process.execPath, [entry, '--grep', 'skipped qualification selection', '--reporter=list'], { encoding: 'utf8' })

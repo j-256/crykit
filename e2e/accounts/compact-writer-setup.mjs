@@ -6,7 +6,8 @@ import { build, resolveConfig } from 'vite'
 import { freezeAccountMigrations } from '../../scripts/account-acceptance-migrations.mjs'
 import {
   assertBuildGates, DISABLED_GATES, gateDefines, installRetainedInputs, qualificationOptions,
-  qualificationSource, readRetainedInputs, requireQualificationAssets, snapshotFileHashes,
+  qualificationSource, QUALIFICATION_INPUT_DIRECTORY, QUALIFICATION_INPUT_RECEIPT, readRetainedInputs,
+  requireQualificationAssets, snapshotFileHashes,
 } from '../../scripts/compact-writer-qualification.mjs'
 import { prepareAccountInputs } from './global-setup.ts'
 
@@ -84,7 +85,7 @@ export default async function prepareCompactWriterQualification() {
   buildPackageScript('build:account-tests', attempt)
 
   // One composed snapshot is shared across the run; each case still creates its own TLS and storage
-  const directory = resolve(attempt, 'inputs')
+  const directory = resolve(attempt, QUALIFICATION_INPUT_DIRECTORY)
   const proof = resolve(directory, 'assets/__accounts-proof')
   await mkdir(directory)
   const migrations = await freezeAccountMigrations(process.cwd(), directory)
@@ -110,6 +111,6 @@ export default async function prepareCompactWriterQualification() {
     files: await snapshotFileHashes(directory),
     migrations: await snapshotFileHashes(migrations),
   }
-  await writeFile(resolve(attempt, 'inputs.json'), JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' })
+  await writeFile(resolve(attempt, QUALIFICATION_INPUT_RECEIPT), JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' })
   process.env.CRYKIT_ACCOUNT_INPUTS = directory
 }

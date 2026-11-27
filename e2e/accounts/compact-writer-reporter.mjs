@@ -1,7 +1,25 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { qualificationRunVerdict } from '../../scripts/compact-writer-cases.mjs'
-import { qualificationSource } from '../../scripts/compact-writer-qualification.mjs'
+import {
+  qualificationSource, QUALIFICATION_INPUT_DIRECTORY, QUALIFICATION_INPUT_RECEIPT, snapshotFileHashes,
+} from '../../scripts/compact-writer-qualification.mjs'
+
+async function assertComposedInputsUnchanged(attempt) {
+  const { files: expected } = JSON.parse(await readFile(resolve(attempt, QUALIFICATION_INPUT_RECEIPT), 'utf8'))
+  if (!expected || typeof expected !== 'object' || Array.isArray(expected) || !Object.keys(expected).length) {
+    throw new Error('Missing composed input file inventory in setup receipt')
+  }
+  const actual = await snapshotFileHashes(resolve(attempt, QUALIFICATION_INPUT_DIRECTORY))
+  const expectedPaths = Object.keys(expected)
+  const missing = expectedPaths.filter(path => !Object.hasOwn(actual, path))
+  const changed = expectedPaths.filter(path => Object.hasOwn(actual, path) && actual[path] !== expected[path])
+  const additional = Object.keys(actual).filter(path => !Object.hasOwn(expected, path))
+  const differences = Object.entries({ missing, changed, additional }).filter(([, paths]) => paths.length)
+  if (differences.length) {
+    throw new Error(`Composed qualification inputs changed (${differences.map(([kind, paths]) => `${kind}: ${paths.join(', ')}`).join('; ')})`)
+  }
+}
 
 export default class CompactWriterReporter {
   constructor({ attempt, variant, selection, expected }) {
@@ -32,6 +50,8 @@ export default class CompactWriterReporter {
         if (JSON.stringify(await qualificationSource()) !== JSON.stringify(source)) {
           throw new Error('Candidate source changed during qualification')
         }
+        // The owned runtimes use a snapshot outside Git, so source identity cannot attest those bytes
+        await assertComposedInputsUnchanged(this.attempt)
         verdict = qualificationRunVerdict(this.selection.mode, this.expected, selected)
       } catch (failure) {
         error = failure.message
