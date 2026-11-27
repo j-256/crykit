@@ -34,7 +34,7 @@ test('actual pinned static proxy serves only single-segment hosted paths and kee
     await writeFile(join(directory, 'assets/app.js'), 'Root module')
     runtime = new Miniflare(convertV4MiniflareOptions({ compatibilityDate: '2026-09-28', modules: true, script: 'export default {fetch(r,e){return new URL(r.url).pathname.startsWith("/api/")?new Response("API",{status:401}):e.ASSETS.fetch(r)}}', assets: { directory, binding: 'ASSETS', run_worker_first: ['/api/*'], routerConfig: { has_user_worker: true } } }))
     for (const id of ['Abc0123-_xy', 'AAAAAAAAAAAAAAAAAAAAAA']) for (const prefix of ['b', 't', 's']) {
-      const response = await runtime.dispatchFetch(`http://localhost/${prefix}/${id}?untrusted=unused`)
+      const response = await runtime.dispatchFetch(`http://localhost/${prefix}/${id}?untrusted=unused`, { redirect: 'manual', headers: { accept: 'text/html' } })
       assert.equal(response.status, 200)
       assert.equal(response.headers.get('location'), null)
       assert.equal(await response.text(), '<base href="/">Hosted shell')
