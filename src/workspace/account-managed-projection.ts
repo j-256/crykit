@@ -7,7 +7,7 @@ import type { PreparedAccountWorkspace } from './account-graph'
 import { createAccountLocalStore } from './account-local-store'
 import { admitLocalRoot, prepareLocalWorkspace } from './local-root'
 import { checkLocalEvidenceRoot, readLocalEvidence, prepareLocalEvidence } from './local-evidence'
-import { accountInheritedSources, openAccountInheritedEvidence } from './account-evidence-snapshots'
+import { accountInheritedSources, assertAccountInheritedEvidenceOwner, openAccountInheritedEvidence } from './account-evidence-snapshots'
 import { guestEvidenceFromSnapshot, emptyPlannerEvidence } from './guest-evidence'
 import { joinWorkspaceSnapshotEvidence } from '../interchange/workspace-backup-evidence'
 import { ownWorkspaceSnapshot, disposeWorkspaceSnapshot, type WorkspaceSnapshot } from './snapshot'
@@ -45,10 +45,14 @@ export async function prepareManagedAccountProjection(database: AccountDatabase,
         await checkLocalEvidenceRoot(store.adapter, evidenceRef!, check)
         await inherited.check()
       } else {
+        // A fresh device must install the exact authenticated account archive even after writer rollback
+        // Keep the allowance scoped to this projection so authoring and restore still require the writer capability
+        await assertAccountInheritedEvidenceOwner(inherited, database, token)
+        if (!guestPlannerValuesEqual(inherited.root, native.opened.inheritedEvidence)) throw new Error('The account projection evidence root changed')
         snapshot = ownWorkspaceSnapshot({ dataGeneration: LAUNCH_DATA_GENERATION, version: 1, snapshotId: accountLocalId(), capturedAt: native.opened.state.planner.localData.updatedAt, revisionVector: { projection: JSON.stringify(native.head) }, state: native.opened.state }, { check, dispose: async () => {} })
         snapshot = await joinWorkspaceSnapshotEvidence(snapshot, await accountInheritedSources(inherited), { signal: profileSignal(token) })
         const evidence = await guestEvidenceFromSnapshot(snapshot, emptyPlannerEvidence())
-        evidenceRef = await prepareLocalEvidence(store.adapter, operationId, evidence)
+        evidenceRef = await prepareLocalEvidence(store.adapter, operationId, evidence, { preserveCompactAccountEvidence: true })
       }
     } else if (!reviewedSelection && await readLocalEvidence(store.adapter, evidenceRef!, check)) throw new Error('A native projection cannot discard managed historical originals')
     const result = await prepareLocalWorkspace(store.adapter, operationId, native.opened.state, store.lifetime, undefined, evidenceRef)

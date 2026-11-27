@@ -1,6 +1,6 @@
 import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
 import 'fake-indexeddb/auto'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { installProfile, invalidateProfile } from '../account/profile'
 import { AccountDatabase, activateLocalAccountCommit } from '../persistence/account-database'
 import { accountLocalId, openAccountJson } from './account-cache'
@@ -8,18 +8,21 @@ import { editorClosureFixture } from './test-helpers'
 import { createAccountLocalStore } from './account-local-store'
 import { LocalWorkspaceRootV3Schema, prepareLocalWorkspace } from './local-root'
 import { openAccountManagedRepository } from './account-managed-repository'
-import { openAccountWorkspace, prepareAccountWorkspace } from './account-graph'
+import { openAccountWorkspace, prepareAccountWorkspace, prepareAccountWorkspaceWithEvidence } from './account-graph'
 import { prepareManagedAccountProjection } from './account-managed-projection'
 import { readIncrementalMappedRoot, prepareIncrementalBaseline, activateIncrementalBaseline } from './account-local-mapping'
 import { stagePull, activatePulledState } from '../account/sync/pull'
 import { transferBudget } from '../account/sync/outbox'
 import type { SyncClient } from '../account/sync/client'
 import { createPersonalDefinition } from '../domain'
-import { ownWorkspaceSnapshot, disposeWorkspaceSnapshot, captureWorkspaceSnapshot, openHistoricalSnapshot } from './snapshot'
+import { ownWorkspaceSnapshot, disposeWorkspaceSnapshot, captureWorkspaceSnapshot, openHistoricalSnapshot, readCompactSnapshot, snapshotMetadata } from './snapshot'
 import { guestEvidenceFromFrozenCurrent } from './guest-evidence'
 import { prepareLocalEvidence } from './local-evidence'
 import { previewAccountWorkspaceRestore, stageAccountWorkspaceRestore, activateAccountWorkspaceRestore, releaseAccountWorkspaceRestoreStage } from './account-restore'
 import { blobIdentity, readBlob } from './blobs'
+import { compactCatalogEvidenceFixture } from './catalog-evidence.test-helpers'
+import { createAccountInheritedEvidencePreparation } from './account-evidence-snapshots'
+import { capturedBackupEvidence, inheritWorkspaceSnapshot, registerCatalogBackupEvidence } from '../interchange/workspace-backup-evidence'
 
 it('selects a managed pull successor and its exact mapped base in the existing remote-state transaction', async () => {
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)
@@ -49,6 +52,52 @@ it('selects a managed pull successor and its exact mapped base in the existing r
     expect((await reopened.readWorkspace()).editorDocuments).toEqual(fixture.state.editorDocuments)
     expect(await database.encryptedRevisions.get(before.head.revisionId)).toBeDefined()
   } finally { await projection?.dispose(); await store.dispose(); database.close(); invalidateProfile() }
+}, 30_000)
+
+it('opens previously published compact account evidence on a fresh device with the writer disabled', async () => {
+  const fixture = await compactCatalogEvidenceFixture()
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)
+  const store = createAccountLocalStore(database, token), operationId = accountLocalId()
+  const evidence = createAccountInheritedEvidencePreparation(database, token)
+  const catalogBodies = [{ ref: fixture.ref, content: fixture.content }]
+  const compact = await readCompactSnapshot(fixture.raw, [], catalogBodies, { async check() {}, async dispose() {} })
+  registerCatalogBackupEvidence(compact, { current: fixture.metadata, historical: new Map(), blobs: [], catalogBodies })
+  const archive = await inheritWorkspaceSnapshot(compact, [compact])
+  let projection: Awaited<ReturnType<typeof prepareManagedAccountProjection>> | undefined
+  let backup: Awaited<ReturnType<typeof captureWorkspaceSnapshot>> | undefined
+  try {
+    const initial = await prepareLocalWorkspace(store.adapter, operationId, { ...compact.state, planner: { ...compact.state.planner, catalogs: [] } }, store.lifetime)
+    const before = await activateLocalAccountCommit(database, token, await store.prepareActivation(operationId, initial, undefined)); store.committed(operationId)
+
+    // Seed the exact authenticated evidence graph that a fresh pull would receive
+    vi.stubGlobal('__CRYKIT_COMPACT_CATALOG_QUALIFICATION__', true)
+    const prepared = await evidence.prepare({ additions: [archive] })
+    const native = await prepareAccountWorkspaceWithEvidence(database, token, compact.state, prepared)
+    vi.stubGlobal('__CRYKIT_COMPACT_CATALOG_QUALIFICATION__', false)
+
+    projection = await prepareManagedAccountProjection(database, token, before, native)
+    const after = await activateLocalAccountCommit(database, token, projection.prepared)
+    backup = await captureWorkspaceSnapshot(await openAccountManagedRepository(database, token, after))
+    expect(backup.state.planner.catalogs).toEqual([fixture.catalog])
+    if (backup.version !== 3) throw new Error('The compact historical originals were lost')
+    expect(backup.historicalEvidence?.snapshots).toContainEqual({ format: 'compact-v2', id: fixture.id })
+    const retained = capturedBackupEvidence(backup).catalogBodies?.find(body => blobIdentity(body.ref) === blobIdentity(fixture.ref))
+    expect(retained?.ref).toEqual(fixture.ref)
+    expect(await readBlob(retained!.content, fixture.ref.byteLength)).toEqual(await readBlob(fixture.content, fixture.ref.byteLength))
+    const historical = await openHistoricalSnapshot(backup, fixture.id)
+    try { expect(snapshotMetadata(historical)).toEqual(fixture.raw) }
+    finally { await disposeWorkspaceSnapshot(historical) }
+    expect(await database.outbox.count()).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+    if (backup) await disposeWorkspaceSnapshot(backup)
+    await projection?.dispose()
+    await evidence.abandon()
+    await disposeWorkspaceSnapshot(archive)
+    await store.dispose()
+    database.close()
+    invalidateProfile()
+  }
 }, 30_000)
 
 it('restores into managed selection while retaining destination and imported originals and the settled-sync guard', async () => {

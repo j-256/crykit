@@ -189,10 +189,14 @@ interface GraphReuse {
   root(value: unknown): Promise<Locator | undefined>
   planner(): Promise<Locator | undefined>
 }
-async function writeGraph(writer: Writer, sources: InheritedSnapshotSources, plannerStream: BlobSource, reuse?: GraphReuse): Promise<void> {
+interface EvidenceWriteOptions { readonly preserveCompactAccountEvidence?: true }
+async function writeGraph(writer: Writer, sources: InheritedSnapshotSources, plannerStream: BlobSource, options: EvidenceWriteOptions & { readonly reuse?: GraphReuse } = {}): Promise<void> {
+  const { reuse, preserveCompactAccountEvidence } = options
   const compact = sources.version === 2
-  if (compact) requireCompactCatalogWriters()
-  if (compact) await validateCatalogEvidenceSources(sources as CatalogInheritedSnapshotSources, async () => {})
+  if (compact) {
+    if (!preserveCompactAccountEvidence) requireCompactCatalogWriters()
+    await validateCatalogEvidenceSources(sources as CatalogInheritedSnapshotSources, async () => {})
+  }
   const ref = (): Locator => ({ version: 1, key: crypto.randomUUID() })
   const put = async (table: string, value: unknown) => { const key = ref(); await writer.put(table, { key: key.key, value }); return key }
   const page = async (kind: PageKind | 'evidence-catalog-member-page' | 'evidence-catalog-body-page' | 'evidence-catalog-subset-page', entries: readonly unknown[]): Promise<Locator> => {
@@ -336,17 +340,17 @@ export async function prepareCapturedGuestEvidenceWrite(evidence: CapturedGuestE
         await emit('plannerEvidence', graph.extension.plannerEvidence); return graph.extension.plannerEvidence
       },
     }
-    await writeGraph(writer, sources, plannerStream, reuse)
+    await writeGraph(writer, sources, plannerStream, { reuse })
     await check()
   } }
 }
 
 // Managed storage reuses this exact inert row codec without opening or mutating a legacy files database
-export async function writeCapturedGuestEvidence(evidence: CapturedGuestEvidence, writer: Writer): Promise<void> {
+export async function writeCapturedGuestEvidence(evidence: CapturedGuestEvidence, writer: Writer, options?: EvidenceWriteOptions): Promise<void> {
   const owned = captured.get(evidence)
   if (!owned) throw new Error('A captured guest evidence sidecar is required')
   await evidence.check()
-  await writeGraph(writer, owned.sources, owned.plannerStream)
+  await writeGraph(writer, owned.sources, owned.plannerStream, options)
   await evidence.check()
 }
 
