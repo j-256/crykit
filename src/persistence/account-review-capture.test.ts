@@ -39,7 +39,9 @@ it('review capture omits publication authority and conversion while eager sync s
   const eager = await capture.captureAccountSyncWorkspace(input.database, input.token, input.fence)
   cleanup.push(() => eager.dispose())
   expect(association).toHaveBeenCalled()
-  expect(conversion).toHaveBeenCalledExactlyOnceWith(input.database, input.token, expect.anything(), expect.anything(), expect.any(Function), expect.any(Function))
+  expect(conversion).toHaveBeenCalledExactlyOnceWith(
+    input.database, input.token, expect.anything(), expect.anything(), expect.any(Function), expect.any(Function), { existingEvidence: undefined },
+  )
   expect(Object.hasOwn(eager, 'inheritedEvidence')).toBe(true)
   expect(review.workspace.head).toEqual(eager.workspace.head)
   expect(review.operativePlanner).toEqual(eager.operativePlanner)
