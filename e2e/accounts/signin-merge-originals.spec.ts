@@ -9,7 +9,7 @@ import { accountTableDigests, mergeInstallationBoundary } from './signin-qualifi
 const app = '/__accounts-proof/account-workspace.html'
 const password = 'synthetic complete original merge qualification password'
 
-test('small retained-source Merge preserves originals across devices and isolates old nested Progress refusal', async ({ page, browser, qualificationOrigin: accountOrigin }, testInfo) => {
+test('small retained-source Merge preserves originals across devices and checks old nested Progress admission', async ({ page, browser, qualificationOrigin: accountOrigin }, testInfo) => {
   test.skip(process.env.CRYKIT_MANAGED_COMPARISON_QUALIFICATION !== '1', 'Requires explicit synthetic comparison capability')
   test.setTimeout(180_000)
   expect(process.env.CRYKIT_OLD_MAPPING_WORKER_PATH, 'The original preservation journey also requires the immutable old reader assets').toBeTruthy()
@@ -137,12 +137,21 @@ test('small retained-source Merge preserves originals across devices and isolate
     expect(downloaded.editors).toEqual(merged.editors)
     expect(downloaded.assets).toEqual(merged.assets)
     expect(downloaded.sources).toEqual(merged.sources)
+    // Drain ordinary sync after the independent readback so bookkeeping cannot race the read-only parser check
+    await second.evaluate(() => (window as any).workspaceProof.drainQualificationSync())
+    const oldBefore = await accountTableDigests(second)
+    const oldProgress = await second.evaluate(privateKey => (window as any).workspaceProof.qualifyOldPublishedProgress(privateKey), progress.key)
+    const compact = process.env.CRYKIT_COMPACT_CATALOG_QUALIFICATION === '1'
+    expect(oldProgress).toMatchObject({
+      candidateAccepted: true, compatibleControlAccepted: true, oldAccepted: !compact, bodyAssociationsPreserved: true,
+      identity: { version: compact ? 2 : 1, destinationKey: progress.key },
+    })
+    expect(oldProgress.issues).toEqual(compact ? [
+      { code: 'invalid_value', path: ['progressIdentity', 'version'] },
+      { code: 'unrecognized_keys', path: ['progressIdentity'], keys: ['catalogBodies', 'sourceFormat'] },
+    ] : [])
+    expect(await accountTableDigests(second)).toEqual(oldBefore)
+    await testInfo.attach('old-nested-progress-admission', { body: JSON.stringify({ ...oldProgress, allAccountTablesUnchanged: true, scope: 'frozen conflict schema on the untouched downloaded record and a separate structural V1 control' }), contentType: 'application/json' })
   } finally { await other.close() }
-  const oldBefore = await accountTableDigests(page)
-  const oldProgress = await page.evaluate(() => (window as any).workspaceProof.qualifyOldPublishedProgress())
-  expect(oldProgress).toMatchObject({ candidateAccepted: true, compatibleControlAccepted: true, oldAccepted: false, bodyAssociationsPreserved: true })
-  expect(oldProgress.issues).toContainEqual({ code: 'invalid_value', path: ['progressIdentity', 'version'] })
-  expect(await accountTableDigests(page)).toEqual(oldBefore)
-  await testInfo.attach('old-nested-progress-version-refusal', { body: JSON.stringify({ ...oldProgress, allAccountTablesUnchanged: true, scope: 'synthetic V1 container around actual published conflict and exact bodies; not a legacy export or startup test' }), contentType: 'application/json' })
   await testInfo.attach('actual-merge-original-preservation', { body: JSON.stringify({ metadata, bodies, sizes, source, merged, workers, destinationEvidence, destinationPublication, selectedAfterPublication: installed.protected.profileMeta, localReloadPreserved: true, independentDevicePreserved: true }), contentType: 'application/json' })
 })

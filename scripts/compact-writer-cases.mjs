@@ -32,7 +32,7 @@ export function expectedQualificationCases(gates) {
         add(COMPARISON_WRITER, 'preserves managed comparisons when old saved transport resumes ' + boundary)
       }
       add(COMPARISON_WRITER, 'publishes managed comparisons and preserves originals on an independent device')
-      add(SIGNIN_ORIGINALS, 'small retained-source Merge preserves originals across devices and isolates old nested Progress refusal')
+      add(SIGNIN_ORIGINALS, 'small retained-source Merge preserves originals across devices and checks old nested Progress admission')
     }
     if (gates.catalog && gates.comparison) add(COMBINED_RECOVERY, 'restores combined writer originals durably and saves with both writers off')
   }
