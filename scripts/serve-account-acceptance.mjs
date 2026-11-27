@@ -76,10 +76,11 @@ for (const line of (await readFile(resolve(assets, '_headers'), 'utf8')).split('
 // Mirror only the shipped static single-segment proxies; all other missing paths remain 404
 const assetProxies = (await readFile(resolve(assets, '_redirects'), 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error })).split('\n').filter(line => line.trim() && !line.trim().startsWith('#')).map(line => {
   const [from, to, status, extra] = line.trim().split(/\s+/)
-  const shell = /^\/[bts]\/:shareId$/.test(from) && to === '/hosted-share.html'
+  const shell = /^\/[bts]\/:shareId$/.test(from) && to === '/hosted-share'
   const recovery = /^\/[bts]\/assets\/startup-recovery-:hash\.js$/.test(from) && to === '/hosted-share-recovery.js'
   if ((!shell && !recovery) || status !== '200' || extra) throw new Error('Unsupported acceptance asset proxy')
-  return { from: new RegExp('^' + from.replace('.', '\\.').replace(':shareId', '[^/]+').replace(':hash', '[^/]+') + '$'), to }
+  // The canonical Cloudflare rewrite target is extensionless; the fixture opens the HTML file directly
+  return { from: new RegExp('^' + from.replace('.', '\\.').replace(':shareId', '[^/]+').replace(':hash', '[^/]+') + '$'), to: shell ? to + '.html' : to }
 })
 async function asset(request) {
   const url = new URL(request.url)
