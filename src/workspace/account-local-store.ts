@@ -12,8 +12,8 @@ import { createAccountPreparationOwner, type AccountPreparationReservation } fro
 import { openAccountSource, openPreparedAccountSource, stageAccountSource } from './account-streams'
 import { LocalWorkspaceRootV3Schema, admitLocalRoot, admittedLocalReferences, type AdmittedLocalSnapshot, type CapturedLocalLifetime, type LocalStoreAdapter, type LocalRecordRef } from './local-root'
 import { localEvidenceReadAdmission, localLegacyStreamBindings, prepareLocalEvidence, readLocalEvidence } from './local-evidence'
-import type { AccountInheritedEvidencePreparation, PreparedAccountInheritedEvidence } from './account-evidence-snapshots'
-import { mergeGuestEvidence, validateGuestCurrentBodies, type CapturedGuestEvidence } from './guest-evidence'
+import type { AccountInheritedEvidence, AccountInheritedEvidencePreparation } from './account-evidence-snapshots'
+import { guestEvidenceSources, mergeGuestEvidence, validateGuestCurrentBodies, type CapturedGuestEvidence } from './guest-evidence'
 import { NATIVE_BACKUP_JSON_LIMITS, parseBoundedJson } from '../interchange/json'
 import { encodeBytes, getSodium } from '../account/crypto/sodium'
 import { maxDocumentBytes, streamOverheadBytes } from '../account/protocol'
@@ -47,7 +47,13 @@ export function resolveLocalEvidenceReuse(adapter: LocalStoreAdapter, handle: ob
 type InstalledLegacyStream = ReturnType<typeof localLegacyStreamBindings>[number]
 interface CapturedMappingEvidence {
   readonly evidence: CapturedGuestEvidence
-  prepare(): Promise<PreparedAccountInheritedEvidence & { recheckAssociationInTransaction(): Promise<void> }>
+  prepare(existingEvidence?: LocalRecordRef | AccountInheritedEvidence): Promise<{
+    readonly root: LocalRecordRef
+    readonly records: readonly CipherRecord[]
+    readonly handle: AccountInheritedEvidence
+    recheckAssociationInTransaction(): Promise<void>
+    dispose(): Promise<void>
+  }>
 }
 type CaptureMappingEvidence = (local: AdmittedLocalSnapshot, check: () => Promise<void>) => Promise<CapturedMappingEvidence | undefined>
 const mappingStores = new WeakMap<object, { database: AccountDatabase; token: ProfileToken; capture: CaptureMappingEvidence }>()
@@ -200,7 +206,7 @@ function createLocalStore(database: AccountDatabase, token: ProfileToken, reserv
     },
   }
   if (mapping) Object.freeze(adapter)
-  async function captureMappingEvidence(local: AdmittedLocalSnapshot, checkpoint: () => Promise<void>) {
+  async function captureMappingEvidence(local: AdmittedLocalSnapshot, checkpoint: () => Promise<void>): Promise<CapturedMappingEvidence | undefined> {
     admittedLocalReferences(local, adapter)
     const generation = evidenceGeneration
     const assert = () => { check(); if (generation !== evidenceGeneration) throw new Error('Installed mapping proof expired') }
@@ -230,21 +236,39 @@ function createLocalStore(database: AccountDatabase, token: ProfileToken, reserv
     let used = false
     return {
       evidence,
-      async prepare() {
+      async prepare(existingEvidence) {
         assert()
         if (used) throw new Error('Mapping evidence preparation is single-use')
         used = true
-        const { accountInheritedEvidenceCheck, createAccountInheritedEvidencePreparation } = await import('./account-evidence-snapshots')
-        const operation = createAccountInheritedEvidencePreparation(database, token)
-        try {
-          const prepared = await prepareMappingEvidence(operation, local, evidence, admission, consumed, assert, retainedPayloads)
-          const native = accountInheritedEvidenceCheck(prepared.handle, database, token)
-          return { ...prepared, async recheckAssociationInTransaction() {
+        const { accountInheritedEvidenceCheck, createAccountInheritedEvidencePreparation, openAccountInheritedEvidence } = await import('./account-evidence-snapshots')
+        const checked = (handle: AccountInheritedEvidence) => {
+          const native = accountInheritedEvidenceCheck(handle, database, token)
+          return async () => {
             assert()
             await native.recheckInTransaction(consumed.values())
             if (retainedPayloads.size && await database.preparationPayloads.where('payloadId').anyOf([...retainedPayloads]).count()) throw new Error('Installed evidence acquired a preparation owner')
             assert()
-          } }
+          }
+        }
+        if (existingEvidence && guestEvidenceSources(evidence).version === 2) {
+          // Both readers validate member identities and the bodies in each role before comparing the set
+          // Commit the recovered association against their exact installed ciphertext, including the local head
+          const borrowed = 'origin' in existingEvidence
+          const handle = borrowed ? existingEvidence : await openAccountInheritedEvidence(database, token, existingEvidence)
+          const dispose = borrowed ? async () => {} : () => handle.dispose()
+          let retained = false
+          try {
+            if (handle.origin === 'evidence-v2' && handle.setDigest === evidence.setDigest) {
+              const recheckAssociationInTransaction = checked(handle)
+              retained = true
+              return { root: handle.root, records: [], handle, recheckAssociationInTransaction, dispose }
+            }
+          } finally { if (!retained) await dispose() }
+        }
+        const operation = createAccountInheritedEvidencePreparation(database, token)
+        try {
+          const prepared = await prepareMappingEvidence(operation, local, evidence, admission, consumed, assert, retainedPayloads)
+          return { ...prepared, recheckAssociationInTransaction: checked(prepared.handle) }
         } catch (error) { await operation.abandon(); throw error }
       },
     }

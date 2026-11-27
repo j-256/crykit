@@ -10,7 +10,8 @@ import { LocalWorkspaceRootV3Schema, prepareLocalWorkspace } from './local-root'
 import { openAccountManagedRepository } from './account-managed-repository'
 import { openAccountWorkspace, prepareAccountWorkspace, prepareAccountWorkspaceWithEvidence } from './account-graph'
 import { prepareManagedAccountProjection } from './account-managed-projection'
-import { readIncrementalMappedRoot, prepareIncrementalBaseline, activateIncrementalBaseline } from './account-local-mapping'
+import { captureAccountSyncWorkspace } from './account-sync-capture'
+import { activateIncrementalMapping, prepareIncrementalMapping, readIncrementalAccountEvidence, readIncrementalMappedRoot, prepareIncrementalBaseline, activateIncrementalBaseline } from './account-local-mapping'
 import { stagePull, activatePulledState } from '../account/sync/pull'
 import { transferBudget } from '../account/sync/outbox'
 import type { SyncClient } from '../account/sync/client'
@@ -54,7 +55,7 @@ it('selects a managed pull successor and its exact mapped base in the existing r
   } finally { await projection?.dispose(); await store.dispose(); database.close(); invalidateProfile() }
 }, 30_000)
 
-it('opens previously published compact account evidence on a fresh device with the writer disabled', async () => {
+it.each(['immediate sync', 'save before sync'] as const)('opens and syncs previously published compact account evidence with the writer disabled: %s', async mode => {
   const fixture = await compactCatalogEvidenceFixture()
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)
   const store = createAccountLocalStore(database, token), operationId = accountLocalId()
@@ -88,6 +89,22 @@ it('opens previously published compact account evidence on a fresh device with t
     try { expect(snapshotMetadata(historical)).toEqual(fixture.raw) }
     finally { await disposeWorkspaceSnapshot(historical) }
     expect(await database.outbox.count()).toBe(0)
+    await projection.dispose(); projection = undefined
+    const installed = await openAccountJson(database, token, after.head, LocalWorkspaceRootV3Schema)
+    if (mode === 'save before sync') {
+      const repository = await openAccountManagedRepository(database, token, after)
+      const current = (await repository.readWorkspace()).planner.localData
+      await repository.save(createPersonalDefinition(current, { kind: 'item', name: 'First edit on this device' }), current.revision)
+      const [pending] = await database.outbox.toArray()
+      await activateIncrementalMapping(database, token, await prepareIncrementalMapping(database, token, pending!))
+    }
+    const selected = (await database.profileMeta.get('active'))!
+    const synced = await captureAccountSyncWorkspace(database, token, selected)
+    try {
+      expect(synced.inheritedEvidence).toEqual(prepared.root)
+      expect(await readIncrementalAccountEvidence(database, token, installed.inheritedEvidence)).toEqual(prepared.root)
+      if (mode === 'save before sync') expect(synced.workspace.state.planner.localData.personalDefinitions).toEqual((await (await openAccountManagedRepository(database, token, selected)).readWorkspace()).planner.localData.personalDefinitions)
+    } finally { await synced.dispose() }
   } finally {
     vi.unstubAllGlobals()
     if (backup) await disposeWorkspaceSnapshot(backup)
