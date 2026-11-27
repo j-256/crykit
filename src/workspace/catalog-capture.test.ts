@@ -341,6 +341,62 @@ it('restores a compact account archive through the public preview and activation
   } finally { vi.unstubAllGlobals(); invalidateProfile(); await database.delete() }
 })
 
+it('releases cancelled compact restore staging and fences a previously staged restore after a concurrent save', async () => {
+  vi.stubGlobal('__CRYKIT_COMPACT_CATALOG_QUALIFICATION__', true)
+  const { AccountDatabase } = await import('../persistence/account-database')
+  const { installProfile, invalidateProfile } = await import('../account/profile')
+  const { accountLocalId } = await import('./account-cache')
+  const { seedManagedWorkspace, prepareManagedSync } = await import('../persistence/managed-sync.test-helpers')
+  const { openAccountRepository } = await import('./account-repository')
+  const { createPersonalDefinition } = await import('../domain/local-data')
+  const restore = await import('./account-restore')
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)
+  const storage = () => database.transaction('r', database.tables, async () => ({
+    active: await database.profileMeta.get('active'), heads: await database.documentHeads.toArray(),
+    outbox: await database.outbox.toArray(), journal: await database.migrationJournal.toArray(),
+    sync: await database.syncState.toArray(), records: await database.encryptedRevisions.toArray(),
+    chunks: await database.stagedCipherChunks.toArray(), reserved: await database.preparationPayloads.toArray(),
+  }))
+  let snapshot: Awaited<ReturnType<typeof readWorkspaceBackup>> | undefined
+  let preview: Awaited<ReturnType<typeof restore.previewAccountWorkspaceRestore>> | undefined
+  let stage: Awaited<ReturnType<typeof restore.stageAccountWorkspaceRestore>> | undefined
+  try {
+    const destination = await fixture(), source = await captureCompactCatalogSnapshot(await fixture())
+    try { snapshot = await readWorkspaceBackup(exportWorkspaceBackup(source)) }
+    finally { await disposeWorkspaceSnapshot(source) }
+    expect(snapshot.version).toBe(3)
+    await seedManagedWorkspace(database, token, destination.state)
+    await prepareManagedSync(database, token)
+    const before = await storage()
+    preview = await restore.previewAccountWorkspaceRestore(database, token, snapshot)
+    stage = await restore.stageAccountWorkspaceRestore(preview)
+    expect(await database.stagedCipherChunks.count()).toBeGreaterThan(before.chunks.length)
+    await restore.releaseAccountWorkspaceRestoreStage(stage)
+    await expect(restore.activateAccountWorkspaceRestore(stage)).rejects.toThrow('A staged account restore is required')
+    expect(await storage()).toEqual(before)
+
+    stage = await restore.stageAccountWorkspaceRestore(preview)
+    const repository = await openAccountRepository(token)
+    const loaded = await repository.load()
+    const winner = await repository.save(createPersonalDefinition(loaded.localData, { kind: 'item', name: 'Concurrent winning definition' }), loaded.revision)
+    const during = await storage()
+    expect(during.active?.headRevision).toBe(before.active!.headRevision + 1)
+    expect(during.outbox).toHaveLength(1)
+    await expect(restore.activateAccountWorkspaceRestore(stage)).rejects.toMatchObject({ code: 'LOCAL_REVISION_CONFLICT', message: 'This account changed in another tab. Reload before saving.' })
+    expect(await storage()).toEqual(during)
+    await restore.releaseAccountWorkspaceRestoreStage(stage)
+    const after = await storage()
+    const keptPayloads = new Set(after.records.map(record => record.payloadId))
+    expect(after).toEqual({ ...during, chunks: during.chunks.filter(chunk => keptPayloads.has(chunk.payloadId)), reserved: before.reserved })
+    expect((await (await openAccountRepository(token)).load()).localData).toEqual(winner.localData)
+  } finally {
+    if (stage) await restore.releaseAccountWorkspaceRestoreStage(stage)
+    if (preview) restore.releaseAccountWorkspaceRestorePreview(preview)
+    if (snapshot) await disposeWorkspaceSnapshot(snapshot)
+    vi.unstubAllGlobals(); invalidateProfile(); await database.delete()
+  }
+})
+
 it('does not encode discarded legacy metadata while capturing compact native bodies', async () => {
   vi.stubGlobal('__CRYKIT_COMPACT_CATALOG_QUALIFICATION__', true)
   const { observeBackupJsonWork } = await import('../interchange/workspace-backup-json')
