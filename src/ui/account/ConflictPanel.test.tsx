@@ -9,6 +9,7 @@ import * as status from '../../account/sync/conflict-status'
 import type { WorkspaceConflict, WorkspaceState } from '../../workspace/documents'
 import { ConflictPanel } from './ConflictPanel'
 import { blobIdentity } from '../../workspace/blobs'
+import { inspectWorkspaceClosure } from '../../workspace/closure'
 import type { LocalDataNotification } from '../../interchange/types'
 let root: Root, container: HTMLDivElement
 beforeEach(() => { vi.spyOn(status, 'publishedSupersededConflicts').mockResolvedValue(new Set()); Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); container = document.createElement('div'); document.body.append(container); root = createRoot(container) })
@@ -52,6 +53,53 @@ it('profileReplacementCannotDisplayThePreviousAccountsLateRead', async () => {
   await act(async () => root.render(<ConflictPanel token={next} repository={{ ...repo, readWorkspace: async () => fixture.state }}/>))
   await act(async () => settle({ ...fixture.state, conflicts: [] }))
   expect(container.textContent).not.toContain('before.json')
+})
+it('renders full technical details only for the open saved versions', async () => {
+  const token = installProfile('AAAAAAAAAAAAAAAAAAAAAA', new Uint8Array(32))
+  const fixture = await editorClosureFixture()
+  const version = async (filename: string) => {
+    const root = await fixture.add({ ...fixture.file, filename }, filename)
+    const index = await fixture.add({ version: 1, kind: 'conflict-closure-page', children: [], entries: fixture.entries.map((entry, offset) => offset ? entry : { ...entry, ref: root }) }, `${filename}-index`)
+    return { version: 1 as const, root, index }
+  }
+  const pending = fixture.closure, accepted = await version('accepted.json'), updated = await version('updated.json')
+  const workspace = (cloud: typeof accepted): WorkspaceState => ({
+    ...fixture.state,
+    blobs: fixture.blobs,
+    conflicts: [{
+      version: 1, id: 'editor-technical-details', unit: { kind: 'record', privateKey: '["editor","editor-1"]' },
+      commonAncestor: { kind: 'absent' }, branches: [{ role: 'local-pending', closure: pending }, { role: 'accepted-cloud', closure: cloud }],
+      disposition: { kind: 'unresolved' },
+    }],
+  })
+  const exactDetails = async (closure: typeof accepted) => {
+    const { root, value, documents } = await inspectWorkspaceClosure(workspace(closure), closure)
+    return JSON.stringify({ key: root.key, kind: root.kind, value, documents: [...documents.values()] }, null, 2)
+  }
+  let state = workspace(accepted)
+  let notify!: () => void
+  const repo = { readWorkspace: async () => state, subscribe: (listener: (event: LocalDataNotification) => void) => { notify = () => listener({ localDataId: state.planner.localData.id, revision: state.planner.localData.revision, reason: 'sync' }); return () => {} } }
+  await act(async () => root.render(<ConflictPanel token={token} repository={repo}/>))
+  const details = () => [...container.querySelectorAll('details')]
+  const displayed = () => details().map(panel => panel.querySelector('pre')?.textContent)
+  const toggle = async (panel: HTMLDetailsElement, open: boolean) => {
+    await act(async () => { panel.open = open; panel.dispatchEvent(new Event('toggle')) })
+  }
+  expect(details().map(panel => [panel.open, panel.querySelector('summary')?.textContent])).toEqual([[false, 'Technical details'], [false, 'Technical details']])
+  expect(displayed()).toEqual([undefined, undefined])
+  await toggle(details()[1], true)
+  expect(displayed()).toEqual([undefined, await exactDetails(accepted)])
+  await toggle(details()[0], true)
+  expect(displayed()).toEqual([await exactDetails(pending), await exactDetails(accepted)])
+  state = workspace(updated)
+  await act(async () => notify())
+  expect(displayed()).toEqual([await exactDetails(pending), await exactDetails(updated)])
+  await toggle(details()[1], false)
+  expect(displayed()).toEqual([await exactDetails(pending), undefined])
+  const next = installProfile('BBBBBBBBBBBBBBBBBBBBBA', new Uint8Array(32))
+  await act(async () => root.render(<ConflictPanel token={next} repository={repo}/>))
+  expect(details().map(panel => panel.open)).toEqual([false, false])
+  expect(displayed()).toEqual([undefined, undefined])
 })
 it('sameNamedEditorAlternativesExposeTheirExactDifferentInvalidCodeUnitsBeforeChoice', async () => {
   const token = installProfile('AAAAAAAAAAAAAAAAAAAAAA', new Uint8Array(32)), fixture = await editorClosureFixture()
