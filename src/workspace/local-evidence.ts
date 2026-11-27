@@ -45,7 +45,8 @@ export function localLegacyStreamBindings(evidence: CapturedGuestEvidence, adapt
 
 // The existing strict evidence codec owns historical metadata, original body and orphan validation
 // This adapter only relocates its immutable rows into the managed transaction domain
-export async function prepareLocalEvidence(adapter: LocalStoreAdapter, operationId: string, evidence: CapturedGuestEvidence, reuseHandle?: object): Promise<LocalRecordRef> {
+export async function prepareLocalEvidence(adapter: LocalStoreAdapter, operationId: string, evidence: CapturedGuestEvidence, options: { readonly reuseHandle?: object; readonly preserveCompactAccountEvidence?: true } = {}): Promise<LocalRecordRef> {
+  const { reuseHandle } = options
   // The optional route resolves a privately issued installed-store proof, never caller assertions
   const reuse = reuseHandle && (await import('./account-local-store')).resolveLocalEvidenceReuse(adapter, reuseHandle)
   const plan = reuse && await prepareCapturedGuestEvidenceWrite(evidence, reuse.previous, reuse.check)
@@ -74,7 +75,7 @@ export async function prepareLocalEvidence(adapter: LocalStoreAdapter, operation
     rows.push(rowSchema.parse({ table, key, ref, digest, encoding: binary ? 'bytes' : 'json' }))
   } }
   if (plan) await plan.write(writer)
-  else await writeCapturedGuestEvidence(evidence, writer)
+  else await writeCapturedGuestEvidence(evidence, writer, options)
   // Keep surviving admitted rows in their original index order before appending new graph rows
   const order = new Map(reuse?.admission.index.entries.map((row, index) => [rowIdentity(row.table, row.key), index]))
   if (reuse) rows.sort((a, b) => (order.get(rowIdentity(a.table, a.key)) ?? Number.MAX_SAFE_INTEGER) - (order.get(rowIdentity(b.table, b.key)) ?? Number.MAX_SAFE_INTEGER))

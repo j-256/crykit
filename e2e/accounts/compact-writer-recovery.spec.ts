@@ -349,7 +349,8 @@ test('restores combined writer originals durably and saves with both writers off
       try {
         const device = await fresh.newPage()
         await configureDownloads(device)
-        await signIn(device, WRITER_PROOF, email)
+        await signIn(device, WRITER_OFF, email)
+        expect(await device.evaluate(() => (window as any).accountBootstrapProof.compactWriterCapabilities())).toEqual({ catalog: false, comparison: false })
         await accepted(device)
         await loadUpdateIfNeeded(device)
         const downloaded = await readArchive(await downloadBackup(device))

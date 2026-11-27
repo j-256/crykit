@@ -349,7 +349,7 @@ function createLocalStore(database: AccountDatabase, token: ProfileToken, reserv
     for (const observed of consumed) pinnedEvidence.add(observed.record.revisionId)
     const handle = Object.freeze({})
     evidenceReuses.set(handle, { adapter, previous, admission, assert, async check() { await admission.check(); await current() } })
-    try { return await prepareLocalEvidence(adapter, operationId, evidence, handle) }
+    try { return await prepareLocalEvidence(adapter, operationId, evidence, { reuseHandle: handle }) }
     finally { evidenceReuses.delete(handle) }
   }
   async function prepareActivation(operationId: string, result: { readonly head: LocalRecordRef; readonly snapshot: AdmittedLocalSnapshot }, expected: AccountFence | undefined, previous?: AdmittedLocalSnapshot, intent?: LocalRecordRef, projection?: EncryptedSyncState, legacy?: Awaited<ReturnType<typeof prepareSelectedV1Check>>, association?: EncryptedSyncState, additional?: Pick<PreparedLocalActivation, 'records' | 'intentStatus' | 'requireSettledSync'>, saved = false): Promise<PreparedLocalActivation> {
