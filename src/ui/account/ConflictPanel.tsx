@@ -20,6 +20,13 @@ const errors: Readonly<Record<string, string>> = {
   CONFLICT_DEPENDENCY_IN_USE: 'Other records still use a different pinned version. Keep this conflict until those records can be changed together.',
   CONFLICT_COPY_UNAVAILABLE: 'This record has no independent copy action. Both original versions are retained.',
 }
+
+function TechnicalDetails({ value }: { readonly value: unknown }) {
+  const [open, setOpen] = useState(false)
+  // A version can contain a full catalog closure, so defer serializing and mounting its JSON until disclosure
+  return <details onToggle={event => setOpen(event.currentTarget.open)}><summary>Technical details</summary>{open && <pre>{JSON.stringify(value, null, 2)}</pre>}</details>
+}
+
 export function ConflictPanel({ token, repository }: { readonly token: ProfileToken; readonly repository: Pick<WorkspaceRepository, 'readWorkspace' | 'subscribe'> }) {
   const [inspection, setInspection] = useState<Inspection>()
   const [error, setError] = useState('')
@@ -88,7 +95,7 @@ export function ConflictPanel({ token, repository }: { readonly token: ProfileTo
             return <div key={field.label} data-differs={differs}><dt>{field.label}{differs && <span className="conflict-difference">Differs</span>}</dt><dd>{field.value}</dd></div>
           })}</dl>}
           <ConflictFileVersion token={token} documents={value.documents} blobs={current.blobs} version={index === 0 ? 'pending' : 'accepted'}/>
-          <details><summary>Technical details</summary><pre>{JSON.stringify(value, null, 2)}</pre></details>
+          <TechnicalDetails value={value}/>
           {active && <Button tone="secondary" icon="check" disabled={busy} onClick={() => { void choose(conflict, index === 0 ? 'this' : 'other') }}>{index === 0 ? 'Use pending version' : 'Use accepted version'}</Button>}
         </section>)}</div>
         {active && copyAvailable && <div className="conflict-keep-both"><p>Keep the accepted Build and copy the pending configuration into a new Build. Both original histories remain available.</p><Button tone="secondary" icon="layers" disabled={busy} onClick={() => { void choose(conflict, 'both') }}>Keep both configurations</Button></div>}
