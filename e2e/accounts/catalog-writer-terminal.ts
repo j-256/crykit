@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 
 export interface OldSyncFailure {
   readonly failed: string
+  readonly message?: string
+  readonly frames?: readonly string[]
   readonly issues?: readonly { readonly path: unknown; readonly code: string }[]
   readonly cachedCommitResponse?: unknown
 }

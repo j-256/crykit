@@ -11,7 +11,7 @@ Requires Node.js, npm ci, OpenSSL, and pinned Playwright browsers.
 Set CRYKIT_COMPACT_WRITER_VARIANT to catalog, comparison or combined.
 Set CRYKIT_COMPACT_OLD_INPUT and CRYKIT_COMPACT_OLD_MANIFEST to absolute paths
 for the retained snapshot and its original task-7-old-manifest.json. Catalog
-modes also require CRYKIT_COMPACT_CATALOG_READER, the retained reader directory.
+modes also require CRYKIT_COMPACT_CATALOG_READER, the historical reader directory.
 Set CRYKIT_COMPACT_EVIDENCE_DIR to an absolute path outside this checkout.
 Exit: 0 successful run/list/help, 1 build/qualification/config failure,
 2 invalid arguments, 3 missing Playwright dependency.

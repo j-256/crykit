@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 
-const RUNTIME_START_TIMEOUT_MS = 120_000
+export const ACCOUNT_RUNTIME_START_TIMEOUT_MS = 120_000
 const MAX_DIAGNOSTIC_CHARACTERS = 64 * 1024
 type AccountRuntime = { origin: string; certificate?: string }
 
@@ -27,7 +27,7 @@ export async function startAccountRuntime() {
     } catch { /* Only the documented ready record is a result */ }
   })
   void exited.then(([code, signal]) => rejectReady(new Error(`Account runtime exited (${code ?? signal}): ${diagnostics}`)), rejectReady)
-  const timer = setTimeout(() => rejectReady(new Error(`Account runtime did not become ready: ${diagnostics}`)), RUNTIME_START_TIMEOUT_MS)
+  const timer = setTimeout(() => rejectReady(new Error(`Account runtime did not become ready: ${diagnostics}`)), ACCOUNT_RUNTIME_START_TIMEOUT_MS)
   const dispose = async () => {
     // Miniflare's process signal hook exits immediately with 143 before async disposal finishes
     // An owned IPC message lets the adapter await Worker cleanup and report its actual result
@@ -53,7 +53,7 @@ export const test = base.extend<{}, { accountRuntime: AccountRuntime; accountOri
     }
     const runtime = await startAccountRuntime()
     try { await use(runtime) } finally { await runtime.dispose() }
-  }, { scope: 'worker', timeout: RUNTIME_START_TIMEOUT_MS }],
+  }, { scope: 'worker', timeout: ACCOUNT_RUNTIME_START_TIMEOUT_MS }],
   accountOrigin: [async ({ accountRuntime }, use) => { await use(accountRuntime.origin) }, { scope: 'worker' }],
   baseURL: async ({ accountOrigin }, use) => { await use(accountOrigin) },
 })

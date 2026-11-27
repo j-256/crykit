@@ -202,7 +202,7 @@ const accountBootstrapProof = {
       await seedManagedWorkspace(database, token, { ...progress('account', true), editorDocuments: [fixture.file], blobs: fixture.blobs })
     } finally { database.close() }
   },
-  async stageManagedComparisonFixture() {
+  async stageManagedComparisonFixture({ compactSource = false } = {}) {
     const { managedComparisonWritesEnabled } = await import('../../src/workspace/managed-copy-comparisons')
     if (!managedComparisonWritesEnabled()) throw new Error('Synthetic comparison capability is disabled')
     const { progress, now } = await import('../../src/workspace/signin-merge.test-helpers')
@@ -213,10 +213,19 @@ const accountBootstrapProof = {
     const { IncrementalWorkspaceIntentSchema } = await import('../../src/workspace/account-mapping-origin')
     const fixture = await editorClosureFixture(), text = await fixture.add(new Uint8Array([66, 0]), 'incoming-text', 'utf16le')
     const state = { ...progress('local', false), editorDocuments: [{ ...fixture.file, filename: 'incoming.json', unfinished: { ...fixture.file.unfinished, text } }], blobs: fixture.blobs }
+    if (compactSource) {
+      const { CURRENT_CATALOG } = await import('../../src/catalog/bundled')
+      state.planner = { ...state.planner, catalogs: [CURRENT_CATALOG] }
+      // A selected library layer binds the real catalog into the Progress comparison source
+      state.libraryDefaults = { version: 1, layers: [{ catalogId: CURRENT_CATALOG.id, catalogRevisionId: CURRENT_CATALOG.revisionId, enabled: true }] }
+    }
     const token = currentProfileToken()!, database = new AccountDatabase(token.accountId)
-    const snapshot = ownWorkspaceSnapshot({ dataGeneration: state.planner.localData.dataGeneration, version: 1, snapshotId: 'managed-comparison-qualification-original', capturedAt: now, revisionVector: {}, state }, { async check() { assertActiveProfile(token) }, async dispose() {} })
+    const original = ownWorkspaceSnapshot({ dataGeneration: state.planner.localData.dataGeneration, version: 1, snapshotId: 'managed-comparison-qualification-original', capturedAt: now, revisionVector: {}, state }, { async check() { assertActiveProfile(token) }, async dispose() {} })
+    const { captureCompactCatalogSnapshot } = await import('../../src/workspace/catalog-capture')
+    const snapshot = compactSource ? await captureCompactCatalogSnapshot(original) : original
     const service = createGuestCopyService(async () => snapshot)
     try {
+      if (compactSource && snapshot.version !== 3) throw new Error('Comparison transport requires an admitted compact source')
       const preview = await service.previewSigninMerge(token)
       // Refuse incomplete synthetic setup before creating a durable copy without the intended comparisons
       const conflicts = preview.conflicts, progressMappings = preview.signin?.progressMappings ?? []
@@ -224,7 +233,8 @@ const accountBootstrapProof = {
         || !progressMappings.some(mapping => mapping.sourceKey === '["progress","play","local"]' && mapping.destinationKey === '["progress","play","account"]' && !mapping.equivalent)) throw new Error('Synthetic comparison fixture is missing its destination disagreements')
       const receipt = await service.commitGuestCopy(token, preview)
       const row = (await database.outbox.get(receipt.copyId))!
-      return { copyId: receipt.copyId, version: (await openAccountJson(database, token, row.ref, IncrementalWorkspaceIntentSchema)).version, status: row.status, conflicts, progressMappings }
+      const intent = await openAccountJson(database, token, row.ref, IncrementalWorkspaceIntentSchema)
+      return { copyId: receipt.copyId, sourceVersion: snapshot.version, version: intent.version, comparisonSidecar: intent.version === 2 ? intent.copiedComparisons : undefined, status: row.status, conflicts, progressMappings }
     } finally { await service.dispose(); await disposeWorkspaceSnapshot(snapshot); database.close() }
   },
   async comparisonStorageDigests() {
@@ -266,7 +276,7 @@ const accountBootstrapProof = {
       return await result
     } finally { worker.postMessage({ kind: 'cancel', incarnation }); worker.terminate(); database.close() }
   },
-  async managedComparisonOriginals() {
+  async managedComparisonOriginals({ archiveProof = false } = {}) {
     const { openAccountRepository } = await import('../../src/workspace/account-repository')
     const { captureWorkspaceSnapshot, openHistoricalSnapshot } = await import('../../src/workspace/snapshot')
     const { exportWorkspaceBackup, readWorkspaceBackup } = await import('../../src/interchange/workspace-backup')
@@ -280,16 +290,25 @@ const accountBootstrapProof = {
         const original = await openHistoricalSnapshot(backup, member.id)
         try {
           if (original.snapshotId !== 'managed-comparison-qualification-original') continue
-          originals.push({ id: member.id, state: { ...original.state, blobs: await Promise.all(original.state.blobs.map(async body => ({ ref: body.ref, digest: await sha256(await readBlob(body.content, body.ref.byteLength)) }))) } })
+          const planner = original.state.planner
+          // Keep compact browser evidence bounded; the archive proof separately hashes the exact metadata stream
+          const catalogs = archiveProof ? planner.catalogs.map(({ id, revisionId, checksum }) => ({ id, revisionId, checksum })) : planner.catalogs
+          originals.push({ id: member.id, state: { ...original.state, planner: { ...planner, catalogs }, blobs: await Promise.all(original.state.blobs.map(async body => ({ ref: body.ref, digest: await sha256(await readBlob(body.content, body.ref.byteLength)) }))) } })
         } finally { await disposeWorkspaceSnapshot(original) }
       }
-      const branches = await Promise.all(backup.state.conflicts.filter(conflict => conflict.disposition.kind === 'unresolved').map(async conflict => ({ key: conflict.unit.privateKey, branches: await Promise.all(conflict.branches.map(async branch => {
+      const branches = await Promise.all(backup.state.conflicts.filter(conflict => conflict.disposition.kind === 'unresolved').map(async conflict => ({ key: conflict.unit.privateKey, progressIdentity: conflict.progressIdentity, branches: await Promise.all(conflict.branches.map(async branch => {
         const inspected = await inspectWorkspaceClosure(backup.state, branch.closure)
         const value = inspected.value as unknown as { unfinished?: { text: import('../../src/workspace/documents').WorkspaceBlobRef } }
         const body = value?.unfinished && backup.state.blobs.find(body => blobIdentity(body.ref) === blobIdentity(value.unfinished!.text))
-        return { value, ...(body ? { bytes: Array.from(await readBlob(body.content, body.ref.byteLength)) } : {}) }
+        return { value, closure: branch.closure, ...(body ? { bytes: Array.from(await readBlob(body.content, body.ref.byteLength)) } : {}) }
       })) })))
-      return { originals, branches }
+      const progressCatalogBodies = await Promise.all(backup.state.conflicts.flatMap(conflict => conflict.progressIdentity?.version === 2 ? conflict.progressIdentity.catalogBodies : []).map(async binding => {
+        const retained = backup.state.blobs.find(body => blobIdentity(body.ref) === blobIdentity(binding.retained))
+        if (!retained || JSON.stringify(retained.ref) !== JSON.stringify(binding.retained)) throw new Error('Missing exact retained Progress catalog body')
+        return { binding, digest: await sha256(await readBlob(retained.content, retained.ref.byteLength)) }
+      }))
+      const archive = archiveProof ? await (await import('./signin-merge-qualification')).readQualificationEvidence(backup) : undefined
+      return { originals, branches, progressCatalogBodies, archive }
     } finally { await disposeWorkspaceSnapshot(backup); await disposeWorkspaceSnapshot(captured) }
   },
   async seedEmptyGuestControl() {
