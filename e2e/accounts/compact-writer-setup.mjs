@@ -40,6 +40,37 @@ async function buildProof(gates, base, outDir) {
   await requireQualificationAssets(outDir, proofEntrypoints)
 }
 
+async function buildCatalogFallbackReader(proof) {
+  const base = proofBase + 'catalog-fallback-reader/'
+  const entry = 'catalog-fallback-reader.html'
+  const catalog = resolve('src/catalog/bundled.ts')
+  const forbiddenPackages = new Set(['vanilla-current.json', 'vanilla-current.packed.json'].map(file => resolve('src/catalog', file)))
+  const outDir = resolve(proof, 'catalog-fallback-reader')
+  const omitCatalog = () => ({
+    name: 'qualification-omit-bundled-catalog',
+    enforce: 'pre',
+    configResolved(config) { assertBuildGates(config.define, DISABLED_GATES, base) },
+    load(id) {
+      const module = id.split('?')[0]
+      if (forbiddenPackages.has(module)) throw new Error('Catalog package loaded in the fallback-only reader')
+      // Keep the actual archive admission code and remove only the packaged catalog input
+      if (module === catalog) return `
+        export const BUNDLED_CATALOGS = Object.freeze([])
+        export const CURRENT_CATALOG = Object.freeze({ entities: Object.freeze({}) })
+        export const DEFAULT_CATALOG = CURRENT_CATALOG
+      `
+    },
+  })
+  await build({
+    configFile: false, logLevel: 'warn', root: 'e2e/accounts', base, publicDir: false,
+    define: gateDefines(DISABLED_GATES),
+    build: { outDir, emptyOutDir: true, target: 'es2022', rollupOptions: { input: resolve('e2e/accounts', entry) } },
+    worker: { format: 'es', plugins: () => [omitCatalog()] },
+    plugins: [omitCatalog()],
+  })
+  await requireQualificationAssets(outDir, [entry])
+}
+
 export default async function prepareCompactWriterQualification() {
   const options = qualificationOptions(process.env)
   const attempt = await realpath(process.env.CRYKIT_COMPACT_ATTEMPT)
@@ -52,7 +83,7 @@ export default async function prepareCompactWriterQualification() {
   buildPackageScript('build:assets', attempt)
   buildPackageScript('build:account-tests', attempt)
 
-  // One composed snapshot is shared across the run; each worker still creates its own TLS and storage
+  // One composed snapshot is shared across the run; each case still creates its own TLS and storage
   const directory = resolve(attempt, 'inputs')
   const proof = resolve(directory, 'assets/__accounts-proof')
   await mkdir(directory)
@@ -60,6 +91,7 @@ export default async function prepareCompactWriterQualification() {
   // Build gated browser bytes directly into the snapshot so ordinary prepared acceptance stays writer-disabled
   await prepareAccountInputs(directory, target => buildProof(options.gates, proofBase, target))
   await buildProof(DISABLED_GATES, writerOffBase, resolve(proof, 'writer-off'))
+  if (options.gates.catalog) await buildCatalogFallbackReader(proof)
   const baseline = await installRetainedInputs(proof, options, retained)
   await requireQualificationAssets(directory, ['assets/index.html', 'assets/_headers', 'wrangler.local.jsonc',
     ...['local', 'production', 'wasm', 'opaque-adapter'].map(name => name + '/manifest.json')])

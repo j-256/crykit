@@ -19,11 +19,17 @@ export function expectedQualificationCases(gates) {
       for (const boundary of ['before upload', 'before commit', 'after lost acknowledgment']) {
         add(CATALOG_WRITER, 'preserves compact evidence when old saved transport resumes ' + boundary)
       }
+      for (const boundary of ['before upload', 'before commit']) {
+        add(CATALOG_WRITER, 'preserves compact evidence while old live delivery is held ' + boundary)
+      }
       if (project === 'desktop') add(CATALOG_WRITER, CHROMIUM_ONLY_STARTUP)
       add(CATALOG_WRITER, 'preserves competing edits to the same native document from old and new clients')
     }
     if (gates.comparison) {
       add(COMPARISON_WRITER, 'qualifies managed comparisons against an immutable old local reader')
+      for (const boundary of ['before upload', 'before commit', 'after lost acknowledgment']) {
+        add(COMPARISON_WRITER, 'preserves managed comparisons when old saved transport resumes ' + boundary)
+      }
       add(COMPARISON_WRITER, 'publishes managed comparisons and preserves originals on an independent device')
       add(SIGNIN_ORIGINALS, 'small retained-source Merge preserves originals across devices and isolates old nested Progress refusal')
     }

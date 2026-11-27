@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { expect, test, type Page } from './test-fixture'
+import { expect, test, type Page } from './compact-writer-test-fixture'
 
 type Gates = { catalog: boolean; comparison: boolean }
 type QualificationWindow = Window & {
   accountBootstrapProof?: { compactWriterCapabilities?(): Promise<Gates> }
-  catalogReader?: { writer: boolean }
+  catalogReader?: { writer?: boolean; gates?: Gates; packaged?: readonly unknown[] }
 }
 
 async function readWriterGates(page: Page, url: string) {
@@ -43,6 +43,12 @@ test('boots immutable qualification inputs with explicit writer capabilities', a
     await page.goto('/__accounts-proof/catalog-reader/index.html')
     await page.waitForFunction(() => !!(window as QualificationWindow).catalogReader)
     expect(await page.evaluate(() => (window as QualificationWindow).catalogReader!.writer)).toBe(false)
+    await page.goto('/__accounts-proof/catalog-fallback-reader/catalog-fallback-reader.html')
+    await page.waitForFunction(() => !!(window as QualificationWindow).catalogReader)
+    expect(await page.evaluate(() => {
+      const reader = (window as QualificationWindow).catalogReader!
+      return { gates: reader.gates, packaged: reader.packaged }
+    })).toEqual({ gates: { catalog: false, comparison: false }, packaged: [] })
   }
 
   await testInfo.attach('qualification-build-readback', { body: JSON.stringify({

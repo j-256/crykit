@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 interface BodyRef {
   readonly documentId: string
   readonly revisionId: string
@@ -37,4 +39,19 @@ export function originalPublicationBodies(evidence: OriginalPublicationEvidence)
     if (required.has(ref)) throw new Error('Publication omitted required original or conflict body')
   }
   return { published: bodies.filter(body => !omitted.has(fullRef(body.ref))), omitted: bodies.filter(body => omitted.has(fullRef(body.ref))) }
+}
+
+export function assertOriginalPublicationDownload(producer: OriginalPublicationEvidence, downloaded: OriginalPublicationEvidence) {
+  const { published, omitted } = originalPublicationBodies(producer)
+  // Apply publication exemptions in one direction. Include every body and role on the fresh device
+  assert.deepEqual(downloaded.bodies, published, 'Fresh device physical body inventory differs from the published originals')
+  const before = producer.bodyRoles, after = downloaded.bodyRoles
+  const omittedRefs = new Set(omitted.map(body => fullRef(body.ref)))
+  const omit = (ref: BodyRef) => !omittedRefs.has(fullRef(ref))
+  const identities = (refs: readonly BodyRef[]) => refs.map(fullRef).sort()
+  assert.deepEqual(after.historicalMembers, before.historicalMembers, 'Fresh device historical member roles changed')
+  assert.deepEqual(identities(after.requiredRefs), identities(before.requiredRefs), 'Fresh device required body roles changed')
+  assert.deepEqual(identities(after.currentNativeRefs), identities(before.currentNativeRefs.filter(omit)), 'Fresh device current native roles changed')
+  assert.deepEqual(identities(after.publishableNativeRefs), identities(before.publishableNativeRefs), 'Fresh device publishable native roles changed')
+  assert.deepEqual(after.pendingTargets, before.pendingTargets.filter(target => omit(target.root) && omit(target.index)), 'Fresh device pending wrapper roles changed')
 }
