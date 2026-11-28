@@ -884,7 +884,7 @@ export default function App() {
       // Owned file saves can remount App; the old callback must never follow the successor implicitly
       if (!workspace.isCurrent()) throw new Error('Your file was saved in a reopened workspace. Choose Export backup again.')
       if (formDirtyRef.current || pendingCommitCountRef.current || navigation.hasOpenDraft() || workspace.fileCommandPending()) throw new Error('Finish the open form or pending file operation before creating a complete backup.')
-    })
+    }, 'latest-account')
   }, [repository, workspace, navigation])
 
   const clearWorkspaceRestore = useCallback(async () => {
