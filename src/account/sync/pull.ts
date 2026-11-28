@@ -25,8 +25,13 @@ async function saveHeads(database: AccountDatabase, token: ProfileToken, heads: 
   return stagePublicationPages(database, token, 'local-remote-heads', [...heads].map(([documentId, revisionId]) => ({ documentId, revisionId })), () => [])
 }
 export function assertPullHighWater(page: ChangePage, previous: Pick<RemoteState, 'watermark' | 'publicationEpoch'>): void {
-  if (page.groups.some((group, index) => index > 0 && group.sequence <= page.groups[index - 1].sequence)) throw new SyncError('INTEGRITY_FAILED')
+  if (page.mode === 'incremental' && page.groups.some((group, index) => index > 0 && group.sequence <= page.groups[index - 1].sequence)) throw new SyncError('INTEGRITY_FAILED')
   if (page.watermark < previous.watermark || page.publicationEpoch < previous.publicationEpoch || page.groups.some(group => group.sequence > page.watermark)) throw new SyncError('STALE_CURSOR')
+  if (page.mode === 'initial') {
+    // The server partitions one captured snapshot into batches with the same sequence
+    const documents = page.groups.flatMap(group => group.heads.map(head => head.documentId))
+    if (page.groups.some(group => group.sequence !== page.watermark) || new Set(documents).size !== documents.length) throw new SyncError('INTEGRITY_FAILED')
+  }
 }
 
 // Registration metadata is inert; only required explicit-head closure downloads can reach projection validation

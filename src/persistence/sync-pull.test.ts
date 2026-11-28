@@ -12,6 +12,7 @@ import { activatePulledState, stagePull, assertPullHighWater } from '../account/
 import { transferBudget } from '../account/sync/outbox'
 import type { SyncClient } from '../account/sync/client'
 import { SyncError } from '../account/sync/client'
+import { maxChangedHeads, type ChangePage } from '../account/protocol'
 
 let database: AccountDatabase | undefined
 afterEach(async () => { invalidateProfile(); await database?.delete() })
@@ -31,6 +32,36 @@ it('rejectsCursorRollbackAgainstHighWaterMark', () => {
   const page = { version: 1 as const, mode: 'initial' as const, watermark: 8, publicationEpoch: 2, groups: [], hasMore: false, cursor: 'opaque-cursor' }
   expect(() => assertPullHighWater(page, { watermark: 9, publicationEpoch: 2 })).toThrow('STALE_CURSOR')
   expect(() => assertPullHighWater(page, { watermark: 7, publicationEpoch: 3 })).toThrow('STALE_CURSOR')
+})
+it('admits the complete initial snapshot when multiple head groups share its watermark', async () => {
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  const { database } = await initializeNativeWorkspace(token)
+  const fence = (await database.profileMeta.get('active'))!
+  const heads = Array.from({ length: maxChangedHeads + 3 }, () => ({ documentId: accountLocalId(), revisionId: accountLocalId() }))
+  const watermark = 29
+  const mutationId = accountLocalId()
+  const groups = [heads.slice(0, maxChangedHeads), heads.slice(maxChangedHeads)]
+    .map(batch => ({ sequence: watermark, mutationId, heads: batch, revisions: [] }))
+  const page: ChangePage = { version: 1, mode: 'initial', watermark, publicationEpoch: 7, groups, hasMore: false, cursor: 'next-incremental-cursor' }
+  const client = { changes: async () => page } as unknown as SyncClient
+  const validate = vi.fn(async () => {})
+  const candidate = await stagePull(database, token, client, validate, transferBudget())
+  const expected = new Map(heads.map(({ documentId, revisionId }) => [documentId, revisionId]))
+  expect(candidate).toMatchObject({ state: { watermark, publicationEpoch: 7 }, heads: expected })
+  expect(validate).toHaveBeenCalledExactlyOnceWith(expected)
+  expect(await database.syncState.get('remote')).toBeUndefined()
+  expect(await database.profileMeta.get('active')).toEqual(fence)
+})
+it('requires initial batches to describe one snapshot and incremental mutations to advance in order', () => {
+  const watermark = 29
+  const first = { sequence: watermark, mutationId: accountLocalId(), heads: [{ documentId: accountLocalId(), revisionId: accountLocalId() }], revisions: [] }
+  const second = { ...first, heads: [{ documentId: accountLocalId(), revisionId: accountLocalId() }] }
+  const page: ChangePage = { version: 1, mode: 'initial', watermark, publicationEpoch: 7, groups: [first, second], hasMore: false, cursor: 'next-incremental-cursor' }
+  const previous = { watermark: 16, publicationEpoch: 4 }
+  expect(() => assertPullHighWater({ ...page, groups: [first, { ...second, sequence: watermark - 1 }] }, previous)).toThrow('INTEGRITY_FAILED')
+  expect(() => assertPullHighWater({ ...page, groups: [first, first] }, previous)).toThrow('INTEGRITY_FAILED')
+  expect(() => assertPullHighWater({ ...page, mode: 'incremental' }, previous)).toThrow('INTEGRITY_FAILED')
+  expect(() => assertPullHighWater({ ...page, mode: 'incremental', groups: [{ ...first, sequence: watermark - 1 }, second] }, previous)).not.toThrow()
 })
 it('pullDoesNotReplaceDirtyOrValidLocalState', async () => {
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
