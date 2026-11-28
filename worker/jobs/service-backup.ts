@@ -95,6 +95,8 @@ interface StoredReference {
 }
 const snapshotFixedReservation = 8192
 const snapshotRowReservation = 512
+const serviceBackupRetentionMs = 30 * 24 * 60 * 60 * 1000
+const expiryRetryDelayMs = 60 * 60 * 1000
 const rootPrefix = 'service-snapshots/v1/'
 function receipt(snapshotId: string, state: JobReceipt['state'], context: ServiceContext): JobReceipt {
   return { jobId: snapshotId, state, requestId: context.requestId }
@@ -118,13 +120,18 @@ function capturePolicy(value: string | undefined) {
   return recoveryPolicySchema.safeParse(parsed)
 }
 export async function serviceRecoveryStatus(context: ServiceContext) {
+  const now = context.now()
+  const cutoff = now - serviceBackupRetentionMs
+  // Expiration takes bounded cleanup steps, so status enforces the age limit independently
   const row = await context.env
     .DB!.prepare(
-      "SELECT id,created_at FROM service_snapshots WHERE state IN ('complete','reverifying') ORDER BY created_at DESC,rowid DESC LIMIT 1",
+      "SELECT created_at FROM service_snapshots WHERE state <> 'expired' AND created_at > ? AND state IN ('complete','reverifying') ORDER BY created_at DESC,rowid DESC LIMIT 1",
     )
-    .first<{ id: string; created_at: number }>()
+    .bind(cutoff)
+    .first<{ created_at: number }>()
   const latest = await context.env
-    .DB!.prepare('SELECT state,code FROM service_snapshots ORDER BY created_at DESC,rowid DESC LIMIT 1')
+    .DB!.prepare("SELECT state,code FROM service_snapshots WHERE state <> 'expired' AND created_at > ? ORDER BY created_at DESC,rowid DESC LIMIT 1")
+    .bind(cutoff)
     .first<{ state: string; code: string | null }>()
   const controlCode = await context.env
     .DB!.prepare("SELECT code FROM recovery_control WHERE id=1 AND state='open'")
@@ -140,7 +147,7 @@ export async function serviceRecoveryStatus(context: ServiceContext) {
   return {
     state: code ? 'paused' : row ? 'verified' : 'unverified',
     lastVerifiedAt: row?.created_at ?? null,
-    ageMs: row ? Math.max(0, context.now() - row.created_at) : null,
+    ageMs: row ? Math.max(0, now - row.created_at) : null,
     code,
   }
 }
@@ -502,6 +509,7 @@ export async function readSnapshotManifest(context: ServiceContext, snapshotId: 
   if (!OpaqueIdSchema.safeParse(snapshotId).success) throw new ApiFailure('INTEGRITY_FAILED')
   const locator = await context.env.LEDGER_BACKUPS?.get(`${rootPrefix}${snapshotId}`)
   if (!locator || locator.size > 1024) throw new ApiFailure('INTEGRITY_FAILED')
+  let manifest: RecoveryManifest
   try {
     const root = objectReferenceSchema.parse(JSON.parse(await locator.text()))
     if (root.size > 16 * 1024) throw new ApiFailure('INTEGRITY_FAILED')
@@ -509,7 +517,7 @@ export async function readSnapshotManifest(context: ServiceContext, snapshotId: 
       { bucket: 'backup', object_key: root.key, size: root.size, digest: root.digest },
       context,
     )
-    const manifest = manifestSchema.parse(
+    manifest = manifestSchema.parse(
       JSON.parse(
         new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(
           await openRecovery(bytes, `${snapshotId}:manifest`, context),
@@ -521,10 +529,12 @@ export async function readSnapshotManifest(context: ServiceContext, snapshotId: 
       JSON.stringify(manifest.secrets) !== JSON.stringify(await secretIdentity(context))
     )
       throw new ApiFailure('INTEGRITY_FAILED')
-    return manifest
   } catch {
     throw new ApiFailure('INTEGRITY_FAILED')
   }
+  // The timestamp is authenticated by the encrypted manifest and travels with the backup to a fresh database
+  if (manifest.createdAt <= context.now() - serviceBackupRetentionMs) throw new ApiFailure('NOT_FOUND')
+  return manifest
 }
 export async function readSnapshotLink(
   context: ServiceContext,
@@ -620,6 +630,12 @@ export async function captureServiceSnapshot(context: ServiceContext, snapshotId
   if (!OpaqueIdSchema.safeParse(snapshotId).success || !context.env.DB || !context.env.LEDGER_BACKUPS)
     throw new ApiFailure('INTEGRITY_FAILED')
   let snapshot = await snapshotRow(snapshotId, context)
+  if (
+    snapshot &&
+    (snapshot.created_at <= context.now() - serviceBackupRetentionMs || snapshot.state === 'expiring' || snapshot.state === 'expired')
+  ) {
+    return receipt(snapshotId, 'waiting', context)
+  }
   try {
     if (!snapshot) await capture(context, snapshotId)
     else if (snapshot.state === 'pages') await page(snapshot, context)
@@ -654,6 +670,34 @@ export async function captureServiceSnapshot(context: ServiceContext, snapshotId
     throw error
   }
 }
+
+export async function expireDueServiceSnapshot(context: ServiceContext): Promise<void> {
+  // Process a single durable step under the existing cleanup lease and skip expired tombstones
+  const db = context.env.DB!
+  const now = context.now()
+  const snapshotId = await db
+    .prepare("SELECT id FROM service_snapshots WHERE state <> 'expired' AND created_at <= ? AND expiry_retry_at <= ? ORDER BY created_at LIMIT 1")
+    .bind(now - serviceBackupRetentionMs, now)
+    .first<string>('id')
+  if (!snapshotId) return
+  try {
+    await expireServiceSnapshot(context, snapshotId)
+  } catch (error) {
+    context.emit({
+      operation: 'service-backup',
+      stage: 'expire',
+      jobId: snapshotId,
+      code: error instanceof ApiFailure ? error.code : 'RETRY_PENDING',
+    })
+    // Keep unsafe fences charged and give the next due snapshot a chance to advance
+    await db
+      .prepare("UPDATE service_snapshots SET expiry_retry_at=? WHERE id=? AND state <> 'expired'")
+      .bind(context.now() + expiryRetryDelayMs, snapshotId)
+      .run()
+    throw error
+  }
+}
+
 // Expiration claims references before fencing, so a simultaneous dedup claimant wins or loses atomically
 export async function expireServiceSnapshot(context: ServiceContext, snapshotId: string): Promise<boolean> {
   const db = context.env.DB!,

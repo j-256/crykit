@@ -393,6 +393,106 @@ it('deduplicates retained immutable ciphertext and preserves references across e
     await f.db.prepare("SELECT state FROM service_backup_objects WHERE identity LIKE 'cipher:%'").first('state'),
   ).toBe('ready')
 }, 90_000)
+
+const backupDayMs = 24 * 60 * 60 * 1000
+
+it('does not report or restore the only verified snapshot at the 30-day cutoff', async () => {
+  const f = await fixture(),
+    source = context(f)
+  await initializeRevocationLedger(source)
+  const snapshot = await capture(f)
+  const { c: target } = await staged(f)
+  let now = source.now() + 30 * backupDayMs - 1
+  const aged = { ...source, now: () => now }
+  const agedTarget = { ...target, now: () => now }
+  expect(await serviceRecoveryStatus(aged)).toMatchObject({ state: 'verified', lastVerifiedAt: source.now() })
+  await restoreServiceSnapshot(agedTarget, snapshot)
+  now++
+  expect(await serviceRecoveryStatus(aged)).toMatchObject({ state: 'unverified', lastVerifiedAt: null, ageMs: null })
+  await expect(readSnapshotManifest(aged, snapshot)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  await expect(restoreServiceSnapshot(agedTarget, snapshot)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  await expect(verifyServiceSnapshot(aged, snapshot)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  expect(await agedTarget.env.DB!.prepare('SELECT state FROM recovery_control').first('state')).toBe('restoring')
+  f.advance(30 * backupDayMs)
+  expect((await f.captureStep(snapshot)).receipt.state).toBe('waiting')
+  await f.runJobs()
+  expect(await f.db.prepare('SELECT state FROM service_snapshots WHERE id=?').bind(snapshot).first('state')).toBe(
+    'expiring',
+  )
+}, 90_000)
+
+it('scheduled expiry fences the due backup while a younger recovery point stays verified', async () => {
+  const f = await fixture(),
+    source = context(f)
+  await initializeRevocationLedger(source)
+  const due = await capture(f)
+  const oldManifest = await f.db
+    .prepare(
+      "SELECT object_id FROM service_snapshot_objects WHERE snapshot_id=? AND kind='manifest'",
+    )
+    .bind(due)
+    .first<string>('object_id')
+  expect(oldManifest).toBeTruthy()
+  f.advance(backupDayMs)
+  const retained = await capture(f)
+  f.advance(29 * backupDayMs - 1)
+  const tick = async () => {
+    expect((await f.request('/__accounts/scheduled', { method: 'POST' })).status).toBe(200)
+  }
+  const state = (id: string) => f.db.prepare('SELECT state FROM service_snapshots WHERE id=?').bind(id).first('state')
+  await tick()
+  expect(await state(due)).toBe('complete')
+  f.advance(1)
+  await tick()
+  expect(await state(due)).toBe('expiring')
+  for (let step = 0; step < 48 && (await state(due)) !== 'expired'; step++) {
+    f.advance(5 * 60 * 1000)
+    await tick()
+  }
+  expect(await state(due)).toBe('expired')
+  expect(
+    await f.db.prepare('SELECT state,released FROM service_backup_objects WHERE id=?').bind(oldManifest).first(),
+  ).toEqual({ state: 'closed', released: 1 })
+  expect(
+    await f.db.prepare('SELECT COUNT(*) AS n FROM service_snapshot_objects WHERE snapshot_id=?').bind(due).first('n'),
+  ).toBe(0)
+  expect(await state(retained)).toBe('complete')
+  const after = { ...source, now: () => source.now() + 30 * backupDayMs }
+  expect(await serviceRecoveryStatus(after)).toMatchObject({
+    state: 'verified',
+    lastVerifiedAt: source.now() + backupDayMs,
+  })
+}, 90_000)
+
+it('a failed expiration leaves the snapshot charged and lets later due backups advance', async () => {
+  const f = await fixture(),
+    source = context(f)
+  await initializeRevocationLedger(source)
+  const unsafe = await capture(f)
+  f.advance(1)
+  const next = await capture(f)
+  await f.db
+    .prepare("UPDATE service_backup_objects SET state='unsafe' WHERE id=(SELECT object_id FROM service_snapshot_objects WHERE snapshot_id=? ORDER BY ordinal LIMIT 1)")
+    .bind(unsafe)
+    .run()
+  f.advance(30 * backupDayMs)
+  await f.runJobs()
+  const state = (id: string) => f.db.prepare('SELECT state FROM service_snapshots WHERE id=?').bind(id).first('state')
+  expect(await state(unsafe)).toBe('expiring')
+  f.advance(5 * 60 * 1000)
+  await f.runJobs()
+  expect(await state(next)).toBe('expiring')
+  const unreleased = await f.db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM service_backup_objects o
+       JOIN service_snapshot_objects s ON s.object_id=o.id
+       WHERE s.snapshot_id=? AND o.state='unsafe' AND o.released=0`,
+    )
+    .bind(unsafe)
+    .first('n')
+  expect(unreleased).toBe(1)
+}, 90_000)
+
 it('rolls guarded metadata capture and pins back on a real SQL failure', async () => {
   const f = await fixture(),
     c = context(f),
