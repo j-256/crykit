@@ -17,7 +17,7 @@ import { admitLocalRoot, prepareLocalWorkspace, captureManagedPlannerInput, type
 import { memoryBlob } from './blobs'
 import { checkLocalEvidenceRoot } from './local-evidence'
 import { readManagedSources, readManagedModSource } from './managed-planner-read'
-import { registerWorkspaceCapture } from './snapshot'
+import { disposeWorkspaceSnapshot, registerWorkspaceCapture } from './snapshot'
 import { captureManagedAccountSnapshot } from './account-managed-snapshot'
 import { nowTimestamp, randomId } from '../interchange/util'
 import { changedLocalDataWithSharedUnits, changedLocalData, historyEntry, validateLocalDataForStorage, previewImport, prepareModCatalogs } from '../persistence/local-data'
@@ -208,7 +208,25 @@ export async function openAccountManagedRepository(database: AccountDatabase, to
         return () => { listeners.delete(listener); if (!listeners.size) stopHints() }
       },
     }
-    registerWorkspaceCapture(repository, async () => { await assertCurrent(); return captureManagedAccountSnapshot(database, token, captured) })
+    registerWorkspaceCapture(repository, async source => {
+      if (source === 'selected') {
+        await assertCurrent()
+        return captureManagedAccountSnapshot(database, token, captured)
+      }
+      // An explicit backup may start at a newer saved head for this workspace after sync updates the active fence
+      // The snapshot still checks that exact fence during capture and streaming
+      assertActiveProfile(token)
+      const plannerId = snapshot.state.planner.localData.id
+      const changed = () => new WorkspaceError('LOCAL_REVISION_CONFLICT', 'The selected account workspace changed. Reopen it to export a backup.')
+      const latest = await database.profileMeta.get('active')
+      if (!latest || retired) throw changed()
+      const backup = await captureManagedAccountSnapshot(database, token, latest)
+      if (retired || backup.state.planner.localData.id !== plannerId) {
+        await disposeWorkspaceSnapshot(backup)
+        throw changed()
+      }
+      return backup
+    })
     registerOwnedFileCommitter(repository, async (before, next, command) => withAccountForeground(token, async () => {
       const prior = snapshot, predecessor = captured
       let prepared: Awaited<ReturnType<typeof prepareLocalWorkspace>> | undefined, failure: unknown

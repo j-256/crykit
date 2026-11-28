@@ -1,5 +1,5 @@
 import { captureProfileEpoch, currentProfileToken, trackProfileUrl } from '../account/profile'
-import type { WorkspaceSnapshot } from '../workspace/snapshot'
+import type { WorkspaceCaptureSource, WorkspaceSnapshot } from '../workspace/snapshot'
 import type { WorkspaceRepository } from '../workspace/repository'
 import { markWorkspaceBackup, WORKSPACE_BACKUP_PHASE } from '../diagnostics/workspace-backup'
 
@@ -54,7 +54,7 @@ export async function downloadWorkspaceBackup(snapshot: WorkspaceSnapshot, desti
     }
   } catch (error) { await sink?.abort(error).catch(() => {}); throw error }
 }
-export async function downloadCapturedWorkspace(repository: WorkspaceRepository, flush: () => Promise<void> = async () => {}): Promise<void> {
+export async function downloadCapturedWorkspace(repository: WorkspaceRepository, flush: () => Promise<void> = async () => {}, source: WorkspaceCaptureSource = 'selected'): Promise<void> {
   markWorkspaceBackup(WORKSPACE_BACKUP_PHASE.requested)
   const profile = captureProfileEpoch()
   const destination = requestWorkspaceDownload()
@@ -66,7 +66,7 @@ export async function downloadCapturedWorkspace(repository: WorkspaceRepository,
     await flush(); profile.assertCurrent()
     markWorkspaceBackup(WORKSPACE_BACKUP_PHASE.flushed)
     snapshots = await import('../workspace/snapshot'); profile.assertCurrent()
-    snapshot = await snapshots.captureWorkspaceSnapshot(repository); profile.assertCurrent()
+    snapshot = await snapshots.captureWorkspaceSnapshot(repository, source); profile.assertCurrent()
     markWorkspaceBackup(WORKSPACE_BACKUP_PHASE.captured)
     await downloadWorkspaceBackup(snapshot, Promise.resolve(sink))
   } catch (error) { markWorkspaceBackup(WORKSPACE_BACKUP_PHASE.failed); await sink?.abort(error).catch(() => {}); throw error }

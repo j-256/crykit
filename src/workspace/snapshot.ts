@@ -52,8 +52,9 @@ export function projectWorkspaceSnapshotV1(snapshot: WorkspaceSnapshot): Workspa
 }
 export interface SnapshotOwner { check(): Promise<void>; dispose(): Promise<void> }
 const owners = new WeakMap<WorkspaceSnapshot, SnapshotOwner>()
-const captures = new WeakMap<WorkspaceRepository, () => Promise<WorkspaceSnapshot>>()
-export function registerWorkspaceCapture(repository: WorkspaceRepository, capture: () => Promise<WorkspaceSnapshot>): void { captures.set(repository, capture) }
+export type WorkspaceCaptureSource = 'selected' | 'latest-account'
+const captures = new WeakMap<WorkspaceRepository, (source: WorkspaceCaptureSource) => Promise<WorkspaceSnapshot>>()
+export function registerWorkspaceCapture(repository: WorkspaceRepository, capture: (source: WorkspaceCaptureSource) => Promise<WorkspaceSnapshot>): void { captures.set(repository, capture) }
 export function ownWorkspaceSnapshot<T extends WorkspaceSnapshot>(snapshot: T, owner: SnapshotOwner): T
 export function ownWorkspaceSnapshot(snapshot: WorkspaceSnapshot, owner: SnapshotOwner): WorkspaceSnapshot {
   // Clone only portable metadata: repository-owned objects and lazy capability internals stay untouched
@@ -76,10 +77,10 @@ export async function assertOwnedWorkspaceSnapshot(snapshot: WorkspaceSnapshot):
 }
 export async function assertWorkspaceSnapshotCurrent(snapshot: WorkspaceSnapshot): Promise<void> { await owners.get(snapshot)?.check() }
 export async function disposeWorkspaceSnapshot(snapshot: WorkspaceSnapshot): Promise<void> { await owners.get(snapshot)?.dispose() }
-export async function captureWorkspaceSnapshot(repository: WorkspaceRepository): Promise<WorkspaceSnapshot> {
+export async function captureWorkspaceSnapshot(repository: WorkspaceRepository, source: WorkspaceCaptureSource = 'selected'): Promise<WorkspaceSnapshot> {
   const capture = captures.get(repository)
   if (!capture) throw new WorkspaceBackupError('BACKUP_INVALID', 'A complete captured workspace is unavailable. Keep this workspace open and retry.')
-  return capture()
+  return capture(source)
 }
 export function snapshotMetadata(snapshot: WorkspaceSnapshotV1): import('../interchange/workspace-backup-evidence').SnapshotMetadataV1
 export function snapshotMetadata(snapshot: WorkspaceSnapshotV2): import('../interchange/workspace-backup-evidence').SnapshotMetadataV2
