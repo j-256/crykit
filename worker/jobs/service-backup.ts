@@ -110,7 +110,7 @@ function owner(snapshot: Snapshot) {
 async function snapshotRow(id: string, context: ServiceContext) {
   return context.env.DB!.prepare('SELECT * FROM service_snapshots WHERE id=?').bind(id).first<Snapshot>()
 }
-function capturePolicy(value: string | undefined) {
+export function capturePolicy(value: string | undefined) {
   let parsed: unknown
   try {
     parsed = value ? JSON.parse(value) : null
@@ -119,6 +119,12 @@ function capturePolicy(value: string | undefined) {
   }
   return recoveryPolicySchema.safeParse(parsed)
 }
+
+// Both the scheduler's readiness probe and the atomic capture guard use the same source admission rules
+export const backupSourceReadySql = `NOT EXISTS(SELECT 1 FROM storage_generations WHERE state NOT IN ('ready','closed'))
+  AND NOT EXISTS(SELECT 1 FROM upload_chunks c JOIN storage_generations g ON g.id=c.generation WHERE g.state='ready' AND c.state<>'ready')
+  AND NOT EXISTS(SELECT 1 FROM accounts WHERE access='deleting')
+  AND NOT EXISTS(SELECT 1 FROM admin_revocations WHERE acknowledged=0)`
 export async function serviceRecoveryStatus(context: ServiceContext) {
   const now = context.now()
   const cutoff = now - serviceBackupRetentionMs
@@ -230,7 +236,7 @@ async function capture(context: ServiceContext, id: string): Promise<void> {
     ...recoveryCapacityStatements(context, id),
   )
   const guard = {
-    sql: `SELECT ${activeRecoveryService} AND NOT EXISTS(SELECT 1 FROM service_snapshots WHERE id=?) AND (SELECT SUM(rows) FROM recovery_source_stats)<=? AND (SELECT SUM(bytes) FROM recovery_source_stats)<=? AND (SELECT MAX(max_row_bytes) FROM recovery_source_stats)<=? AND (SELECT edges FROM quota_counters WHERE scope='global')<=? AND (SELECT SUM(rows) FROM recovery_source_stats)+(SELECT edges FROM quota_counters WHERE scope='global')<=? AND ?+(SELECT SUM(bytes)*6+SUM(rows)*? FROM recovery_source_stats)<=? AND (SELECT payload_bytes+reserved_metadata+metadata_bytes FROM quota_counters WHERE scope='global')+?+(SELECT SUM(bytes)*6+SUM(rows)*? FROM recovery_source_stats)<=${recoveryCapacitySql} AND NOT EXISTS(SELECT 1 FROM storage_generations WHERE state NOT IN ('ready','closed')) AND NOT EXISTS(SELECT 1 FROM upload_chunks c JOIN storage_generations g ON g.id=c.generation WHERE g.state='ready' AND c.state<>'ready') AND NOT EXISTS(SELECT 1 FROM accounts WHERE access='deleting') AND NOT EXISTS(SELECT 1 FROM admin_revocations WHERE acknowledged=0)`,
+    sql: `SELECT ${activeRecoveryService} AND NOT EXISTS(SELECT 1 FROM service_snapshots WHERE id=?) AND (SELECT SUM(rows) FROM recovery_source_stats)<=? AND (SELECT SUM(bytes) FROM recovery_source_stats)<=? AND (SELECT MAX(max_row_bytes) FROM recovery_source_stats)<=? AND (SELECT edges FROM quota_counters WHERE scope='global')<=? AND (SELECT SUM(rows) FROM recovery_source_stats)+(SELECT edges FROM quota_counters WHERE scope='global')<=? AND ?+(SELECT SUM(bytes)*6+SUM(rows)*? FROM recovery_source_stats)<=? AND (SELECT payload_bytes+reserved_metadata+metadata_bytes FROM quota_counters WHERE scope='global')+?+(SELECT SUM(bytes)*6+SUM(rows)*? FROM recovery_source_stats)<=${recoveryCapacitySql} AND ${backupSourceReadySql}`,
     bindings: [
       id,
       limits.maxRows,
