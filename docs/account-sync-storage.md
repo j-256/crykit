@@ -100,7 +100,7 @@ An interrupted unaccepted command can retain locally recorded upload readiness a
 
 An initial scan inserts its lease and captures sequence and publication epoch in one guarded database observation. Indexed first-publication membership and immutable head history reconstruct heads at that watermark, including heads replaced during pagination. Missing historical membership fails with `STALE_CURSOR`. Archived dependencies are resolved by exact revision reads. The signed account-scoped cursor expires after 30 minutes; its lease prevents cleanup during the scan. Expired leases are reclaimed in bounded maintenance work.
 
-Change limits accept integers from 1 through 100 and default to 100. Initial synthetic groups honor the target. Incremental command groups remain indivisible: the first group can exceed a smaller target, up to its 32-unit command bound, and is then returned alone. The hard page maximum is 100 units, counted as the greater of revision and head counts per group. A continuation retains the same watermark and epoch until it has consumed that captured range.
+Change limits accept integers from 1 through 100 and default to 100. Initial groups partition the captured heads into batches that share the snapshot sequence. The client validates them as one snapshot, including distinct document heads within a page. Incremental command groups advance in sequence and remain indivisible. The first incremental group can exceed a smaller target, up to its 32-unit command bound, and is then returned alone. The hard page maximum is 100 units, counted as the greater of revision and head counts per group. A continuation retains the same watermark and epoch until it has consumed that captured range.
 
 ## Accepted physical transitions
 
