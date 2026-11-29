@@ -44,6 +44,9 @@ export async function ensureRemoteClosure(database: AccountDatabase, token: Prof
 const CLOSURE_READ_WINDOW = 32
 const CLOSURE_KEY_WINDOW = 128
 const DISCOVERY_WINDOW_ROOTS = 4
+const DISCOVERY_LOOKAHEAD_ROOTS = DISCOVERY_WINDOW_ROOTS * 2
+const MIN_PARALLEL_DISCOVERY_CHUNKS = DISCOVERY_LOOKAHEAD_ROOTS + DISCOVERY_WINDOW_ROOTS
+const SPECULATIVE_DISCOVERY_TIMEOUT_MS = 1_000
 // A useful exact window must amortize its extra query and response validation
 const MIN_EXACT_WINDOW_PARTS = 3
 type ClosureVisit = { readonly ref: CipherRef; readonly payload: boolean }
@@ -143,21 +146,40 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
   // Partial-budget traversals confer no reusable completeness; a resumed operation starts with an empty set
   const completed = new Set<string>()
   let discovered: ReadonlyMap<string, RevisionWindowEntry> = new Map()
+  let ahead: ReadonlyMap<string, RevisionWindowEntry> | null = null
   let exact: ReadonlyMap<string, RevisionWindowEntry> = new Map()
-  const readWindow = async (request: RevisionWindowRequest) => {
-    const batch = await client.revisionWindow(request)
+  const accountForWindow = (request: RevisionWindowRequest, batch: ReadonlyMap<string, RevisionWindowEntry> | null) => {
     assertActiveProfile(token)
-    if (!batch?.size) return
+    if (!batch?.size) return null
     const parts = [...batch.values()].reduce((total, entry) => total + entry.chunks.size, 0)
     if (batch.size > request.descriptors || parts > request.chunks) throw new SyncError('INTEGRITY_FAILED')
     budget.metadataRemaining -= batch.size
     budget.remaining -= parts
-    if (request.kind === 'exact') exact = batch
-    else discovered = batch
+    return batch
   }
+  const readWindow = async (request: RevisionWindowRequest) => {
+    const batch = accountForWindow(request, await client.revisionWindow(request))
+    if (!batch) return
+    if (request.kind === 'exact') exact = batch
+    else { discovered = batch; ahead = null }
+  }
+  const readParallelDiscovery = async (request: RevisionWindowRequest) => {
+    const laterChunks = Math.floor(request.chunks / 3), laterDescriptors = Math.floor(request.descriptors / 3)
+    const first = { ...request, roots: request.roots.slice(0, DISCOVERY_WINDOW_ROOTS), descriptors: request.descriptors - laterDescriptors, chunks: request.chunks - laterChunks }
+    const later = { ...request, roots: request.roots.slice(DISCOVERY_WINDOW_ROOTS), descriptors: laterDescriptors, chunks: laterChunks }
+    // Both requests share one allowance. Later roots can reduce latency but cannot publish or raise an error before demand
+    const [current, speculative] = await Promise.allSettled([client.revisionWindow(first), client.revisionWindow(later, SPECULATIVE_DISCOVERY_TIMEOUT_MS)])
+    assertActiveProfile(token)
+    if (current.status === 'rejected') throw current.reason
+    const primary = accountForWindow(first, current.value)
+    const lookahead = speculative.status === 'fulfilled' ? accountForWindow(later, speculative.value) : null
+    if (primary) { discovered = primary; ahead = lookahead }
+    else if (lookahead) ahead = lookahead
+  }
+  const discoveryEntry = (revisionId: string) => discovered.get(revisionId) ?? ahead?.get(revisionId)
   const prefetchedPart = (record: CipherRecord, chunk: RevisionDescriptor['chunks'][number]) => {
-    for (const batch of [exact, discovered]) {
-      const entry = batch.get(record.revisionId)
+    for (const batch of [exact, discovered, ahead]) {
+      const entry = batch?.get(record.revisionId)
       if (entry?.descriptor.documentId === record.descriptor.documentId && entry.descriptor.chunks[chunk.index]?.cipherDigest === chunk.cipherDigest) {
         const part = entry.chunks.get(chunk.index)
         if (part) return part
@@ -194,21 +216,23 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
       const local = window.get(id)!
       if (local.error !== undefined) throw local.error
       let record = local.record
-      if (!record && !discovered.has(ref.revisionId) && budget.metadataRemaining > 1 && (!payload || budget.remaining > 0) && typeof client.revisionWindow === 'function') {
+      if (!record && !discoveryEntry(ref.revisionId) && budget.metadataRemaining > 1 && (!payload || budget.remaining > 0) && typeof client.revisionWindow === 'function') {
         const roots = [{ ...ref, payload }], revisions = new Set([ref.revisionId])
-        for (let index = pending.length - 1; index >= 0 && roots.length < DISCOVERY_WINDOW_ROOTS; index--) {
+        const descriptors = Math.min(budget.metadataRemaining - 1, maxRevisionWindowDescriptors)
+        const chunks = Math.min(budget.remaining, maxRevisionWindowChunks)
+        const rootLimit = chunks >= MIN_PARALLEL_DISCOVERY_CHUNKS && descriptors >= DISCOVERY_LOOKAHEAD_ROOTS * 2 ? DISCOVERY_LOOKAHEAD_ROOTS : DISCOVERY_WINDOW_ROOTS
+        for (let index = pending.length - 1; index >= 0 && roots.length < rootLimit; index--) {
           const candidate = pending[index], key = visitIdentity(candidate), cached = window.get(key)
-          if (revisions.has(candidate.ref.revisionId) || seen.has(key) || completed.has(key) || !cached || cached.record || cached.error !== undefined || discovered.has(candidate.ref.revisionId)) continue
+          if (revisions.has(candidate.ref.revisionId) || seen.has(key) || completed.has(key) || !cached || cached.record || cached.error !== undefined || discoveryEntry(candidate.ref.revisionId)) continue
           roots.push({ ...candidate.ref, payload: candidate.payload })
           revisions.add(candidate.ref.revisionId)
         }
-        // Reserve one metadata read for the exact fallback if the response omits the demanded descriptor
-        const descriptors = Math.min(budget.metadataRemaining - 1, maxRevisionWindowDescriptors)
-        const chunks = Math.min(budget.remaining, maxRevisionWindowChunks)
-        await readWindow({ version: 1, roots, descriptors, chunks })
+        const request = { version: 1 as const, roots, descriptors, chunks }
+        if (roots.length === DISCOVERY_LOOKAHEAD_ROOTS) await readParallelDiscovery(request)
+        else await readWindow({ ...request, roots: roots.slice(0, DISCOVERY_WINDOW_ROOTS) })
       }
       // The response cache is only a source of bytes. The demanded walk still owns staging and order
-      const prefetched = discovered.get(ref.revisionId)
+      const prefetched = discoveryEntry(ref.revisionId)
       if (!record) {
         if (!prefetched && budget.metadataRemaining === 0) { assertActiveProfile(token); return false }
         if (!prefetched) budget.metadataRemaining--
