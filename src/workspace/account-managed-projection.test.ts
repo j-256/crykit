@@ -20,7 +20,7 @@ import { ownWorkspaceSnapshot, disposeWorkspaceSnapshot, captureWorkspaceSnapsho
 import { guestEvidenceFromFrozenCurrent } from './guest-evidence'
 import { prepareLocalEvidence } from './local-evidence'
 import { previewAccountWorkspaceRestore, stageAccountWorkspaceRestore, activateAccountWorkspaceRestore, releaseAccountWorkspaceRestoreStage } from './account-restore'
-import { blobIdentity, readBlob } from './blobs'
+import { blobIdentity, hashBlob, memoryBlob, readBlob } from './blobs'
 import { compactCatalogEvidenceFixture } from './catalog-evidence.test-helpers'
 import { createAccountInheritedEvidencePreparation } from './account-evidence-snapshots'
 import { capturedBackupEvidence, inheritWorkspaceSnapshot, registerCatalogBackupEvidence } from '../interchange/workspace-backup-evidence'
@@ -56,13 +56,13 @@ it('selects a managed pull successor and its exact mapped base in the existing r
 }, 30_000)
 
 it.each(['immediate sync', 'save before sync'] as const)('opens and syncs previously published compact account evidence with the writer disabled: %s', async mode => {
-  const fixture = await compactCatalogEvidenceFixture()
+  const fixture = await compactCatalogEvidenceFixture(true)
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)
   const store = createAccountLocalStore(database, token), operationId = accountLocalId()
   const evidence = createAccountInheritedEvidencePreparation(database, token)
   const catalogBodies = [{ ref: fixture.ref, content: fixture.content }]
-  const compact = await readCompactSnapshot(fixture.raw, [], catalogBodies, { async check() {}, async dispose() {} })
-  registerCatalogBackupEvidence(compact, { current: fixture.metadata, historical: new Map(), blobs: [], catalogBodies })
+  const compact = await readCompactSnapshot(fixture.raw, catalogBodies, catalogBodies, { async check() {}, async dispose() {} })
+  registerCatalogBackupEvidence(compact, { current: fixture.metadata, historical: new Map(), blobs: catalogBodies, catalogBodies })
   const archive = await inheritWorkspaceSnapshot(compact, [compact])
   let projection: Awaited<ReturnType<typeof prepareManagedAccountProjection>> | undefined
   let backup: Awaited<ReturnType<typeof captureWorkspaceSnapshot>> | undefined
@@ -76,20 +76,45 @@ it.each(['immediate sync', 'save before sync'] as const)('opens and syncs previo
     const native = await prepareAccountWorkspaceWithEvidence(database, token, compact.state, prepared)
     vi.stubGlobal('__CRYKIT_COMPACT_CATALOG_QUALIFICATION__', false)
 
-    const snapshots = await import('./snapshot')
+    if (mode === 'immediate sync') {
+      const content = memoryBlob(new Uint8Array(fixture.ref.byteLength))
+      const badBody = { ref: { ...fixture.ref, sha256: await hashBlob(content) }, content }
+      const opened = { ...native.opened, state: { ...native.opened.state, blobs: [badBody] } }
+      await expect(prepareManagedAccountProjection(database, token, before, { ...native, opened })).rejects.toThrow('Contradictory shared backup body')
+      expect(await database.profileMeta.get('active')).toEqual(before)
+    }
+
+    const snapshots = await import('./snapshot'), portable = await import('../interchange/workspace-backup-evidence')
     const reopenHistorical = vi.spyOn(snapshots, 'openHistoricalSnapshot')
+    const joinPortable = vi.spyOn(portable, 'joinWorkspaceSnapshotEvidence')
     try {
       projection = await prepareManagedAccountProjection(database, token, before, native)
       expect(reopenHistorical).not.toHaveBeenCalled()
-    } finally { reopenHistorical.mockRestore() }
+      expect(joinPortable).not.toHaveBeenCalled()
+    } finally { reopenHistorical.mockRestore(); joinPortable.mockRestore() }
+    if (mode === 'immediate sync') {
+      const root = prepared.records.find(record => record.revisionId === prepared.root.revisionId)!
+      const chunkKey: [string, number] = [root.payloadId, 0]
+      const original = (await database.stagedCipherChunks.get(chunkKey))!
+      const damaged = original.bytes.slice()
+      damaged[0] ^= 1
+      await database.stagedCipherChunks.put({ ...original, bytes: damaged })
+      try {
+        await expect(activateLocalAccountCommit(database, token, projection.prepared)).rejects.toThrow('Account evidence ciphertext changed')
+        expect(await database.profileMeta.get('active')).toEqual(before)
+        expect(await database.encryptedRevisions.get(projection.prepared.head.revisionId)).toBeUndefined()
+      } finally { await database.stagedCipherChunks.put(original) }
+    }
     const after = await activateLocalAccountCommit(database, token, projection.prepared)
     backup = await captureWorkspaceSnapshot(await openAccountManagedRepository(database, token, after))
     expect(backup.state.planner.catalogs).toEqual([fixture.catalog])
     if (backup.version !== 3) throw new Error('The compact historical originals were lost')
     expect(backup.historicalEvidence?.snapshots).toContainEqual({ format: 'compact-v2', id: fixture.id })
-    const retained = capturedBackupEvidence(backup).catalogBodies?.find(body => blobIdentity(body.ref) === blobIdentity(fixture.ref))
-    expect(retained?.ref).toEqual(fixture.ref)
-    expect(await readBlob(retained!.content, fixture.ref.byteLength)).toEqual(await readBlob(fixture.content, fixture.ref.byteLength))
+    const { blobs, catalogBodies: retainedCatalogs } = capturedBackupEvidence(backup)
+    for (const retained of [blobs, retainedCatalogs].map(values => values?.find(body => blobIdentity(body.ref) === blobIdentity(fixture.ref)))) {
+      expect(retained?.ref).toEqual(fixture.ref)
+      expect(await readBlob(retained!.content, fixture.ref.byteLength)).toEqual(await readBlob(fixture.content, fixture.ref.byteLength))
+    }
     const historical = await openHistoricalSnapshot(backup, fixture.id)
     try { expect(snapshotMetadata(historical)).toEqual(fixture.raw) }
     finally { await disposeWorkspaceSnapshot(historical) }

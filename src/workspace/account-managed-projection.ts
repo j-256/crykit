@@ -8,7 +8,7 @@ import { createAccountLocalStore } from './account-local-store'
 import { admitLocalRoot, prepareLocalWorkspace } from './local-root'
 import { checkLocalEvidenceRoot, readLocalEvidence, prepareLocalEvidence } from './local-evidence'
 import { accountInheritedSources, assertAccountInheritedEvidenceOwner, openAccountInheritedEvidence } from './account-evidence-snapshots'
-import { guestEvidenceFromSnapshot, emptyPlannerEvidence } from './guest-evidence'
+import { guestEvidenceFromAccountProjection, guestEvidenceFromSnapshot, emptyPlannerEvidence, type CapturedGuestEvidence } from './guest-evidence'
 import { joinWorkspaceSnapshotEvidence } from '../interchange/workspace-backup-evidence'
 import { ownWorkspaceSnapshot, disposeWorkspaceSnapshot, type WorkspaceSnapshot } from './snapshot'
 import { guestPlannerValuesEqual } from '../persistence/guest-planner-equality'
@@ -49,9 +49,17 @@ export async function prepareManagedAccountProjection(database: AccountDatabase,
         // Keep the allowance scoped to this projection so authoring and restore still require the writer capability
         await assertAccountInheritedEvidenceOwner(inherited, database, token)
         if (!guestPlannerValuesEqual(inherited.root, native.opened.inheritedEvidence)) throw new Error('The account projection evidence root changed')
-        snapshot = ownWorkspaceSnapshot({ dataGeneration: LAUNCH_DATA_GENERATION, version: 1, snapshotId: accountLocalId(), capturedAt: native.opened.state.planner.localData.updatedAt, revisionVector: { projection: JSON.stringify(native.head) }, state: native.opened.state }, { check, dispose: async () => {} })
-        snapshot = await joinWorkspaceSnapshotEvidence(snapshot, await accountInheritedSources(inherited), { signal: profileSignal(token), captureValidatedHistoricalMembers: true })
-        const evidence = await guestEvidenceFromSnapshot(snapshot, emptyPlannerEvidence())
+        const current = ownWorkspaceSnapshot({ dataGeneration: LAUNCH_DATA_GENERATION, version: 1, snapshotId: accountLocalId(), capturedAt: native.opened.state.planner.localData.updatedAt, revisionVector: { projection: JSON.stringify(native.head) }, state: native.opened.state }, { check, dispose: async () => {} })
+        snapshot = current
+        let evidence: CapturedGuestEvidence
+        if (native.validatedEvidence === inherited && inherited.origin === 'evidence-v2' && !intent && !requireSettledSync && !reviewedSelection && !reservation) {
+          // A settled incoming projection can transfer the exact live archive straight into managed rows
+          // Restore, replacement and other preparations retain the portable join and its ownership
+          evidence = await guestEvidenceFromAccountProjection(current, inherited, database, token)
+        } else {
+          snapshot = await joinWorkspaceSnapshotEvidence(current, await accountInheritedSources(inherited), { signal: profileSignal(token), captureValidatedHistoricalMembers: true })
+          evidence = await guestEvidenceFromSnapshot(snapshot, emptyPlannerEvidence())
+        }
         evidenceRef = await prepareLocalEvidence(store.adapter, operationId, evidence, { preserveCompactAccountEvidence: true })
       }
     } else if (!reviewedSelection && await readLocalEvidence(store.adapter, evidenceRef!, check)) throw new Error('A native projection cannot discard managed historical originals')
