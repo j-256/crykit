@@ -1,3 +1,4 @@
+import { uploadBatchPath } from '../../src/account/upload-batch-protocol'
 import { holdSigninInstallationReply, holdSigninWorkerReply, readSigninInstallation } from './signin-merge-faults'
 import { ACCOUNT_PREPARATION_TIMEOUT_MS, beginSeededAccount, finishAccountSignin, mountSeededAccount } from './signin-helpers'
 import { expect, test, type Page } from './test-fixture'
@@ -201,6 +202,12 @@ test('sign-in merges Progress once across reload and confirms account data on a 
     await expect(page.getByRole('heading', { name: 'Review your merge', exact: true })).toBeFocused()
     await reachStandaloneActionByUserScroll(page, 'Confirm merge')
     await phase('fresh-review-after-reload')
+    const publicationBatches = new Set<string>()
+    page.on('response', response => {
+      if (publicationBatches.size === 2 || !response.ok() || !new URL(response.url()).pathname.endsWith(`/${uploadBatchPath}`)) return
+      const { kind } = response.request().postDataJSON() as { kind: string }
+      publicationBatches.add(kind)
+    })
     await page.getByRole('button', { name: 'Confirm merge', exact: true }).click()
     await expect(page.getByRole('complementary', { name: 'Account sync' })).toBeVisible({ timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
     const merged = await page.evaluate(() => (window as any).workspaceProof.inspect(false))
@@ -208,6 +215,7 @@ test('sign-in merges Progress once across reload and confirms account data on a 
     await expect(page.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Synced', { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
     await expect.poll(() => page.evaluate(async () => (await (window as any).accountBootstrapProof.accountStorage()).pending.length), { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toBe(0)
     await phase('merge-published')
+    expect(publicationBatches).toEqual(new Set(['transfer', 'readiness']))
     await collect(true)
     const context = await browser.newContext({ baseURL: accountOrigin, ignoreHTTPSErrors: true })
     const second = await context.newPage()

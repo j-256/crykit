@@ -22,13 +22,29 @@ import { checkCommitProgress, CommitProgress } from './commit-progress'
 
 export const MAX_TRANSFER_CHUNKS = 16
 export const MAX_CONCURRENT_UPLOADS = 2
-const MAX_INITIAL_BATCH_UPLOADS = maxChangedHeads
-const MAX_CONCURRENT_INITIAL_UPLOAD_BATCHES = Math.ceil(MAX_INITIAL_BATCH_UPLOADS / maxUploadBatchItems)
-const MAX_STARTER_READINESS_REGISTRATIONS = 3
+const MAX_BATCH_UPLOADS = maxChangedHeads
+const MAX_CONCURRENT_UPLOAD_BATCHES = Math.ceil(MAX_BATCH_UPLOADS / maxUploadBatchItems)
+const MAX_BATCH_READINESS_REGISTRATIONS = 3
 export const MAX_METADATA_READS = 100
 export interface TransferBudget { remaining: number; metadataRemaining: number }
 export function transferBudget(): TransferBudget { return { remaining: MAX_TRANSFER_CHUNKS, metadataRemaining: MAX_METADATA_READS } }
-const fitsInitialBatch = (start: UploadStart) => start.chunks.length === 1 && start.chunks[0].cipherBytes <= maxUploadBatchCipherBytes
+const fitsUploadBatch = (start: UploadStart) => start.chunks.length === 1 && start.chunks[0].cipherBytes <= maxUploadBatchCipherBytes
+function strongestBatchRetryFloor(results: readonly PromiseSettledResult<unknown>[]): SyncError | undefined {
+  let throttle: SyncError | undefined
+  for (const result of results) {
+    if (result.status === 'rejected' && result.reason instanceof SyncError && result.reason.retryAfterMs > (throttle?.retryAfterMs ?? 0)) throttle = result.reason
+  }
+  return throttle
+}
+
+function withBatchRetryFloor(error: unknown, throttle: SyncError | undefined): unknown {
+  if (!throttle) return error
+  if (error instanceof SyncError && ['SERVICE_UNAVAILABLE', 'RATE_LIMITED'].includes(error.code) && throttle.retryAfterMs > error.retryAfterMs) {
+    return new SyncError(error.code, throttle.retryAfterMs, error.continuation, error.remoteResponse, error.requestId)
+  }
+  if (error instanceof TypeError || error instanceof Error && error.name === 'TimeoutError') return throttle
+  return error
+}
 const localBindingRef = z.strictObject({ documentId: z.string(), revisionId: z.string() })
 // Previously stored pages have no source body. A rebind must retain the same document identity
 const localBinding = z.strictObject({ body: localBindingRef, publication: localBindingRef, sourceBody: localBindingRef.optional() })
@@ -89,9 +105,9 @@ export class EncryptedOutbox {
     }
     await writeSyncState(this.database, this.token, idFor(input.mutationId), { version: 1, kind: 'transport-command', request, uploads }, undefined, input.revisions.map(({ documentId, revisionId }) => ({ documentId, revisionId })))
   }
-  async observeStarterReadiness(mutations: readonly string[], client: SyncClient): Promise<{ ready: boolean[]; throttle?: SyncError } | undefined> {
+  async observeRegistrationReadiness(mutations: readonly string[], client: SyncClient): Promise<{ ready: boolean[]; throttle?: SyncError } | undefined> {
     if (!client.supportsUploadBatch()) return undefined
-    if (mutations.length > MAX_STARTER_READINESS_REGISTRATIONS) throw new SyncError('LOCAL_INTEGRITY_FAILED')
+    if (mutations.length > MAX_BATCH_READINESS_REGISTRATIONS) throw new SyncError('LOCAL_INTEGRITY_FAILED')
     // This lookahead only observes exact declarations; an unavailable batch route leaves revival to the caller
     const results = await Promise.allSettled(mutations.map(async mutationId => {
       const state = await this.read(mutationId)
@@ -100,24 +116,24 @@ export class EncryptedOutbox {
       return client.verifyUploadBatch(state.uploads.map(upload => UploadStartSchema.parse(JSON.parse(upload.start)).uploadId))
     }))
     assertActiveProfile(this.token)
+    const throttle = strongestBatchRetryFloor(results)
     const ready: boolean[] = []
     for (const result of results) {
-      if (result.status === 'rejected') throw result.reason
-      if (result.value === undefined) return undefined
+      if (result.status === 'rejected') throw withBatchRetryFloor(result.reason, throttle)
+      if (result.value === undefined) {
+        // A fallback must wait if another probe already reported an explicit service retry floor
+        if (throttle) throw throttle
+        return undefined
+      }
       ready.push(result.value)
       if (!result.value) break
     }
-    let throttle: SyncError | undefined
-    // Beyond the first gap only an explicit service retry floor can affect this turn
-    for (const later of results.slice(ready.length)) {
-      if (later.status === 'rejected' && later.reason instanceof SyncError && later.reason.retryAfterMs > (throttle?.retryAfterMs ?? 0)) throttle = later.reason
-    }
     return { ready, throttle }
   }
-  async verifyReadiness(mutationId: string, client: SyncClient, initialPublication = false): Promise<boolean> {
+  async verifyReadiness(mutationId: string, client: SyncClient, batchUploads = false): Promise<boolean> {
     const state = await this.read(mutationId)
     if (!state) throw new SyncError('LOCAL_INTEGRITY_FAILED')
-    if (initialPublication && state.uploads.length && client.supportsUploadBatch()) {
+    if (batchUploads && state.uploads.length && client.supportsUploadBatch()) {
       const ready = await client.verifyUploadBatch(state.uploads.map(upload => UploadStartSchema.parse(JSON.parse(upload.start)).uploadId))
       if (ready !== undefined) return ready
     }
@@ -152,18 +168,18 @@ export class EncryptedOutbox {
     await writeSyncState(this.database, this.token, idFor(fresh), { version: 1, kind: 'transport-command', request: JSON.stringify({ ...original, mutationId: fresh }), uploads: state.uploads.map(upload => ({ ...upload, nextChunk: 0, ready: false })) }, undefined, original.revisions.map(({ documentId, revisionId }) => ({ documentId, revisionId })))
     return fresh
   }
-  private async transferSmallInitialUploads(state: TransportCommand, client: SyncClient): Promise<void> {
+  private async transferSmallUploads(state: TransportCommand, client: SyncClient): Promise<void> {
     const groups: { bytes: number; members: { upload: TransportCommand['uploads'][number]; start: UploadStart }[] }[] = []
-    let limit = MAX_INITIAL_BATCH_UPLOADS
+    let limit = MAX_BATCH_UPLOADS
     for (const upload of state.uploads) {
       if (!limit) break
       if (upload.ready || upload.nextChunk) continue
       const start = UploadStartSchema.parse(JSON.parse(upload.start))
-      if (!fitsInitialBatch(start)) continue
+      if (!fitsUploadBatch(start)) continue
       const cipherBytes = start.chunks[0].cipherBytes
       let group = groups.at(-1)
       if (!group || group.members.length === maxUploadBatchItems || group.bytes + cipherBytes > maxUploadBatchCipherBytes) {
-        if (groups.length === MAX_CONCURRENT_INITIAL_UPLOAD_BATCHES) break
+        if (groups.length === MAX_CONCURRENT_UPLOAD_BATCHES) break
         group = { bytes: 0, members: [] }
         groups.push(group)
       }
@@ -185,9 +201,10 @@ export class EncryptedOutbox {
       assertActiveProfile(this.token)
       for (const { upload } of members) { upload.nextChunk = 1; upload.ready = true }
     }))
-    for (const result of results) if (result.status === 'rejected') throw result.reason
+    const failed = results.find(result => result.status === 'rejected')
+    if (failed) throw withBatchRetryFloor(failed.reason, strongestBatchRetryFloor(results))
   }
-  async advance(mutationId: string, client: SyncClient, budget: TransferBudget, initialPublication = false): Promise<CommitReceipt | null> {
+  async advance(mutationId: string, client: SyncClient, budget: TransferBudget, batchUploads = false): Promise<CommitReceipt | null> {
     const stored = await readSyncState(this.database, this.token, idFor(mutationId), TransportCommandSchema)
     if (!stored) throw new SyncError('LOCAL_INTEGRITY_FAILED')
     let row = stored.row
@@ -230,11 +247,15 @@ export class EncryptedOutbox {
         }
       }
     }
-    if (initialPublication && client.supportsUploadBatch()) {
+    if (batchUploads && client.supportsUploadBatch()) {
       // An ineligible member has its own generation and raw allowance, so it can overlap the small wave
-      const early = state.uploads.find(upload => !upload.ready && !fitsInitialBatch(UploadStartSchema.parse(JSON.parse(upload.start))))
-      const prepared = await Promise.allSettled([this.transferSmallInitialUploads(state, client), early ? transfer(early) : undefined])
-      for (const outcome of prepared) if (outcome.status === 'rejected') { await save(); throw outcome.reason }
+      const early = state.uploads.find(upload => !upload.ready && !fitsUploadBatch(UploadStartSchema.parse(JSON.parse(upload.start))))
+      const prepared = await Promise.allSettled([this.transferSmallUploads(state, client), early ? transfer(early) : undefined])
+      const failed = prepared.find(outcome => outcome.status === 'rejected')
+      if (failed) {
+        await save()
+        throw withBatchRetryFloor(failed.reason, strongestBatchRetryFloor(prepared))
+      }
     }
     const pending = state.uploads.filter(upload => !upload.ready)
     // Two workers fill the bounded chunk budget without reopening the whole workspace per upload
@@ -367,17 +388,18 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal, bef
       const commands = await readPublicationPages(database, token, operation.value.commands, commandPages, entry => [entry.ref])
       const selected = commands[operation.value.offset]
       if (!selected) throw new SyncError('LOCAL_INTEGRITY_FAILED')
-      const initialPublication = operation.value.lineageId === undefined
+      // Bulk publications such as Merge stage multiple registrations even when the account already has a lineage
+      const batchUploads = operation.value.lineageId === undefined || operation.value.bulk
       if (selected.mutationId === operation.value.finalMutationId && operation.value.readinessOffset < operation.value.offset) {
         const previous = commands[operation.value.readinessOffset]
         let throttle: SyncError | undefined
         if (operation.value.revivalMutationId) {
-          if (!await outbox.advance(operation.value.revivalMutationId, client, budget, initialPublication)) return { state: 'syncing', moreWork: true }
+          if (!await outbox.advance(operation.value.revivalMutationId, client, budget, batchUploads)) return { state: 'syncing', moreWork: true }
           delete operation.value.revivalMutationId
           operation.value.readinessOffset++
         } else {
-          const registered = commands.slice(operation.value.readinessOffset, Math.min(operation.value.offset, operation.value.readinessOffset + MAX_STARTER_READINESS_REGISTRATIONS))
-          const observation = initialPublication ? await outbox.observeStarterReadiness(registered.map(command => command.mutationId), client) : undefined
+          const registered = commands.slice(operation.value.readinessOffset, Math.min(operation.value.offset, operation.value.readinessOffset + MAX_BATCH_READINESS_REGISTRATIONS))
+          const observation = batchUploads ? await outbox.observeRegistrationReadiness(registered.map(command => command.mutationId), client) : undefined
           if (observation) {
             const { ready } = observation
             throttle = observation.throttle
@@ -385,17 +407,17 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal, bef
             // Record only the ordered ready prefix. Any later receipt still waits for its predecessor's exact revival
             operation.value.readinessOffset += incomplete < 0 ? ready.length : incomplete
             if (incomplete >= 0) operation.value.revivalMutationId = await outbox.prepareRevival(registered[incomplete].mutationId)
-          } else if (await outbox.verifyReadiness(previous.mutationId, client, initialPublication)) operation.value.readinessOffset++
+          } else if (await outbox.verifyReadiness(previous.mutationId, client, batchUploads)) operation.value.readinessOffset++
           else operation.value.revivalMutationId = await outbox.prepareRevival(previous.mutationId)
         }
         operation.row = await writeSyncState(database, token, 'publication', operation.value, operation.row, [operation.value.commands, operation.value.bindings, ...(operation.value.target ? [operation.value.target] : []), ...(operation.value.intentRef ? [operation.value.intentRef] : [])])
         if (throttle) throw throttle
-        if (!initialPublication || operation.value.revivalMutationId || operation.value.readinessOffset < operation.value.offset) return { state: 'syncing', moreWork: true }
+        if (!batchUploads || operation.value.revivalMutationId || operation.value.readinessOffset < operation.value.offset) return { state: 'syncing', moreWork: true }
       }
       let receipt: CommitReceipt | null
       try {
         if (reviewed?.value.state === 'active') await bindReviewedPublication(token, reviewed)
-        receipt = await outbox.advance(selected.mutationId, client, budget, initialPublication)
+        receipt = await outbox.advance(selected.mutationId, client, budget, batchUploads)
       }
       catch (error) {
         if (!(error instanceof SyncError && error.code === 'HEAD_CONFLICT')) throw error
