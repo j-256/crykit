@@ -16,6 +16,7 @@ const EDGE_RATE_LIMIT_RETRY_MS = 10_000
 const legacyUploadBatchProfiles = new WeakSet<ProfileToken>()
 const legacyExactWindowProfiles = new WeakSet<ProfileToken>()
 const narrowWindowProfiles = new WeakSet<ProfileToken>()
+const noPayloadHintProfiles = new WeakSet<ProfileToken>()
 export class SyncError extends Error {
   constructor(readonly code: string, readonly retryAfterMs = 0, readonly continuation?: import('../protocol').CommitContinuation, readonly remoteResponse = false, readonly requestId?: string) { super(code) }
 }
@@ -213,8 +214,11 @@ export class SyncClient {
   async revisionWindow(input: RevisionWindowRequest, timeoutMs = SYNC_REQUEST_TIMEOUT_MS): Promise<ReadonlyMap<string, RevisionWindowEntry> | null> {
     if (this.revisionWindowUnavailable || input.kind === 'exact' && legacyExactWindowProfiles.has(this.token)) return null
     const discovery = input.kind === undefined
-    const request = RevisionWindowRequestSchema.parse(discovery && narrowWindowProfiles.has(this.token)
-      ? { ...input, roots: input.roots.slice(0, legacyRevisionWindowRoots) } : input)
+    const request = RevisionWindowRequestSchema.parse({
+      ...input,
+      ...(discovery && narrowWindowProfiles.has(this.token) ? { roots: input.roots.slice(0, legacyRevisionWindowRoots) } : {}),
+      ...(noPayloadHintProfiles.has(this.token) ? { presentPayloads: undefined } : {}),
+    })
     return withProfileSession(this.token, async () => {
       let result
       try { result = await this.json(revisionWindowPath, RevisionWindowResponseSchema, 'POST', request, maxRevisionWindowResponseBytes, timeoutMs) }
@@ -225,6 +229,10 @@ export class SyncClient {
         // An older window route can reject a valid exact request while still serving discovery
         if (error.code === 'INVALID_REQUEST') {
           if (!discovery) { legacyExactWindowProfiles.add(this.token); return null }
+          if (request.presentPayloads) {
+            noPayloadHintProfiles.add(this.token)
+            return this.revisionWindow(request, timeoutMs)
+          }
           if (request.roots.length > legacyRevisionWindowRoots) {
             narrowWindowProfiles.add(this.token)
             return this.revisionWindow(request, timeoutMs)

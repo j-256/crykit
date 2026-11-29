@@ -7,7 +7,7 @@ import { blobIdentity } from '../../workspace/blobs'
 import { workspaceControlDocumentId } from '../../workspace/directory'
 import { SyncClient, SyncError } from './client'
 import { readSyncState, writeSyncState, type TransferBudget } from './outbox'
-import { legacyRevisionWindowRoots, maxRevisionWindowChunks, maxRevisionWindowChunkBytes, maxRevisionWindowDescriptors, maxRevisionWindowRoots, type RevisionWindowRequest } from '../revision-window-protocol'
+import { legacyRevisionWindowRoots, maxPresentWindowPayloads, maxRevisionWindowChunks, maxRevisionWindowChunkBytes, maxRevisionWindowDescriptors, maxRevisionWindowRoots, type RevisionWindowRequest } from '../revision-window-protocol'
 import type { RevisionWindowEntry } from './decode-revision-window'
 import { BaselinePageSchema, DirectoryPageSchema, DirectorySchema, PublicationControlSchema, publicationPageSchema, stagePublicationPages } from './publication'
 import { readPublicationPages } from './projection'
@@ -149,6 +149,13 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
   const completed = new Set<string>()
   // An initial scan can consume additional bounded small parts without expanding individual large reads
   let smallParts = initial ? INITIAL_SMALL_PARTS : 0
+  const presentPayloads = new Set<string>()
+  const recordPresentPayload = (id: string) => {
+    if (!initial) return
+    presentPayloads.delete(id)
+    presentPayloads.add(id)
+    if (presentPayloads.size > maxPresentWindowPayloads) presentPayloads.delete(presentPayloads.values().next().value!)
+  }
   const discoveryRoots = initial ? INITIAL_DISCOVERY_ROOTS : legacyRevisionWindowRoots
   const parallelRoots = discoveryRoots + SPECULATIVE_DISCOVERY_ROOTS
   const windowParts = (ordinary: number) => Math.min(smallParts + ordinary, maxRevisionWindowChunks)
@@ -248,7 +255,7 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
           roots.push({ ...candidate.ref, payload: candidate.payload })
           revisions.add(candidate.ref.revisionId)
         }
-        const request = { version: 1 as const, roots, descriptors, chunks }
+        const request = { version: 1 as const, roots, descriptors, chunks, ...(presentPayloads.size ? { presentPayloads: [...presentPayloads] } : {}) }
         if (roots.length === parallelRoots) await readParallelDiscovery(request)
         else await readWindow({ ...request, roots: roots.slice(0, discoveryRoots) })
       }
@@ -303,6 +310,7 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
           assertActiveProfile(token)
           await database.stagedCipherChunks.put({ payloadId: record.payloadId, index: chunk.index, bytes })
         }
+        recordPresentPayload(ref.revisionId)
         pending.push(...record.descriptor.dependencies.map(ref => ({ ref, payload: true })))
       }
       pending.push(...record.descriptor.parents.map(revisionId => ({ ref: { documentId: ref.documentId, revisionId }, payload: false })))

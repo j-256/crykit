@@ -12,9 +12,11 @@ export function decodeRevisionWindow(accountId: string, input: RevisionWindowReq
   if (response.entries.length > input.descriptors) throw new Error('Revision window exceeds its descriptor allowance')
   const entries = new Map<string, RevisionWindowEntry>()
   let chunkCount = 0, ciphertextBytes = 0, descriptorBytes = 0
+  const presentPayloads = new Set(input.presentPayloads)
   for (const { descriptor, chunks: parts } of response.entries) {
     descriptorBytes += utf8.encode(JSON.stringify(descriptor)).length
-    if (descriptor.accountId !== accountId || entries.has(descriptor.revisionId) || descriptorBytes > maxRevisionWindowDescriptorBytes) throw new Error('Invalid revision window descriptor')
+    if (descriptor.accountId !== accountId || entries.has(descriptor.revisionId) || descriptorBytes > maxRevisionWindowDescriptorBytes
+      || parts.length > 0 && presentPayloads.has(descriptor.revisionId)) throw new Error('Invalid revision window descriptor')
     const chunks = new Map<number, Uint8Array>()
     for (const part of parts) {
       const length = descriptor.chunks[part.index]?.cipherBytes

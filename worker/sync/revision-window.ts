@@ -41,6 +41,7 @@ async function readDescriptors(principal: CustomerPrincipal, visits: readonly Vi
 
 async function discover(principal: CustomerPrincipal, input: RevisionWindowRequest, context: ServiceContext) {
   const exact = input.kind === 'exact'
+  const presentPayloads = new Set(input.presentPayloads)
   const pending = [...input.roots].reverse()
   const selected = new Map<string, SelectedEntry>()
   const cache = new Map<string, RevisionRow | null>()
@@ -59,7 +60,7 @@ async function discover(principal: CustomerPrincipal, input: RevisionWindowReque
     const prior = visited.get(key)
     if (prior === true || (prior === false && !visit.payload)) continue
     // Once the positive chunk allowance is full, only finish earlier metadata-only demand
-    if (!exact && visit.payload && input.chunks > 0 && parts.length === input.chunks) break
+    if (!exact && visit.payload && !presentPayloads.has(visit.revisionId) && input.chunks > 0 && parts.length === input.chunks) break
     visited.set(key, visit.payload)
     let entry = selected.get(key)
     if (!entry) {
@@ -91,7 +92,8 @@ async function discover(principal: CustomerPrincipal, input: RevisionWindowReque
 
     const { descriptor } = entry.wire
     if (visit.payload) {
-      for (const chunk of descriptor.chunks) {
+      // The hint can omit only ciphertext; exact metadata still expands the local walk's dependencies
+      for (const chunk of presentPayloads.has(visit.revisionId) ? [] : descriptor.chunks) {
         if (parts.length === input.chunks) break
         if (exact && !visit.missingChunks?.includes(chunk.index)) continue
         if (chunk.cipherBytes > maxRevisionWindowChunkBytes || partBytes + chunk.cipherBytes > maxRevisionWindowCiphertextBytes) continue
