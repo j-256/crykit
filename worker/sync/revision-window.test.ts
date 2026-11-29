@@ -157,3 +157,64 @@ it('charges declared lookup and chunk work before opening an otherwise empty win
     expect(await allowed.json()).toEqual({ version: 1, entries: [] })
   } finally { await f.dispose() }
 })
+
+it('groups twelve exact roots without expanding linked history or returning unrequested parts', async () => {
+  const f = await fixture(), owner = await customer(f)
+  const parent = await prepared(f, owner), dependency = await prepared(f, owner)
+  const root = await prepared(f, owner, {
+    documentId: parent.descriptor.documentId,
+    parents: [parent.descriptor.revisionId],
+    dependencies: [ref(dependency.descriptor)],
+  })
+  const requested = [root]
+  for (let index = 1; index < maxRevisionWindowRoots; index++) requested.push(await prepared(f, owner))
+  const revisions = [parent, dependency, ...requested].map(value => value.descriptor)
+  expect((await post(f, 'sync/commits', command(revisions, [], []), owner.headers)).status).toBe(200)
+  const roots = requested.map(({ descriptor }, index) => index === 1
+    ? visit(descriptor, false)
+    : { ...visit(descriptor), missingChunks: [index === 2 ? 1 : 0] })
+  const response = await post(f, endpoint, { version: 1, kind: 'exact', roots, descriptors: 12, chunks: 2 }, owner.headers)
+  expect(response.status).toBe(200)
+  expect(RevisionWindowResponseSchema.parse(await response.json()).entries).toEqual(requested.map((value, index) => ({
+    descriptor: value.descriptor,
+    chunks: index === 0 || index === 3 ? [{ index: 0, ciphertext: value.bytes.toString('base64url') }] : [],
+  })))
+})
+
+it('keeps exact speculative misses and authorization separate from canonical fallback', async () => {
+  const f = await fixture(), owner = await customer(f), other = await customer(f, 'exactother')
+  const value = await prepared(f, owner), good = await prepared(f, owner)
+  expect((await post(f, 'sync/commits', command([value.descriptor, good.descriptor]), owner.headers)).status).toBe(200)
+  const roots = [value, good].map(({ descriptor }) => ({ ...visit(descriptor), missingChunks: [0] }))
+  const input = { version: 1, kind: 'exact', roots, descriptors: 2, chunks: 2 }
+  expect((await post(f, endpoint, input)).status).toBe(401)
+  expect((await post(f, endpoint, input, { ...owner.headers, origin: 'https://outside.example' })).status).toBe(403)
+  expect(await (await post(f, endpoint, input, other.headers)).json()).toEqual({ version: 1, entries: [] })
+  expect(await (await post(f, endpoint, { ...input, roots: [{ ...roots[0], documentId: id() }] }, owner.headers)).json()).toEqual({ version: 1, entries: [] })
+  const key = await f.db.prepare('SELECT c.object_key FROM upload_chunks c JOIN upload_reservations u ON u.generation=c.generation WHERE u.account_id=? AND u.upload_id=?').bind(owner.accountId, value.descriptor.uploadId).first<string>('object_key')
+  await f.objects.put(key!, randomBytes(value.bytes.length))
+  const response = await post(f, endpoint, input, owner.headers)
+  expect(response.status).toBe(200)
+  expect(RevisionWindowResponseSchema.parse(await response.json()).entries).toEqual([
+    { descriptor: value.descriptor, chunks: [] },
+    { descriptor: good.descriptor, chunks: [{ index: 0, ciphertext: good.bytes.toString('base64url') }] },
+  ])
+  const single = await f.request(`/api/v1/sync/revisions/${value.descriptor.revisionId}/chunks/0`, { headers: owner.headers })
+  expect(await single.json()).toMatchObject({ error: { code: 'INTEGRITY_FAILED' } })
+})
+
+it('rejects missing, repeated, invalid or non-exact part selectors', async () => {
+  const f = await fixture(), owner = await customer(f)
+  const ref = { documentId: id(), revisionId: id(), payload: true }
+  const input = { version: 1, kind: 'exact', descriptors: 1, chunks: 1 }
+  const malformed = [
+    { ...input, roots: [ref] },
+    { ...input, roots: [{ ...ref, missingChunks: [] }] },
+    { ...input, roots: [{ ...ref, missingChunks: [0, 0] }] },
+    { ...input, roots: [{ ...ref, missingChunks: [-1] }] },
+    { ...input, roots: [{ ...ref, missingChunks: [128] }] },
+    { ...input, roots: [{ ...ref, payload: false, missingChunks: [0] }] },
+    { version: 1, descriptors: 1, chunks: 1, roots: [{ ...ref, missingChunks: [0] }] },
+  ]
+  for (const body of malformed) expect((await post(f, endpoint, body, owner.headers)).status).toBe(400)
+})

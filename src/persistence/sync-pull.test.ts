@@ -424,6 +424,31 @@ it('reads a demanded part individually when the batch omits that ciphertext', as
   expect(JSON.parse(new TextDecoder().decode(await readAccountBytes(database, token, cipherRef(record))))).toEqual({ value: 'individual part' })
 })
 
+it('batches missing small parts for exact revisions whose metadata is already staged', async () => {
+  const { ensureRemoteClosure } = await import('../account/sync/pull')
+  const { stagePublicationJson } = await import('../account/sync/publication')
+  const { cipherRef, readAccountBytes } = await import('../workspace/account-cache')
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  database = new AccountDatabase(token.accountId)
+  const records = await Promise.all(['first', 'second', 'third', 'already here'].map(value => stagePublicationJson(database!, token, { value }, [])))
+  const [first, second, third, present] = records
+  const bodies = await database.stagedCipherChunks.bulkGet(records.map(record => [record.payloadId, 0]))
+  await database.stagedCipherChunks.bulkDelete([first, second, third].map(record => [record.payloadId, 0]))
+  const revision = vi.fn(async () => { throw new Error('Cached revision was fetched again') })
+  const chunk = vi.fn(async () => { throw new Error('Batch part was fetched again') })
+  const revisionWindow = vi.fn(async () => new Map([first, second, third].map((record, index) => [record.revisionId, {
+    descriptor: record.descriptor, chunks: new Map([[0, bodies[index]!.bytes]]),
+  }])))
+  const budget = { metadataRemaining: 8, remaining: 4 }
+  const client = { revision, chunk, revisionWindow } as unknown as SyncClient
+  await expect(ensureRemoteClosure(database, token, client, [present, third, second, first].map(cipherRef), budget)).resolves.toBe(true)
+  expect(revisionWindow).toHaveBeenCalledExactlyOnceWith({ version: 1, kind: 'exact', roots: [first, second, third].map(record => ({ ...cipherRef(record), payload: true, missingChunks: [0] })), descriptors: 3, chunks: 3 })
+  expect(revision).not.toHaveBeenCalled()
+  expect(chunk).not.toHaveBeenCalled()
+  expect(budget).toEqual({ metadataRemaining: 5, remaining: 1 })
+  expect(JSON.parse(new TextDecoder().decode(await readAccountBytes(database, token, cipherRef(third))))).toEqual({ value: 'third' })
+})
+
 it('canonicalMaximumDescriptorWindowBoundsRowsBytesAndKeyRequestsWithoutLoadingCiphertext', async () => {
   const { IDBObjectStore } = await import('fake-indexeddb')
   const { ensureRemoteClosure } = await import('../account/sync/pull')

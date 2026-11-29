@@ -1,13 +1,13 @@
 import { z } from 'zod'
 import { assertActiveProfile, profileSignal, withAccountKey, type ProfileToken } from '../profile'
-import { ChangePageSchema, OpaqueIdSchema, RevisionDescriptorSchema, type ChangePage } from '../protocol'
+import { ChangePageSchema, OpaqueIdSchema, RevisionDescriptorSchema, type ChangePage, type RevisionDescriptor } from '../protocol'
 import type { AccountDatabase, CipherRecord, CipherRef, EncryptedSyncState } from '../../persistence/account-database'
 import { accountLocalId, CipherRefSchema, openAccountJson } from '../../workspace/account-cache'
 import { blobIdentity } from '../../workspace/blobs'
 import { workspaceControlDocumentId } from '../../workspace/directory'
 import { SyncClient, SyncError } from './client'
 import { readSyncState, writeSyncState, type TransferBudget } from './outbox'
-import { maxRevisionWindowChunks, maxRevisionWindowDescriptors, maxRevisionWindowRoots } from '../revision-window-protocol'
+import { maxRevisionWindowChunks, maxRevisionWindowChunkBytes, maxRevisionWindowDescriptors, maxRevisionWindowRoots, type RevisionWindowRequest } from '../revision-window-protocol'
 import type { RevisionWindowEntry } from './decode-revision-window'
 import { BaselinePageSchema, DirectoryPageSchema, DirectorySchema, PublicationControlSchema, publicationPageSchema, stagePublicationPages } from './publication'
 import { readPublicationPages } from './projection'
@@ -43,6 +43,9 @@ export async function ensureRemoteClosure(database: AccountDatabase, token: Prof
 
 const CLOSURE_READ_WINDOW = 32
 const CLOSURE_KEY_WINDOW = 128
+const DISCOVERY_WINDOW_ROOTS = 4
+// A useful exact window must amortize its extra query and response validation
+const MIN_EXACT_WINDOW_PARTS = 3
 type ClosureVisit = { readonly ref: CipherRef; readonly payload: boolean }
 type ClosureLocalRead = { readonly record?: CipherRecord; readonly error?: unknown; present?: ReadonlySet<number> }
 const visitIdentity = ({ ref, payload }: ClosureVisit) => `${blobIdentity(ref)}:${payload}`
@@ -139,7 +142,31 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
   // Only this pull operation shares completed immutable D/R visits, separately for parent metadata and payload
   // Partial-budget traversals confer no reusable completeness; a resumed operation starts with an empty set
   const completed = new Set<string>()
-  let fetched: ReadonlyMap<string, RevisionWindowEntry> = new Map()
+  let discovered: ReadonlyMap<string, RevisionWindowEntry> = new Map()
+  let exact: ReadonlyMap<string, RevisionWindowEntry> = new Map()
+  const readWindow = async (request: RevisionWindowRequest) => {
+    const batch = await client.revisionWindow(request)
+    assertActiveProfile(token)
+    if (!batch?.size) return
+    const parts = [...batch.values()].reduce((total, entry) => total + entry.chunks.size, 0)
+    if (batch.size > request.descriptors || parts > request.chunks) throw new SyncError('INTEGRITY_FAILED')
+    budget.metadataRemaining -= batch.size
+    budget.remaining -= parts
+    if (request.kind === 'exact') exact = batch
+    else discovered = batch
+  }
+  const prefetchedPart = (record: CipherRecord, chunk: RevisionDescriptor['chunks'][number]) => {
+    for (const batch of [exact, discovered]) {
+      const entry = batch.get(record.revisionId)
+      if (entry?.descriptor.documentId === record.descriptor.documentId && entry.descriptor.chunks[chunk.index]?.cipherDigest === chunk.cipherDigest) {
+        const part = entry.chunks.get(chunk.index)
+        if (part) return part
+      }
+    }
+  }
+  const missingSmallParts = (record: CipherRecord, present: ReadonlySet<number>, limit: number) =>
+    record.descriptor.chunks.filter(chunk => chunk.cipherBytes <= maxRevisionWindowChunkBytes && !present.has(chunk.index) && !prefetchedPart(record, chunk))
+      .slice(0, limit).map(chunk => chunk.index)
   return async (roots: readonly CipherRef[]): Promise<boolean> => {
     assertActiveProfile(token)
     if (database.accountId !== token.accountId) throw new SyncError('INTEGRITY_FAILED')
@@ -167,29 +194,21 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
       const local = window.get(id)!
       if (local.error !== undefined) throw local.error
       let record = local.record
-      if (!record && !fetched.has(ref.revisionId) && budget.metadataRemaining > 1 && (!payload || budget.remaining > 0) && typeof client.revisionWindow === 'function') {
+      if (!record && !discovered.has(ref.revisionId) && budget.metadataRemaining > 1 && (!payload || budget.remaining > 0) && typeof client.revisionWindow === 'function') {
         const roots = [{ ...ref, payload }], revisions = new Set([ref.revisionId])
-        for (let index = pending.length - 1; index >= 0 && roots.length < maxRevisionWindowRoots; index--) {
+        for (let index = pending.length - 1; index >= 0 && roots.length < DISCOVERY_WINDOW_ROOTS; index--) {
           const candidate = pending[index], key = visitIdentity(candidate), cached = window.get(key)
-          if (revisions.has(candidate.ref.revisionId) || seen.has(key) || completed.has(key) || !cached || cached.record || cached.error !== undefined || fetched.has(candidate.ref.revisionId)) continue
+          if (revisions.has(candidate.ref.revisionId) || seen.has(key) || completed.has(key) || !cached || cached.record || cached.error !== undefined || discovered.has(candidate.ref.revisionId)) continue
           roots.push({ ...candidate.ref, payload: candidate.payload })
           revisions.add(candidate.ref.revisionId)
         }
         // Reserve one metadata read for the exact fallback if the response omits the demanded descriptor
         const descriptors = Math.min(budget.metadataRemaining - 1, maxRevisionWindowDescriptors)
         const chunks = Math.min(budget.remaining, maxRevisionWindowChunks)
-        const batch = await client.revisionWindow({ version: 1, roots, descriptors, chunks })
-        assertActiveProfile(token)
-        if (batch?.size) {
-          const parts = [...batch.values()].reduce((total, entry) => total + entry.chunks.size, 0)
-          if (batch.size > descriptors || parts > chunks) throw new SyncError('INTEGRITY_FAILED')
-          budget.metadataRemaining -= batch.size
-          budget.remaining -= parts
-          fetched = batch
-        }
+        await readWindow({ version: 1, roots, descriptors, chunks })
       }
       // The response cache is only a source of bytes. The demanded walk still owns staging and order
-      const prefetched = fetched.get(ref.revisionId)
+      const prefetched = discovered.get(ref.revisionId)
       if (!record) {
         if (!prefetched && budget.metadataRemaining === 0) { assertActiveProfile(token); return false }
         if (!prefetched) budget.metadataRemaining--
@@ -207,11 +226,31 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
       if (payload) {
         local.present ??= (await closureReadTransaction(database, token, transaction => readChunkPresence(transaction, [record])))[0]
         assertActiveProfile(token)
+        // Metadata-only traversal and interrupted pulls can leave exact descriptors without their parts
+        const partAllowance = Math.min(budget.remaining - 1, maxRevisionWindowChunks)
+        const rootAllowance = Math.min(budget.metadataRemaining - 1, maxRevisionWindowRoots)
+        if (typeof client.revisionWindow === 'function' && local.present.size < record.descriptor.chunks.length && partAllowance >= MIN_EXACT_WINDOW_PARTS && rootAllowance > 0) {
+          const missing = missingSmallParts(record, local.present, partAllowance)
+          if (missing.length) {
+            const roots = [{ ...ref, payload: true, missingChunks: missing }], revisions = new Set([ref.revisionId])
+            let count = missing.length
+            for (let index = pending.length - 1; index >= 0 && count < partAllowance && roots.length < rootAllowance; index--) {
+              const candidate = pending[index], key = visitIdentity(candidate), cached = window.get(key)
+              if (!candidate.payload || !cached?.record || !cached.present || seen.has(key) || completed.has(key) || revisions.has(candidate.ref.revisionId)) continue
+              const parts = missingSmallParts(cached.record, cached.present, partAllowance - count)
+              if (parts.length) {
+                roots.push({ ...candidate.ref, payload: true, missingChunks: parts })
+                revisions.add(candidate.ref.revisionId)
+                count += parts.length
+              }
+            }
+            if (count >= MIN_EXACT_WINDOW_PARTS) await readWindow({ version: 1, kind: 'exact', roots, descriptors: roots.length, chunks: count })
+          }
+        }
         for (const chunk of record.descriptor.chunks) {
           assertActiveProfile(token)
           if (local.present.has(chunk.index)) continue
-          const windowChunk = prefetched?.descriptor.documentId === ref.documentId && prefetched.descriptor.chunks[chunk.index]?.cipherDigest === chunk.cipherDigest
-            ? prefetched.chunks.get(chunk.index) : undefined
+          const windowChunk = prefetchedPart(record, chunk)
           if (!windowChunk && budget.remaining === 0) return false
           if (!windowChunk) budget.remaining--
           const bytes = windowChunk ?? await client.chunk(ref.revisionId, chunk.index)
@@ -251,13 +290,22 @@ async function ensureProjectionWithReader(database: AccountDatabase, token: Prof
     const directory = await openAccountJson(database, token, selected, DirectorySchema)
     for (const allocation of await readPublicationPages(database, token, directory.index, DirectoryPageSchema, () => [])) allocations.set(allocation.key, allocation.documentId)
   }
+  // Allocation heads are already known here. Batch them without changing the stack's demand order
+  const next: CipherRef[] = []
   for (const [key, documentId] of allocations) {
     const seed = values.get(key), physical = heads.get(documentId) ?? null
     if (seed?.kind === 'immutable' || (seed?.kind === 'mutable' || seed?.kind === 'lineage') && seed.replacedHead === physical) continue
-    if (!physical) throw new SyncError('INTEGRITY_FAILED')
-    if (!await ensure([{ documentId, revisionId: physical }])) return false
+    if (!physical) {
+      if (next.length && !await ensure(next.reverse())) return false
+      throw new SyncError('INTEGRITY_FAILED')
+    }
+    next.push({ documentId, revisionId: physical })
+    if (next.length === maxRevisionWindowRoots) {
+      if (!await ensure(next.reverse())) return false
+      next.length = 0
+    }
   }
-  return true
+  return !next.length || ensure(next.reverse())
 }
 
 export async function stagePull(database: AccountDatabase, token: ProfileToken, client: SyncClient, validate: (heads: ReadonlyMap<string, string>) => Promise<void>, budget: TransferBudget): Promise<PullCandidate | null> {

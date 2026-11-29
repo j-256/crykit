@@ -13,7 +13,7 @@ type Visit = RevisionWindowRequest['roots'][number]
 type WindowEntry = RevisionWindowResponse['entries'][number]
 type PartRequest = RevisionDescriptor['chunks'][number] & Pick<RevisionDescriptor, 'documentId' | 'revisionId' | 'uploadId'>
 interface ReadyPart extends PartRequest { generation: string; objectKey: string }
-interface RevisionRow { stored: string; uploadId: string }
+type RevisionRow = Pick<Visit, 'documentId' | 'revisionId'> & { stored: string; uploadId: string }
 interface SelectedEntry { wire: WindowEntry; stored: string }
 
 // Serial chains reveal only one next identity per query; bound database subrequests independently of result size
@@ -32,8 +32,15 @@ function encodePart(bytes: Uint8Array): string {
   return result
 }
 
+async function readDescriptors(principal: CustomerPrincipal, visits: readonly Visit[], context: ServiceContext) {
+  return (await context.env.DB!.prepare(`SELECT r.document_id AS documentId,r.revision_id AS revisionId,r.upload_id AS uploadId,r.descriptor AS stored
+    FROM json_each(?) v JOIN sync_revisions r ON r.account_id=? AND r.revision_id=json_extract(v.value,'$.revisionId')
+    AND r.document_id=json_extract(v.value,'$.documentId') WHERE length(CAST(r.descriptor AS BLOB)) <= ?`)
+    .bind(JSON.stringify(visits), principal.accountId, maxRevisionWindowDescriptorBytes).all<RevisionRow>()).results
+}
+
 async function discover(principal: CustomerPrincipal, input: RevisionWindowRequest, context: ServiceContext) {
-  const db = context.env.DB!
+  const exact = input.kind === 'exact'
   const pending = [...input.roots].reverse()
   const selected = new Map<string, SelectedEntry>()
   const cache = new Map<string, RevisionRow | null>()
@@ -42,12 +49,17 @@ async function discover(principal: CustomerPrincipal, input: RevisionWindowReque
   // Lookahead may inspect siblings that a newly discovered descendant displaces
   const candidateLimit = Math.max(input.roots.length, input.descriptors * 2)
   let descriptorBytes = 0, partBytes = 0, discoveryQueries = 0
+  if (exact) {
+    // Exact roots already have local metadata; no history edge may displace a requested sibling
+    for (const visit of input.roots) cache.set(identity(visit), null)
+    for (const row of await readDescriptors(principal, input.roots, context)) cache.set(identity(row), row)
+  }
   while (pending.length) {
     const visit = pending.pop()!, key = identity(visit)
     const prior = visited.get(key)
     if (prior === true || (prior === false && !visit.payload)) continue
     // Once the positive chunk allowance is full, only finish earlier metadata-only demand
-    if (visit.payload && input.chunks > 0 && parts.length === input.chunks) break
+    if (!exact && visit.payload && input.chunks > 0 && parts.length === input.chunks) break
     visited.set(key, visit.payload)
     let entry = selected.get(key)
     if (!entry) {
@@ -61,13 +73,8 @@ async function discover(principal: CustomerPrincipal, input: RevisionWindowReque
           const next = pending[i], nextKey = identity(next)
           if (!cache.has(nextKey) && !visited.has(nextKey)) batch.set(nextKey, next)
         }
-        const result = await db.prepare(`SELECT r.document_id AS documentId,r.revision_id AS revisionId,r.upload_id AS uploadId,r.descriptor AS stored
-          FROM json_each(?) v JOIN sync_revisions r ON r.account_id=? AND r.revision_id=json_extract(v.value,'$.revisionId')
-          AND r.document_id=json_extract(v.value,'$.documentId') WHERE length(CAST(r.descriptor AS BLOB)) <= ?`)
-          .bind(JSON.stringify([...batch.values()]), principal.accountId, maxRevisionWindowDescriptorBytes)
-          .all<RevisionRow & Pick<Visit, 'documentId' | 'revisionId'>>()
         for (const nextKey of batch.keys()) cache.set(nextKey, null)
-        for (const row of result.results) cache.set(identity(row), row)
+        for (const row of await readDescriptors(principal, [...batch.values()], context)) cache.set(identity(row), row)
       }
       const row = cache.get(key)
       if (!row) continue
@@ -86,12 +93,14 @@ async function discover(principal: CustomerPrincipal, input: RevisionWindowReque
     if (visit.payload) {
       for (const chunk of descriptor.chunks) {
         if (parts.length === input.chunks) break
+        if (exact && !visit.missingChunks?.includes(chunk.index)) continue
         if (chunk.cipherBytes > maxRevisionWindowChunkBytes || partBytes + chunk.cipherBytes > maxRevisionWindowCiphertextBytes) continue
         parts.push({ revisionId: descriptor.revisionId, documentId: descriptor.documentId, uploadId: descriptor.uploadId, ...chunk })
         partBytes += chunk.cipherBytes
       }
-      pending.push(...descriptor.dependencies.map(ref => ({ ...ref, payload: true })))
+      if (!exact) pending.push(...descriptor.dependencies.map(ref => ({ ...ref, payload: true })))
     }
+    if (exact) continue
     // Match the canonical stack order: parents are encountered first, and do not request ciphertext
     pending.push(...descriptor.parents.map(revisionId => ({ documentId: descriptor.documentId, revisionId, payload: false })))
   }

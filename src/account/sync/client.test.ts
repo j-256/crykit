@@ -172,6 +172,25 @@ it('decodes a bounded window rooted at the exact requested account revision', as
   expect(fetch).toHaveBeenCalledTimes(9)
 })
 
+it('validates exact window parts and keeps discovery available on an older Worker', async () => {
+  const token = installProfile(accountId, new Uint8Array(32), session)
+  const client = new SyncClient(token, new AbortController().signal)
+  const root = { documentId, revisionId: documentId, payload: true }
+  const request = { version: 1 as const, descriptors: 1, chunks: 1 }
+  const input = { ...request, kind: 'exact' as const, roots: [{ ...root, missingChunks: [0] }] }
+  const reply = (descriptor = recoveryDescriptor) => Response.json({ version: 1, entries: [{ descriptor, chunks: [{ index: 0, ciphertext: 'A'.repeat(44) }] }] })
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(reply())
+  await expect(client.revisionWindow(input)).resolves.toBeInstanceOf(Map)
+  fetch.mockResolvedValueOnce(reply())
+  await expect(client.revisionWindow({ ...input, roots: [{ ...root, missingChunks: [1] }] })).rejects.toMatchObject({ code: 'INTEGRITY_FAILED' })
+  fetch.mockResolvedValueOnce(Response.json({ error: { code: 'INVALID_REQUEST', requestId: 'old-window-route' } }, { status: 400 }))
+  await expect(client.revisionWindow(input)).resolves.toBeNull()
+  await expect(client.revisionWindow(input)).resolves.toBeNull()
+  fetch.mockResolvedValueOnce(reply())
+  await expect(client.revisionWindow({ ...request, roots: [root] })).resolves.toBeInstanceOf(Map)
+  expect(fetch).toHaveBeenCalledTimes(4)
+})
+
 it('associatesRecoveryResponsesWithTheRequestedOperationAndAccount', async () => {
   const token = installProfile(accountId,new Uint8Array(32),session), client = new SyncClient(token,new AbortController().signal)
   const mock = vi.spyOn(globalThis,'fetch')

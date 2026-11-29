@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { maxChunks, OpaqueIdSchema, RevisionDescriptorSchema } from './protocol'
 
 export const revisionWindowPath = 'revision-window'
-export const maxRevisionWindowRoots = 4
+export const maxRevisionWindowRoots = 12
 export const maxRevisionWindowDescriptors = 48
 export const maxRevisionWindowChunks = 16
 export const maxRevisionWindowDescriptorBytes = 256 * 1024
@@ -11,16 +11,23 @@ export const maxRevisionWindowCiphertextBytes = 512 * 1024
 export const maxRevisionWindowResponseBytes = 1024 * 1024
 export const maxRevisionWindowRequestBytes = 4096
 
-const reference = z.strictObject({ documentId: OpaqueIdSchema, revisionId: OpaqueIdSchema, payload: z.boolean() })
+const chunkIndex = z.number().int().min(0).max(maxChunks - 1)
+const reference = z.strictObject({
+  documentId: OpaqueIdSchema, revisionId: OpaqueIdSchema, payload: z.boolean(),
+  missingChunks: z.array(chunkIndex).min(1).max(maxRevisionWindowChunks)
+    .refine(indices => new Set(indices).size === indices.length).optional(),
+})
 export const RevisionWindowRequestSchema = z.strictObject({
   version: z.literal(1),
+  kind: z.literal('exact').optional(),
   roots: z.array(reference).min(1).max(maxRevisionWindowRoots),
   descriptors: z.number().int().min(1).max(maxRevisionWindowDescriptors),
   chunks: z.number().int().min(0).max(maxRevisionWindowChunks),
-}).refine(value => new Set(value.roots.map(root => root.revisionId)).size === value.roots.length)
+}).refine(({ roots }) => new Set(roots.map(root => root.revisionId)).size === roots.length)
+  .refine(({ kind, roots }) => roots.every(root => (kind === 'exact' && root.payload) === (root.missingChunks !== undefined)))
 
 const ciphertextPart = z.strictObject({
-  index: z.number().int().min(0).max(maxChunks - 1),
+  index: chunkIndex,
   ciphertext: z.string().min(1).max(Math.ceil(maxRevisionWindowChunkBytes * 4 / 3)).regex(/^[A-Za-z0-9_-]+$/),
 })
 export const RevisionWindowResponseSchema = z.strictObject({

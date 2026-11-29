@@ -14,6 +14,7 @@ const MAX_CHUNK_BYTES = plainChunkBytes + streamOverheadBytes
 const utf8 = new TextEncoder()
 const EDGE_RATE_LIMIT_RETRY_MS = 10_000
 const legacyUploadBatchProfiles = new WeakSet<ProfileToken>()
+const legacyExactWindowProfiles = new WeakSet<ProfileToken>()
 export class SyncError extends Error {
   constructor(readonly code: string, readonly retryAfterMs = 0, readonly continuation?: import('../protocol').CommitContinuation, readonly remoteResponse = false, readonly requestId?: string) { super(code) }
 }
@@ -209,7 +210,7 @@ export class SyncClient {
     return this.json(`changes${query.size ? `?${query}` : ''}`, ChangePageSchema, 'GET', undefined, MAX_CHANGE_RESPONSE_BYTES)
   }
   async revisionWindow(input: RevisionWindowRequest): Promise<ReadonlyMap<string, RevisionWindowEntry> | null> {
-    if (this.revisionWindowUnavailable) return null
+    if (this.revisionWindowUnavailable || input.kind === 'exact' && legacyExactWindowProfiles.has(this.token)) return null
     const request = RevisionWindowRequestSchema.parse(input)
     return withProfileSession(this.token, async () => {
       let result
@@ -218,6 +219,11 @@ export class SyncClient {
         if (!(error instanceof SyncError && error.remoteResponse)) throw error
         // A change during an optional prefetch does not establish a local publication conflict
         if (error.code === 'HEAD_CONFLICT') return null
+        // An older window route can reject a valid exact request while still serving discovery
+        if (error.code === 'INVALID_REQUEST' && request.kind === 'exact') {
+          legacyExactWindowProfiles.add(this.token)
+          return null
+        }
         // An older service has no window route; preserve the exact single-item transport
         if (error.code !== 'NOT_FOUND') throw error
         this.revisionWindowUnavailable = true
