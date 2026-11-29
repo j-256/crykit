@@ -291,6 +291,8 @@ for (const remember of [true, false]) test(`pending recovery Merge resumes befor
   await expect(sync.getByRole('status')).toHaveText('Synced', { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
   await expect.poll(() => page.evaluate(async () => (await (window as any).accountBootstrapProof.accountStorage()).pending.length), { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toBe(0)
   await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  // Account metadata adds a line above the recovery controls on arrival, so wait before sending pointer input
+  await expect(page.getByRole('heading', { name: `Signed in as ${email.split('@')[0]}`, exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Refresh recovery points', exact: true }).click()
   await page.getByRole('button', { name: 'Review recovery data', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Choose what to keep', exact: true })).toBeVisible({ timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
