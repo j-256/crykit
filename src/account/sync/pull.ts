@@ -47,6 +47,7 @@ const DISCOVERY_WINDOW_ROOTS = 4
 const DISCOVERY_LOOKAHEAD_ROOTS = DISCOVERY_WINDOW_ROOTS * 2
 const MIN_PARALLEL_DISCOVERY_CHUNKS = DISCOVERY_LOOKAHEAD_ROOTS + DISCOVERY_WINDOW_ROOTS
 const SPECULATIVE_DISCOVERY_TIMEOUT_MS = 1_000
+const INITIAL_SMALL_PARTS = 32
 // A useful exact window must amortize its extra query and response validation
 const MIN_EXACT_WINDOW_PARTS = 3
 type ClosureVisit = { readonly ref: CipherRef; readonly payload: boolean }
@@ -141,10 +142,13 @@ async function readClosureWindow(database: AccountDatabase, token: ProfileToken,
   })
 }
 
-function closureReader(database: AccountDatabase, token: ProfileToken, client: SyncClient, budget: TransferBudget) {
+function closureReader(database: AccountDatabase, token: ProfileToken, client: SyncClient, budget: TransferBudget, initial = false) {
   // Only this pull operation shares completed immutable D/R visits, separately for parent metadata and payload
   // Partial-budget traversals confer no reusable completeness; a resumed operation starts with an empty set
   const completed = new Set<string>()
+  // An initial scan can consume additional bounded small parts without expanding individual large reads
+  let smallParts = initial ? INITIAL_SMALL_PARTS : 0
+  const windowParts = (ordinary: number) => Math.min(smallParts + ordinary, maxRevisionWindowChunks)
   let discovered: ReadonlyMap<string, RevisionWindowEntry> = new Map()
   let ahead: ReadonlyMap<string, RevisionWindowEntry> | null = null
   let exact: ReadonlyMap<string, RevisionWindowEntry> = new Map()
@@ -154,7 +158,9 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
     const parts = [...batch.values()].reduce((total, entry) => total + entry.chunks.size, 0)
     if (batch.size > request.descriptors || parts > request.chunks) throw new SyncError('INTEGRITY_FAILED')
     budget.metadataRemaining -= batch.size
-    budget.remaining -= parts
+    const buffered = Math.min(parts, smallParts)
+    smallParts -= buffered
+    budget.remaining -= parts - buffered
     return batch
   }
   const readWindow = async (request: RevisionWindowRequest) => {
@@ -216,10 +222,10 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
       const local = window.get(id)!
       if (local.error !== undefined) throw local.error
       let record = local.record
-      if (!record && !discoveryEntry(ref.revisionId) && budget.metadataRemaining > 1 && (!payload || budget.remaining > 0) && typeof client.revisionWindow === 'function') {
+      if (!record && !discoveryEntry(ref.revisionId) && budget.metadataRemaining > 1 && (!payload || windowParts(budget.remaining) > 0) && typeof client.revisionWindow === 'function') {
         const roots = [{ ...ref, payload }], revisions = new Set([ref.revisionId])
         const descriptors = Math.min(budget.metadataRemaining - 1, maxRevisionWindowDescriptors)
-        const chunks = Math.min(budget.remaining, maxRevisionWindowChunks)
+        const chunks = windowParts(budget.remaining)
         const rootLimit = chunks >= MIN_PARALLEL_DISCOVERY_CHUNKS && descriptors >= DISCOVERY_LOOKAHEAD_ROOTS * 2 ? DISCOVERY_LOOKAHEAD_ROOTS : DISCOVERY_WINDOW_ROOTS
         for (let index = pending.length - 1; index >= 0 && roots.length < rootLimit; index--) {
           const candidate = pending[index], key = visitIdentity(candidate), cached = window.get(key)
@@ -251,7 +257,7 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
         local.present ??= (await closureReadTransaction(database, token, transaction => readChunkPresence(transaction, [record])))[0]
         assertActiveProfile(token)
         // Metadata-only traversal and interrupted pulls can leave exact descriptors without their parts
-        const partAllowance = Math.min(budget.remaining - 1, maxRevisionWindowChunks)
+        const partAllowance = windowParts(Math.max(0, budget.remaining - 1))
         const rootAllowance = Math.min(budget.metadataRemaining - 1, maxRevisionWindowRoots)
         if (typeof client.revisionWindow === 'function' && local.present.size < record.descriptor.chunks.length && partAllowance >= MIN_EXACT_WINDOW_PARTS && rootAllowance > 0) {
           const missing = missingSmallParts(record, local.present, partAllowance)
@@ -333,8 +339,6 @@ async function ensureProjectionWithReader(database: AccountDatabase, token: Prof
 }
 
 export async function stagePull(database: AccountDatabase, token: ProfileToken, client: SyncClient, validate: (heads: ReadonlyMap<string, string>) => Promise<void>, budget: TransferBudget, observePage?: (cursor: string | null, page: ChangePage) => void): Promise<PullCandidate | null> {
-  const ensure = closureReader(database, token, client, budget)
-  const ensureProjection = (heads: ReadonlyMap<string, string>) => ensureProjectionWithReader(database, token, heads, ensure)
   const remote = await readRemoteState(database, token)
   let saved = await readSyncState(database, token, 'scan', ScanSchema)
   if (!saved || JSON.stringify(saved.value.base) !== JSON.stringify(remote?.row.ref ?? null)) {
@@ -361,6 +365,8 @@ export async function stagePull(database: AccountDatabase, token: ProfileToken, 
     scan.mode = page.mode; scan.watermark = page.watermark; scan.publicationEpoch = page.publicationEpoch; scan.page = page; scan.groupOffset = 0
     await save()
   }
+  const ensure = closureReader(database, token, client, budget, scan.mode === 'initial')
+  const ensureProjection = (heads: ReadonlyMap<string, string>) => ensureProjectionWithReader(database, token, heads, ensure)
   let heads = await readRemoteHeads(database, token, scan.heads)
   // Rebuild the exact staged predecessor only when the next complete group can be checked
   // Download-only retries cannot advance authority and need not repeat semantic validation
