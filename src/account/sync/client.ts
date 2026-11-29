@@ -1,3 +1,4 @@
+import { UploadBatchTransferResponseSchema, UploadBatchReadinessResponseSchema, UploadBatchRequestSchema, uploadBatchPath } from '../upload-batch-protocol'
 import { RecoveryOperationStatusSchema, RecoverySupersessionSchema, RecoverySupersessionReceiptSchema, type RecoverySupersession, MAX_RECOVERY_RESPONSE_BYTES, RECOVERY_CONTROL_BYTES, RecoveryBindingSchema, RecoveryListSchema, RecoveryPointSchema, RecoveryRemovalSchema, RecoveryReserveSchema, type RecoveryBinding, type RecoveryPoint, type RecoveryReserve } from '../recovery-protocol'
 import { CleanupPreviewSchema, CleanupResultSchema, type CleanupRequest } from '../storage-protocol'
 import { z } from 'zod'
@@ -12,6 +13,7 @@ const MAX_CHANGE_RESPONSE_BYTES = maxChangePageRevisions * maxCommitJsonBytes
 const MAX_CHUNK_BYTES = plainChunkBytes + streamOverheadBytes
 const utf8 = new TextEncoder()
 const EDGE_RATE_LIMIT_RETRY_MS = 10_000
+const legacyUploadBatchProfiles = new WeakSet<ProfileToken>()
 export class SyncError extends Error {
   constructor(readonly code: string, readonly retryAfterMs = 0, readonly continuation?: import('../protocol').CommitContinuation, readonly remoteResponse = false, readonly requestId?: string) { super(code) }
 }
@@ -141,6 +143,29 @@ export class SyncClient {
   cancelRecoveryPreparation(operationId: string) { return this.recoveryRemovalRequest(operationId, 'cancel') }
   previewCleanup(ref: import('../../persistence/account-database').CipherRef) { return this.json('cleanup/preview', CleanupPreviewSchema, 'POST', { version: 1, ref }) }
   cleanup(input: CleanupRequest) { return this.json('cleanup', CleanupResultSchema, 'POST', input) }
+  supportsUploadBatch(): boolean { return !legacyUploadBatchProfiles.has(this.token) }
+  private async requestUploadBatch<T extends { uploads: readonly { uploadId: string }[] }>(input: z.infer<typeof UploadBatchRequestSchema>, schema: z.ZodType<T>, expected: readonly string[]): Promise<T | undefined> {
+    const request = UploadBatchRequestSchema.parse(input)
+    try {
+      const result = await this.json(uploadBatchPath, schema, 'POST', request)
+      if (result.uploads.length !== expected.length || result.uploads.some((upload, index) => upload.uploadId !== expected[index])) throw new SyncError('INTEGRITY_FAILED')
+      return result
+    } catch (error) {
+      // This route distinguishes old-server absence from missing members and interrupted writes
+      if (!(error instanceof SyncError && error.remoteResponse && error.code === 'NOT_FOUND')) throw error
+      legacyUploadBatchProfiles.add(this.token)
+    }
+  }
+  async transferUploadBatch(members: readonly { start: UploadStart; bytes: Uint8Array }[]): Promise<boolean> {
+    const { getSodium, encodeBytes } = await import('../crypto/sodium')
+    const sodium = await getSodium()
+    const items = members.map(({ start, bytes }) => ({ start, ciphertext: encodeBytes(sodium, bytes) }))
+    return !!await this.requestUploadBatch({ version: 1, kind: 'transfer', items }, UploadBatchTransferResponseSchema, members.map(({ start }) => start.uploadId))
+  }
+  async verifyUploadBatch(uploads: string[]): Promise<boolean | undefined> {
+    const response = await this.requestUploadBatch({ version: 1, kind: 'readiness', uploads }, UploadBatchReadinessResponseSchema, uploads)
+    return response?.uploads.every(upload => upload.ready)
+  }
   startUpload(input: UploadStart): Promise<UploadReady> { UploadStartSchema.parse(input); return this.json('uploads', UploadReadySchema, 'POST', input) }
   async putChunk(uploadId: string, index: number, bytes: Uint8Array): Promise<void> {
     OpaqueIdSchema.parse(uploadId); indexPath(index)

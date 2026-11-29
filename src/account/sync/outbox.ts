@@ -1,3 +1,4 @@
+import { maxUploadBatchItems, maxUploadBatchCipherBytes } from '../upload-batch-protocol'
 import { observeSigninSyncWork } from '../../workspace/signin-merge-diagnostics'
 import { readReviewedReplacement, reviewedRemoteMatches, pauseReviewedReplacement, bindReviewedPublication, completeReviewedPublication, installReviewedPublication } from '../../workspace/reviewed-replacement'
 import { captureAccountSyncWorkspace } from '../../workspace/account-sync-capture'
@@ -10,7 +11,7 @@ import { claimBulkRebase } from './scheduler'
 import { preserveLocalSelections } from '../../workspace/local-selections'
 import { MappedWorkspaceIntentSchema, readMappedWorkspaceChanges } from '../../workspace/account-intents'
 import { assertActiveProfile, profileSignal, type ProfileToken } from '../profile'
-import { CommitRequestSchema, CommitReceiptSchema, UploadStartSchema, maxCommitJsonBytes, type CommitRequest, type CommitReceipt } from '../protocol'
+import { CommitRequestSchema, CommitReceiptSchema, UploadStartSchema, maxCommitJsonBytes, type CommitRequest, type CommitReceipt, type UploadStart } from '../protocol'
 import type { AccountDatabase, CipherRecord, CipherRef, EncryptedSyncState } from '../../persistence/account-database'
 import { accountLocalId, cipherRef, openAccountJson, stageAccountJson } from '../../workspace/account-cache'
 import { SyncError, SyncClient } from './client'
@@ -19,6 +20,7 @@ import { checkCommitProgress, CommitProgress } from './commit-progress'
 
 export const MAX_TRANSFER_CHUNKS = 16
 export const MAX_CONCURRENT_UPLOADS = 2
+const MAX_CONCURRENT_INITIAL_UPLOAD_BATCHES = Math.ceil(MAX_TRANSFER_CHUNKS / maxUploadBatchItems)
 export const MAX_METADATA_READS = 100
 export interface TransferBudget { remaining: number; metadataRemaining: number }
 export function transferBudget(): TransferBudget { return { remaining: MAX_TRANSFER_CHUNKS, metadataRemaining: MAX_METADATA_READS } }
@@ -77,9 +79,13 @@ export class EncryptedOutbox {
     }
     await writeSyncState(this.database, this.token, idFor(input.mutationId), { version: 1, kind: 'transport-command', request, uploads }, undefined, input.revisions.map(({ documentId, revisionId }) => ({ documentId, revisionId })))
   }
-  async verifyReadiness(mutationId: string, client: SyncClient): Promise<boolean> {
+  async verifyReadiness(mutationId: string, client: SyncClient, initialPublication = false): Promise<boolean> {
     const state = await this.read(mutationId)
     if (!state) throw new SyncError('LOCAL_INTEGRITY_FAILED')
+    if (initialPublication && state.uploads.length && client.supportsUploadBatch()) {
+      const ready = await client.verifyUploadBatch(state.uploads.map(upload => UploadStartSchema.parse(JSON.parse(upload.start)).uploadId))
+      if (ready !== undefined) return ready
+    }
     // Receipts prove historical acceptance; finishing checks readiness of the actual current generation
     let offset = 0, ready = true, failed = false
     // Upload identities are independent; reuse the transfer concurrency bound without skipping any probe
@@ -111,7 +117,44 @@ export class EncryptedOutbox {
     await writeSyncState(this.database, this.token, idFor(fresh), { version: 1, kind: 'transport-command', request: JSON.stringify({ ...original, mutationId: fresh }), uploads: state.uploads.map(upload => ({ ...upload, nextChunk: 0, ready: false })) }, undefined, original.revisions.map(({ documentId, revisionId }) => ({ documentId, revisionId })))
     return fresh
   }
-  async advance(mutationId: string, client: SyncClient, budget: TransferBudget): Promise<CommitReceipt | null> {
+  private async transferSmallInitialUploads(state: TransportCommand, client: SyncClient, budget: TransferBudget): Promise<void> {
+    if (!client.supportsUploadBatch()) return
+    const groups: { bytes: number; members: { upload: TransportCommand['uploads'][number]; start: UploadStart }[] }[] = []
+    let limit = budget.remaining
+    for (const upload of state.uploads) {
+      if (!limit) break
+      if (upload.ready || upload.nextChunk) continue
+      const start = UploadStartSchema.parse(JSON.parse(upload.start))
+      if (start.chunks.length !== 1 || start.chunks[0].cipherBytes > maxUploadBatchCipherBytes) continue
+      const cipherBytes = start.chunks[0].cipherBytes
+      let group = groups.at(-1)
+      if (!group || group.members.length === maxUploadBatchItems || group.bytes + cipherBytes > maxUploadBatchCipherBytes) {
+        if (groups.length === MAX_CONCURRENT_INITIAL_UPLOAD_BATCHES) break
+        group = { bytes: 0, members: [] }
+        groups.push(group)
+      }
+      group.members.push({ upload, start })
+      group.bytes += cipherBytes
+      limit--
+    }
+    // The server has its own member and byte caps. Reserve this turn's actual transfer
+    // budget up front and refund only an absent endpoint, which leaves no server writes
+    const results = await Promise.allSettled(groups.map(async ({ members }) => {
+      budget.remaining -= members.length
+      const chunks = await this.database.stagedCipherChunks.bulkGet(members.map(({ upload }) => [upload.payloadId, 0]))
+      assertActiveProfile(this.token)
+      const inputs = members.map(({ start }, index) => {
+        const row = chunks[index]
+        if (!row || row.bytes.length !== start.chunks[0].cipherBytes) throw new SyncError('LOCAL_INTEGRITY_FAILED')
+        return { start, bytes: row.bytes }
+      })
+      if (!await client.transferUploadBatch(inputs)) { budget.remaining += members.length; return }
+      assertActiveProfile(this.token)
+      for (const { upload } of members) { upload.nextChunk = 1; upload.ready = true }
+    }))
+    for (const result of results) if (result.status === 'rejected') throw result.reason
+  }
+  async advance(mutationId: string, client: SyncClient, budget: TransferBudget, initialPublication = false): Promise<CommitReceipt | null> {
     const stored = await readSyncState(this.database, this.token, idFor(mutationId), TransportCommandSchema)
     if (!stored) throw new SyncError('LOCAL_INTEGRITY_FAILED')
     let row = stored.row
@@ -126,6 +169,10 @@ export class EncryptedOutbox {
     // Receipt lookup precedes retry even when the previous process died before recording a successful response
     const receipt = await client.receipt(mutationId)
     if (receipt) return accept(receipt)
+    if (initialPublication) {
+      try { await this.transferSmallInitialUploads(state, client, budget) }
+      catch (error) { await save(); throw error }
+    }
     const pending = state.uploads.filter(upload => !upload.ready)
     const transfer = async (upload: TransportCommand['uploads'][number]) => {
       if (budget.remaining === 0) return
@@ -267,13 +314,14 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
       const commands = await readPublicationPages(database, token, operation.value.commands, commandPages, entry => [entry.ref])
       const selected = commands[operation.value.offset]
       if (!selected) throw new SyncError('LOCAL_INTEGRITY_FAILED')
+      const initialPublication = operation.value.lineageId === undefined
       if (selected.mutationId === operation.value.finalMutationId && operation.value.readinessOffset < operation.value.offset) {
         const previous = commands[operation.value.readinessOffset]
         if (operation.value.revivalMutationId) {
-          if (!await outbox.advance(operation.value.revivalMutationId, client, budget)) return { state: 'syncing', moreWork: true }
+          if (!await outbox.advance(operation.value.revivalMutationId, client, budget, initialPublication)) return { state: 'syncing', moreWork: true }
           delete operation.value.revivalMutationId
           operation.value.readinessOffset++
-        } else if (await outbox.verifyReadiness(previous.mutationId, client)) operation.value.readinessOffset++
+        } else if (await outbox.verifyReadiness(previous.mutationId, client, initialPublication)) operation.value.readinessOffset++
         else operation.value.revivalMutationId = await outbox.prepareRevival(previous.mutationId)
         operation.row = await writeSyncState(database, token, 'publication', operation.value, operation.row, [operation.value.commands, operation.value.bindings, ...(operation.value.target ? [operation.value.target] : []), ...(operation.value.intentRef ? [operation.value.intentRef] : [])])
         return { state: 'syncing', moreWork: true }
@@ -281,7 +329,7 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
       let receipt: CommitReceipt | null
       try {
         if (reviewed?.value.state === 'active') await bindReviewedPublication(token, reviewed)
-        receipt = await outbox.advance(selected.mutationId, client, budget)
+        receipt = await outbox.advance(selected.mutationId, client, budget, initialPublication)
       }
       catch (error) {
         if (!(error instanceof SyncError && error.code === 'HEAD_CONFLICT')) throw error

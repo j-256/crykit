@@ -1,3 +1,5 @@
+import { uploadBatchPath } from '../../src/account/upload-batch-protocol'
+import { handleUploadBatch } from './upload-batch'
 import { RECOVERY_SUPERSESSION_VERSIONS, RecoverySupersessionSchema, RecoveryBindingSchema, RecoveryReserveSchema } from '../../src/account/recovery-protocol'
 import { recoveryOperationStatus, supersedeRecoveryPublication, cancelRecoveryPreparation, removeRecovery, bindRecoveryPublication, completeRecovery, recoveryChunk, listRecoveries, reserveRecovery, sealRecovery } from './recovery'
 import { z } from 'zod'
@@ -56,6 +58,7 @@ export async function syncRoute(request: Request, context: ServiceContext): Prom
     const bytes = await recoveryChunk(principal, recoveryRead[1], recoveryRead[2], Number(recoveryRead[3]), context)
     return new Response(bytes, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
   }
+  if (path === uploadBatchPath && request.method === 'POST') return handleUploadBatch(request, principal, context)
   if (path === 'uploads' && request.method === 'POST') {
     const input = await readJson(request, UploadStartSchema, maxCommitJsonBytes)
     await admitCloudWork(principal, cloudWorkCost.uploadReservation + input.chunks.length, context)

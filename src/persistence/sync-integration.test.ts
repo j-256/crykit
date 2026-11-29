@@ -419,3 +419,53 @@ it('freshStoragePublishesAfterSameShardChangesWithoutHistoricalPayloadClosure', 
     expect(Object.values((await b.repo.load()).localData.personalDefinitions).some(value => value.name === 'Fresh device save')).toBe(true)
   } finally { invalidateProfile(); for (const db of dbs) await db.delete(); Dexie.dependencies.indexedDB = originalFactory }
 })
+
+it.each(['batch', 'old-server'] as const)('starter transfer preserves exact progress under %s transport', async transport => {
+  const { EncryptedOutbox, transferBudget } = await import('../account/sync/outbox')
+  const { SyncClient } = await import('../account/sync/client')
+  const { stageAccountBytes } = await import('../workspace/account-cache')
+  service = await createServiceFixture({ now: 1_800_000_000_000 })
+  const session = await customer(service, 'starter_transfer')
+  const token = installProfile(session.accountId, crypto.getRandomValues(new Uint8Array(32)), session)
+  database = new AccountDatabase(token.accountId)
+  const client = new SyncClient(token, new AbortController().signal), outbox = new EncryptedOutbox(database, token)
+  const records = []
+  for (const text of ['starter first', 'starter second']) {
+    const record = await stageAccountBytes(database, token, new TextEncoder().encode(text), [])
+    await database.encryptedRevisions.add(record)
+    records.push(record)
+  }
+  const command = { version: 1 as const, mutationId: accountLocalId(), revisions: records.map(record => record.descriptor), heads: [], expected: [] }
+  await outbox.prepare(command)
+
+  const transferRequests: string[] = [], paths: string[] = []
+  let lost = false
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    paths.push(path)
+    if (path.endsWith('/upload-batches')) {
+      const body = JSON.parse(init.body as string)
+      if (body.kind === 'transfer') transferRequests.push(init.body as string)
+      if (transport === 'old-server') return Response.json({ error: { code: 'NOT_FOUND', requestId: 'synthetic-old-server' } }, { status: 404 })
+    }
+    const headers = new Headers(init.headers); headers.set('cookie', session.headers.cookie); headers.set('origin', 'http://127.0.0.1')
+    const response = await service!.request(path, { ...init, headers })
+    if (transport === 'batch' && transferRequests.length === 1 && path.endsWith('/upload-batches') && !lost) {
+      expect(response.status).toBe(200)
+      lost = true
+      throw new TypeError('Synthetic lost batch response')
+    }
+    return response
+  })
+
+  if (transport === 'batch') {
+    await expect(outbox.advance(command.mutationId, client, transferBudget(), true)).rejects.toThrow('Synthetic lost batch response')
+    expect((await outbox.read(command.mutationId))!.uploads.every(upload => !upload.ready)).toBe(true)
+  }
+  expect((await outbox.advance(command.mutationId, client, transferBudget(), true))!.mutationId).toBe(command.mutationId)
+  expect(await outbox.verifyReadiness(command.mutationId, client, true)).toBe(true)
+  expect(transferRequests).toEqual(transport === 'batch' ? [transferRequests[0], transferRequests[0]] : [transferRequests[0]])
+  expect(paths.filter(path => path.endsWith('/uploads'))).toHaveLength(transport === 'batch' ? 0 : records.length)
+  expect(paths.filter(path => path.endsWith('/finish'))).toHaveLength(transport === 'batch' ? 0 : records.length * 2)
+  expect(await service.db.prepare('SELECT COUNT(*) AS total FROM storage_generations').first('total')).toBe(records.length)
+  expect(await service.db.prepare('SELECT COUNT(*) AS total FROM sync_documents').first('total')).toBe(0)
+})
