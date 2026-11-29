@@ -82,11 +82,13 @@ it('exports exact encrypted current and inherited graphs while preserving captur
     await expect(repository.exportPlannerBackup({ ...draft, id: 'wrong-owner' as typeof draft.id })).rejects.toThrow()
     const syncedRepository = await openAccountManagedRepository(database, token, fence)
     const updated = createPersonalDefinition(state.planner.localData, { kind: 'item', name: 'Saved by sync while the old view was open' })
-    await syncedRepository.save(updated, state.planner.localData.revision)
+    const saved = await syncedRepository.save(updated, state.planner.localData.revision)
+    // The repository stamps the committed revision at save time; export must preserve that exact timestamp
+    expect(saved.localData).toEqual({ ...updated, updatedAt: saved.localData.updatedAt })
     await expect(captureWorkspaceSnapshot(repository)).rejects.toThrow('The managed account changed')
     const currentExport = await captureWorkspaceSnapshot(repository, 'latest-account')
     try {
-      expect(currentExport.state.planner.localData).toEqual(updated)
+      expect(currentExport.state.planner.localData).toEqual(saved.localData)
       expect(currentExport.version).toBe(2)
       if (currentExport.version !== 2) throw new Error('Inherited originals are missing')
       const preserved = await openHistoricalSnapshot(currentExport, currentExport.historicalEvidence.snapshots[0]!.id)
