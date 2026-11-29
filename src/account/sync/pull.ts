@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { assertActiveProfile, profileSignal, withAccountKey, type ProfileToken } from '../profile'
 import { ChangePageSchema, OpaqueIdSchema, RevisionDescriptorSchema, type ChangePage, type RevisionDescriptor } from '../protocol'
-import type { AccountDatabase, CipherRecord, CipherRef, EncryptedSyncState } from '../../persistence/account-database'
+import type { AccountDatabase, CipherChunk, CipherRecord, CipherRef, EncryptedSyncState } from '../../persistence/account-database'
 import { accountLocalId, CipherRefSchema, openAccountJson } from '../../workspace/account-cache'
 import { blobIdentity } from '../../workspace/blobs'
 import { workspaceControlDocumentId } from '../../workspace/directory'
@@ -62,16 +62,21 @@ function checkClosureRecord(database: AccountDatabase, token: ProfileToken, ref:
     || record.descriptor.documentId !== ref.documentId || record.descriptor.accountId !== token.accountId) throw new SyncError('INTEGRITY_FAILED')
 }
 
-export async function reserveFreshPullPayload(database: AccountDatabase, token: ProfileToken, record: CipherRecord): Promise<void> {
+export async function reserveFreshPullPayload(database: AccountDatabase, token: ProfileToken, record: CipherRecord, prefix: readonly CipherChunk[] = []): Promise<void> {
   checkClosureRecord(database, token, { documentId: record.descriptor.documentId, revisionId: record.revisionId }, record)
-  OpaqueIdSchema.parse(record.payloadId)
-  // A fresh pull reserves its payload by installing the descriptor first; the same native
-  // transaction excludes staged orphan chunks and serializes against local first writes
+  for (const [ordinal, chunk] of prefix.entries()) {
+    if (chunk.payloadId !== record.payloadId || chunk.index !== ordinal || chunk.bytes.length !== record.descriptor.chunks[ordinal]?.cipherBytes) throw new SyncError('INTEGRITY_FAILED')
+  }
+  // One native transaction excludes staged orphans and reserves the descriptor with the demanded prefix
   await database.transaction('rw', database.encryptedRevisions, database.stagedCipherChunks, async () => {
     assertActiveProfile(token)
-    if (await database.encryptedRevisions.where('payloadId').equals(record.payloadId).count()
-      || await database.stagedCipherChunks.where('payloadId').equals(record.payloadId).count()) throw new SyncError('INTEGRITY_FAILED')
+    const [revisions, stored] = await Promise.all([
+      database.encryptedRevisions.where('payloadId').equals(record.payloadId).count(),
+      database.stagedCipherChunks.where('payloadId').equals(record.payloadId).count(),
+    ])
+    if (revisions || stored) throw new SyncError('INTEGRITY_FAILED')
     await database.encryptedRevisions.add(record)
+    if (prefix.length) await database.stagedCipherChunks.bulkAdd(prefix)
     assertActiveProfile(token)
   })
 }
@@ -268,13 +273,17 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
         if (descriptor.documentId !== ref.documentId || descriptor.accountId !== token.accountId || descriptor.revisionId !== ref.revisionId) throw new SyncError('INTEGRITY_FAILED')
         record = { revisionId: ref.revisionId, payloadId: accountLocalId(), descriptor }
         assertActiveProfile(token)
-        checkClosureRecord(database, token, ref, record)
-        await reserveFreshPullPayload(database, token, record)
+        const prefix: CipherChunk[] = []
+        if (payload) for (const chunk of descriptor.chunks) {
+          const bytes = prefetchedPart(record, chunk)
+          if (!bytes) break
+          prefix.push({ payloadId: record.payloadId, index: chunk.index, bytes })
+        }
+        await reserveFreshPullPayload(database, token, record, prefix)
         // Another prefetched role may have observed this row absent before its metadata-only visit
         window.clear()
-        local.present = new Set()
+        local.present = new Set(prefix.map(chunk => chunk.index))
       }
-      checkClosureRecord(database, token, ref, record)
       if (payload) {
         local.present ??= (await closureReadTransaction(database, token, transaction => readChunkPresence(transaction, [record])))[0]
         assertActiveProfile(token)
