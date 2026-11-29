@@ -280,9 +280,10 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
           prefix.push({ payloadId: record.payloadId, index: chunk.index, bytes })
         }
         await reserveFreshPullPayload(database, token, record, prefix)
-        // Another prefetched role may have observed this row absent before its metadata-only visit
-        window.clear()
         local.present = new Set(prefix.map(chunk => chunk.index))
+        // Only an alternate visit of the same revision could have observed this row before it was installed
+        const alternate = visitIdentity({ ref, payload: !payload })
+        if (window.has(alternate)) window.set(alternate, { record, present: payload ? undefined : local.present })
       }
       if (payload) {
         local.present ??= (await closureReadTransaction(database, token, transaction => readChunkPresence(transaction, [record])))[0]
