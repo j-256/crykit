@@ -10,7 +10,7 @@ import { Sheet } from './Sheet'
 import { UniversalSearch } from './UniversalSearch'
 import { ProgressBoards } from './ProgressBoards'
 import { ModWorkspaceLinks } from './ModWorkspaceLinks'
-import { useOptionalWorkspace } from './WorkspaceProvider'
+import type { useWorkspace } from './WorkspaceProvider'
 import { SyncStatus } from './account/SyncStatus'
 import { CloudServiceNotice } from './CloudServiceNotice'
 import { PreviewNotice } from './PreviewNotice'
@@ -89,9 +89,27 @@ function Brand() {
   </div>
 }
 
-export function Shell({ localData, catalogs, destination, saveState, pendingLocalChanges, contextBusy, developmentRefreshBlocked, onDevelopmentRefresh, onSelectPlaythrough, onSelectScenario, onOpenData, children }: { localData: LocalData; catalogs: readonly CatalogSnapshot[]; destination: Destination; saveState: 'saved' | 'saving' | 'unsaved' | 'error'; pendingLocalChanges?: boolean; contextBusy: boolean; developmentRefreshBlocked: boolean; onDevelopmentRefresh: () => void; onSelectPlaythrough: (id: PlaythroughId) => Promise<void>; onSelectScenario: (id: ScenarioId | null) => Promise<void>; onOpenData: () => void; children: ReactNode }) {
+interface LoadedShellProps {
+  accountPending?: false
+  localData: LocalData
+  catalogs: readonly CatalogSnapshot[]
+  destination: Destination
+  saveState: 'saved' | 'saving' | 'unsaved' | 'error'
+  pendingLocalChanges?: boolean
+  contextBusy: boolean
+  developmentRefreshBlocked: boolean
+  onDevelopmentRefresh: () => void
+  onSelectPlaythrough: (id: PlaythroughId) => Promise<void>
+  onSelectScenario: (id: ScenarioId | null) => Promise<void>
+  onOpenData: () => void
+  workspace: Pick<ReturnType<typeof useWorkspace>, 'notices' | 'token' | 'syncState' | 'retrySync'>
+}
+
+export function Shell({ children, ...props }: { children: ReactNode } & (LoadedShellProps | { accountPending: true })) {
   const navigation = useNavigation()
-  const workspace = useOptionalWorkspace()
+  const loaded = props.accountPending ? undefined : props
+  const workspace = loaded?.workspace
+  const destination = loaded?.destination ?? navigation.destination
   const [sidebarExpanded, setSidebarExpanded] = useState(true)
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false)
   const [headerTarget, setHeaderTarget] = useState<HTMLElement | null>(null)
@@ -104,7 +122,7 @@ export function Shell({ localData, catalogs, destination, saveState, pendingLoca
   const railRef = useRef<HTMLElement>(null)
   const partyPage = navigation.route.page.page === 'builds' && ['teams', 'scenario', 'scenario-new'].includes(navigation.route.page.view)
   const tracking = (navigation.route.page.page === 'teams' && navigation.route.page.view === 'adopt') || partyPage || TRACKING_DESTINATIONS.some(item => item.id === destination)
-  const headerSlots = useMemo(() => tracking ? null : { active: true, target: headerTarget, primaryTarget, setPrimaryTarget, titleTarget, setTitleTarget, setUnsavedObject }, [tracking, headerTarget, primaryTarget, titleTarget])
+  const headerSlots = useMemo(() => props.accountPending || tracking ? null : { active: true, target: headerTarget, primaryTarget, setPrimaryTarget, titleTarget, setTitleTarget, setUnsavedObject }, [props.accountPending, tracking, headerTarget, primaryTarget, titleTarget])
   const activeDestination = navigation.route.page.page === 'settings' ? undefined : partyPage ? 'characters' : destination
   const searchOpen = navigation.route.overlays.some((overlay) => overlay.kind === 'search')
   const page = navigation.route.page
@@ -113,11 +131,12 @@ export function Shell({ localData, catalogs, destination, saveState, pendingLoca
     navigation.navigate({ page: { page: 'settings', section: 'account' }, overlays: [], query: {} })
     setMobileNavigationOpen(false)
   }
+  const onOpenData = loaded?.onOpenData ?? (() => navigation.navigate({ page: { page: 'settings', section: 'data' }, overlays: [], query: {} }))
   const sharedSnapshot = page.page === 'share' || page.page === 'hosted-share'
   const newPlan = unsavedObject || (page.page === 'builds' && page.view === 'build-new') || (page.page === 'teams' && page.view === 'new')
-  const saveLabel = sharedSnapshot ? 'Read-only snapshot' : saveState === 'saved' ? newPlan ? 'Not yet saved' : 'Saved locally' : saveState === 'saving' ? 'Saving locally' : saveState === 'error' ? 'Save failed' : 'Unsaved changes'
-  const saveExplanation = sharedSnapshot ? 'Choose Save a copy to keep this snapshot in your browser.' : newPlan && saveState === 'saved' ? 'Save this plan to keep it in your browser.' : saveLabel
-  const statusState = sharedSnapshot || (newPlan && saveState === 'saved') ? 'unsaved' : saveState
+  const saveLabel = sharedSnapshot ? 'Read-only snapshot' : loaded?.saveState === 'saved' ? newPlan ? 'Not yet saved' : 'Saved locally' : loaded?.saveState === 'saving' ? 'Saving locally' : loaded?.saveState === 'error' ? 'Save failed' : 'Unsaved changes'
+  const saveExplanation = sharedSnapshot ? 'Choose Save a copy to keep this snapshot in your browser.' : newPlan && loaded?.saveState === 'saved' ? 'Save this plan to keep it in your browser.' : saveLabel
+  const statusState = sharedSnapshot || (newPlan && loaded?.saveState === 'saved') ? 'unsaved' : loaded?.saveState
   const navigate = (next: Destination) => {
     navigation.navigate(routeForDestination(next))
     // Close even when a draft guard keeps the page so its recovery choices remain visible
@@ -131,6 +150,7 @@ export function Shell({ localData, catalogs, destination, saveState, pendingLoca
     navigation.navigate(routeWithOverlay(navigation.route, { kind: 'search', query: '' }))
   }
   useEffect(() => {
+    if (props.accountPending) return
     const handleSearchShortcut = (event: globalThis.KeyboardEvent) => {
       if (event.key.toLocaleLowerCase() !== 'k' || (!event.metaKey && !event.ctrlKey) || event.altKey) return
       event.preventDefault()
@@ -148,7 +168,7 @@ export function Shell({ localData, catalogs, destination, saveState, pendingLoca
     const observer = new ResizeObserver(measure)
     observer.observe(context)
     return () => observer.disconnect()
-  }, [])
+  }, [props.accountPending])
 
   useEffect(() => {
     const selected = bottomNavRef.current?.querySelector<HTMLElement>('[aria-current="page"]')
@@ -178,25 +198,25 @@ export function Shell({ localData, catalogs, destination, saveState, pendingLoca
         <div aria-label="Tracking" className="nav-tracking" role="group"><p className="nav-section__label">Tracking</p><ul className="nav-list">{TRACKING_DESTINATIONS.map((item) => <li key={item.id}>{destinationButton(item)}{item.id === 'progress' && <ProgressBoards sidebar/>}</li>)}</ul></div>
       </SidebarNavigation>
       <div className="rail__footer">
-        <button className="nav-link rail__search" onClick={openSearch} type="button"><Icon name="search"/><span>Search</span><kbd aria-hidden="true">⌘/Ctrl K</kbd></button>
+        {loaded && <button className="nav-link rail__search" onClick={openSearch} type="button"><Icon name="search"/><span>Search</span><kbd aria-hidden="true">⌘/Ctrl K</kbd></button>}
         <button aria-current={navigation.route.page.page === 'settings' && !accountPage ? 'page' : undefined} className="nav-link rail__data" onClick={onOpenData} type="button"><Icon name="settings"/><span>Data & Settings</span></button><button aria-current={accountPage ? 'page' : undefined} className="nav-link rail__account" onClick={openAccount} type="button"><Icon name="user"/><span>Account</span></button>
         <button aria-expanded={sidebarExpanded} aria-label={sidebarToggleLabel} className="nav-link rail__toggle" onClick={toggleSidebar} title={sidebarToggleLabel} type="button"><Icon name="arrow-left"/></button>
       </div>
     </aside>
     <main className="main-shell" ref={mainRef}>
-      <header className="mobile-header"><Brand/><div className="mobile-header__actions"><IconButton icon="search" label="Search CryKit" onClick={openSearch}/><IconButton icon="settings" label="Open data and settings" onClick={onOpenData}/></div></header>
+      <header className="mobile-header"><Brand/><div className="mobile-header__actions">{loaded && <IconButton icon="search" label="Search CryKit" onClick={openSearch}/>}<IconButton icon="settings" label="Open data and settings" onClick={onOpenData}/></div></header>
       <header className={`context-bar${tracking ? '' : ' context-bar--planning'}${destination === 'map' ? ' context-bar--map' : ''}`} ref={contextRef}>
-        {tracking ? <ContextSelectors busy={contextBusy} onSelectPlaythrough={onSelectPlaythrough} onSelectScenario={onSelectScenario} localData={localData}/> : <div className="context-bar__page" ref={setHeaderTarget}/>}
-        <div className="context-bar__meta">
+        {loaded ? tracking ? <ContextSelectors busy={loaded.contextBusy} onSelectPlaythrough={loaded.onSelectPlaythrough} onSelectScenario={loaded.onSelectScenario} localData={loaded.localData}/> : <div className="context-bar__page" ref={setHeaderTarget}/> : <span className="context-status">Account workspace</span>}
+        {loaded && <div className="context-bar__meta">
           {!accountPage && destination !== 'mods' && destination !== 'map' && destination !== 'save-editor' && <div aria-live="polite" className={`context-status context-status--${statusState}`} title={saveExplanation}><span className="context-status__dot"/>{saveLabel}</div>}
-          <DevelopmentRefresh blocked={developmentRefreshBlocked} onRefresh={onDevelopmentRefresh}/>
-        </div>
+          <DevelopmentRefresh blocked={loaded.developmentRefreshBlocked} onRefresh={loaded.onDevelopmentRefresh}/>
+        </div>}
       </header>
-      <WorkspaceHeaderContext value={headerSlots}><div className="content">{workspace?.notices}<PreviewNotice/>{!accountPage && <CloudServiceNotice/>}{workspace?.token && !sharedSnapshot && <SyncStatus localSaveState={(newPlan || pendingLocalChanges) && saveState === 'saved' ? 'unsaved' : saveState} syncState={workspace.syncState} onRetry={workspace.retrySync} onReview={openAccount}/>}{children}</div></WorkspaceHeaderContext>
+      <WorkspaceHeaderContext value={headerSlots}><div className="content">{workspace?.notices}<PreviewNotice/>{loaded && !accountPage && <CloudServiceNotice/>}{loaded?.workspace.token && !sharedSnapshot && <SyncStatus localSaveState={(newPlan || loaded.pendingLocalChanges) && loaded.saveState === 'saved' ? 'unsaved' : loaded.saveState} syncState={loaded.workspace.syncState} onRetry={loaded.workspace.retrySync} onReview={openAccount}/>}{children}</div></WorkspaceHeaderContext>
     </main>
     <nav aria-label="Primary navigation" className="bottom-nav"><div className="bottom-nav__scroll" ref={bottomNavRef}><div aria-label="Toolkit" className="bottom-nav__main" role="group">{MAIN_DESTINATIONS.map(destinationButton)}</div><div aria-label="Tracking" className="bottom-nav__tracking" role="group">{TRACKING_DESTINATIONS.map(destinationButton)}</div></div><button aria-label="More destinations" aria-expanded={mobileNavigationOpen} aria-haspopup="dialog" className="bottom-nav__more" onClick={() => setMobileNavigationOpen(true)} type="button"><Icon name="menu"/><span>More</span></button></nav>
     <Sheet description="Choose a tool or track your Playthrough." onClose={() => setMobileNavigationOpen(false)} open={mobileNavigationOpen} title="Navigate CryKit"><nav aria-label="All destinations" className="mobile-destinations"><section><h3>Toolkit</h3>{MAIN_DESTINATIONS.map(destinationButton)}</section><section><h3>Tracking</h3>{TRACKING_DESTINATIONS.map(destinationButton)}</section><button className="nav-link" onClick={() => { setMobileNavigationOpen(false); onOpenData() }} type="button"><Icon name="settings"/><span>Data & Settings</span></button><button aria-current={accountPage ? 'page' : undefined} className="nav-link" onClick={openAccount} type="button"><Icon name="user"/><span>Account</span></button></nav></Sheet>
-    <UniversalSearch catalogs={catalogs} open={searchOpen}/>
+    {loaded && <UniversalSearch catalogs={loaded.catalogs} open={searchOpen}/>}
   </div>
 }
 

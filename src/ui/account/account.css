@@ -71,6 +71,17 @@
 .signin-waiting [role="status"] { font-weight: 600; }
 .signin-waiting .signin-elapsed { font-size: .8rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .signin-waiting .signin-waiting-help { font-size: .85rem; color: var(--text-dim); }
+.signin-reconciliation--preview .signin-waiting { padding-block: .75rem 0; }
+.signin-reconciliation--preview .signin-footer { margin-top: .75rem; padding-top: .5rem; }
+.signin-startup-preview { margin-top: 1.25rem; }
+.signin-startup-preview p { margin: .5rem 0; color: var(--text-dim); }
+.signin-startup-records { margin: .75rem 0; padding: 0; list-style: none; border-block: 1px solid var(--line); }
+.signin-startup-records > li { padding: .75rem 0; }
+.signin-startup-records > li + li { border-top: 1px solid var(--line); }
+.signin-startup-records small { display: block; margin-top: .2rem; color: var(--text-dim); }
+.signin-startup-records dl { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: .65rem 0 0; font-size: .875rem; }
+.signin-startup-records dt { color: var(--text-dim); }
+.signin-startup-records dd { margin: .15rem 0 0; }
 .signin-activity { height: .35rem; overflow: hidden; background: var(--line); }
 .signin-activity span { display: block; width: 35%; height: 100%; background: var(--cyan-300); animation: signin-activity 1.5s ease-in-out infinite alternate; }
 @keyframes signin-activity { from { transform: translateX(-100%); } to { transform: translateX(286%); } }

@@ -51,6 +51,10 @@ export function captureWorkspaceDocument(kind: WorkspaceDocumentKind, key: strin
   return { version: 1, kind, key, value: kind === 'blob' ? value as BlobSource : kind === 'catalog' ? immutableCatalogSnapshot(value as import('../domain/types').CatalogSnapshot) as unknown as JsonValue : json(value) }
 }
 
+export function workspacePreferences(local: LocalData) {
+  return { ...(local.unavailableDefinitions ? { unavailableDefinitions: local.unavailableDefinitions } : {}), ...(local.modSetup ? { modSetup: local.modSetup } : {}), optional: { skillTreeLayouts: local.skillTreeLayouts !== undefined } }
+}
+
 // Enumeration alone supplies no validation or storage authority
 // Managed local captures can reuse exact immutable values without cloning old checkpoint bodies
 export function captureWorkspaceDocuments(state: WorkspaceState, capture: (kind: WorkspaceDocumentKind, key: string, value: unknown) => WorkspaceDocument): readonly WorkspaceDocument[] {
@@ -61,7 +65,7 @@ export function captureWorkspaceDocuments(state: WorkspaceState, capture: (kind:
   for (const field of [...Object.keys(rootMaps), 'playthroughs', 'changes', 'referenceLibrary', 'revision', 'modSetup', 'unavailableDefinitions', 'selectedPlaythroughId', 'planningGameSetupRevisionId']) delete identity[field]
   // Live selections are device state; historical before/after records below remain exact inert evidence
   add('workspace-identity', { localData: identity, lineage: state.planner.lineage })
-  add('workspace-preferences', { ...(local.unavailableDefinitions ? { unavailableDefinitions: local.unavailableDefinitions } : {}), ...(local.modSetup ? { modSetup: local.modSetup } : {}), optional: { skillTreeLayouts: local.skillTreeLayouts !== undefined } })
+  add('workspace-preferences', workspacePreferences(local))
   for (const [field, kind] of Object.entries(rootMaps)) for (const [id, value] of Object.entries(local[field as keyof typeof rootMaps] ?? {})) add(kind, value, id)
   for (const [id, playthrough] of Object.entries(local.playthroughs)) {
     const metadata = { ...playthrough } as Record<string, unknown>

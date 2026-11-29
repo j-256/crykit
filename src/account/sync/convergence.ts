@@ -1,7 +1,7 @@
 import type { ProfileToken } from '../profile'
 import type { AccountDatabase, CipherRef } from '../../persistence/account-database'
 import { cipherRef } from '../../workspace/account-cache'
-import { prepareAccountWorkspace, type OpenAccountWorkspace, type AccountWorkspaceEntry } from '../../workspace/account-graph'
+import { openAccountWorkspace, prepareAccountWorkspace, type OpenAccountWorkspace, type AccountWorkspaceEntry } from '../../workspace/account-graph'
 import { mappedChanges, type MappedWorkspaceChange } from '../../workspace/account-intents'
 import { assembleWorkspace, splitWorkspace, type WorkspaceDocument } from '../../workspace/documents'
 import { publicationDocuments } from '../../workspace/closure'
@@ -16,6 +16,7 @@ import { SyncError } from './client'
 import { projectionBookkeeping } from './projection-bookkeeping'
 import { nowTimestamp } from '../../interchange/util'
 import type { CapturedWorkspaceRecord } from '../../workspace/account-evidence'
+import { sourceBookkeepingRefs } from '../../workspace/source-bookkeeping'
 
 export interface ConvergenceResult {
   readonly initialTombstones?: ReadonlyMap<string, CipherRef>
@@ -23,8 +24,9 @@ export interface ConvergenceResult {
   readonly changes: readonly MappedWorkspaceChange[]
   readonly authorities: ReadonlyMap<string, ConflictAuthority>
   readonly archivedBindings: readonly { body: CipherRef; publication: CipherRef }[]
+  readonly reboundBodySources?: ReadonlyMap<string, CipherRef>
 }
-export async function prepareConvergence(database: AccountDatabase, token: ProfileToken, base: OpenAccountWorkspace, target: OpenAccountWorkspace, remote: RemoteProjection, changes: readonly MappedWorkspaceChange[], parents: ReadonlyMap<string, CipherRef>, anchorParents: ReadonlyMap<string, CipherRef> = new Map(), anchorCandidates: ReadonlyMap<string, CipherRef> = new Map(), mappingBase?: RemoteProjection, resolvedMappings: ReadonlySet<string> = new Set(), mappingCandidates: ReadonlyMap<string, CipherRef> = new Map()): Promise<ConvergenceResult> {
+export async function prepareConvergence(database: AccountDatabase, token: ProfileToken, base: OpenAccountWorkspace, target: OpenAccountWorkspace, remote: RemoteProjection, changes: readonly MappedWorkspaceChange[], parents: ReadonlyMap<string, CipherRef>, anchorParents: ReadonlyMap<string, CipherRef> = new Map(), anchorCandidates: ReadonlyMap<string, CipherRef> = new Map(), mappingBase?: RemoteProjection, resolvedMappings: ReadonlySet<string> = new Set(), mappingCandidates: ReadonlyMap<string, CipherRef> = new Map(), rebaseUnpublishedAdditions = false): Promise<ConvergenceResult> {
   const lineage = await (await import('./lineage-convergence')).comparePersonalLineages(database, token, base, target, remote, anchorParents, parents, anchorCandidates)
   const eligible = new Set((await publicationDocuments(target.state)).map(document => document.key))
   const originals = new Map(base.entries.map(entry => [entry.key, entry])), local = new Map(target.entries.map(entry => [entry.key, entry]))
@@ -97,7 +99,43 @@ export async function prepareConvergence(database: AccountDatabase, token: Profi
   const allocations = new Map([...remote.workspace.allocations, ...target.allocations].map(value => [value.key, value]))
   for (const [key, entry] of selected) allocations.set(key, { key, documentId: entry.ref.documentId })
   const prior: OpenAccountWorkspace = { ...remote.workspace, state, entries: [...selected.values()] as AccountWorkspaceEntry[], allocations: [...allocations.values()], payloads: new Map(await Promise.all([...selected.values()].map(async entry => [entry.key, (await readCaptured(entry.ref)).source] as const))), readCaptured }
-  const prepared = await prepareAccountWorkspace(database, token, state, prior)
+  const rebind = new Set<string>()
+  if (rebaseUnpublishedAdditions) {
+    const retired = new Set(target.allocations.filter(entry => allocations.get(entry.key)?.documentId !== entry.documentId).map(entry => entry.documentId))
+    if (retired.size) {
+      const audited = new Map<string, Promise<boolean>>()
+      function retainsRetiredAllocation(ref: CipherRef): Promise<boolean> {
+        const identity = blobIdentity(ref)
+        let result = audited.get(identity)
+        if (result) return result
+        result = (async () => {
+          if (retired.has(ref.documentId)) return true
+          // The local root is already validated. A shared catalog can be reached through a retained checkpoint
+          const record = await target.readCaptured(ref)
+          for (const child of record.dependencies) if (await retainsRetiredAllocation(child)) return true
+          return false
+        })()
+        audited.set(identity, result)
+        return result
+      }
+      for (const [key, entry] of selected) {
+        const localEntry = local.get(key)
+        if (!localEntry || blobIdentity(localEntry.ref) !== blobIdentity(entry.ref)) continue
+        const dependencies = [entry.ref, ...(entry.sourceBookkeeping ? sourceBookkeepingRefs(entry.sourceBookkeeping) : [])]
+        if ((await Promise.all(dependencies.map(retainsRetiredAllocation))).some(Boolean)) rebind.add(key)
+      }
+    }
+  }
+  const prepared = await prepareAccountWorkspace(database, token, state, prior, undefined, undefined, rebind)
   await database.encryptedRevisions.bulkAdd(prepared.records)
-  return { target: prepared.opened, changes: mappedChanges(remote.workspace, prepared.opened), authorities, archivedBindings }
+  // Validate the actual successor before a cloud commit can acknowledge its opaque ciphertext
+  const opened = rebind.size ? await openAccountWorkspace(database, token, prepared.head) : prepared.opened
+  const reboundBodySources = new Map<string, CipherRef>()
+  for (const key of rebind) {
+    const entry = opened.entries.find(entry => entry.key === key)
+    const source = local.get(key)!
+    // Only equal authenticated bytes on the same document may keep a queued edit's original base
+    if (entry && source.ref.documentId === entry.ref.documentId && source.ref.revisionId !== entry.ref.revisionId && source.digest === entry.digest) reboundBodySources.set(entry.ref.revisionId, source.ref)
+  }
+  return { target: opened, changes: mappedChanges(remote.workspace, opened), authorities, archivedBindings, ...(reboundBodySources.size ? { reboundBodySources } : {}) }
 }

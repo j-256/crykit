@@ -1,7 +1,7 @@
 import { readAccountView } from '../account/management'
 import { createAccountRecoveryService } from '../workspace/account-recovery'
 import { createSigninReconciliation, readPendingRecoveryEntry } from '../workspace/signin-reconciliation'
-import { SigninReconciliation } from './account/SigninReconciliation'
+import { SigninReconciliation, type SigninPreviewDestination } from './account/SigninReconciliation'
 import { downloadWorkspaceBackup, requestWorkspaceDownload } from './download-stream'
 import { guestPlannerValuesEqual } from '../persistence/guest-planner-equality'
 import { recordWorkspaceStartup, WORKSPACE_STARTUP_PHASE } from '../diagnostics/workspace-startup'
@@ -13,7 +13,7 @@ import { createSaveSession, saveContentBase, type SaveWorkspaceActions } from '.
 import { readSaveContent, saveExportStatus } from '../workspace/save-repository'
 import { parseSavePending } from '../workspace/save-pending'
 import { emptySavePending } from '../workspace/save-input-controller'
-import { parseAppRoute, writeNavigationRoute } from './navigation'
+import { BUILDS_ROUTE, NavigationProvider, parentRoute, parseAppRoute, routeDestination, useNavigationController, writeNavigationRoute, type AppRoute } from './navigation'
 import { NAVIGATION_EVENT } from './navigation/history'
 import { createEditorSession, releaseEditorAutosaveForeground, RetiredEditorCommandError, transferEditorAutosaveForeground, type EditorHydration, type EditorWorkspaceActions } from './editor-session'
 import type { EditorInputTicket } from '../workspace/editor-input-controller'
@@ -34,6 +34,7 @@ import { markWorkspaceAccess, readTabWorkspaceAccess, selectAccountPreferences, 
 import type { WorkspaceRepository } from '../workspace/repository'
 import { ErrorBoundary } from './ErrorBoundary'
 import { GuestRecoveryNotice } from './GuestRecoveryNotice'
+import { Shell } from './Shell'
 import { AccountView } from './account/AccountView'
 import { Button, LoadingScreen } from './components'
 
@@ -44,6 +45,31 @@ interface ModLibraryResult { readonly saved: { readonly title: string; readonly 
 function isAccountEntryRoute(): boolean {
   const page = parseAppRoute(window.location.hash).page
   return page.page === 'settings' && page.section === 'account'
+}
+
+interface AccountStartupDestination {
+  readonly location: string
+  readonly route: AppRoute
+}
+
+function AccountStartupShell({ children, onDestination }: { children: (previewDestination?: SigninPreviewDestination) => ReactNode; onDestination: (destination: AccountStartupDestination) => void }) {
+  const navigation = useNavigationController()
+  const [requested, setRequested] = useState<AccountStartupDestination>()
+  const accountEntry = navigation.route.page.page === 'settings' && navigation.route.page.section === 'account'
+  const route = requested?.location === window.location.href ? requested.route : accountEntry ? BUILDS_ROUTE : navigation.route
+  const page = route.page.page
+  const navigate = (next: AppRoute) => {
+    // Reload must retry sign-in while the device selection still belongs to the previous workspace
+    const destination = { route: next, location: window.location.href }
+    setRequested(destination)
+    onDestination(destination)
+    return true
+  }
+  const close = () => {
+    const parent = parentRoute(route)
+    return parent ? navigate(parent) : false
+  }
+  return <NavigationProvider controller={{ ...navigation, route, destination: routeDestination(route), navigate, close }}><Shell accountPending>{children(page === 'builds' || page === 'progress' ? page : undefined)}</Shell></NavigationProvider>
 }
 const copyModLibraryResult = (value: ModLibraryResult): ModLibraryResult => ({ saved: { title: value.saved.title, unchanged: value.saved.unchanged, warnings: [...value.saved.warnings] }, futureDefault: value.futureDefault })
 interface WorkspaceContextValue extends EditorWorkspaceActions, SaveWorkspaceActions, BuildInputActions {
@@ -81,6 +107,7 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
   const [selection, setSelection] = useState<WorkspaceSelection>({ kind: 'opening', generation: 0 })
   const [repository, setRepository] = useState<WorkspaceRepository>(guest)
   const reconciliation = useRef<ReturnType<typeof createSigninReconciliation>>(undefined)
+  const accountStartupDestination = useRef<AccountStartupDestination>(undefined)
   const reconciliationUnsubscribe = useRef<() => void>(undefined)
   const [reconciliationSource, setReconciliationSource] = useState('This device')
   const [reconciliationAccountName, setReconciliationAccountName] = useState<string>()
@@ -320,7 +347,7 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       window.removeEventListener('hashchange', schedule); window.removeEventListener('popstate', schedule); window.removeEventListener(NAVIGATION_EVENT, schedule)
     }
   }, [])
-  const openAccount = async (token: ProfileToken) => {
+  const openAccount = async (token: ProfileToken, preserveDestination = false) => {
     assertActiveProfile(token)
     if (current.current.kind === 'account' && current.current.token === token) {
       await reopenAccount()
@@ -347,8 +374,11 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
       selectAccountPreferences(true)
       markWorkspaceAccess('account-open')
       setAccountEntry(false)
-      // A keyed subtree discards every optimistic queue, recovery draft and old source URL together
-      window.history.replaceState(null, '', '#/builds')
+      const requested = accountStartupDestination.current
+      accountStartupDestination.current = undefined
+      // Apply the deferred route only once the account owns this device selection
+      if (preserveDestination && requested?.location === window.location.href) writeNavigationRoute(requested.route)
+      else if (!preserveDestination || isAccountEntryRoute()) window.history.replaceState(null, '', '#/builds')
       setRepository(opened)
       setSelection(next)
     } catch (error) {
@@ -417,11 +447,12 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
     await previous?.dispose()
     assertActiveProfile(token)
     const selected = current.current
+    accountStartupDestination.current = undefined
     setReconciliationSource(recoveryPointId ? 'Recovery snapshot' : 'This device')
     const owner = createSigninReconciliation({
       ...(recoveryPointId ? { entry: { kind: 'recovery' as const, pointId: recoveryPointId }, captureGuest: async () => ({ snapshot: await createAccountRecoveryService(token).capture(recoveryPointId) }) } : {}),
       admittedOffline: !!recoveryPointId || selected.kind === 'account' && selected.token.accountId === token.accountId,
-      openAccount: async next => { if (reconciliation.current !== owner) throw new ProfileChangedError(); await openAccount(next) },
+      openAccount: async next => { if (reconciliation.current !== owner) throw new ProfileChangedError(); await openAccount(next, !recoveryPointId && selected.kind === 'guest') },
       continueLocal: async next => { assertActiveProfile(next); if (reconciliation.current !== owner) throw new ProfileChangedError(); if (recoveryPointId || selected.kind === 'account') await openAccount(next); else await continueLocal() },
     })
     reconciliation.current = owner
@@ -983,7 +1014,29 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
   }
   if (reconciliationState && !['complete', 'cancelled'].includes(reconciliationState.phase) && reconciliation.current) {
     const owner = reconciliation.current
-    return <main className="panel workspace-entry"><SigninReconciliation accountName={reconciliationAccountName} sourceLabel={reconciliationSource} state={reconciliationState} actions={{ ...owner, reconnect: async () => { const token = currentProfileToken(); if (!token || reconciliation.current !== owner) throw new ProfileChangedError(); await reconnectProfile(token); await refreshReconciliationAccountName(token, owner).catch(() => {}); assertActiveProfile(token); if (reconciliation.current !== owner) throw new ProfileChangedError(); await owner.retry() }, backup: async () => { const sink = await requestWorkspaceDownload(); try { await owner.withPrivateBackup(snapshot => downloadWorkspaceBackup(snapshot, Promise.resolve(sink))) } catch (error) { await sink?.abort(error).catch(() => {}); throw error } } }}/></main>
+    // Initial loading owns no editable data. Keep any actual data choice or recovery in its focused review
+    const initializing = selection.kind === 'guest' && reconciliationSource === 'This device' &&
+      reconciliationState.action === undefined && reconciliationState.replacement?.state !== 'paused' && !reconciliationState.local?.meaningful &&
+      ['inspecting', 'preparing', 'opening'].includes(reconciliationState.phase)
+    const actions = {
+      ...owner,
+      async reconnect() {
+        const token = currentProfileToken()
+        if (!token || reconciliation.current !== owner) throw new ProfileChangedError()
+        await reconnectProfile(token)
+        await refreshReconciliationAccountName(token, owner).catch(() => {})
+        assertActiveProfile(token)
+        if (reconciliation.current !== owner) throw new ProfileChangedError()
+        await owner.retry()
+      },
+      async backup() {
+        const sink = await requestWorkspaceDownload()
+        try { await owner.withPrivateBackup(snapshot => downloadWorkspaceBackup(snapshot, Promise.resolve(sink))) }
+        catch (error) { await sink?.abort(error).catch(() => {}); throw error }
+      },
+    }
+    const renderReconciliation = (previewDestination?: SigninPreviewDestination) => <SigninReconciliation embedded={initializing} previewDestination={previewDestination} accountName={reconciliationAccountName} sourceLabel={reconciliationSource} state={reconciliationState} actions={actions}/>
+    return initializing ? <AccountStartupShell onDestination={destination => { accountStartupDestination.current = destination }}>{renderReconciliation}</AccountStartupShell> : <main className="panel workspace-entry">{renderReconciliation()}</main>
   }
   if (selection.kind === 'opening') return <LoadingScreen detail="Opening saved workspace..."/>
   if (selection.kind === 'locked') return <main className="panel workspace-entry"><h1>Account workspace locked</h1><p>Unlock your account to reopen its saved data.</p><AccountView beforeAuthentication={beforeAuthentication} onOpenWorkspace={authenticated} onContinueLocal={continueLocal} localCopy={localCopy}/></main>

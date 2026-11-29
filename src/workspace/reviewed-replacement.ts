@@ -278,7 +278,7 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
           if (!projection) await assertProjectionAdvance(database, token, next, previousRemote?.value.effective)
           await assertProjectionSuccessor(database, token, next, projection)
           projection = next
-        }, transferBudget(), observePage)
+        }, transferBudget(), { observePage })
       }
       const validated = projection as RemoteProjection | null
       if (!validated) throw new SyncError('ACCOUNT_PROJECTION_UNAVAILABLE')

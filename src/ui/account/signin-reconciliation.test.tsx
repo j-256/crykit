@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SigninReconciliation } from './SigninReconciliation'
+import type { InitialWorkspacePreview } from '../../account/sync/initial-preview'
 import type { SigninReconciliationState } from '../../workspace/signin-reconciliation'
 let container: HTMLDivElement, root: Root
 beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); container = document.createElement('div'); document.body.append(container); root = createRoot(container) })
@@ -31,6 +32,53 @@ it.each([undefined, 'device'] as const)('preparation hides ordinary choices and 
   expect(container.querySelector('[role="status"]')?.textContent).toContain('Preparing')
   expect(container.textContent).not.toContain('0 Builds')
   expect([...container.querySelectorAll('button')].map(value => value.textContent)).toEqual(['Cancel and return to workspace'])
+})
+it('keeps navigation focus during embedded account preparation updates', async () => {
+  const controller = actions()
+  const render = async (phase: 'inspecting' | 'preparing') => act(async () => root.render(<><button>Progress</button><SigninReconciliation embedded state={{ ...state, phase }} actions={controller}/></>))
+  await render('inspecting')
+  const navigation = container.querySelector('button')!
+  navigation.focus()
+  await render('preparing')
+  expect(document.activeElement).toBe(navigation)
+})
+it('shows only the requested read-only account records while more data is loading', async () => {
+  const initialPreview: InitialWorkspacePreview = {
+    builds: [{ id: 'starter-build', title: 'Glacial Vanguard' }],
+    progress: [{
+      id: 'class-observation',
+      playthroughId: 'class-run',
+      playthrough: 'Winter Run',
+      label: 'Shaman',
+      stage: { state: 'known', value: 'unlocked' },
+      unlocked: { state: 'known', value: true },
+      partyMastery: { state: 'unknown' },
+      collection: { state: 'conflicting', claims: [{ value: true, sources: [] }, { value: false, sources: [] }] },
+    }],
+    buildsLimited: true,
+    progressLimited: false,
+  }
+  const controller = actions()
+  const show = async (previewDestination: 'builds' | 'progress') => act(async () => root.render(<SigninReconciliation embedded previewDestination={previewDestination} state={{ ...state, phase: 'preparing', initialPreview }} actions={controller}/>))
+  await show('builds')
+  expect(container.textContent).toContain('Glacial Vanguard')
+  expect(container.textContent).toContain('More Builds')
+  expect(container.textContent).not.toContain('Winter Run')
+  await show('progress')
+  expect(container.textContent).toContain('Winter Run')
+  expect(container.textContent).toContain('Shaman')
+  const facts = [...container.querySelectorAll('dt')].map(term => [term.textContent, term.nextElementSibling?.textContent])
+  expect(facts).toEqual([['Stage', 'Unlocked'], ['Unlocked', 'Yes'], ['Party mastery', 'Unknown'], ['Collected', 'Conflicting: Yes; No']])
+  expect(container.textContent).not.toContain('Glacial Vanguard')
+  expect(container.querySelector('[role="progressbar"]')).not.toBeNull()
+  expect([...container.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Cancel and return to workspace'])
+})
+it('keeps a partial empty Build preview distinct from the ready library', async () => {
+  const initialPreview: InitialWorkspacePreview = { builds: [], progress: [], buildsLimited: false, progressLimited: false }
+  await act(async () => root.render(<SigninReconciliation embedded previewDestination="builds" state={{ ...state, phase: 'preparing', initialPreview }} actions={actions()}/>))
+  expect(container.textContent).toContain('Builds will appear here as they load.')
+  expect(container.querySelector('[role="progressbar"]')).not.toBeNull()
+  expect(container.textContent).not.toContain('No Builds')
 })
 it('paused replacement has distinct keep-working and latest actions with confirmation', async () => {
   const controller = actions()

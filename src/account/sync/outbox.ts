@@ -12,8 +12,10 @@ import { preserveLocalSelections } from '../../workspace/local-selections'
 import { MappedWorkspaceIntentSchema, readMappedWorkspaceChanges } from '../../workspace/account-intents'
 import { assertActiveProfile, profileSignal, type ProfileToken } from '../profile'
 import { CommitRequestSchema, CommitReceiptSchema, UploadStartSchema, maxChangedHeads, maxCommitJsonBytes, type CommitRequest, type CommitReceipt, type UploadStart } from '../protocol'
-import type { AccountDatabase, CipherRecord, CipherRef, EncryptedSyncState } from '../../persistence/account-database'
-import { accountLocalId, cipherRef, openAccountJson, stageAccountJson } from '../../workspace/account-cache'
+import type { AccountDatabase, AccountFence, CipherRecord, CipherRef, EncryptedSyncState } from '../../persistence/account-database'
+import { accountLocalId, cipherRef, openAccountJson, readAccountRecordBytes, stageAccountJson } from '../../workspace/account-cache'
+import { SIGNIN_DECISION_KEY, SigninDecisionSchema } from '../../workspace/signin-decision'
+import { NATIVE_BACKUP_JSON_LIMITS, parseBoundedJson } from '../../interchange/json'
 import { SyncError, SyncClient } from './client'
 import { CommitContinuationSchema } from '../protocol'
 import { checkCommitProgress, CommitProgress } from './commit-progress'
@@ -27,6 +29,11 @@ export const MAX_METADATA_READS = 100
 export interface TransferBudget { remaining: number; metadataRemaining: number }
 export function transferBudget(): TransferBudget { return { remaining: MAX_TRANSFER_CHUNKS, metadataRemaining: MAX_METADATA_READS } }
 const fitsInitialBatch = (start: UploadStart) => start.chunks.length === 1 && start.chunks[0].cipherBytes <= maxUploadBatchCipherBytes
+const localBindingRef = z.strictObject({ documentId: z.string(), revisionId: z.string() })
+// Previously stored pages have no source body. A rebind must retain the same document identity
+const localBinding = z.strictObject({ body: localBindingRef, publication: localBindingRef, sourceBody: localBindingRef.optional() })
+  .refine(entry => !entry.sourceBody || entry.sourceBody.documentId === entry.body.documentId && entry.sourceBody.revisionId !== entry.body.revisionId)
+const localBindingRefs = (entry: z.infer<typeof localBinding>) => [entry.body, entry.publication, ...(entry.sourceBody ? [entry.sourceBody] : [])]
 const uploadSchema = z.strictObject({ start: z.string(), payloadId: z.string(), nextChunk: z.number().int().nonnegative(), ready: z.boolean() })
 export const TransportCommandSchema = z.strictObject({ version: z.literal(1), kind: z.literal('transport-command'), request: z.string(), uploads: z.array(uploadSchema), receipt: CommitReceiptSchema.optional(), continuation: CommitContinuationSchema.optional() })
 export type TransportCommand = z.infer<typeof TransportCommandSchema>
@@ -296,12 +303,30 @@ function sameEffectiveEntries(previous: readonly EffectiveEntry[], next: readonl
       && prior.publication.documentId === entry.publication.documentId && prior.publication.revisionId === entry.publication.revisionId
   })
 }
-export function runSyncIteration(token: ProfileToken, signal: AbortSignal): Promise<import('./scheduler').SyncOutcome> {
-  return observeSigninSyncWork('sync-iteration', () => foregroundIteration(token, signal))
+async function ownsOpenedStarter(database: AccountDatabase, token: ProfileToken, fence: AccountFence): Promise<boolean> {
+  if (fence.headRevision !== 0) return false
+  const row = await database.syncState.get(SIGNIN_DECISION_KEY)
+  if (!row) return false
+  const record = await database.encryptedRevisions.get(row.ref.revisionId)
+  if (!record || record.descriptor.dependencies.length !== 2) return false
+  const [head, base] = record.descriptor.dependencies
+  if (!base || JSON.stringify(head) !== JSON.stringify(fence.head)) return false
+  // Imported or recovered initial workspaces still need full projection normalization
+  // Only an exact early sign-in receipt retains its authenticated unpublished base
+  const bytes = await readAccountRecordBytes(database, token, row.ref, record)
+  try {
+    const receipt = SigninDecisionSchema.parse(parseBoundedJson(bytes, 'encrypted sign-in decision', NATIVE_BACKUP_JSON_LIMITS))
+    if (receipt.accountId !== token.accountId || receipt.action !== 'account' || receipt.status !== 'complete') return false
+  } finally { bytes.fill(0) }
+  const { isUnpublishedRemoteState, RemoteStateSchema } = await import('./pull')
+  return isUnpublishedRemoteState(database, token, await openAccountJson(database, token, base, RemoteStateSchema))
 }
-async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Promise<import('./scheduler').SyncOutcome> {
+export function runSyncIteration(token: ProfileToken, signal: AbortSignal, beforeInitialClosure?: import('./pull').BeforeInitialClosure): Promise<import('./scheduler').SyncOutcome> {
+  return observeSigninSyncWork('sync-iteration', () => foregroundIteration(token, signal, beforeInitialClosure))
+}
+async function foregroundIteration(token: ProfileToken, signal: AbortSignal, beforeInitialClosure?: import('./pull').BeforeInitialClosure): Promise<import('./scheduler').SyncOutcome> {
   const { AccountDatabase } = await import('../../persistence/account-database')
-  const { stagePull, activatePulledState, readRemoteState, readRemoteHeads, RemoteStateSchema } = await import('./pull')
+  const { stagePull, activatePulledState, readRemoteState, readRemoteHeads, isUnpublishedRemoteState, RemoteStateSchema } = await import('./pull')
   const { captureRemoteProjection, openRemoteProjection, readPublicationPages, assertProjectionAdvance, assertProjectionSuccessor } = await import('./projection')
   const { preparePublicationAttempt, stagePublicationPages, publicationPageSchema } = await import('./publication')
   const client = new SyncClient(token, signal), database = new AccountDatabase(token.accountId), budget = transferBudget()
@@ -410,7 +435,7 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
       await remoteCapture?.dispose()
       remoteCapture = nextRemoteCapture; nextRemoteCapture = undefined
       remote = next
-    }, budget)
+    }, budget, { beforeInitialClosure })
     if (!candidate) return { state: 'syncing', moreWork: true }
     if (reviewed?.value.state === 'active' && !reviewedRemoteMatches(reviewed.value, candidate.state.publicationEpoch, candidate.heads)) {
       await pauseReviewedReplacement(database, token, reviewed, 'remote-advanced')
@@ -443,10 +468,11 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
     const previousHeads = previousRemote ? await readRemoteHeads(database, token, previousRemote.value.heads) : new Map<string, string>()
     const changed = JSON.stringify([...previousHeads].sort()) !== JSON.stringify([...candidate.heads].sort()) || previousRemote?.value.projectionPending === true
     let keepLocalInitialPublication = false
-    if (local.managed && projection && completedRow && operation && operation.value.lineageId === undefined && !remaining.length && !previousHeads.size
+    if (local.managed && projection && operation?.value.accepted && operation.value.lineageId === undefined && !remaining.length && !previousHeads.size
       && JSON.stringify(operation.value.target) === JSON.stringify(local.workspace.head)
       && JSON.stringify(localEvidence) === JSON.stringify(remoteEvidence)
-      && JSON.stringify(local.workspace.inheritedEvidence) === JSON.stringify(remoteEvidence)) {
+      && JSON.stringify(local.workspace.inheritedEvidence) === JSON.stringify(remoteEvidence)
+      && (completedRow || await ownsOpenedStarter(database, token, local.fence))) {
       const command = await outbox.read(operation.value.finalMutationId)
       if (!command?.receipt) throw new SyncError('LOCAL_INTEGRITY_FAILED')
       const request = CommitRequestSchema.parse(JSON.parse(command.request))
@@ -457,7 +483,8 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
         && JSON.stringify([...ownHeads].sort()) === JSON.stringify([...candidate.heads].sort())
     }
     // Full remote validation and the exact receipt, heads, target and archive prove this initial publication is already local
-    // Complete only its remote bookkeeping; reimporting it would replace the foreground root and interrupt draft owners
+    // The exact same checks protect the starter with no intent and a first save with a completed intent
+    // Complete only the remote bookkeeping so the foreground root and draft owners stay current
     let state = local.workspace.state
     let projectionBase = local.workspace
     if (projection && changed && mayReplace && remaining.length === 0 && !keepLocalInitialPublication) {
@@ -511,8 +538,8 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
     // A draft opened during preparation must also prevent the final pointer transaction
     const assertMayActivate = () => { if (projectionBase !== local.workspace && !mayReplaceNow()) throw new SyncError('LOCAL_REVISION_CONFLICT') }
     assertMayActivate()
-    const bindingPages = publicationPageSchema(z.strictObject({ body: z.strictObject({ documentId: z.string(), revisionId: z.string() }), publication: z.strictObject({ documentId: z.string(), revisionId: z.string() }) }), 'local-publication-bindings')
-    const acceptedBindings = operation?.value.accepted ? await readPublicationPages(database, token, operation.value.bindings, bindingPages, entry => [entry.body, entry.publication]) : []
+    const bindingPages = publicationPageSchema(localBinding, 'local-publication-bindings')
+    const acceptedBindings = operation?.value.accepted ? await readPublicationPages(database, token, operation.value.bindings, bindingPages, localBindingRefs) : []
     if (prepared && local.managed) {
       let native = prepared
       const proof = remoteCapture?.validatedEvidence
@@ -525,7 +552,7 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
       }
       managedProjection = await observeSigninSyncWork('managed-projection', () => prepareManagedAccountProjection(database, token, local.fence, native, newEvidenceIntent))
     }
-    await activatePulledState(database, token, committedCandidate, local.fence, prepared, completedRow && operation ? { intent: completedRow, publication: operation.row } : undefined, operation?.value.accepted && !completedRow ? operation.row : undefined, assertMayActivate, acceptedBindings.map(entry => entry.body.revisionId), newEvidenceIntent, managedProjection?.prepared, reviewed?.row, idle ? { projection: selectedProjection, signal } : undefined)
+    await activatePulledState(database, token, committedCandidate, local.fence, prepared, completedRow && operation ? { intent: completedRow, publication: operation.row } : undefined, operation?.value.accepted && !completedRow ? operation.row : undefined, assertMayActivate, acceptedBindings.flatMap(entry => entry.sourceBody ? [entry.body.revisionId, entry.sourceBody.revisionId] : [entry.body.revisionId]), newEvidenceIntent, managedProjection?.prepared, reviewed?.row, idle ? { projection: selectedProjection, signal } : undefined)
     if (prepared && typeof window !== 'undefined') window.dispatchEvent(new Event('crykit-account-sync-applied'))
     if (needsEvidencePublication) return { state: 'syncing', moreWork: true }
     const settledState = state.conflicts.some(conflict => conflict.disposition.kind === 'unresolved' && !projection?.supersededConflictIds.has(conflict.id)) ? 'conflict' as const : 'synced' as const
@@ -545,6 +572,7 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
     const changes = projection && first ? await readMappedWorkspaceChanges(database, token, first.value) : undefined
     const parents = new Map<string, CipherRef>(), anchorParents = new Map<string, CipherRef>()
     let capturedLineage: string | undefined
+    let pristineBase = false
     let mappingBase: import('./projection').RemoteProjection | undefined
     if (first?.row.publicationBase) {
       const snapshot = await openAccountJson(database, token, first.row.publicationBase, RemoteStateSchema)
@@ -553,6 +581,9 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
         capturedLineage = snapshot.effective.lineageId
         const pages = publicationPageSchema(z.strictObject({ key: z.string(), body: z.strictObject({ documentId: z.string(), revisionId: z.string() }), publication: z.strictObject({ documentId: z.string(), revisionId: z.string() }) }), 'local-effective-units')
         for (const entry of await readPublicationPages(database, token, snapshot.effective.units, pages, entry => [entry.body, entry.publication])) { if ((await import('./lineage-publication')).isPersonalLineageKey(entry.key)) anchorParents.set(entry.key, entry.publication); else parents.set(entry.body.revisionId, entry.publication) }
+      } else if (projection && !first.value.conflictResolution) {
+        pristineBase = await isUnpublishedRemoteState(database, token, snapshot)
+        if (pristineBase && await (await import('./mapping-admission')).admitPristineBaseAdditions(projection, target, changes!, first.value.mode)) capturedLineage = projection.lineageId
       }
     }
     // Renewed review authorizes this exact remote branch, including a competing bulk lineage
@@ -603,7 +634,10 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
       const walk = async (lineage: string | undefined, afterRevision: number, previousTarget?: string, initialTarget?: CipherRef): Promise<typeof accepted | undefined> => {
         for (const candidate of accepted) {
           const revision = candidate.intent?.localRevision ?? -1
-          if (candidate.value.lineageId !== lineage || revision <= afterRevision) continue
+          // An earlier first edit may have entered another device's first lineage
+          // The exact accepted receipt and local root chain still have to prove its bindings
+          const firstPristineIntent = pristineBase && previousTarget === undefined && candidate.intent?.mode === 'additive'
+          if ((!firstPristineIntent && candidate.value.lineageId !== lineage) || revision <= afterRevision) continue
           if (previousTarget !== undefined && (!candidate.intent || await rootIdentity(candidate.intent.base) !== previousTarget)) continue
           // The initial anchor requires the next full base ref; later local links can compare eligible semantic roots
           if (initialTarget && (!candidate.intent || JSON.stringify(candidate.intent.base) !== JSON.stringify(initialTarget))) continue
@@ -618,15 +652,18 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
       const bridge = await walk(capturedLineage, -2)
       if (!bridge) throw new SyncError('HEAD_CONFLICT')
       // An unchanged body can receive a new seed envelope; replace bindings through the proven local journal chain
-      for (const step of bridge) for (const entry of await readPublicationPages(database, token, step.value.bindings, bindingPages, entry => [entry.body, entry.publication])) parents.set(entry.body.revisionId, entry.publication)
+      for (const step of bridge) for (const entry of await readPublicationPages(database, token, step.value.bindings, bindingPages, localBindingRefs)) {
+        parents.set(entry.body.revisionId, entry.publication)
+        if (entry.sourceBody) parents.set(entry.sourceBody.revisionId, entry.publication)
+      }
       capturedLineage = projection.lineageId
     }
     for (const change of changes ?? []) if (change.kind !== 'workspace-identity' && change.before && projection?.units.has(change.key) && !parents.has(change.before.revisionId)) {
       const binding = await readSyncState(database, token, `binding:${change.before.revisionId}`, PublicationOperationSchema)
       if (!binding?.value.accepted || capturedLineage && capturedLineage !== binding.value.newLineageId) throw new SyncError('HEAD_CONFLICT')
       capturedLineage ??= binding.value.newLineageId
-      const entries = await readPublicationPages(database, token, binding.value.bindings, bindingPages, entry => [entry.body, entry.publication])
-      const exact = entries.find(entry => JSON.stringify(entry.body) === JSON.stringify(change.before))
+      const entries = await readPublicationPages(database, token, binding.value.bindings, bindingPages, localBindingRefs)
+      const exact = entries.find(entry => JSON.stringify(entry.body) === JSON.stringify(change.before) || JSON.stringify(entry.sourceBody) === JSON.stringify(change.before))
       if (!exact) throw new SyncError('HEAD_CONFLICT')
       parents.set(change.before.revisionId, exact.publication)
     }
@@ -665,7 +702,7 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
     }
     const anchorCandidates = new Map<string, CipherRef>(), mappingCandidates = new Map<string, CipherRef>()
     if (operation?.value.conflicted) {
-      for (const entry of await readPublicationPages(database, token, operation.value.bindings, bindingPages, entry => [entry.body, entry.publication])) mappingCandidates.set(entry.body.revisionId, entry.publication)
+      for (const entry of await readPublicationPages(database, token, operation.value.bindings, bindingPages, localBindingRefs)) mappingCandidates.set(entry.body.revisionId, entry.publication)
       const { PublicationLineageSchema } = await import('./lineage-publication')
       const commands = await readPublicationPages(database, token, operation.value.commands, commandPages, entry => [entry.ref])
       for (const command of commands) {
@@ -682,7 +719,8 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
         }
       }
     }
-    let convergence = refreshedConflict ?? (projection && first && first.value.mode !== 'replace' ? await (await import('./convergence')).prepareConvergence(database, token, JSON.stringify(first.value.base) === JSON.stringify(target.head) ? target : await openAccountWorkspace(database, token, first.value.base), target, projection, changes!, parents, anchorParents, anchorCandidates, mappingBase, new Set(mappingResolutions.keys()), mappingCandidates) : undefined)
+    let convergence = refreshedConflict ?? (projection && first && first.value.mode !== 'replace' ? await (await import('./convergence')).prepareConvergence(database, token, JSON.stringify(first.value.base) === JSON.stringify(target.head) ? target : await openAccountWorkspace(database, token, first.value.base), target, projection, changes!, parents, anchorParents, anchorCandidates, mappingBase, new Set(mappingResolutions.keys()), mappingCandidates, pristineBase) : undefined)
+    const reboundBodySources = convergence?.reboundBodySources
     if (first?.value.copiedConflicts && projection) convergence = await (await import('../../workspace/copied-conflicts')).prepareCopiedConflictPublication(database, token, first.value, convergence?.target ?? target, projection, convergence)
     // The original intent/target remains immutable; only the prepared publication uses the coherent converged projection
     let publicationChanges = convergence?.changes ?? changes
@@ -711,7 +749,12 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
       commands.push({ mutationId: input.mutationId, ref: row.ref })
     }
     const commandIndex = await stagePublicationPages(database, token, 'local-command-index', commands, entry => [entry.ref])
-    const bindingIndex = await stagePublicationPages(database, token, 'local-publication-bindings', [...attempt.bindings, ...(convergence?.archivedBindings ?? [])], entry => [entry.body, entry.publication])
+    // Rebinding exact bytes preserves the original local base only through a confirmed publication
+    const bindings = attempt.bindings.map(entry => {
+      const sourceBody = reboundBodySources?.get(entry.body.revisionId)
+      return sourceBody ? { ...entry, sourceBody } : entry
+    })
+    const bindingIndex = await stagePublicationPages(database, token, 'local-publication-bindings', [...bindings, ...(convergence?.archivedBindings ?? [])], localBindingRefs)
     const value = PublicationOperationSchema.parse({ version: 1, kind: 'publication-operation', ...(publishFirst ? { intentId: first!.row.id, intentRef: first!.row.ref } : {}), commands: commandIndex, bindings: bindingIndex, offset: 0, finalMutationId: attempt.final.mutationId, accepted: false, bulk: attempt.bulk, newLineageId: attempt.lineageId, target: target.head, ...(projection ? { lineageId: projection.lineageId } : {}) })
     if (operation?.value.conflicted) {
       // Keep losing attempt envelopes and original-base bindings available to conflict inspection

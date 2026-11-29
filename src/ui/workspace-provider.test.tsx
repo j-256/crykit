@@ -183,6 +183,55 @@ async function submitAccountSignIn() {
   container.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic long password'
   await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
 }
+
+it('keeps account startup navigable and opens the selected destination only after admission', async () => {
+  const { AccountDatabase } = await import('../persistence/account-database')
+  const { seedManagedWorkspace } = await import('../persistence/managed-sync.test-helpers')
+  const { writeSyncState } = await import('../account/sync/outbox')
+  const { SIGNIN_DECISION_KEY } = await import('../workspace/signin-reconciliation')
+  const { accountLocalId } = await import('../workspace/account-cache')
+  const { progress } = await import('../workspace/signin-merge.test-helpers')
+  const accountId = accountLocalId(), database = new AccountDatabase(accountId)
+  let finishInspection!: (value: undefined) => void
+  const inspection = new Promise<undefined>(resolve => { finishInspection = resolve })
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.spyOn(guest, 'captureExistingGuestWorkspaceForSignin').mockReturnValue(inspection)
+  vi.spyOn(lifecycle, 'signInProfile').mockImplementation(async () => {
+    token = installProfile(accountId, new Uint8Array(32))
+    await seedManagedWorkspace(database, token, progress('Synthetic account Progress'))
+    const head = (await database.profileMeta.get('active'))!
+    await writeSyncState(database, token, SIGNIN_DECISION_KEY, { version: 1, kind: 'signin-decision', accountId, source: null, action: 'account', operationId: accountLocalId(), status: 'complete' }, undefined, [head.head])
+    return token
+  })
+  invalidateProfile()
+  window.history.replaceState(null, '', '#/settings/account')
+  try {
+    await act(async () => root.render(<WorkspaceProvider><Probe/></WorkspaceProvider>))
+    await submitAccountSignIn()
+    await vi.waitFor(async () => { await act(async () => {}); expect(container.querySelector('[role="progressbar"]')).not.toBeNull() })
+    const navigation = container.querySelector('nav[aria-label="Primary navigation"]')
+    expect(navigation).not.toBeNull()
+    const progressButton = navigation!.querySelector<HTMLButtonElement>('button[title="Progress"]')!
+    const retryLocation = window.location.href
+    await act(async () => progressButton.click())
+    expect(progressButton.getAttribute('aria-current')).toBe('page')
+    expect(window.location.href).toBe(retryLocation)
+    expect(container.textContent).not.toContain('guest:clean')
+    expect(container.textContent).not.toContain('account:clean')
+    expect(container.textContent).not.toContain('0 Builds')
+    expect([...container.querySelectorAll('button')].some(button => button.textContent === 'Cancel and return to workspace')).toBe(true)
+    await act(async () => finishInspection(undefined))
+    await vi.waitFor(async () => { await act(async () => {}); expect(container.textContent).toContain('account:clean') })
+    expect(window.location.hash).toBe(formatAppRoute(routeForDestination('progress')))
+  } finally {
+    finishInspection(undefined)
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    await database.delete()
+    window.history.replaceState(null, '', '#/builds')
+  }
+})
+
 it.each([false, true])('abandoned authentication reopens a fenced guest only after leaving Account with StrictMode=%s', async strict => {
   let finish!: () => void
   let epoch!: ReturnType<typeof captureProfileEpoch>

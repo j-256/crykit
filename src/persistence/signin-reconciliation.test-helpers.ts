@@ -24,7 +24,7 @@ export function createSigninReconciliationSetup(
     let captures = 0, opens = 0, locals = 0, failOpen = false
     const options: { -readonly [K in keyof reconciliation.SigninReconciliationOptions]: reconciliation.SigninReconciliationOptions[K] } = {
       captureGuest: async () => ({ snapshot: ownWorkspaceSnapshot({ version: 1 as const, dataGeneration: LAUNCH_DATA_GENERATION, snapshotId: `capture-${++captures}`, capturedAt: String(captures), revisionVector: { guest: 'instance-one', managedRevision: '1' }, state: guest }, { async check() {}, async dispose() {} }) }),
-      run: async (token: typeof device.token, signal: AbortSignal) => { await prepareManagedSync(device.db, token); return runSyncIteration(token, signal) },
+      run: async (token, signal, beforeInitialClosure) => { await prepareManagedSync(device.db, token); return runSyncIteration(token, signal, beforeInitialClosure) },
       openAccount: async () => { if (failOpen) throw new Error('selection failure'); opens++ },
       continueLocal: async () => { locals++ },
     }

@@ -14,6 +14,7 @@ interface ActiveProfile {
   token: ProfileToken
   key: AccountKey
   session?: Omit<UnlockResult, 'key'>
+  sessionRejected?: true
   cleanups: Set<() => void>
   urls: Set<string>
   sessionListeners: Set<() => void>
@@ -96,7 +97,11 @@ export async function withProfileSession<T>(token: ProfileToken, operation: (unl
   } catch (error) {
     assertSession()
     // A failed old request cannot revoke authority installed by renewal or reconnection
-    if (error instanceof Error && ['AUTH_REQUIRED', 'CSRF_FAILED'].includes(error.message)) setProfileSession(token)
+    if (error instanceof Error && ['AUTH_REQUIRED', 'CSRF_FAILED'].includes(error.message)) {
+      // Keep the session failure available to a view mounted after background sync detected it
+      active!.sessionRejected = true
+      setProfileSession(token)
+    }
     throw error
   }
 }
@@ -104,6 +109,7 @@ export function setProfileSession(token: ProfileToken, session?: Omit<UnlockResu
   assertActiveProfile(token)
   if (session && session.accountId !== token.accountId) throw new ProfileChangedError()
   active!.session = session
+  if (session) delete active!.sessionRejected
   for (const listener of active!.sessionListeners) listener()
 }
 export function onProfileSessionChange(token: ProfileToken, listener: () => void): () => void {
@@ -113,6 +119,10 @@ export function onProfileSessionChange(token: ProfileToken, listener: () => void
   return () => listeners.delete(listener)
 }
 export function profileAccess(token: ProfileToken): 'connected' | 'disconnected' { assertActiveProfile(token); return active!.session ? 'connected' : 'disconnected' }
+export function profileOnlineStatus(token: ProfileToken): 'connected' | 'disconnected' | 'expired' {
+  assertActiveProfile(token)
+  return active!.session ? 'connected' : active!.sessionRejected ? 'expired' : 'disconnected'
+}
 
 export function profileSessionIdentity(token: ProfileToken): { accountId: string; sessionId?: string } { assertActiveProfile(token); return { accountId: token.accountId, sessionId: active!.session?.sessionId } }
 

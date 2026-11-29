@@ -3,9 +3,11 @@ import { createAccountRecoveryService } from '../../workspace/account-recovery'
 import { disposeWorkspaceSnapshot } from '../../workspace/snapshot'
 import { downloadWorkspaceBackup, requestWorkspaceDownload } from '../download-stream'
 import type { RecoveryPoint } from '../../account/recovery-protocol'
+import type { InitialWorkspacePreview } from '../../account/sync/initial-preview'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '../components'
 import { Icon, type IconName } from '../icons'
+import { progressSummaryFields } from './conflict-record-summary'
 import type { SigninAction, SigninDisplaySummary, SigninPreparationStage, SigninReconciliationState } from '../../workspace/signin-reconciliation'
 import './account.css'
 
@@ -90,7 +92,29 @@ function PreparationFeedback({ state, title }: { state: SigninReconciliationStat
   </section>
 }
 
-export function SigninReconciliation({ state, actions, sourceLabel = 'This device', accountName }: { state: SigninReconciliationState; actions: Actions; sourceLabel?: string; accountName?: string }) {
+export type SigninPreviewDestination = 'builds' | 'progress'
+
+function WorkspaceRecordsPreview({ preview, destination }: { preview: InitialWorkspacePreview; destination: SigninPreviewDestination }) {
+  const headingId = useId()
+  const builds = destination === 'builds'
+  const limited = builds ? preview.buildsLimited : preview.progressLimited
+  const rows = builds
+    ? preview.builds.map(build => <li key={build.id}><strong>{build.title}</strong></li>)
+    : preview.progress.map(record => <li key={JSON.stringify([record.playthroughId, record.id])}>
+      <strong>{record.label}</strong><small>{record.playthrough}</small>
+      <dl>{progressSummaryFields(record).map(field => <div key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>
+    </li>)
+  return <section className="signin-startup-preview" aria-labelledby={headingId}>
+    <h2 id={headingId}><Icon name={builds ? 'sword' : 'crystal'}/>{builds ? 'Build preview' : 'Progress preview'}</h2>
+    <p>Read-only while account data loads.</p>
+    {rows.length > 0
+      ? <ul className="signin-startup-records" role="list">{rows}</ul>
+      : <p>{builds ? 'Builds will appear here as they load.' : 'Progress will appear here as it loads.'}</p>}
+    {limited && <p>More {builds ? 'Builds' : 'Progress records'} may be available after loading finishes.</p>}
+  </section>
+}
+
+export function SigninReconciliation({ state, actions, sourceLabel = 'This device', accountName, embedded = false, previewDestination }: { state: SigninReconciliationState; actions: Actions; sourceLabel?: string; accountName?: string; embedded?: boolean; previewDestination?: SigninPreviewDestination }) {
   const [accountConfirmation, setAccountConfirmation] = useState(false)
   const [error, setError] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
@@ -112,16 +136,22 @@ export function SigninReconciliation({ state, actions, sourceLabel = 'This devic
   const recovery = sourceLabel === 'Recovery snapshot'
   const paused = state.replacement?.state === 'paused'
   const waiting = ['inspecting', 'preparing', 'committing', 'opening'].includes(state.phase)
+  const preview = embedded && waiting && previewDestination ? state.initialPreview : undefined
   const title = waiting ? state.phase === 'opening' ? 'Opening account workspace' : state.phase === 'committing' ? 'Saving your choice' : 'Preparing your workspace' : accountConfirmation ? 'Use account data on this device?' : state.phase === 'confirming' ? state.action === 'merge' ? 'Review your merge' : state.action === 'latest' ? 'Use latest account data?' : 'Replace account data?' : paused ? 'Review paused replacement' : 'Choose what to keep'
-  useEffect(() => { heading.current?.focus() }, [title, state.phase])
+  // The loading shell announces stage changes without moving focus away from navigation
+  const headingFocusKey = embedded ? undefined : `${state.phase}:${title}`
+  useEffect(() => { heading.current?.focus() }, [headingFocusKey])
   async function run(action: () => Promise<void>) {
     setError('')
     try { await action() } catch { setError('The action could not be completed. Saved data stays in place. Retry or return to your workspace.') }
   }
-  return <article className="signin-reconciliation">
-    <header className="signin-brand"><Icon name="crystal"/>Crystal Kit</header>
+  return <article className={`signin-reconciliation${preview ? ' signin-reconciliation--preview' : ''}`}>
+    {!embedded && <header className="signin-brand"><Icon name="crystal"/>Crystal Kit</header>}
     <h1 ref={heading} tabIndex={-1}>{title}</h1>
     {waiting && <PreparationFeedback state={state} title={title}/>}
+    {embedded && <p className="sr-only" aria-live="polite">
+      {previewDestination === 'builds' && preview?.builds.length ? 'Read-only Build preview available.' : previewDestination === 'progress' && preview?.progress.length ? 'Read-only Progress preview available.' : ''}
+    </p>}
     {(error || state.phase === 'failed' || state.reason) && <div role="alert" className="account-error"><Icon name="warning"/><p>{error || reasons[state.reason ?? ''] || 'Account preparation could not finish. Retry when connected. Saved data stays in place.'}</p></div>}
     {state.cleanupPending && <p role="status">Remote cleanup is still pending. The retained preparation will be checked when connected.</p>}
     {!waiting && <>
@@ -165,6 +195,7 @@ export function SigninReconciliation({ state, actions, sourceLabel = 'This devic
       {!waiting && state.canOpenAccount && <div className="signin-backup"><Button tone="quiet" icon="download" aria-describedby={backupDescription} onClick={() => void run(actions.backup)}>Download private account backup</Button><p id={backupDescription}>Includes saved records, imported files, and retained history. The downloaded file is not encrypted.</p></div>}
       {state.phase !== 'opening' && state.phase !== 'committing' && <Button tone="quiet" icon="arrow-left" onClick={() => void run(actions.cancel)}>Cancel and return to workspace</Button>}
     </footer>
+    {preview && previewDestination && <WorkspaceRecordsPreview preview={preview} destination={previewDestination}/>}
   </article>
 }
 

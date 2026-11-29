@@ -1,5 +1,5 @@
 import { holdSigninInstallationReply, holdSigninWorkerReply, readSigninInstallation } from './signin-merge-faults'
-import { ACCOUNT_PREPARATION_TIMEOUT_MS, beginSeededAccount, mountSeededAccount } from './signin-helpers'
+import { ACCOUNT_PREPARATION_TIMEOUT_MS, beginSeededAccount, finishAccountSignin, mountSeededAccount } from './signin-helpers'
 import { expect, test, type Page } from './test-fixture'
 const password = 'synthetic reconciliation browser password'
 const app = '/__accounts-proof/account-workspace.html'
@@ -27,6 +27,61 @@ async function register(page: Page) {
   await page.evaluate(capability => fetch('/api/v1/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capability }) }), emails.find((value: { recipient: string }) => value.recipient === email).capability)
   return email
 }
+
+test('concurrent first Builds with a shared catalog open on both devices and a fresh device', async ({ page, browser, accountOrigin }) => {
+  test.setTimeout(240_000)
+  const email = await register(page)
+  const contexts = await Promise.all(Array.from({ length: 3 }, () => browser.newContext({ baseURL: accountOrigin, ignoreHTTPSErrors: true, serviceWorkers: 'block' })))
+  const titles = ['First device Wizard Build', 'Second device Wizard Build']
+  const sync = (device: Page) => device.getByRole('complementary', { name: 'Account sync' }).getByRole('status')
+  const open = async (device: Page) => {
+    await device.goto('/#/settings/account')
+    await signIn(device, email)
+    await finishAccountSignin(device)
+    await device.evaluate(() => { window.location.hash = '#/builds/library' })
+  }
+  const observeBoth = async (device: Page) => {
+    await expect.poll(async () => {
+      const update = device.getByRole('button', { name: 'Load updated data', exact: true })
+      if (await update.isVisible()) await update.click()
+      const saved = await Promise.all(titles.map(title => device.getByRole('button', { name: title, exact: true }).first().isVisible()))
+      return saved.every(Boolean) && await sync(device).textContent() === 'Synced'
+    }, { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toBe(true)
+  }
+  let release: () => void = () => {}
+  const publication = new Promise<void>(resolve => { release = resolve })
+  try {
+    const devices = await Promise.all(contexts.slice(0, 2).map(context => context.newPage()))
+    const acknowledged = new Set<Page>()
+    for (const device of devices) device.on('response', response => {
+      if (response.url() === `${accountOrigin}/api/v1/sync/commits` && response.request().method() === 'POST' && response.ok()) acknowledged.add(device)
+    })
+    await Promise.all(devices.map(device => device.route('**/api/v1/sync/commits', async route => {
+      if (route.request().method() === 'POST') await publication
+      await route.continue()
+    })))
+    await Promise.all(devices.map(async (device, index) => {
+      await open(device)
+      await device.getByRole('button', { name: 'New Build', exact: true }).filter({ visible: true }).first().click()
+      await device.getByRole('textbox', { name: 'Build title', exact: true }).fill(titles[index])
+      await device.getByRole('combobox', { name: 'Class', exact: true }).filter({ visible: true }).first().fill('Wizard')
+      await device.getByRole('listbox', { name: 'Choose Class', exact: true }).getByRole('option').filter({ has: device.locator('strong', { hasText: /^Wizard$/ }) }).first().click()
+      await device.getByRole('button', { name: 'Save build', exact: true }).click()
+      await expect(device.getByRole('button', { name: 'Save new revision', exact: true })).toBeVisible()
+      await device.evaluate(() => { window.location.hash = '#/builds/library' })
+    }))
+    expect(acknowledged.size).toBe(0)
+    release()
+    await Promise.all(devices.map(observeBoth))
+    const fresh = await contexts[2].newPage()
+    await open(fresh)
+    await observeBoth(fresh)
+  } finally {
+    release()
+    await Promise.all(contexts.map(context => context.close()))
+  }
+})
+
 async function reachStandaloneActionByUserScroll(page: Page, action: string) {
   const main = page.getByRole('main'), button = page.getByRole('button', { name: action, exact: true })
   const scrollTop = () => main.evaluate(element => element.scrollTop)

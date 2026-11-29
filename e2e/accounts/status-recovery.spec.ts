@@ -145,7 +145,7 @@ test(SETUP_RECOVERY_TITLE, async () => {
   await finishAccountSignin(page)
   const status = page.getByRole('complementary', { name: 'Account sync' }), remote = status.getByRole('status')
   await expect(remote).toHaveText('Synced', { timeout: 60_000 })
-  // Automatic entry admits the initial cloud projection before exposing the first editor
+  // A matching starter receipt updates sync status without requiring the open workspace to reload
   recoveryPhase = 'initial-workspace-ready'
   await expect(page.getByRole('button', { name: 'Load updated data', exact: true })).toBeHidden()
   await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
