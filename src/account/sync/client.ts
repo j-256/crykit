@@ -50,8 +50,8 @@ function retryAfter(response: Response): number {
 export class SyncClient {
   private revisionWindowUnavailable = false
   constructor(private readonly token: ProfileToken, private readonly signal: AbortSignal) {}
-  private async request(path: string, method = 'GET', body?: string | Uint8Array, maximum = maxCommitJsonBytes): Promise<Uint8Array> {
-    const signal = AbortSignal.any([this.signal, profileSignal(this.token), AbortSignal.timeout(SYNC_REQUEST_TIMEOUT_MS)])
+  private async request(path: string, method = 'GET', body?: string | Uint8Array, maximum = maxCommitJsonBytes, timeoutMs = SYNC_REQUEST_TIMEOUT_MS): Promise<Uint8Array> {
+    const signal = AbortSignal.any([this.signal, profileSignal(this.token), AbortSignal.timeout(timeoutMs)])
     const notice = serviceNoticeRequest(`sync:${method}:${path}`, signal)
     signal.throwIfAborted()
     return withProfileSession(this.token, async session => {
@@ -80,10 +80,10 @@ export class SyncClient {
       return bytes
     })
   }
-  private async json<T>(path: string, schema: z.ZodType<T>, method = 'GET', input?: unknown, maximum = maxCommitJsonBytes): Promise<T> {
+  private async json<T>(path: string, schema: z.ZodType<T>, method = 'GET', input?: unknown, maximum = maxCommitJsonBytes, timeoutMs = SYNC_REQUEST_TIMEOUT_MS): Promise<T> {
     const body = input === undefined ? undefined : JSON.stringify(input)
     if (body && utf8.encode(body).length > maxCommitJsonBytes) throw new SyncError('PAYLOAD_TOO_LARGE')
-    const bytes = await this.request(path, method, body, maximum)
+    const bytes = await this.request(path, method, body, maximum, timeoutMs)
     try { return schema.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))) }
     catch { throw new SyncError('INTEGRITY_FAILED') }
   }
@@ -209,12 +209,12 @@ export class SyncClient {
     if (limit !== undefined) query.set('limit', String(z.number().int().min(1).max(maxChangePageRevisions).parse(limit)))
     return this.json(`changes${query.size ? `?${query}` : ''}`, ChangePageSchema, 'GET', undefined, MAX_CHANGE_RESPONSE_BYTES)
   }
-  async revisionWindow(input: RevisionWindowRequest): Promise<ReadonlyMap<string, RevisionWindowEntry> | null> {
+  async revisionWindow(input: RevisionWindowRequest, timeoutMs = SYNC_REQUEST_TIMEOUT_MS): Promise<ReadonlyMap<string, RevisionWindowEntry> | null> {
     if (this.revisionWindowUnavailable || input.kind === 'exact' && legacyExactWindowProfiles.has(this.token)) return null
     const request = RevisionWindowRequestSchema.parse(input)
     return withProfileSession(this.token, async () => {
       let result
-      try { result = await this.json(revisionWindowPath, RevisionWindowResponseSchema, 'POST', request, maxRevisionWindowResponseBytes) }
+      try { result = await this.json(revisionWindowPath, RevisionWindowResponseSchema, 'POST', request, maxRevisionWindowResponseBytes, timeoutMs) }
       catch (error) {
         if (!(error instanceof SyncError && error.remoteResponse)) throw error
         // A change during an optional prefetch does not establish a local publication conflict
