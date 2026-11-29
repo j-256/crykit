@@ -7,7 +7,7 @@ import { blobIdentity } from '../../workspace/blobs'
 import { workspaceControlDocumentId } from '../../workspace/directory'
 import { SyncClient, SyncError } from './client'
 import { readSyncState, writeSyncState, type TransferBudget } from './outbox'
-import { maxRevisionWindowChunks, maxRevisionWindowChunkBytes, maxRevisionWindowDescriptors, maxRevisionWindowRoots, type RevisionWindowRequest } from '../revision-window-protocol'
+import { legacyRevisionWindowRoots, maxRevisionWindowChunks, maxRevisionWindowChunkBytes, maxRevisionWindowDescriptors, maxRevisionWindowRoots, type RevisionWindowRequest } from '../revision-window-protocol'
 import type { RevisionWindowEntry } from './decode-revision-window'
 import { BaselinePageSchema, DirectoryPageSchema, DirectorySchema, PublicationControlSchema, publicationPageSchema, stagePublicationPages } from './publication'
 import { readPublicationPages } from './projection'
@@ -43,9 +43,9 @@ export async function ensureRemoteClosure(database: AccountDatabase, token: Prof
 
 const CLOSURE_READ_WINDOW = 32
 const CLOSURE_KEY_WINDOW = 128
-const DISCOVERY_WINDOW_ROOTS = 4
-const DISCOVERY_LOOKAHEAD_ROOTS = DISCOVERY_WINDOW_ROOTS * 2
-const MIN_PARALLEL_DISCOVERY_CHUNKS = DISCOVERY_LOOKAHEAD_ROOTS + DISCOVERY_WINDOW_ROOTS
+const INITIAL_DISCOVERY_ROOTS = 6
+const SPECULATIVE_DISCOVERY_ROOTS = legacyRevisionWindowRoots
+const MIN_PARALLEL_DISCOVERY_CHUNKS = 12
 const SPECULATIVE_DISCOVERY_TIMEOUT_MS = 1_000
 const INITIAL_SMALL_PARTS = 32
 const RETAINED_DISCOVERY_WINDOWS = 4
@@ -149,6 +149,8 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
   const completed = new Set<string>()
   // An initial scan can consume additional bounded small parts without expanding individual large reads
   let smallParts = initial ? INITIAL_SMALL_PARTS : 0
+  const discoveryRoots = initial ? INITIAL_DISCOVERY_ROOTS : legacyRevisionWindowRoots
+  const parallelRoots = discoveryRoots + SPECULATIVE_DISCOVERY_ROOTS
   const windowParts = (ordinary: number) => Math.min(smallParts + ordinary, maxRevisionWindowChunks)
   const discovered: ReadonlyMap<string, RevisionWindowEntry>[] = []
   const retainDiscovery = (primary: ReadonlyMap<string, RevisionWindowEntry> | null, secondary?: ReadonlyMap<string, RevisionWindowEntry> | null) => {
@@ -177,8 +179,8 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
   }
   const readParallelDiscovery = async (request: RevisionWindowRequest) => {
     const laterChunks = Math.floor(request.chunks / 3), laterDescriptors = Math.floor(request.descriptors / 3)
-    const first = { ...request, roots: request.roots.slice(0, DISCOVERY_WINDOW_ROOTS), descriptors: request.descriptors - laterDescriptors, chunks: request.chunks - laterChunks }
-    const later = { ...request, roots: request.roots.slice(DISCOVERY_WINDOW_ROOTS), descriptors: laterDescriptors, chunks: laterChunks }
+    const first = { ...request, roots: request.roots.slice(0, discoveryRoots), descriptors: request.descriptors - laterDescriptors, chunks: request.chunks - laterChunks }
+    const later = { ...request, roots: request.roots.slice(discoveryRoots), descriptors: laterDescriptors, chunks: laterChunks }
     // Both requests share one allowance. Later roots can reduce latency but cannot publish or raise an error before demand
     const [current, speculative] = await Promise.allSettled([client.revisionWindow(first), client.revisionWindow(later, SPECULATIVE_DISCOVERY_TIMEOUT_MS)])
     assertActiveProfile(token)
@@ -236,16 +238,19 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
         const roots = [{ ...ref, payload }], revisions = new Set([ref.revisionId])
         const descriptors = Math.min(budget.metadataRemaining - 1, maxRevisionWindowDescriptors)
         const chunks = windowParts(budget.remaining)
-        const rootLimit = chunks >= MIN_PARALLEL_DISCOVERY_CHUNKS && descriptors >= DISCOVERY_LOOKAHEAD_ROOTS * 2 ? DISCOVERY_LOOKAHEAD_ROOTS : DISCOVERY_WINDOW_ROOTS
+        const rootLimit = chunks >= MIN_PARALLEL_DISCOVERY_CHUNKS && descriptors >= parallelRoots * 2 ? parallelRoots : discoveryRoots
         for (let index = pending.length - 1; index >= 0 && roots.length < rootLimit; index--) {
           const candidate = pending[index], key = visitIdentity(candidate), cached = window.get(key)
-          if (revisions.has(candidate.ref.revisionId) || seen.has(key) || completed.has(key) || !cached || cached.record || cached.error !== undefined || discoveryEntry(candidate.ref.revisionId)) continue
+          if (revisions.has(candidate.ref.revisionId) || seen.has(key) || completed.has(key) || !cached || cached.error !== undefined) continue
+          if (cached.record) {
+            if (!initial || !candidate.payload || !cached.present || !missingSmallParts(cached.record, cached.present, 1).length) continue
+          } else if (discoveryEntry(candidate.ref.revisionId)) continue
           roots.push({ ...candidate.ref, payload: candidate.payload })
           revisions.add(candidate.ref.revisionId)
         }
         const request = { version: 1 as const, roots, descriptors, chunks }
-        if (roots.length === DISCOVERY_LOOKAHEAD_ROOTS) await readParallelDiscovery(request)
-        else await readWindow({ ...request, roots: roots.slice(0, DISCOVERY_WINDOW_ROOTS) })
+        if (roots.length === parallelRoots) await readParallelDiscovery(request)
+        else await readWindow({ ...request, roots: roots.slice(0, discoveryRoots) })
       }
       // The response cache is only a source of bytes. The demanded walk still owns staging and order
       const prefetched = discoveryEntry(ref.revisionId)

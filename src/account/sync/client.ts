@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { serviceNoticeRequest } from '../service-notice'
 import { onProfileSessionChange, ProfileSessionChangedError, profileSignal, withProfileSession, type ProfileToken } from '../profile'
 import { MutationTransitionDocumentsSchema, MutationTransitionResponseSchema, maxMutationTransitionResponseBytes, type MutationTransitionResponse, ApiErrorSchema, ChangePageSchema, CommitReceiptSchema, CommitRequestSchema, OpaqueIdSchema, RevisionDescriptorSchema, UploadReadySchema, UploadStartSchema, maxChangePageRevisions, maxChunks, maxCommitJsonBytes, maxCursorBytes, plainChunkBytes, streamOverheadBytes, type ChangePage, type CommitReceipt, type CommitRequest, type RevisionDescriptor, type UploadReady, type UploadStart } from '../protocol'
-import { maxRevisionWindowResponseBytes, revisionWindowPath, RevisionWindowRequestSchema, RevisionWindowResponseSchema, type RevisionWindowRequest } from '../revision-window-protocol'
+import { legacyRevisionWindowRoots, maxRevisionWindowResponseBytes, revisionWindowPath, RevisionWindowRequestSchema, RevisionWindowResponseSchema, type RevisionWindowRequest } from '../revision-window-protocol'
 import { decodeRevisionWindow, type RevisionWindowEntry } from './decode-revision-window'
 
 export const SYNC_REQUEST_TIMEOUT_MS = 30_000
@@ -15,6 +15,7 @@ const utf8 = new TextEncoder()
 const EDGE_RATE_LIMIT_RETRY_MS = 10_000
 const legacyUploadBatchProfiles = new WeakSet<ProfileToken>()
 const legacyExactWindowProfiles = new WeakSet<ProfileToken>()
+const narrowWindowProfiles = new WeakSet<ProfileToken>()
 export class SyncError extends Error {
   constructor(readonly code: string, readonly retryAfterMs = 0, readonly continuation?: import('../protocol').CommitContinuation, readonly remoteResponse = false, readonly requestId?: string) { super(code) }
 }
@@ -211,7 +212,9 @@ export class SyncClient {
   }
   async revisionWindow(input: RevisionWindowRequest, timeoutMs = SYNC_REQUEST_TIMEOUT_MS): Promise<ReadonlyMap<string, RevisionWindowEntry> | null> {
     if (this.revisionWindowUnavailable || input.kind === 'exact' && legacyExactWindowProfiles.has(this.token)) return null
-    const request = RevisionWindowRequestSchema.parse(input)
+    const discovery = input.kind === undefined
+    const request = RevisionWindowRequestSchema.parse(discovery && narrowWindowProfiles.has(this.token)
+      ? { ...input, roots: input.roots.slice(0, legacyRevisionWindowRoots) } : input)
     return withProfileSession(this.token, async () => {
       let result
       try { result = await this.json(revisionWindowPath, RevisionWindowResponseSchema, 'POST', request, maxRevisionWindowResponseBytes, timeoutMs) }
@@ -220,9 +223,12 @@ export class SyncClient {
         // A change during an optional prefetch does not establish a local publication conflict
         if (error.code === 'HEAD_CONFLICT') return null
         // An older window route can reject a valid exact request while still serving discovery
-        if (error.code === 'INVALID_REQUEST' && request.kind === 'exact') {
-          legacyExactWindowProfiles.add(this.token)
-          return null
+        if (error.code === 'INVALID_REQUEST') {
+          if (!discovery) { legacyExactWindowProfiles.add(this.token); return null }
+          if (request.roots.length > legacyRevisionWindowRoots) {
+            narrowWindowProfiles.add(this.token)
+            return this.revisionWindow(request, timeoutMs)
+          }
         }
         // An older service has no window route; preserve the exact single-item transport
         if (error.code !== 'NOT_FOUND') throw error

@@ -3,6 +3,7 @@ import { maxChunks, OpaqueIdSchema, RevisionDescriptorSchema } from './protocol'
 
 export const revisionWindowPath = 'revision-window'
 export const maxRevisionWindowRoots = 12
+export const legacyRevisionWindowRoots = 4
 export const maxRevisionWindowDescriptors = 48
 export const maxRevisionWindowChunks = 16
 export const maxRevisionWindowDescriptorBytes = 256 * 1024

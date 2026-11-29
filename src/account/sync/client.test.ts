@@ -191,6 +191,22 @@ it('validates exact window parts and keeps discovery available on an older Worke
   expect(fetch).toHaveBeenCalledTimes(4)
 })
 
+it('narrows wide discovery when an older Worker rejects its root count', async () => {
+  const token = installProfile(accountId, new Uint8Array(32), session)
+  const client = new SyncClient(token, new AbortController().signal)
+  const roots = Array.from({ length: 6 }, (_, index) => ({
+    documentId, revisionId: String.fromCharCode(65 + index).repeat(21) + 'A', payload: true,
+  }))
+  const request = { version: 1 as const, roots, descriptors: 8, chunks: 8 }
+  const empty = () => Response.json({ version: 1, entries: [] })
+  const fetch = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ error: { code: 'INVALID_REQUEST', requestId: 'old-root-bound' } }, { status: 400 }))
+    .mockResolvedValueOnce(empty()).mockResolvedValueOnce(empty())
+  await expect(client.revisionWindow(request)).resolves.toEqual(new Map())
+  await expect(client.revisionWindow(request)).resolves.toEqual(new Map())
+  expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).roots)).toEqual([roots, roots.slice(0, 4), roots.slice(0, 4)])
+})
+
 it('associatesRecoveryResponsesWithTheRequestedOperationAndAccount', async () => {
   const token = installProfile(accountId,new Uint8Array(32),session), client = new SyncClient(token,new AbortController().signal)
   const mock = vi.spyOn(globalThis,'fetch')
