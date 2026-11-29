@@ -299,6 +299,31 @@ it('measuresWholeMaximumDescriptorAndHeadCommandBeforeChoosingTheWorkBudget',asy
   expect(receipt?.heads).toHaveLength(32)
   await measurement('max-command',{invocations,authQueriesFromProducer:4,admissionQueriesFromProducer:8,elapsedMs:performance.now()-started,largestRow:await f.db.prepare('SELECT MAX(metadata_bytes) AS size FROM mutation_receipts').first('size')})
 },30_000)
+function afterHeadedFrontierLookup(db: Awaited<ReturnType<typeof fixture>>['db'], action: () => Promise<void>) {
+  let intercepted = false
+  return new Proxy(db, {
+    get(target, key) {
+      if (key === 'prepare') return (sql: string) => {
+        const statement = target.prepare(sql)
+        if (!sql.startsWith('WITH frontier AS MATERIALIZED')) return statement
+        return { bind: (...args: Parameters<typeof statement.bind>) => {
+          const bound = statement.bind(...args)
+          return { all: async () => {
+            const result = await bound.all()
+            if (!intercepted) {
+              intercepted = true
+              await action()
+            }
+            return result
+          } }
+        } }
+      }
+      const value = Reflect.get(target, key)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+}
+
 it('concurrentSameCommandRetainedPromotionCannotBeOverwrittenByAStaleFrontierRead',async()=>{
   const f=await fixture(),signed=await customer(f)
   const leaf=await prepared(f,signed,{revisionId:Buffer.alloc(16,2).toString('base64url')})
@@ -307,15 +332,12 @@ it('concurrentSameCommandRetainedPromotionCannotBeOverwrittenByAStaleFrontierRea
   const root=await prepared(f,signed,{revisionId:Buffer.alloc(16,1).toString('base64url'),dependencies:[{documentId:archived.descriptor.documentId,revisionId:archived.descriptor.revisionId}]})
   const input=command([archived.descriptor,root.descriptor],[{documentId:root.descriptor.documentId,revisionId:root.descriptor.revisionId}])
   const {context,principal}=await direct(f,signed),{commitRevisions}=await import('./commit')
-  let batches=0,otherSteps=0
-  const db=new Proxy(f.db,{get(target,key){if(key==='batch')return async(...args:Parameters<typeof target.batch>)=>{
-    if(++batches===2){
-      // The second real worker expands the head while this worker holds the old archive flag
-      await expect(commitRevisions(principal,input,{...context,checkpoint:stage=>{if(stage==='sync.closure.step'&&++otherSteps===2)throw new Error('Pause other worker')}})).rejects.toThrow('Pause other worker')
-      expect(await target.prepare('SELECT retained FROM publication_pins WHERE mutation_id = ? AND revision_id = ?').bind(input.mutationId,archived.descriptor.revisionId).first('retained')).toBe(1)
-    }
-    return target.batch(...args)
-  };const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value}})
+  let otherSteps=0
+  const db=afterHeadedFrontierLookup(f.db, async () => {
+    // The second real worker expands the head while this worker holds the old archive flag
+    await expect(commitRevisions(principal,input,{...context,checkpoint:stage=>{if(stage==='sync.closure.step'&&++otherSteps===2)throw new Error('Pause other worker')}})).rejects.toThrow('Pause other worker')
+    expect(await f.db.prepare('SELECT retained FROM publication_pins WHERE mutation_id = ? AND revision_id = ?').bind(input.mutationId,archived.descriptor.revisionId).first('retained')).toBe(1)
+  })
   await commitRevisions(principal,input,{...context,env:{...context.env,DB:db}})
   expect(await f.db.prepare('SELECT retained FROM publication_pins WHERE mutation_id = ? AND revision_id = ?').bind(input.mutationId,leaf.descriptor.revisionId).first('retained')).toBe(1)
   const generation=await f.db.prepare('SELECT generation FROM upload_reservations WHERE upload_id = ?').bind(leaf.input.uploadId).first<string>('generation')
@@ -374,16 +396,62 @@ it('staleFrontierCannotAdvanceAReplacementWorkIncarnation', async () => {
   const f = await fixture(), signed = await customer(f), root = await prepared(f, signed)
   const input = command([root.descriptor]), { context, principal } = await direct(f, signed)
   const { commitRevisions } = await import('./commit')
-  let batches = 0
-  const db = new Proxy(f.db, { get(target, key) {
-    if (key === 'batch') return async (...args: Parameters<typeof target.batch>) => {
-      if (++batches === 2) await target.prepare('UPDATE publication_progress SET work_id = ?,processed_steps = 0 WHERE mutation_id = ?').bind(freshId(), input.mutationId).run()
-      return target.batch(...args)
-    }
-    const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value
-  } })
+  const db = afterHeadedFrontierLookup(f.db, async () => {
+    await f.db.prepare('UPDATE publication_progress SET work_id = ?,processed_steps = 0 WHERE mutation_id = ?').bind(freshId(), input.mutationId).run()
+  })
   await expect(commitRevisions(principal, input, { ...context, env: { ...context.env, DB: db } })).rejects.toThrow('INTEGRITY_FAILED')
   expect(await f.db.prepare('SELECT processed_steps FROM publication_progress WHERE mutation_id = ?').bind(input.mutationId).first('processed_steps')).toBe(0)
   expect(await f.db.prepare('SELECT done FROM publication_pins WHERE mutation_id = ?').bind(input.mutationId).first('done')).toBe(0)
   expect(await f.db.prepare('SELECT COUNT(*) n FROM sync_documents').first('n')).toBe(0)
+})
+
+it('validates and advances a broad headed command with bounded database work', async () => {
+  const f = await fixture(), signed = await customer(f), revisions = []
+  for (let index = 0; index < 16; index++) revisions.push((await prepared(f, signed)).descriptor)
+  const { documentId, revisionId } = revisions[0]
+  const input = command(revisions, [{ documentId, revisionId }])
+  const measured = measuredDatabase(f.db)
+  const { context, principal } = await direct(f, signed)
+  const { commitRevisions } = await import('./commit')
+  const receipt = await commitRevisions(principal, input, { ...context, env: { ...context.env, DB: measured.db } })
+  expect(receipt.heads).toEqual(input.heads)
+  expect(await f.db.prepare('SELECT processed_steps FROM publication_progress WHERE mutation_id=?').bind(input.mutationId).first('processed_steps')).toBe(revisions.length)
+  expect(measured.values.queries).toBeLessThan(125)
+  expect(measured.values.maxBindings).toBeLessThanOrEqual(100)
+  await measurement('wide-headed-closure', measured.values)
+})
+
+it('reopens an already selected pin promoted by another member of the same headed frontier', async () => {
+  const f = await fixture(), signed = await customer(f)
+  const leaf = await prepared(f, signed, { revisionId: Buffer.alloc(16, 2).toString('base64url') })
+  expect((await post(f, 'sync/commits', command([leaf.descriptor], [], []), signed.headers)).status).toBe(200)
+  const archived = await prepared(f, signed, {
+    revisionId: Buffer.alloc(16, 0).toString('base64url'),
+    dependencies: [{ documentId: leaf.descriptor.documentId, revisionId: leaf.descriptor.revisionId }],
+  })
+  const root = await prepared(f, signed, {
+    revisionId: Buffer.alloc(16, 1).toString('base64url'),
+    dependencies: [{ documentId: archived.descriptor.documentId, revisionId: archived.descriptor.revisionId }],
+  })
+  const input = command([archived.descriptor, root.descriptor], [{ documentId: root.descriptor.documentId, revisionId: root.descriptor.revisionId }])
+  expect((await post(f, 'sync/commits', input, signed.headers)).status).toBe(200)
+  const pins = await f.db.prepare('SELECT revision_id,retained,done FROM publication_pins WHERE mutation_id=? ORDER BY revision_id').bind(input.mutationId).all()
+  expect(pins.results).toEqual([archived, root, leaf].map(value => ({ revision_id: value.descriptor.revisionId, retained: 1, done: 1 })))
+})
+
+it('rejects a headed frontier if a selected generation closes after lookup', async () => {
+  const f = await fixture(), signed = await customer(f), member = await prepared(f, signed)
+  const input = command([member.descriptor])
+  const { context, principal } = await direct(f, signed)
+  const { commitRevisions } = await import('./commit')
+  let closed = false
+  const db = afterHeadedFrontierLookup(f.db, async () => {
+    await f.db.prepare("UPDATE storage_generations SET state='closing' WHERE account_id=? AND upload_id=?")
+      .bind(signed.accountId, member.descriptor.uploadId).run()
+    closed = true
+  })
+  await expect(commitRevisions(principal, input, { ...context, env: { ...context.env, DB: db } })).rejects.toMatchObject({ code: 'INTEGRITY_FAILED' })
+  expect(closed).toBe(true)
+  expect(await f.db.prepare('SELECT processed_steps FROM publication_progress WHERE mutation_id=?').bind(input.mutationId).first('processed_steps')).toBe(0)
+  expect(await f.db.prepare('SELECT receipt FROM mutation_receipts WHERE mutation_id=?').bind(input.mutationId).first()).toBeNull()
 })
