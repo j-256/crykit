@@ -13,6 +13,7 @@ import { borrowCertifiedMember, issueCertificate, workIdentityGuard, workIdentit
 export const closureStepsPerCall = 48
 export const closureRetryAfterSeconds = 1
 const PROGRESS_RETRY_AFTER_SECONDS = 0
+const headedFrontierBatchSize = 8
 interface RevisionRow { descriptor: string; document_id: string }
 interface WorkRow { digest: string; state: string; expires_at: number; work_id: string | null; processed_steps: number | null }
 export async function mutationReceipt(principal: CustomerPrincipal, mutationId: string, context: ServiceContext): Promise<CommitReceipt | null> {
@@ -24,8 +25,37 @@ export async function revisionDescriptor(principal: CustomerPrincipal, revisionI
   if (!row) throw new ApiFailure('NOT_FOUND')
   return JSON.parse(row.descriptor) as RevisionDescriptor
 }
+interface DescriptorValidationRow {
+  existing: string | null; request_json: string | null; upload_document: string | null
+  upload_revision: string | null; recovery_operation_id: string | null; invalid_dependency: number
+}
+
 async function validateDescriptors(principal: CustomerPrincipal, input: CommitRequest, context: ServiceContext): Promise<void> {
+  if (!input.revisions.length) return
+  const startedAt = performance.now(), db = context.env.DB!, { accountId } = principal
   const candidates = new Map(input.revisions.map(r => [r.revisionId, r]))
+  const externalParents = [...new Set(input.revisions.flatMap(r => r.parents.filter(id => !candidates.has(id))))]
+  const lookups = input.revisions.map(r => ({
+    revisionId: r.revisionId, uploadId: r.uploadId,
+    dependencies: r.dependencies.filter(ref => !candidates.has(ref.revisionId)),
+  }))
+  // Lookups are account-scoped; iterate the immutable input afterwards to retain its validation order
+  const [recordsResult, parentsResult] = await db.batch([
+    db.prepare(`SELECT accepted.descriptor AS existing,upload.request_json,
+      upload.document_id AS upload_document,upload.revision_id AS upload_revision,upload.recovery_operation_id,
+      EXISTS (SELECT 1 FROM json_each(json_extract(p.value,'$.dependencies')) d
+        LEFT JOIN sync_revisions member ON member.account_id=? AND member.revision_id=json_extract(d.value,'$.revisionId')
+        WHERE member.document_id IS NOT json_extract(d.value,'$.documentId')) AS invalid_dependency
+      FROM json_each(?) p
+      LEFT JOIN sync_revisions accepted ON accepted.account_id=? AND accepted.revision_id=json_extract(p.value,'$.revisionId')
+      LEFT JOIN upload_reservations upload ON upload.account_id=? AND upload.upload_id=json_extract(p.value,'$.uploadId')
+      ORDER BY CAST(p.key AS INTEGER)`).bind(accountId, JSON.stringify(lookups), accountId, accountId),
+    db.prepare(`SELECT revision.revision_id,revision.document_id FROM json_each(?) p
+      JOIN sync_revisions revision ON revision.account_id=? AND revision.revision_id=p.value`)
+      .bind(JSON.stringify(externalParents), accountId),
+  ])
+  const records = recordsResult.results as unknown as DescriptorValidationRow[]
+  const parents = new Map((parentsResult.results as { revision_id: string; document_id: string }[]).map(r => [r.revision_id, r.document_id]))
   const visiting = new Set<string>(), visited = new Set<string>()
   const visit = (id: string) => {
     if (visiting.has(id)) throw new ApiFailure('INTEGRITY_FAILED')
@@ -35,22 +65,104 @@ async function validateDescriptors(principal: CustomerPrincipal, input: CommitRe
     if (r) for (const ref of [...r.dependencies.map(d => d.revisionId), ...r.parents]) if (candidates.has(ref)) visit(ref)
     visiting.delete(id); visited.add(id)
   }
-  for (const revision of input.revisions) {
-    if (revision.accountId !== principal.accountId) throw new ApiFailure('NOT_FOUND')
-    if (await context.env.DB!.prepare('SELECT 1 FROM upload_reservations WHERE account_id=? AND upload_id=? AND recovery_operation_id IS NOT NULL').bind(principal.accountId, revision.uploadId).first()) throw new ApiFailure('INTEGRITY_FAILED')
+  for (const [index, revision] of input.revisions.entries()) {
+    if (revision.accountId !== accountId) throw new ApiFailure('NOT_FOUND')
+    const row = records[index]
+    if (row.recovery_operation_id !== null) throw new ApiFailure('INTEGRITY_FAILED')
     visit(revision.revisionId)
-    const old = await context.env.DB!.prepare('SELECT descriptor FROM sync_revisions WHERE account_id = ? AND revision_id = ?').bind(principal.accountId, revision.revisionId).first<RevisionRow>()
-    if (old && old.descriptor !== JSON.stringify(revision)) throw new ApiFailure('IDEMPOTENCY_MISMATCH')
-    const upload = await reservation(principal, revision.uploadId, context), start = JSON.parse(upload.request_json)
-    if (upload.document_id !== revision.documentId || upload.revision_id !== revision.revisionId || JSON.stringify(start.chunks) !== JSON.stringify(revision.chunks) || encodedBytes(revision) > start.metadataBytes) throw new ApiFailure('INTEGRITY_FAILED')
+    if (row.existing !== null && row.existing !== JSON.stringify(revision)) throw new ApiFailure('IDEMPOTENCY_MISMATCH')
+    if (row.request_json === null) throw new ApiFailure('NOT_FOUND')
+    const start = JSON.parse(row.request_json)
+    if (row.upload_document !== revision.documentId || row.upload_revision !== revision.revisionId || JSON.stringify(start.chunks) !== JSON.stringify(revision.chunks) || encodedBytes(revision) > start.metadataBytes) throw new ApiFailure('INTEGRITY_FAILED')
     for (const parent of revision.parents) {
-      const row = candidates.get(parent) ?? await revisionDescriptor(principal, parent, context)
-      if (row.documentId !== revision.documentId) throw new ApiFailure('INTEGRITY_FAILED')
+      const documentId = candidates.get(parent)?.documentId ?? parents.get(parent)
+      if (documentId === undefined) throw new ApiFailure('NOT_FOUND')
+      if (documentId !== revision.documentId) throw new ApiFailure('INTEGRITY_FAILED')
     }
-    const invalid = await context.env.DB!.prepare("SELECT 1 FROM json_each(?) d LEFT JOIN sync_revisions r ON r.account_id = ? AND r.revision_id = json_extract(d.value,'$.revisionId') LEFT JOIN json_each(?) proposed ON json_extract(proposed.value,'$.revisionId') = json_extract(d.value,'$.revisionId') WHERE COALESCE(json_extract(proposed.value,'$.documentId'),r.document_id) IS NOT json_extract(d.value,'$.documentId') LIMIT 1").bind(JSON.stringify(revision.dependencies),principal.accountId,JSON.stringify(input.revisions.map(r=>({documentId:r.documentId,revisionId:r.revisionId})))).first()
-    if(invalid) throw new ApiFailure('NOT_FOUND')
+    if (row.invalid_dependency || revision.dependencies.some(ref => {
+      const candidate = candidates.get(ref.revisionId)
+      return candidate && candidate.documentId !== ref.documentId
+    })) throw new ApiFailure('NOT_FOUND')
   }
+  context.emit({ operation: 'sync', stage: 'commit-descriptors', durationMs: Math.max(0, performance.now() - startedAt),
+    attempt: records.length, rowsRead: recordsResult.meta.rows_read + parentsResult.meta.rows_read })
 }
+
+interface HeadedPin {
+  revision_id: string; document_id: string; stored: string | null; generation: string | null; storage_state: string | null
+}
+
+async function readHeadedFrontier(work: WorkIdentity, candidateUploads: string, remaining: number, context: ServiceContext) {
+  const result = await context.env.DB!.prepare(`WITH frontier AS MATERIALIZED (
+    SELECT revision_id,document_id FROM publication_pins
+    WHERE account_id=? AND mutation_id=? AND done=0 ORDER BY revision_id LIMIT ?
+  ) SELECT f.revision_id,f.document_id,stored.descriptor AS stored,upload.generation,g.state AS storage_state
+  FROM frontier f
+  LEFT JOIN json_each(?) candidate ON json_extract(candidate.value,'$.revisionId')=f.revision_id
+  LEFT JOIN sync_revisions stored ON stored.account_id=? AND stored.revision_id=f.revision_id
+  LEFT JOIN upload_reservations upload ON upload.account_id=?
+    AND upload.upload_id=COALESCE(json_extract(candidate.value,'$.uploadId'),stored.upload_id)
+  LEFT JOIN storage_generations g ON g.id=upload.generation AND g.account_id=upload.account_id AND g.upload_id=upload.upload_id
+  ORDER BY f.revision_id`).bind(work.accountId, work.mutationId, Math.min(remaining, headedFrontierBatchSize),
+  candidateUploads, work.accountId, work.accountId).all<HeadedPin>()
+  return result.results
+}
+
+async function advanceHeadedFrontier(principal: CustomerPrincipal, work: WorkIdentity, workGuard: string,
+  frontier: readonly HeadedPin[], candidates: ReadonlyMap<string, RevisionDescriptor>, context: ServiceContext): Promise<number> {
+  const startedAt = performance.now(), db = context.env.DB!, { accountId, mutationId } = work
+  const members = []
+  for (const pin of frontier) {
+    try {
+      const candidate = candidates.get(pin.revision_id)
+      if (!candidate && pin.stored === null) throw new ApiFailure('NOT_FOUND')
+      const revision = candidate ?? JSON.parse(pin.stored!) as RevisionDescriptor
+      if (revision.documentId !== pin.document_id) throw new ApiFailure('INTEGRITY_FAILED')
+      if (pin.generation === null) throw new ApiFailure('NOT_FOUND')
+      if (pin.storage_state !== 'ready') throw new ApiFailure('INTEGRITY_FAILED')
+      members.push({ documentId: pin.document_id, revisionId: pin.revision_id, uploadId: revision.uploadId,
+        generation: pin.generation, dependencies: revision.dependencies, stored: candidate ? null : pin.stored })
+    } catch (error) {
+      // A later invalid member must not prevent the earlier valid prefix from making durable progress
+      if (!members.length) throw error
+      break
+    }
+  }
+
+  const json = JSON.stringify(members)
+  const memberGuard = `NOT EXISTS (
+    SELECT 1 FROM json_each(?) m
+    LEFT JOIN publication_pins pin ON pin.account_id=? AND pin.mutation_id=?
+      AND pin.revision_id=json_extract(m.value,'$.revisionId')
+    LEFT JOIN upload_reservations upload ON upload.account_id=pin.account_id
+      AND upload.upload_id=json_extract(m.value,'$.uploadId')
+      AND upload.document_id=pin.document_id AND upload.revision_id=pin.revision_id
+      AND upload.generation=json_extract(m.value,'$.generation')
+    LEFT JOIN storage_generations g ON g.id=upload.generation AND g.account_id=upload.account_id AND g.upload_id=upload.upload_id
+    LEFT JOIN sync_revisions stored ON stored.account_id=pin.account_id AND stored.revision_id=pin.revision_id
+    WHERE pin.document_id IS NOT json_extract(m.value,'$.documentId') OR g.state IS NOT 'ready'
+      OR (json_extract(m.value,'$.stored') IS NOT NULL AND stored.descriptor IS NOT json_extract(m.value,'$.stored'))
+  )`
+  await syncBatch(principal, `${workGuard} AND ${memberGuard}`, [...workIdentityBindings(work), json, accountId, mutationId], [
+    db.prepare(`UPDATE publication_pins AS pin SET done=1,generation=json_extract(m.value,'$.generation')
+      FROM json_each(?) m WHERE pin.account_id=? AND pin.mutation_id=? AND pin.done=0
+        AND pin.revision_id=json_extract(m.value,'$.revisionId')`).bind(json, accountId, mutationId),
+    // Read the live retained flag and reopen any promoted pin, including members marked done above
+    db.prepare(`INSERT INTO publication_pins(account_id,mutation_id,revision_id,document_id,retained)
+      SELECT ?,?,json_extract(d.value,'$.revisionId'),json_extract(d.value,'$.documentId'),MAX(source.retained)
+      FROM json_each(?) m JOIN publication_pins source ON source.account_id=? AND source.mutation_id=?
+        AND source.revision_id=json_extract(m.value,'$.revisionId')
+      JOIN json_each(json_extract(m.value,'$.dependencies')) d
+      GROUP BY json_extract(d.value,'$.revisionId'),json_extract(d.value,'$.documentId')
+      ON CONFLICT(account_id,mutation_id,revision_id) DO UPDATE SET
+        done=CASE WHEN excluded.retained>retained THEN 0 ELSE done END,retained=MAX(retained,excluded.retained)`)
+      .bind(accountId, mutationId, json, accountId, mutationId),
+  ], context)
+  context.emit({ operation: 'sync', stage: 'commit-headed-frontier', durationMs: Math.max(0, performance.now() - startedAt), attempt: members.length })
+  for (const _member of members) context.checkpoint('sync.closure.step')
+  return members.length
+}
+
 async function prepareClosure(principal: CustomerPrincipal, input: CommitRequest, requestDigest: string, context: ServiceContext): Promise<WorkIdentity> {
   const db = context.env.DB!, accountId = principal.accountId
   const readWork = () => db.prepare(`
@@ -105,8 +217,12 @@ async function prepareClosure(principal: CustomerPrincipal, input: CommitRequest
   )`
   const workBindings = workIdentityBindings(identity)
   const candidates = new Map(input.revisions.map(r => [r.revisionId, r]))
-  for (let step = 0; step <= closureStepsPerCall; step++) {
-    const pin = await db.prepare('SELECT revision_id,document_id,retained FROM publication_pins WHERE account_id = ? AND mutation_id = ? AND done = 0 ORDER BY revision_id LIMIT 1').bind(accountId, input.mutationId).first<{ revision_id: string; document_id: string; retained:number }>()
+  const candidateUploads = JSON.stringify(input.revisions.map(({ revisionId, uploadId }) => ({ revisionId, uploadId })))
+  let step = 0
+  while (step <= closureStepsPerCall) {
+    const frontier = input.heads.length && step < closureStepsPerCall
+      ? await readHeadedFrontier(identity, candidateUploads, closureStepsPerCall - step, context) : null
+    const pin = frontier ? frontier[0] : await db.prepare('SELECT revision_id,document_id,retained FROM publication_pins WHERE account_id = ? AND mutation_id = ? AND done = 0 ORDER BY revision_id LIMIT 1').bind(accountId, input.mutationId).first<{ revision_id: string; document_id: string; retained:number }>()
     if (!pin) {
       await syncBatch(principal, `${workGuard} AND NOT EXISTS (
         SELECT 1 FROM publication_pins WHERE account_id = ? AND mutation_id = ? AND done = 0
@@ -114,6 +230,11 @@ async function prepareClosure(principal: CustomerPrincipal, input: CommitRequest
       return identity
     }
     if (step === closureStepsPerCall) break
+    if (frontier) {
+      step += await advanceHeadedFrontier(principal, identity, workGuard, frontier, candidates, context)
+      continue
+    }
+    step++
     const revision = candidates.get(pin.revision_id) ?? await revisionDescriptor(principal, pin.revision_id, context)
     if (revision.documentId !== pin.document_id) throw new ApiFailure('INTEGRITY_FAILED')
     const upload = await reservation(principal, revision.uploadId, context)
