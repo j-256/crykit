@@ -537,6 +537,24 @@ it('retains fetched sibling parts across a window needed by an earlier descendan
   expect((await database.encryptedRevisions.bulkGet(records.map(record => record.revisionId))).every(Boolean)).toBe(true)
 })
 
+it('keeps a sibling local lookup after atomically staging an unrelated fetched revision', async () => {
+  const { ensureRemoteClosure } = await import('../account/sync/pull')
+  const { stagePublicationJson } = await import('../account/sync/publication')
+  const { cipherRef } = await import('../workspace/account-cache')
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  database = new AccountDatabase(token.accountId)
+  const missing = await stagePublicationJson(database, token, { first: true }, [])
+  const sibling = await stagePublicationJson(database, token, { local: true }, [])
+  const body = (await database.stagedCipherChunks.get([missing.payloadId, 0]))!.bytes
+  await database.encryptedRevisions.delete(missing.revisionId)
+  const lookups = vi.spyOn(database.encryptedRevisions, 'bulkGet')
+  const revisionWindow = vi.fn(async () => new Map([[missing.revisionId, { descriptor: missing.descriptor, chunks: new Map([[0, body]]) }]]))
+  const budget = { metadataRemaining: 8, remaining: 4 }
+  await expect(ensureRemoteClosure(database, token, { revisionWindow } as unknown as SyncClient, [cipherRef(sibling), cipherRef(missing)], budget)).resolves.toBe(true)
+  expect(lookups).toHaveBeenCalledExactlyOnceWith([missing.revisionId, sibling.revisionId])
+  expect(budget).toEqual({ metadataRemaining: 7, remaining: 3 })
+})
+
 it('canonicalMaximumDescriptorWindowBoundsRowsBytesAndKeyRequestsWithoutLoadingCiphertext', async () => {
   const { IDBObjectStore } = await import('fake-indexeddb')
   const { ensureRemoteClosure } = await import('../account/sync/pull')
