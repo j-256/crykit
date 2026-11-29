@@ -357,9 +357,9 @@ export async function stageAccountWorkspaceGraph(database: AccountDatabase, toke
   return staged
 }
 
-export async function prepareAccountWorkspace(database: AccountDatabase, token: ProfileToken, state: WorkspaceState, previous?: OpenAccountWorkspace, stableAllocations: OpenAccountWorkspace['allocations'] = previous?.allocations ?? [], historyReuse?: AccountHistoryReuse): Promise<PreparedAccountWorkspace> {
+export async function prepareAccountWorkspace(database: AccountDatabase, token: ProfileToken, state: WorkspaceState, previous?: OpenAccountWorkspace, stableAllocations: OpenAccountWorkspace['allocations'] = previous?.allocations ?? [], historyReuse?: AccountHistoryReuse, rebindRecords?: ReadonlySet<string>): Promise<PreparedAccountWorkspace> {
   if (previous?.formatVersion === 2 && !previous.inheritedEvidence) throw new Error('Selected account history is incomplete')
-  return prepareWorkspace(database, token, state, previous, stableAllocations, undefined, previous?.formatVersion === 2 ? { version: 2, inheritedEvidence: previous.inheritedEvidence! } : { version: 1 }, historyReuse)
+  return prepareWorkspace(database, token, state, previous, stableAllocations, undefined, previous?.formatVersion === 2 ? { version: 2, inheritedEvidence: previous.inheritedEvidence! } : { version: 1 }, historyReuse, rebindRecords)
 }
 export async function prepareAccountWorkspaceWithEvidence(database: AccountDatabase, token: ProfileToken, state: WorkspaceState, inherited: import('./account-evidence-snapshots').PreparedAccountInheritedEvidence, previous?: OpenAccountWorkspace, stableAllocations: OpenAccountWorkspace['allocations'] = previous?.allocations ?? [], historyReuse?: AccountHistoryReuse): Promise<PreparedAccountWorkspace> {
   await assertAccountInheritedEvidenceOwner(inherited.handle, database, token)
@@ -387,7 +387,7 @@ export async function prepareAccountWorkspaceWithExistingEvidence(database: Acco
   } finally { if (!borrowed) await inherited.dispose() }
 }
 
-async function prepareWorkspace(database: AccountDatabase, token: ProfileToken, state: WorkspaceState, previous?: OpenAccountWorkspace, stableAllocations: OpenAccountWorkspace['allocations'] = previous?.allocations ?? [], owner?: AccountPreparationOwner, rootFormat: StageAccountWorkspaceGraphOptions['rootFormat'] = { version: 1 }, historyReuse?: AccountHistoryReuse): Promise<PreparedAccountWorkspace> {
+async function prepareWorkspace(database: AccountDatabase, token: ProfileToken, state: WorkspaceState, previous?: OpenAccountWorkspace, stableAllocations: OpenAccountWorkspace['allocations'] = previous?.allocations ?? [], owner?: AccountPreparationOwner, rootFormat: StageAccountWorkspaceGraphOptions['rootFormat'] = { version: 1 }, historyReuse?: AccountHistoryReuse, rebindRecords?: ReadonlySet<string>): Promise<PreparedAccountWorkspace> {
   assertActiveProfile(token)
   owner?.check()
   const retaining = await validatedWorkspaceRetentionEdges(state)
@@ -434,7 +434,8 @@ async function prepareWorkspace(database: AccountDatabase, token: ProfileToken, 
       if (!binding) throw new Error('Missing encrypted workspace body binding')
       return binding
     }))
-    const reuse = old && sameRetention && (old.digest === digest || semanticDigest !== undefined && semanticDigest === oldSemanticDigest)
+    // A newly converged allocation can change which encrypted dependencies bind these same bytes
+    const reuse = old && !rebindRecords?.has(document.key) && sameRetention && (old.digest === digest || semanticDigest !== undefined && semanticDigest === oldSemanticDigest)
     let ref: CipherRef, retainingIndex = old?.retainingIndex
     let sourceBookkeeping = reuse ? old.sourceBookkeeping : undefined
     if (reuse) { ref = { ...old.ref }; digest = old.digest; source = retainedHistory?.source ?? previous!.payloads.get(document.key)! }

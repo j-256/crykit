@@ -2,7 +2,7 @@ import { ConflictAuthoritySchema, conflictAuthorityRefs, type ConflictAuthority 
 import { z } from 'zod'
 import { SourceBookkeepingSchema, sourceBookkeepingRefs } from '../../workspace/source-bookkeeping'
 import { assertActiveProfile, withAccountKey, type ProfileToken } from '../profile'
-import { OpaqueIdSchema } from '../protocol'
+import { maxDependencies, OpaqueIdSchema } from '../protocol'
 import type { AccountDatabase, CipherRecord, CipherRef } from '../../persistence/account-database'
 import { CipherRefSchema, cipherRef } from '../../workspace/account-cache'
 import { stageAccountSource } from '../../workspace/account-streams'
@@ -55,7 +55,11 @@ export async function stagePublicationRecord(database: AccountDatabase, token: P
   return stagePublicationJson(database, token, value, [entry.ref, ...(entry.sourceBookkeeping ? sourceBookkeepingRefs(entry.sourceBookkeeping) : []), ...(conflictAuthority ? conflictAuthorityRefs(conflictAuthority) : [])], entry.ref.documentId, parent, eligible ? 'ordinary-autosave-envelope' : 'protected')
 }
 export async function stagePublicationPages<T>(database: AccountDatabase, token: ProfileToken, kind: string, entries: readonly T[], dependencies: (entry: T) => readonly CipherRef[]): Promise<CipherRef> {
-  return buildIndexPages(entries, async page => cipherRef(await stagePublicationJson(database, token, { ...page, kind }, [...page.children, ...page.entries.flatMap(dependencies)])), page => new TextEncoder().encode(JSON.stringify({ ...page, kind })).length)
+  return buildIndexPages(entries, async page => cipherRef(await stagePublicationJson(database, token, { ...page, kind }, [...page.children, ...page.entries.flatMap(dependencies)])), page => {
+    // A small page can still exceed the descriptor edge limit when an entry retains several exact refs
+    const edges = page.entries.reduce((count, entry) => count + dependencies(entry).length, page.children.length)
+    return edges > maxDependencies ? INDEX_PAGE_BYTES + 1 : new TextEncoder().encode(JSON.stringify({ ...page, kind })).length
+  })
 }
 export async function stagePublicationDirectory(database: AccountDatabase, token: ProfileToken, lineageId: string, shard: number, allocations: readonly z.infer<typeof AllocationSchema>[], parent?: CipherRef | readonly CipherRef[]): Promise<CipherRef> {
   const index = await stagePublicationPages(database, token, 'publication-directory-page', allocations, () => [])

@@ -1,16 +1,33 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { AccountDatabase } from './account-database'
 import { installProfile, invalidateProfile } from '../account/profile'
-import { accountLocalId, cipherRef } from '../workspace/account-cache'
+import { maxDependencies } from '../account/protocol'
+import { accountLocalId, CipherRefSchema, cipherRef } from '../workspace/account-cache'
 import { openAccountRepository } from '../workspace/account-repository'
 import { seedNativePublicationWorkspace } from './native-publication.test-helpers'
 import { openAccountWorkspace } from '../workspace/account-graph'
-import { preparePublicationAttempt, stagePublicationRecord } from '../account/sync/publication'
-import { openRemoteProjection } from '../account/sync/projection'
+import { preparePublicationAttempt, publicationPageSchema, stagePublicationPages, stagePublicationRecord } from '../account/sync/publication'
+import { openRemoteProjection, readPublicationPages } from '../account/sync/projection'
 
 let database: AccountDatabase | undefined
 afterEach(async () => { invalidateProfile(); await database?.delete() })
+
+it('splits encrypted binding pages before three exact edges per entry exceed the descriptor bound', async () => {
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  database = new AccountDatabase(token.accountId)
+  const schema = z.tuple([CipherRefSchema, CipherRefSchema, CipherRefSchema])
+  const kind = 'synthetic-publication-bindings'
+  const ref = () => ({ documentId: accountLocalId(), revisionId: accountLocalId() })
+  const bindings = Array.from({ length: Math.floor(maxDependencies / 3) + 1 }, () => schema.parse([ref(), ref(), ref()]))
+  const index = await stagePublicationPages(database, token, kind, bindings, entry => entry)
+  expect(await readPublicationPages(database, token, index, publicationPageSchema(schema, kind), entry => entry)).toEqual(bindings)
+  const records = await database.encryptedRevisions.toArray()
+  expect(records.length).toBeGreaterThan(1)
+  expect(records.every(record => record.descriptor.dependencies.length <= maxDependencies)).toBe(true)
+})
+
 it('mappingContextPreservesPhysicalSeedHeadSeparatelyFromBaselineSelection', async () => {
   const { captureMappingContext } = await import('../account/sync/mapping-context')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))

@@ -1,4 +1,4 @@
-import { SigninDecisionSchema, type SigninDecision } from './signin-decision'
+import { SIGNIN_DECISION_KEY, SigninDecisionSchema, type SigninDecision } from './signin-decision'
 import { cleanupAccountPreparations } from './account-preparation-registry'
 import { createSigninMergeClient } from './signin-merge-client'
 import { prewarmSigninMergeWorker } from './signin-merge-prewarm'
@@ -8,9 +8,11 @@ import { beginSigninMergeDiagnostics, type SigninMergeStage } from './signin-mer
 import { assertActiveProfile, ProfileSessionChangedError, onProfileSessionChange, profileAccess, profileSignal, type ProfileToken } from '../account/profile'
 import { OpaqueIdSchema } from '../account/protocol'
 import { attachSyncScheduler, drainSyncSchedulers, subscribeSync, type Runner, type SyncSchedulerOwner, type SyncState } from '../account/sync/scheduler'
-import { readRemoteHeads, RemoteStateSchema } from '../account/sync/pull'
-import { registerSyncProjectionGuard, runSyncIteration } from '../account/sync/outbox'
-import { AccountDatabase, type EncryptedSyncState } from '../persistence/account-database'
+import { activatePulledState, isUnpublishedRemoteState, readRemoteHeads, RemoteStateSchema, stagePull } from '../account/sync/pull'
+import { registerSyncProjectionGuard, runSyncIteration, transferBudget } from '../account/sync/outbox'
+import { SyncClient, SyncError } from '../account/sync/client'
+import type { InitialWorkspacePreview } from '../account/sync/initial-preview'
+import { AccountDatabase, type AccountFence, type EncryptedSyncState } from '../persistence/account-database'
 import { commitAccountReceipt, prepareAccountReceiptAttachment, releaseAccountActivationAttachment, type AccountActivationAttachment } from '../persistence/account-activation-attachments'
 import { jsonEqual } from '../persistence/local-data'
 import { accountLocalId, openAccountJson } from './account-cache'
@@ -25,9 +27,9 @@ import { captureAccountSyncWorkspace } from './account-sync-capture'
 import { captureAccountSnapshot } from './account-snapshot'
 import { disposeWorkspaceSnapshot, type WorkspaceSnapshot } from './snapshot'
 
-export const SIGNIN_DECISION_KEY = 'signin-receipt:decision'
 const RECOVERY_DECISION_PREFIX = 'signin-receipt:recovery:'
-export { SigninDecisionSchema, type SigninDecision } from './signin-decision'
+const MAX_INITIAL_PREVIEW_TURNS = 4
+export { SIGNIN_DECISION_KEY, SigninDecisionSchema, type SigninDecision } from './signin-decision'
 // Startup must discover this owner before ordinary pull can replace a saved copy's publication base
 // The encrypted preparing receipt grants identity; a manual pending copy alone never selects recovery
 export async function readPendingRecoveryEntry(token: ProfileToken): Promise<SigninReconciliationOptions['entry']> {
@@ -115,6 +117,7 @@ export interface SigninReconciliationState {
   readonly canOpenAccount: boolean
   readonly action?: SigninAction | 'latest'
   readonly preview?: GuestCopyPreview
+  readonly initialPreview?: InitialWorkspacePreview
   readonly replacement?: ReviewedReplacement
   readonly reason?: string
   readonly cleanupPending?: boolean
@@ -125,12 +128,12 @@ export interface SigninReconciliationOptions {
   readonly continueLocal: (token: ProfileToken) => Promise<void>
   readonly entry?: { readonly kind: 'recovery'; readonly pointId: string }
   readonly captureGuest?: () => Promise<GuestCopySource | undefined>
-  readonly run?: Runner
+  readonly run?: typeof runSyncIteration
   // Only a previously admitted selected account may use this offline escape hatch
   readonly admittedOffline?: boolean
 }
 
-interface SessionAutomaticSelection extends AutomaticAccountSelection { readonly sessionVersion: number }
+interface SessionAutomaticSelection extends AutomaticAccountSelection { readonly sessionVersion: number; readonly unpublished?: true }
 
 export function createSigninReconciliation(options: SigninReconciliationOptions) {
   let diagnostics: ReturnType<typeof beginSigninMergeDiagnostics>
@@ -163,7 +166,7 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
   const publish = (change: Partial<SigninReconciliationState>) => {
     if (disposed) return
     // Stage feedback is transient; a phase transition cannot retain a completed operation's label
-    state = { ...state, ...(change.phase ? { stage: undefined } : {}), ...change }
+    state = { ...state, ...(change.phase ? { stage: undefined, initialPreview: undefined } : {}), ...change }
     if (change.phase === 'choosing') recordDiagnostic('chooser', 'complete')
     else if (change.phase === 'confirming') recordDiagnostic('review', 'complete')
     else if (change.phase === 'complete') recordDiagnostic('local-open', 'complete')
@@ -244,7 +247,9 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
     if (cancellation) assertActiveProfile(token); else check()
     const expected = automatic?.fence ?? await database!.profileMeta.get('active')
     if (!expected) throw new Error('ACCOUNT_PROJECTION_UNAVAILABLE')
-    const attachment = await prepareAccountReceiptAttachment(database!, token, { expected, head: expected.head }, { id: decisionKey, expected: saved?.row, value })
+    // Only early sign-in owns an unpublished base as well as a local head
+    const dependencies = automatic?.unpublished ? [automatic.remote.ref] : undefined
+    const attachment = await prepareAccountReceiptAttachment(database!, token, { expected, head: expected.head }, { id: decisionKey, expected: saved?.row, value, dependencies })
     try {
       if (cancellation) assertActiveProfile(token); else check()
       if (automatic) {
@@ -283,12 +288,32 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
     // Read-only discovery can be newer than the selected destination; it cannot authorize a merge into that old base
     if (!selected || selected.epoch !== handle.epoch || !jsonEqual(selected.heads, handle.heads)) throw new Error('HEAD_CONFLICT')
   }
+  async function selectEmptyAccount(fence: AccountFence, preparingSession: number): Promise<SessionAutomaticSelection | undefined> {
+    const db = database!
+    const assertCurrent = () => { check(); checkSession(preparingSession) }
+    const client = new SyncClient(token, AbortSignal.any([lifetime.signal, profileSignal(token)]))
+    const candidate = await stagePull(db, token, client, async heads => {
+      if (heads.size) throw new Error('ACCOUNT_PROJECTION_UNAVAILABLE')
+    }, transferBudget(), { unpublishedOnly: true })
+    assertCurrent()
+    if (!candidate) return undefined
+    // First edits must own the observed unpublished projection across reload and sync retries
+    const state = { ...candidate.state, projectionPending: false }
+    await activatePulledState(db, token, { ...candidate, state }, fence, undefined, undefined, undefined, assertCurrent)
+    const remote = await db.syncState.get('remote')
+    const selected = await selectedProjection()
+    assertCurrent()
+    if (!remote || !selected || !jsonEqual(remote.ref, selected.ref) || selected.heads.length || selected.epoch !== 0
+      || !jsonEqual(await openAccountJson(db, token, remote.ref, RemoteStateSchema), state)) throw new Error('HEAD_CONFLICT')
+    return { fence, remote, epoch: selected.epoch, heads: selected.heads, sessionVersion: preparingSession, unpublished: true }
+  }
   async function prepareAccount() {
     publish({ phase: 'preparing', fresh: false, reason: undefined })
     preparationStage('waiting-for-sync')
     await drainSyncSchedulers(); check()
     preparationStage('opening-account')
-    if (!await database!.profileMeta.get('active')) {
+    const freshDevice = !await database!.profileMeta.get('active')
+    if (freshDevice) {
       const { openAccountRepository } = await import('./account-repository')
       await openAccountRepository(token, lifetime.signal)
     }
@@ -297,11 +322,47 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
     if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error('SIGNIN_OFFLINE')
     const retainedPreparation = await database!.syncState.get(PENDING_COPY) || saved?.value.status === 'preparing'
     const preparingSession = sessionVersion
+    const knownNoChoice = state.source === 'absent' || !!source && !!identity && state.source === 'available' && state.local?.meaningful === false
     let settled: SyncState | undefined
     if (!retainedPreparation) {
       preparationStage('syncing-account')
+      let fence: AccountFence | undefined
+      if (knownNoChoice && !recoveryEntry && !saved && !state.replacement) {
+        const db = database!
+        const initial = await db.profileMeta.get('active')
+        if (initial?.headRevision === 0 && !await db.outbox.count()) {
+          const [scan, remote, projection, publication] = await db.syncState.bulkGet(['scan', 'remote', 'projection', 'publication'])
+          // Interrupted sign-in can leave a starter root, a scan, or a selected unpublished projection
+          const restarting = !remote && !projection && !!scan || remote && projection && jsonEqual(remote.ref, projection.ref)
+            && await isUnpublishedRemoteState(db, token, await openAccountJson(db, token, remote.ref, RemoteStateSchema))
+          if (!publication && (freshDevice || restarting)) fence = initial
+        }
+      }
+      if (fence) {
+        const empty = await selectEmptyAccount(fence, preparingSession)
+        if (empty) return empty
+      }
       unregister = registerSyncProjectionGuard(token, () => !disposed && !cancelling)
-      scheduler = attachSyncScheduler(token, options.run ?? runSyncIteration)
+      let previewTurns = 0
+      let previewFinished = false
+      const run = options.run ?? runSyncIteration
+      const progressive: Runner = (next, signal) => run(next, signal, previewFinished || previewTurns >= MAX_INITIAL_PREVIEW_TURNS ? undefined : async (heads, ensure) => {
+        previewTurns++
+        const { readInitialWorkspacePreview } = await import('../account/sync/initial-preview')
+        let result
+        try { result = await readInitialWorkspacePreview(database!, token, heads, ensure) }
+        catch (error) {
+          // The full validator still checks the complete graph if the optional reader cannot admit a summary
+          if (!(error instanceof SyncError && error.code === 'INTEGRITY_FAILED')) throw error
+          result = { status: 'unavailable' } as const
+        }
+        signal.throwIfAborted(); check(); checkSession(preparingSession)
+        if ('preview' in result && result.preview) publish({ initialPreview: result.preview })
+        previewFinished = result.status !== 'loading'
+        // Bound the added discovery priority even when many history edges share a live directory
+        return previewFinished || previewTurns >= MAX_INITIAL_PREVIEW_TURNS
+      })
+      scheduler = attachSyncScheduler(token, fence ? progressive : run)
       let unsubscribe: (() => void) | undefined
       const signal = AbortSignal.any([lifetime.signal, profileSignal(token)])
       try {
@@ -322,7 +383,6 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
     // Discovery must not rewrite the publication-base row owned by an exact saved copy
     preparationStage('checking-account')
     await releaseReview()
-    const knownNoChoice = state.source === 'absent' || !!source && !!identity && state.source === 'available' && state.local?.meaningful === false
     if ((settled === 'synced' || settled === 'conflict') && !recoveryEntry && knownNoChoice && !saved?.value.cleanupPending
       && (state.replacement === undefined || state.replacement.state === 'accepted' || state.replacement.state === 'selected-latest') && profileAccess(token) === 'connected') {
       checkSession(preparingSession)
@@ -437,7 +497,11 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
       diagnostics = beginSigninMergeDiagnostics(); diagnosticStarted = performance.now(); recordDiagnostic('signin', 'started')
       token = next; assertActiveProfile(token); preparationStage('waiting-for-sync'); await drainSyncSchedulers(); check(); database = new AccountDatabase(token.accountId)
       publish({ canOpenAccount: !!options.admittedOffline && !!await database.profileMeta.get('active') })
-      unsubscribeSession = onProfileSessionChange(token, () => { sessionVersion++; online() })
+      unsubscribeSession = onProfileSessionChange(token, () => {
+        sessionVersion++
+        if (state.initialPreview) publish({ initialPreview: undefined })
+        online()
+      })
       if (typeof window !== 'undefined') window.addEventListener('online', online)
       await inspect()
     })

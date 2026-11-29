@@ -3,7 +3,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { conflictService } from './sync-conflict-fixture'
 import { prepareManagedSync } from './managed-sync.test-helpers'
 import { runSyncIteration } from '../account/sync/outbox'
+import { SyncClient } from '../account/sync/client'
 import { createBlankLocalData } from '../domain/local-data'
+import { createBuildPlan } from '../domain/build-planning'
+import { updateBuild } from '../domain/builds'
+import { CURRENT_CATALOG } from '../catalog/bundled'
 import { workspace, progress, now } from '../workspace/signin-merge.test-helpers'
 import { ownWorkspaceSnapshot } from '../workspace/snapshot'
 import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
@@ -77,6 +81,169 @@ it.each(['absent', 'untouched'] as const)('opens %s local data only after remote
   expect(fixture.opens).toBe(2)
   expect(await db.syncState.get(reconciliation.SIGNIN_DECISION_KEY)).toEqual(row)
   expect(capture).not.toHaveBeenCalled()
+})
+
+it('opens a newly verified empty account before publishing its starter workspace', async () => {
+  const fixture = await setup(workspace(createBlankLocalData({ now })))
+  const { db, token } = fixture.device
+  await db.transaction('rw', db.tables, async () => { for (const table of db.tables) await table.clear() })
+  fixture.options.captureGuest = async () => undefined
+  const controller = fixture.create()
+
+  await controller.begin(token)
+
+  expect(controller.getSnapshot().phase).toBe('complete')
+  expect(fixture.opens).toBe(1)
+  expect(service!.commits).toHaveLength(0)
+  expect(await db.outbox.count()).toBe(0)
+  const selected = await db.syncState.get('projection')
+  expect(selected).toBeDefined()
+  const { readRemoteHeads, RemoteStateSchema } = await import('../account/sync/pull')
+  const { openAccountJson } = await import('../workspace/account-cache')
+  const remote = await openAccountJson(db, token, selected!.ref, RemoteStateSchema)
+  expect(remote).toMatchObject({ initialComplete: true, watermark: 0, publicationEpoch: 0 })
+  expect(await readRemoteHeads(db, token, remote.heads)).toHaveProperty('size', 0)
+  const row = await db.syncState.get(reconciliation.SIGNIN_DECISION_KEY)
+  expect(await openAccountJson(db, token, row!.ref, reconciliation.SigninDecisionSchema)).toMatchObject({ action: 'account', status: 'complete' })
+
+  const editorBase = await db.profileMeta.get('active')
+  expect((await db.encryptedRevisions.get(row!.ref.revisionId))?.descriptor.dependencies).toEqual([editorBase!.head, selected!.ref])
+  expect((await fixture.device.settle()).state).toBe('synced')
+  expect(await db.profileMeta.get('active')).toEqual(editorBase)
+})
+
+it.each(['first request', 'receipt'] as const)('retries interrupted new-account startup after the %s without publishing', async boundary => {
+  const fixture = await setup(workspace(createBlankLocalData({ now })))
+  const { db, token } = fixture.device
+  await db.transaction('rw', db.tables, async () => { for (const table of db.tables) await table.clear() })
+  fixture.options.captureGuest = async () => undefined
+  if (boundary === 'first request') vi.spyOn(SyncClient.prototype, 'changes').mockRejectedValueOnce(new DOMException('Synthetic interrupted request', 'TimeoutError'))
+  else vi.spyOn(await import('./account-activation-attachments'), 'prepareAccountReceiptAttachment').mockRejectedValueOnce(new Error('Synthetic interrupted receipt'))
+  const controller = fixture.create()
+  await controller.begin(token)
+  expect(controller.getSnapshot().phase).toBe('failed')
+  expect(await db.profileMeta.get('active')).toBeDefined()
+  expect(await db.syncState.get(reconciliation.SIGNIN_DECISION_KEY)).toBeUndefined()
+
+  await controller.retry()
+
+  expect(controller.getSnapshot().phase).toBe('complete')
+  expect(fixture.opens).toBe(1)
+  expect(service!.commits).toHaveLength(0)
+})
+
+it('opens during registration-only starter publication by another device', async () => {
+  const fixture = await setup(workspace(createBlankLocalData({ now })))
+  const activeService = service!
+  const signal = new AbortController().signal
+  for (let turn = 0; turn < 24 && !activeService.commits.length; turn++) {
+    await prepareManagedSync(fixture.device.db, fixture.device.token)
+    await runSyncIteration(fixture.device.token, signal)
+  }
+  const observed = await new SyncClient(fixture.device.token, signal).changes(null)
+  expect(observed.watermark).toBeGreaterThan(0)
+  expect(observed).toMatchObject({ publicationEpoch: 0, groups: [], hasMore: false })
+  const commits = activeService.commits.length
+  const second = await activeService.device(1)
+  await second.db.transaction('rw', second.db.tables, async () => { for (const table of second.db.tables) await table.clear() })
+  fixture.options.captureGuest = async () => undefined
+  fixture.options.run = async (token, activeSignal) => { await prepareManagedSync(second.db, token); return runSyncIteration(token, activeSignal) }
+  const controller = fixture.create()
+
+  await controller.begin(second.token)
+
+  expect(controller.getSnapshot().phase).toBe('complete')
+  expect(activeService.commits).toHaveLength(commits)
+})
+
+it('keeps shared settings writes out of the queue until a starter head is accepted', async () => {
+  const fixture = await setup(workspace(createBlankLocalData({ now })))
+  const { db, token } = fixture.device
+  await db.transaction('rw', db.tables, async () => { for (const table of db.tables) await table.clear() })
+  fixture.options.captureGuest = async () => undefined
+  const controller = fixture.create()
+  await controller.begin(token)
+  expect(controller.getSnapshot().phase).toBe('complete')
+  const repository = await fixture.device.open(), before = await repository.readWorkspace()
+  const catalog = before.planner.catalogs[0]!
+  const changed = { ...before, libraryDefaults: { ...before.libraryDefaults, layers: [{ catalogId: catalog.id, catalogRevisionId: catalog.revisionId, enabled: true }] } }
+  await expect(repository.commitWorkspace(changed, before.planner.localData.revision)).rejects.toThrow('Account setup is still syncing')
+  expect(await db.outbox.count()).toBe(0)
+  expect((await repository.readWorkspace()).libraryDefaults).toEqual(before.libraryDefaults)
+  expect((await fixture.device.settle()).state).toBe('synced')
+  const ready = await fixture.device.open(), admitted = await ready.readWorkspace()
+  await ready.commitWorkspace({ ...admitted, libraryDefaults: changed.libraryDefaults }, admitted.planner.localData.revision)
+  expect(await db.outbox.count()).toBe(1)
+})
+
+it('shows verified saved Progress during first restore before opening the editable workspace', async () => {
+  const blank = workspace(createBlankLocalData({ now }))
+  const fixture = await setup(blank, progress('accepted'))
+  expect((await fixture.device.settle()).state).toBe('synced')
+  const second = await service!.device(1)
+  await second.db.transaction('rw', second.db.tables, async () => { for (const table of second.db.tables) await table.clear() })
+  fixture.options.captureGuest = async () => undefined
+  fixture.options.run = async (token, signal, beforeInitialClosure) => {
+    await prepareManagedSync(second.db, token)
+    return runSyncIteration(token, signal, beforeInitialClosure)
+  }
+  const controller = fixture.create()
+  const visible: { phase: string; opened: number; label: string }[] = []
+  controller.subscribe(() => {
+    const state = controller.getSnapshot()
+    const row = state.initialPreview?.progress[0]
+    if (row) visible.push({ phase: state.phase, opened: fixture.opens, label: row.label })
+  })
+  await controller.begin(second.token)
+  expect(visible.length).toBeGreaterThan(0)
+  expect(visible.every(value => value.phase === 'preparing' && value.opened === 0 && value.label === 'Class')).toBe(true)
+  expect(controller.getSnapshot()).toMatchObject({ phase: 'complete' })
+  expect(controller.getSnapshot().initialPreview).toBeUndefined()
+  expect(fixture.opens).toBe(1)
+  expect((await (await second.open()).load()).localData.playthroughs.play!.progress.accepted?.displayName).toBe('Class')
+})
+
+it.each([false, true])('publishes both first Builds saved before either device publishes the empty starter, with a later queued edit=%s', async update => {
+  const fixture = await setup(workspace(createBlankLocalData({ now })))
+  const activeService = service!
+  const catalogLock = { [CURRENT_CATALOG.id]: CURRENT_CATALOG.revisionId }
+  const wizard = Object.values(CURRENT_CATALOG.entities).find(entity => entity.kind === 'class' && entity.name === 'Wizard')!
+  const primaryClass = { kind: 'catalog', catalogId: CURRENT_CATALOG.id, catalogRevisionId: CURRENT_CATALOG.revisionId, entityId: wizard.id } as const
+  async function openAndSave(device: typeof fixture.device, title: string, renamed?: string) {
+    const { db, token } = device
+    await db.transaction('rw', db.tables, async () => { for (const table of db.tables) await table.clear() })
+    const controller = fixture.create()
+    await controller.begin(token)
+    expect(controller.getSnapshot().phase).toBe('complete')
+    await controller.dispose()
+    const repository = await device.open(), before = await repository.load()
+    const data = createBuildPlan(before.localData, {
+      title, now, catalogLock,
+      content: { primaryClass, secondaryClass: null, equipment: {}, passives: [], contextAssumptions: [] },
+    })
+    const saved = await repository.save(data, before.revision)
+    if (renamed) {
+      const buildId = Object.values(saved.localData.builds)[0]!.id
+      await (await device.open()).save(updateBuild(saved.localData, { buildId, title: renamed, now }), saved.localData.revision)
+    }
+    expect(await db.outbox.count()).toBe(renamed ? 2 : 1)
+  }
+  const secondTitle = 'Second device Build'
+  const renamed = update ? 'Renamed on second device' : undefined
+  await openAndSave(fixture.device, 'First device Build')
+  await openAndSave(await activeService.device(1), secondTitle, renamed)
+  expect(activeService.commits).toHaveLength(0)
+
+  const first = await activeService.device(0)
+  expect((await first.settle()).state).toBe('synced')
+  const second = await activeService.device(1)
+  expect((await second.settle()).state).toBe('synced')
+  expect(await second.db.outbox.count()).toBe(0)
+  const third = await activeService.device(2)
+  expect((await third.settle()).state).toBe('synced')
+  const data = (await (await third.open()).load()).localData
+  expect(Object.values(data.builds).map(build => build.title).sort()).toEqual(['First device Build', renamed ?? secondTitle])
+  expect(Object.values(data.buildRevisions).map(revision => revision.content.primaryClass)).toEqual([primaryClass, primaryClass])
 })
 
 it.each(['projection', 'remote', 'scan', 'fence', 'reviewed-replacement', 'publication', 'guest-copy:pending', 'outbox', 'decision'] as const)('refuses an automatic receipt if %s changes during receipt staging', async change => {

@@ -82,6 +82,49 @@ it('continues an initial pull with bounded small window parts after the ordinary
   expect(budget).toEqual({ remaining: 0, metadataRemaining: 10 - records.length })
 })
 
+it('stages exact preview records before downloading their full dependency closure', async () => {
+  const { stagePublicationControl, stagePublicationJson } = await import('../account/sync/publication')
+  const { cipherRef } = await import('../workspace/account-cache')
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  const db = database = new AccountDatabase(token.accountId)
+  const retained = await stagePublicationJson(db, token, { original: 'synthetic retained data' }, [])
+  const older = await stagePublicationControl(db, token, accountLocalId(), [])
+  const seed = await stagePublicationControl(db, token, accountLocalId(), [], older)
+  const control = await stagePublicationControl(db, token, accountLocalId(), [
+    { kind: 'immutable', key: 'build', valueKind: 'build', seed: cipherRef(retained), digest: 'a'.repeat(64) },
+  ], seed)
+  const records = await db.encryptedRevisions.toArray()
+  const bodies = await db.stagedCipherChunks.bulkGet(records.map(record => [record.payloadId, 0]))
+  await db.encryptedRevisions.clear()
+  const page: ChangePage = { version: 1, mode: 'initial', watermark: 1, publicationEpoch: 1, groups: [
+    { sequence: 1, mutationId: accountLocalId(), heads: [control], revisions: [] },
+  ], hasMore: false, cursor: 'initial-floor' }
+  const chunks: string[] = [], descriptors: string[] = []
+  const client = { changes: async () => page,
+    revision: async (revisionId: string) => { descriptors.push(revisionId); return records.find(record => record.revisionId === revisionId)!.descriptor },
+    chunk: async (revisionId: string) => {
+      chunks.push(revisionId)
+      return bodies[records.findIndex(record => record.revisionId === revisionId)]!.bytes
+    },
+  } as unknown as SyncClient
+  const beforeInitialClosure = vi.fn(async (heads: ReadonlyMap<string, string>, ensure: (refs: readonly typeof control[], kind?: 'body' | 'ancestry', stops?: readonly typeof control[]) => Promise<boolean>) => {
+    expect(heads.get(control.documentId)).toBe(control.revisionId)
+    expect(await ensure([control], 'body')).toBe(true)
+    expect(chunks).toEqual([control.revisionId])
+    expect(await ensure([control], 'ancestry', [seed])).toBe(true)
+    expect(descriptors).toEqual([control.revisionId])
+    expect(await db.encryptedRevisions.get(retained.revisionId)).toBeUndefined()
+    expect(await db.syncState.get('projection')).toBeUndefined()
+    return true
+  })
+  const candidate = await stagePull(db, token, client, async () => {}, transferBudget(), { beforeInitialClosure })
+  expect(beforeInitialClosure).toHaveBeenCalledTimes(1)
+  expect(candidate?.heads.get(control.documentId)).toBe(control.revisionId)
+  expect(chunks.filter(revisionId => revisionId === control.revisionId)).toHaveLength(1)
+  expect(chunks).toContain(retained.revisionId)
+  expect(descriptors).toContain(older.revisionId)
+})
+
 it('requires initial batches to describe one snapshot and incremental mutations to advance in order', () => {
   const watermark = 29
   const first = { sequence: watermark, mutationId: accountLocalId(), heads: [{ documentId: accountLocalId(), revisionId: accountLocalId() }], revisions: [] }

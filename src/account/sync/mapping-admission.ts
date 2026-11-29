@@ -6,6 +6,17 @@ import { publicationDocuments } from '../../workspace/closure'
 import { directoryShard } from '../../workspace/directory'
 import { assertPublicationDescendant, type RemoteProjection } from './projection'
 
+export async function admitPristineBaseAdditions(remote: RemoteProjection, target: OpenAccountWorkspace, changes: readonly MappedWorkspaceChange[], mode: string): Promise<boolean> {
+  if (mode !== 'additive') return false
+  const eligible = new Set((await publicationDocuments(target.state)).map(document => document.key))
+  const occupied = new Set(remote.workspace.allocations.map(allocation => allocation.key))
+  const personalLineages = new Set(remote.lineages.keys())
+  const additions = changes.filter(change => change.kind !== 'workspace-identity' && (eligible.has(change.key) || change.kind === 'tombstone'))
+  // A verified empty predecessor grants only disjoint additions, including when another device won initial publication
+  return additions.length > 0 && additions.every(change => change.before === null && change.after && change.kind !== 'tombstone'
+    && !remote.units.has(change.key) && !occupied.has(change.key) && !personalLineages.has(change.key))
+}
+
 // This admits only never-accepted additions for comparison, not old-lineage updates or replacements
 export async function admitFirstAllocationComparison(database: AccountDatabase, token: ProfileToken, base: RemoteProjection | undefined, remote: RemoteProjection, target: OpenAccountWorkspace, changes: readonly MappedWorkspaceChange[], mode: string): Promise<boolean> {
   if (!base || mode !== 'additive') return false

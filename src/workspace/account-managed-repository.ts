@@ -24,10 +24,10 @@ import { changedLocalDataWithSharedUnits, changedLocalData, historyEntry, valida
 import { ownedFileReceipt, registerOwnedFileCommitter, reconcilableFileOutcome, type OwnedFileOutcome } from './owned-file-command'
 import { WorkspaceError, type WorkspaceRepository } from './repository'
 import { prepareManagedPlannerSave } from './managed-planner'
-import { accountLocalId } from './account-cache'
+import { accountLocalId, openAccountJson } from './account-cache'
 import type { LocalData } from '../domain/types'
 import type { LocalDataNotification } from '../interchange/types'
-import type { WorkspaceState } from './documents'
+import { workspacePreferences, type WorkspaceState } from './documents'
 
 export { IncrementalWorkspaceIntentSchema } from './account-mapping-origin'
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -84,6 +84,18 @@ export async function openAccountManagedRepository(database: AccountDatabase, to
   async function publish(operationId: string, prepared: Awaited<ReturnType<typeof prepareLocalWorkspace>>, before: AdmittedLocalSnapshot, captured: AccountFence, assertMayActivate: () => void, operation: z.infer<typeof IncrementalWorkspaceIntentSchema>['operation'] = 'workspace-command', mode: 'additive' | 'replace' = 'additive', conflictResolution?: ConflictResolutionIntent) {
     assertMayActivate()
     const projection = await database.syncState.get('projection')
+    const next = prepared.snapshot.state
+    // Starter settings have independently allocated identities until a cloud head is accepted
+    // Additive edits can sync in the meantime without queuing an unwritable settings command
+    if (projection && (mode === 'replace' || !same(before.state.libraryDefaults, next.libraryDefaults)
+      || !same(workspacePreferences(before.state.planner.localData), workspacePreferences(next.planner.localData)))) {
+      const { isUnpublishedRemoteState, RemoteStateSchema } = await import('../account/sync/pull')
+      const base = await openAccountJson(database, token, projection.ref, RemoteStateSchema)
+      if (await isUnpublishedRemoteState(database, token, base)) {
+        requestSync(token, 'save')
+        throw new WorkspaceError('ACCOUNT_CAPABILITY_UNAVAILABLE', 'Account setup is still syncing. Try this settings change after sync finishes.')
+      }
+    }
     assertMayActivate()
     const intent = IncrementalWorkspaceIntentSchema.parse({ version: 1, kind: 'incremental-workspace-intent', operationId, operation, mode, ...(conflictResolution ? { conflictResolution } : {}), sequence: captured.headRevision + 1, before: captured.head, after: prepared.head, ...(projection ? { publicationBase: projection.ref } : {}) })
     const encoded = new TextEncoder().encode(JSON.stringify(intent))

@@ -188,14 +188,18 @@ it('capturesProjectionAuthorityAtomicallyWhileRemoteCacheAdvancesAndRollsBackRac
   const { stageAccountJson, cipherRef, accountLocalId } = await import('../workspace/account-cache')
   const { activateLocalAccountCommit } = await import('./account-database')
   const { prepareAccountWorkspace } = await import('../workspace/account-graph')
+  const { RemoteStateSchema } = await import('../account/sync/pull')
+  const { stagePublicationPages } = await import('../account/sync/publication')
   const token = installProfile(accountId, new Uint8Array(32).fill(3))
   const repository = await openAccountRepository(token)
   database = new AccountDatabase(accountId)
-  const first = await stageAccountJson(database, token, { captured: 'projection A' }, [])
-  const later = await stageAccountJson(database, token, { captured: 'remote B' }, [])
+  const oldFence = (await database.profileMeta.get('active'))!
+  const heads = await stagePublicationPages(database, token, 'local-remote-heads', [oldFence.head], () => [])
+  const published = { version: 1, kind: 'remote-state', publicationEpoch: 1, heads, initialComplete: true, projectionPending: false }
+  const first = await stageAccountJson(database, token, RemoteStateSchema.parse({ ...published, watermark: 1, cursor: 'projection-a' }), [heads])
+  const later = await stageAccountJson(database, token, RemoteStateSchema.parse({ ...published, watermark: 2, cursor: 'remote-b' }), [heads])
   await database.encryptedRevisions.bulkAdd([first, later])
   await database.syncState.bulkPut([{ id: 'projection', ref: cipherRef(first) }, { id: 'remote', ref: cipherRef(later) }])
-  const oldFence = (await database.profileMeta.get('active'))!
   // A valid native candidate reaches the stale-fence check instead of failing format admission
   const staleCandidate = await prepareAccountWorkspace(database, token, await repository.readWorkspace())
   const loaded = await repository.load()

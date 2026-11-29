@@ -4,13 +4,13 @@ import { createStorageService } from '../../account/storage'
 import type { WorkspaceRepository } from '../../workspace/repository'
 import { DeletionPanel } from './DeletionPanel'
 import { LocalCopyPreview, type LocalCopyService } from './LocalCopyPreview'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { registerAccount } from '../../account/auth-client'
 import * as lifecycle from '../../account/lifecycle'
 import * as management from '../../account/management'
 import * as credentials from '../../account/credential-workflow'
 import { listCachedProfiles } from '../../account/device-store'
-import { assertActiveProfile, captureProfileEpoch, currentProfileToken, invalidateProfile, onProfileTransition, profileAccess, type ProfileToken } from '../../account/profile'
+import { assertActiveProfile, captureProfileEpoch, currentProfileToken, invalidateProfile, onProfileSessionChange, onProfileTransition, profileAccess, profileOnlineStatus, type ProfileToken } from '../../account/profile'
 import { clearEmailCapability, confirmPendingEmail, emailConfirmationKind, resendVerification } from '../../account/email-capability'
 import { SignInForm } from './SignInForm'
 import { useAccountServiceStatus } from './useAccountServiceStatus'
@@ -54,6 +54,9 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
   const accountsAvailable = service.state === 'ready' && service.accountsAvailable
   const signupAvailable = service.state === 'ready' && service.signupAvailable
   const [token, setToken] = useState(currentProfileToken)
+  const subscribeOnlineStatus = useCallback((listener: () => void) => token && currentProfileToken() === token
+    ? onProfileSessionChange(token, listener) : () => {}, [token])
+  const online = useSyncExternalStore(subscribeOnlineStatus, () => token && currentProfileToken() === token ? profileOnlineStatus(token) : 'disconnected')
   const callbacks = useRef({ onBackup, assertMayRemove })
   callbacks.current = { onBackup, assertMayRemove }
   const storage = useMemo(() => token && repository?.kind === 'account' ? createStorageService(token, repository, async () => { if (!callbacks.current.onBackup) throw new Error('Open the account workspace first'); await callbacks.current.onBackup() }, () => { if (!callbacks.current.assertMayRemove) throw new Error('Open the account workspace first'); callbacks.current.assertMayRemove() }) : undefined, [token, repository])
@@ -158,7 +161,8 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
     else await openAuthenticated(next)
   }
   async function refresh() { if (token) setMetadata(await management.readAccountView(token)) }
-  const connected = token ? profileAccess(token) === 'connected' : false
+  const connected = online === 'connected'
+  const accountError = error || (accountsAvailable && online === 'expired' ? messages.AUTH_REQUIRED : '')
   return <article className="account-view"><h1>Account</h1><p>Use CryKit on this device without an account. After signing in, review meaningful local work before choosing what to keep. Your original device workspace stays available.</p>
     <p>Read the <PrivacyTermsLink/>.</p>
     <CloudServiceNotice/>
@@ -167,7 +171,7 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
       <p>{service.state === 'checking' ? 'Checking account availability...' : service.state === 'failed' ? 'Account availability could not be checked. Continue using this device, or check again when connected.' : !accountsAvailable ? 'Online accounts are unavailable. You can keep using CryKit on this device and unlock accounts saved here.' : !signupAvailable ? 'New account registration is unavailable. Existing accounts can still sign in.' : 'Online accounts are available.'}</p>
       <button disabled={busy || service.state === 'checking'} onClick={service.retry}>Check account availability</button>
     </section>
-    {error && (!serviceNotice || error !== messages[serviceNotice.code]) && <div className="account-error" role="alert" ref={alert} tabIndex={-1}><strong>Action needs attention</strong><p>{error}</p></div>}{status && <p role="status">{status}</p>}
+    {accountError && (!serviceNotice || accountError !== messages[serviceNotice.code]) && <div className="account-error" role="alert" ref={alert} tabIndex={-1}><strong>Action needs attention</strong><p>{accountError}</p></div>}{status && <p role="status">{status}</p>}
     {confirmation && <section><h2>Confirm email</h2><p>{confirmation === 'verify' ? 'Confirm your account email, then sign in. Links expire after 30 minutes and work once.' : 'Sign in to the account that requested this new email, then confirm.'}</p><button disabled={busy || !accountsAvailable || (confirmation === 'confirm-email' && !connected)} onClick={() => run(async () => { await confirmPendingEmail(token); setConfirmation(undefined); setStatus('Email confirmed. You can sign in.'); if (token) await refresh() })}>Confirm email</button><button onClick={() => { clearEmailCapability(); setConfirmation(undefined) }}>Discard link</button></section>}
     {accountsAvailable && (!token || !connected) && <SignInForm busy={busy} signupAvailable={signupAvailable} onSubmit={(input, signup) => execute(async () => { if (signup) { await registerAccount(input); setPendingEmail(input.email); setStatus('Check your email to verify your account before signing in or uploading. Pending signup expires after 24 hours.'); } else await authenticate(() => lifecycle.signInProfile(input)) }, true)}/>}
     {signupAvailable && pendingEmail && <section><h2>Check your email</h2><p>Links expire after 30 minutes. If signup expires after 24 hours, create the account again.</p><button disabled={busy} onClick={() => run(async () => { await resendVerification(pendingEmail); setStatus('If signup is still pending, a new verification email has been requested.') })}>Resend verification email</button></section>}

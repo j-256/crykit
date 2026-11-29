@@ -264,6 +264,16 @@ it.each(['AUTH_REQUIRED', 'CSRF_FAILED'])('remountPublishesDisconnectedMetadataF
   expect(await profile.withAccountKey(token, async key => key[0])).toBe(7)
 })
 
+it('explains online access rejected by background sync before Account opens', async () => {
+  const token = connectedProfile()
+  await expect(profile.withProfileSession(token, async () => { throw new Error('CSRF_FAILED') })).rejects.toThrow('CSRF_FAILED')
+  await render()
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Online access expired.')
+  expect(container.textContent).toContain('Account unlocked on this device')
+  expect(container.textContent).toContain('Online access disconnected.')
+  expect(await profile.withAccountKey(token, async key => key[0])).toBe(7)
+})
+
 it('expiredPendingCommandStaysVisibleUntilExplicitDiscard', async () => {
   connectedProfile()
   vi.spyOn(lifecycle, 'changeProfilePassword').mockRejectedValue(Object.assign(new Error('CREDENTIAL_CHANGE_UNCONFIRMED'), { transactionId: 'saved-id' }))

@@ -46,8 +46,10 @@ async function descriptor(database: AccountDatabase, token: ProfileToken, ref: C
 async function dependencies(database: AccountDatabase, token: ProfileToken, ref: CipherRef, expected: readonly CipherRef[]) {
   if (!sameCipherRefs((await descriptor(database, token, ref)).dependencies, [...new Map(expected.map(ref => [JSON.stringify(ref), ref])).values()])) throw new SyncError('INTEGRITY_FAILED')
 }
-export async function readPublicationPages<T>(database: AccountDatabase, token: ProfileToken, root: CipherRef, schema: z.ZodType<{ entries: T[]; children: CipherRef[] }>, retained: (entry: T) => readonly CipherRef[]): Promise<T[]> {
+type HydratePublicationRecords = (refs: readonly CipherRef[], kind?: 'body' | 'ancestry', stops?: readonly CipherRef[]) => Promise<void>
+export async function readPublicationPages<T>(database: AccountDatabase, token: ProfileToken, root: CipherRef, schema: z.ZodType<{ entries: T[]; children: CipherRef[] }>, retained: (entry: T) => readonly CipherRef[], hydrate?: HydratePublicationRecords): Promise<T[]> {
   const seen = new Set<string>(), values: T[] = [], queue = [root]
+  if (hydrate) await hydrate([root])
   while (queue.length) {
     const ref = queue.shift()!, key = blobIdentity(ref)
     if (seen.has(key)) throw new SyncError('INTEGRITY_FAILED')
@@ -55,6 +57,7 @@ export async function readPublicationPages<T>(database: AccountDatabase, token: 
     const page = await openAccountJson(database, token, ref, schema)
     if (new TextEncoder().encode(JSON.stringify(page)).length > INDEX_PAGE_BYTES) throw new SyncError('INTEGRITY_FAILED')
     await dependencies(database, token, ref, [...page.children, ...page.entries.flatMap(retained)])
+    if (hydrate && page.children.length) await hydrate(page.children)
     values.push(...page.entries); queue.push(...page.children)
   }
   return values
@@ -78,6 +81,58 @@ async function descended(database: AccountDatabase, token: ProfileToken, head: C
   await visit(head)
   if (!found) throw new SyncError('INTEGRITY_FAILED')
 }
+// Initial display and full admission must use the same encrypted directory and seed bindings
+// Hydration installs only the records the caller requested and adds no workspace authority
+export async function readPublicationMembership(database: AccountDatabase, token: ProfileToken, heads: ReadonlyMap<string, string>, root: z.infer<typeof PublicationControlSchema>, hydrate?: HydratePublicationRecords) {
+  const baseline = await readPublicationPages(database, token, root.baseline, BaselinePageSchema, entry => [entry.seed], hydrate)
+  const directories = new Map<number, RemoteDirectory>(), unitSeeds = new Map<string, Exclude<PublicationBaselineEntry, { kind: 'directory' }>>()
+  const allocation = new Map<string, string>(), owners = new Map<string, string>()
+  const bind = (key: string, documentId: string) => {
+    if (allocation.has(key) && allocation.get(key) !== documentId || owners.has(documentId) && owners.get(documentId) !== key) throw new SyncError('INTEGRITY_FAILED')
+    allocation.set(key, documentId); owners.set(documentId, key)
+  }
+  const hydratedDirectories = new Map<string, z.infer<typeof DirectorySchema>>()
+  if (hydrate) {
+    const selected = baseline.flatMap(entry => {
+      if (entry.kind !== 'directory') return []
+      const physical = heads.get(entry.seed.documentId) ?? null
+      if (physical === entry.replacedHead) return [{ ref: entry.seed, seed: entry.seed }]
+      return physical ? [{ ref: { documentId: entry.seed.documentId, revisionId: physical }, seed: entry.seed }] : []
+    })
+    // Fetch exact envelopes and index roots in waves before verifying each shard's binding
+    await hydrate(selected.map(entry => entry.ref))
+    const advanced = selected.filter(({ ref, seed }) => ref.revisionId !== seed.revisionId)
+    await hydrate(advanced.map(entry => entry.ref), 'ancestry', advanced.map(entry => entry.seed))
+    for (const { ref } of selected) hydratedDirectories.set(blobIdentity(ref), await openAccountJson(database, token, ref, DirectorySchema))
+    await hydrate([...hydratedDirectories.values()].map(value => value.index))
+  }
+  for (const entry of baseline) {
+    if (entry.kind !== 'directory') {
+      if (unitSeeds.has(entry.key)) throw new SyncError('INTEGRITY_FAILED')
+      unitSeeds.set(entry.key, entry); bind(entry.key, entry.seed.documentId); continue
+    }
+    if (directories.has(entry.shard)) throw new SyncError('INTEGRITY_FAILED')
+    const documentId = await withAccountKey(token, key => directoryDocumentId(key, token.accountId, entry.shard))
+    if (entry.seed.documentId !== documentId) throw new SyncError('INTEGRITY_FAILED')
+    const physical = heads.get(documentId) ?? null
+    const selected = physical === entry.replacedHead ? entry.seed : physical ? { documentId, revisionId: physical } : undefined
+    if (!selected) throw new SyncError('INTEGRITY_FAILED')
+    const value = hydratedDirectories.get(blobIdentity(selected)) ?? await openAccountJson(database, token, selected, DirectorySchema)
+    if (value.shard !== entry.shard || value.lineageId !== root.lineageId) throw new SyncError('INTEGRITY_FAILED')
+    if (selected.revisionId !== entry.seed.revisionId) await descended(database, token, selected, entry.seed)
+    await dependencies(database, token, selected, [value.index])
+    const allocations = await readPublicationPages(database, token, value.index, DirectoryPageSchema, () => [], hydrate)
+    const keys = new Set<string>()
+    for (const value of allocations) {
+      if (keys.has(value.key) || await directoryShard(value.key) !== entry.shard) throw new SyncError('INTEGRITY_FAILED')
+      keys.add(value.key); bind(value.key, value.documentId)
+    }
+    directories.set(entry.shard, { shard: entry.shard, ref: selected, physical, allocations })
+  }
+  if (directories.size !== DIRECTORY_SHARDS) throw new SyncError('INTEGRITY_FAILED')
+  return { baseline, directories, unitSeeds, allocation }
+}
+
 export async function openRemoteProjection(database: AccountDatabase, token: ProfileToken, heads: ReadonlyMap<string, string>, localHead: CipherRef, localRevision: number, verified?: AccountInheritedEvidence, publicationVerified?: AccountInheritedEvidence): Promise<RemoteProjection | null> {
   const captured = await captureRemoteProjection(database, token, heads, localHead, localRevision, verified, publicationVerified)
   try { return captured.projection } finally { await captured.dispose() }
@@ -120,37 +175,7 @@ export async function captureRemoteProjection(database: AccountDatabase, token: 
       // Recovery has exact retained capability refs; it never contributes operative membership
       if (!recovery.some(entry => entry.ref.documentId === controlId && entry.ref.revisionId !== control.revisionId)) throw new SyncError('INTEGRITY_FAILED')
     }
-    const baseline = await readPublicationPages(database, token, root.baseline, BaselinePageSchema, entry => [entry.seed])
-    const directories = new Map<number, RemoteDirectory>(), unitSeeds = new Map<string, Exclude<PublicationBaselineEntry, { kind: 'directory' }>>()
-    const allocation = new Map<string, string>(), owners = new Map<string, string>()
-    const bind = (key: string, documentId: string) => {
-      if (allocation.has(key) && allocation.get(key) !== documentId || owners.has(documentId) && owners.get(documentId) !== key) throw new SyncError('INTEGRITY_FAILED')
-      allocation.set(key, documentId); owners.set(documentId, key)
-    }
-    for (const entry of baseline) {
-      if (entry.kind !== 'directory') {
-        if (unitSeeds.has(entry.key)) throw new SyncError('INTEGRITY_FAILED')
-        unitSeeds.set(entry.key, entry); bind(entry.key, entry.seed.documentId); continue
-      }
-      if (directories.has(entry.shard)) throw new SyncError('INTEGRITY_FAILED')
-      const documentId = await withAccountKey(token, key => directoryDocumentId(key, token.accountId, entry.shard))
-      if (entry.seed.documentId !== documentId) throw new SyncError('INTEGRITY_FAILED')
-      const physical = heads.get(documentId) ?? null
-      const selected = physical === entry.replacedHead ? entry.seed : physical ? { documentId, revisionId: physical } : undefined
-      if (!selected) throw new SyncError('INTEGRITY_FAILED')
-      const value = await openAccountJson(database, token, selected, DirectorySchema)
-      if (value.shard !== entry.shard || value.lineageId !== root.lineageId) throw new SyncError('INTEGRITY_FAILED')
-      if (selected.revisionId !== entry.seed.revisionId) await descended(database, token, selected, entry.seed)
-      await dependencies(database, token, selected, [value.index])
-      const allocations = await readPublicationPages(database, token, value.index, DirectoryPageSchema, () => [])
-      const keys = new Set<string>()
-      for (const value of allocations) {
-        if (keys.has(value.key) || await directoryShard(value.key) !== entry.shard) throw new SyncError('INTEGRITY_FAILED')
-        keys.add(value.key); bind(value.key, value.documentId)
-      }
-      directories.set(entry.shard, { shard: entry.shard, ref: selected, physical, allocations })
-    }
-    if (directories.size !== DIRECTORY_SHARDS) throw new SyncError('INTEGRITY_FAILED')
+    const { baseline, directories, unitSeeds, allocation } = await readPublicationMembership(database, token, heads, root)
     const captured = new Map<string, CapturedWorkspaceRecord>()
     const pass = createProjectionReader(token, capturedRecordReader(database, token, new Map()))
     const readCaptured = pass.read
@@ -260,4 +285,4 @@ export async function assertProjectionAdvance(database: AccountDatabase, token: 
   return units
 }
 
-export { descended as assertPublicationDescendant }
+export { descended as assertPublicationDescendant, dependencies as assertPublicationDependencies }

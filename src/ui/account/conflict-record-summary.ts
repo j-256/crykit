@@ -12,6 +12,15 @@ function knowledge<Value extends string | boolean>(value: Knowledge<Value>, disp
   return value.reason ? `${label}: ${value.reason}` : label
 }
 
+export function progressSummaryFields(record: Pick<PartyProgressRecord, 'stage' | 'unlocked' | 'partyMastery' | 'collection'>): readonly ConflictSummaryField[] {
+  return [
+    { label: 'Stage', value: knowledge(record.stage, stage => stageNames[stage]) },
+    { label: 'Unlocked', value: knowledge(record.unlocked) },
+    { label: 'Party mastery', value: knowledge(record.partyMastery) },
+    { label: 'Collected', value: knowledge(record.collection) },
+  ]
+}
+
 // These are display summaries of admitted closure bodies, never substitutes for the complete saved version
 // Names describe each branch independently and cannot establish matching record or Playthrough identity
 export function conflictRecordSummary(kind: WorkspaceDocumentKind, value: unknown, key: string, documents: readonly WorkspaceDocument[]): ConflictRecordSummary | undefined {
@@ -22,10 +31,7 @@ export function conflictRecordSummary(kind: WorkspaceDocumentKind, value: unknow
     return { title: record.displayName ? `Progress: ${record.displayName}` : 'Progress record', fields: [
       { label: 'Playthrough', value: owner ? owner.metadata.label || 'Unnamed Playthrough' : 'Unavailable in this saved version' },
       { label: 'Record', value: record.displayName || 'Unnamed Progress record' },
-      { label: 'Stage', value: knowledge(record.stage, stage => stageNames[stage]) },
-      { label: 'Unlocked', value: knowledge(record.unlocked) },
-      { label: 'Party mastery', value: knowledge(record.partyMastery) },
-      { label: 'Collected', value: knowledge(record.collection) },
+      ...progressSummaryFields(record),
       { label: 'Master location', value: knowledge(record.masterLocation) },
       { label: 'Observed', value: record.observedAt ?? 'Not recorded' },
       { label: 'Updated', value: record.updatedAt },

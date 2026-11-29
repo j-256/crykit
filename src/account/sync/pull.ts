@@ -23,6 +23,11 @@ export async function readRemoteHeads(database: AccountDatabase, token: ProfileT
   if (new Set(values.map(value => value.documentId)).size !== values.length) throw new SyncError('INTEGRITY_FAILED')
   return new Map(values.map(({ documentId, revisionId }) => [documentId, revisionId]))
 }
+export async function isUnpublishedRemoteState(database: AccountDatabase, token: ProfileToken, state: RemoteState): Promise<boolean> {
+  // Encrypted registration receipts can advance the watermark before the first published head
+  return state.initialComplete && state.projectionPending === false && !!state.cursor && state.publicationEpoch === 0
+    && !state.effective && (await readRemoteHeads(database, token, state.heads)).size === 0
+}
 async function saveHeads(database: AccountDatabase, token: ProfileToken, heads: ReadonlyMap<string, string>) {
   return stagePublicationPages(database, token, 'local-remote-heads', [...heads].map(([documentId, revisionId]) => ({ documentId, revisionId })), () => [])
 }
@@ -148,10 +153,11 @@ async function readClosureWindow(database: AccountDatabase, token: ProfileToken,
   })
 }
 
-function closureReader(database: AccountDatabase, token: ProfileToken, client: SyncClient, budget: TransferBudget, initial = false) {
+function closureReader(database: AccountDatabase, token: ProfileToken, client: SyncClient, budget: TransferBudget, initial = false, walk: 'full' | 'body' | 'ancestry' = 'full', stops: readonly CipherRef[] = []) {
   // Only this pull operation shares completed immutable D/R visits, separately for parent metadata and payload
   // Partial-budget traversals confer no reusable completeness; a resumed operation starts with an empty set
   const completed = new Set<string>()
+  const boundaries = new Set(stops.map(blobIdentity))
   // An initial scan can consume additional bounded small parts without expanding individual large reads
   let smallParts = initial ? INITIAL_SMALL_PARTS : 0
   const presentPayloads = new Set<string>()
@@ -222,14 +228,14 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
   return async (roots: readonly CipherRef[]): Promise<boolean> => {
     assertActiveProfile(token)
     if (database.accountId !== token.accountId) throw new SyncError('INTEGRITY_FAILED')
-    const pending: ClosureVisit[] = roots.map(ref => ({ ref, payload: true })), seen = new Set<string>()
+    const pending: ClosureVisit[] = roots.map(ref => ({ ref, payload: walk !== 'ancestry' })), seen = new Set<string>()
     // Rows and presence live only in this invocation; even incomplete retries read a new local snapshot
     let window = new Map<string, ClosureLocalRead>()
     while (pending.length) {
       const visit = pending.pop()!, { ref, payload } = visit, id = visitIdentity(visit)
       assertActiveProfile(token)
       CipherRefSchema.parse(ref)
-      if (completed.has(id) || seen.has(id)) continue
+      if (completed.has(id) || seen.has(id) || boundaries.has(blobIdentity(ref))) continue
       seen.add(id)
       if (!window.has(id)) {
         // End the prior window before loading another, bounding live descriptor rows independently of graph size
@@ -250,7 +256,8 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
         const roots = [{ ...ref, payload }], revisions = new Set([ref.revisionId])
         const descriptors = Math.min(budget.metadataRemaining - 1, maxRevisionWindowDescriptors)
         const chunks = windowParts(budget.remaining)
-        const rootLimit = chunks >= MIN_PARALLEL_DISCOVERY_CHUNKS && descriptors >= parallelRoots * 2 ? parallelRoots : discoveryRoots
+        const rootLimit = walk !== 'full' ? Math.min(maxRevisionWindowRoots, descriptors)
+          : chunks >= MIN_PARALLEL_DISCOVERY_CHUNKS && descriptors >= parallelRoots * 2 ? parallelRoots : discoveryRoots
         for (let index = pending.length - 1; index >= 0 && roots.length < rootLimit; index--) {
           const candidate = pending[index], key = visitIdentity(candidate), cached = window.get(key)
           if (revisions.has(candidate.ref.revisionId) || seen.has(key) || completed.has(key) || !cached || cached.error !== undefined) continue
@@ -261,7 +268,26 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
           revisions.add(candidate.ref.revisionId)
         }
         const request = { version: 1 as const, roots, descriptors, chunks, ...(presentPayloads.size ? { presentPayloads: [...presentPayloads] } : {}) }
-        if (roots.length === parallelRoots) await readParallelDiscovery(request)
+        if (walk !== 'full') {
+          // A preview may need the authenticated record itself while its retained payloads are still absent
+          const metadata = { version: 1 as const, kind: 'exact' as const, roots: roots.map(root => ({ ...root, payload: false })), descriptors, chunks: 0 }
+          const resolved = accountForWindow(metadata, await client.revisionWindow(metadata))
+          retainDiscovery(resolved)
+          if (walk === 'body' && resolved) {
+            let parts = windowParts(budget.remaining)
+            const requests = roots.slice(0, budget.metadataRemaining).flatMap(root => {
+              const descriptor = resolved.get(root.revisionId)?.descriptor
+              const missingChunks = descriptor?.chunks.filter(chunk => chunk.cipherBytes <= maxRevisionWindowChunkBytes).slice(0, parts).map(chunk => chunk.index)
+              if (!missingChunks?.length) return []
+              parts -= missingChunks.length
+              return [{ ...root, missingChunks }]
+            })
+            if (requests.length) {
+              const exactParts = { version: 1 as const, kind: 'exact' as const, roots: requests, descriptors: requests.length, chunks: windowParts(budget.remaining) - parts }
+              retainDiscovery(accountForWindow(exactParts, await client.revisionWindow(exactParts)))
+            }
+          }
+        } else if (roots.length === parallelRoots) await readParallelDiscovery(request)
         else await readWindow({ ...request, roots: roots.slice(0, discoveryRoots) })
       }
       // The response cache is only a source of bytes. The demanded walk still owns staging and order
@@ -321,9 +347,12 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
           await database.stagedCipherChunks.put({ payloadId: record.payloadId, index: chunk.index, bytes })
         }
         recordPresentPayload(ref.revisionId)
-        pending.push(...record.descriptor.dependencies.map(ref => ({ ref, payload: true })))
+        if (walk === 'full') pending.push(...record.descriptor.dependencies.map(ref => ({ ref, payload: true })))
       }
-      pending.push(...record.descriptor.parents.map(revisionId => ({ ref: { documentId: ref.documentId, revisionId }, payload: false })))
+      if (walk !== 'body') for (const revisionId of record.descriptor.parents) {
+        const parent = { documentId: ref.documentId, revisionId }
+        if (!boundaries.has(blobIdentity(parent))) pending.push({ ref: parent, payload: false })
+      }
     }
     assertActiveProfile(token)
     for (const id of seen) completed.add(id)
@@ -371,10 +400,13 @@ async function ensureProjectionWithReader(database: AccountDatabase, token: Prof
   return !next.length || ensure(next.reverse())
 }
 
-export async function stagePull(database: AccountDatabase, token: ProfileToken, client: SyncClient, validate: (heads: ReadonlyMap<string, string>) => Promise<void>, budget: TransferBudget, observePage?: (cursor: string | null, page: ChangePage) => void): Promise<PullCandidate | null> {
+export type BeforeInitialClosure = (heads: ReadonlyMap<string, string>, ensure: (refs: readonly CipherRef[], kind?: 'body' | 'ancestry', stops?: readonly CipherRef[]) => Promise<boolean>) => Promise<boolean>
+export async function stagePull(database: AccountDatabase, token: ProfileToken, client: SyncClient, validate: (heads: ReadonlyMap<string, string>) => Promise<void>, budget: TransferBudget, options?: { observePage?: (cursor: string | null, page: ChangePage) => void; unpublishedOnly?: boolean; beforeInitialClosure?: BeforeInitialClosure }): Promise<PullCandidate | null> {
   const remote = await readRemoteState(database, token)
   let saved = await readSyncState(database, token, 'scan', ScanSchema)
-  if (!saved || JSON.stringify(saved.value.base) !== JSON.stringify(remote?.row.ref ?? null)) {
+  if (options?.unpublishedOnly && (remote && !await isUnpublishedRemoteState(database, token, remote.value) || (saved?.value.publicationEpoch ?? 0) > 0)) return null
+  // Restart an interrupted eligibility check from the accepted cursor to confirm its observation again
+  if (!saved || JSON.stringify(saved.value.base) !== JSON.stringify(remote?.row.ref ?? null) || options?.unpublishedOnly && saved.value.mode !== undefined) {
     const heads = remote?.value.heads ?? await saveHeads(database, token, new Map())
     const value: z.infer<typeof ScanSchema> = { version: 1, kind: 'remote-scan', base: remote?.row.ref ?? null, cursor: remote?.value.cursor ?? null, heads, complete: false, groupOffset: 0 }
     const row = await writeSyncState(database, token, 'scan', value, saved?.row, [heads])
@@ -394,11 +426,14 @@ export async function stagePull(database: AccountDatabase, token: ProfileToken, 
     if (scan.mode && (page.mode !== scan.mode || page.watermark !== scan.watermark || page.publicationEpoch !== scan.publicationEpoch)) throw new SyncError('INTEGRITY_FAILED')
     if (scan.cursor === null && page.mode !== 'initial') throw new SyncError('INTEGRITY_FAILED')
     if (page.hasMore && page.cursor === scan.cursor) throw new SyncError('INTEGRITY_FAILED')
-    observePage?.(scan.cursor, page)
+    options?.observePage?.(scan.cursor, page)
     scan.mode = page.mode; scan.watermark = page.watermark; scan.publicationEpoch = page.publicationEpoch; scan.page = page; scan.groupOffset = 0
     await save()
+    // Keep a populated first page for the normal pull, which still has to admit its entire graph
+    if (options?.unpublishedOnly && (page.publicationEpoch !== 0 || page.groups.some(group => group.heads.length) || page.hasMore || !page.cursor)) return null
   }
-  const ensure = closureReader(database, token, client, budget, scan.mode === 'initial')
+  const preview = scan.mode === 'initial' && !remote ? options?.beforeInitialClosure : undefined
+  const ensure = closureReader(database, token, client, budget, scan.mode === 'initial' && !preview)
   const ensureProjection = (heads: ReadonlyMap<string, string>) => ensureProjectionWithReader(database, token, heads, ensure)
   let heads = await readRemoteHeads(database, token, scan.heads)
   // Rebuild the exact staged predecessor only when the next complete group can be checked
@@ -438,6 +473,13 @@ export async function stagePull(database: AccountDatabase, token: ProfileToken, 
     await save()
   }
   if (!scan.complete) return null
+  if (preview && heads.size) {
+    // The ordinary initial walk and its prioritized prefix share one small-part allowance per turn
+    const bodies = closureReader(database, token, client, budget, true, 'body')
+    if (!await preview(heads, (refs, kind, stops) => kind === 'ancestry'
+      ? closureReader(database, token, client, budget, false, 'ancestry', stops)(refs)
+      : bodies(refs))) return null
+  }
   if (!await ensureProjection(heads)) return null
   if (!validatedHeads) { if (!await restore()) return null; if (!validatedHeads) await validate(heads) }
   const state: RemoteState = { version: 1, kind: 'remote-state', cursor: scan.cursor, watermark: scan.watermark!, publicationEpoch: scan.publicationEpoch!, heads: scan.heads, initialComplete: true }
