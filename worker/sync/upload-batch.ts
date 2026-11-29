@@ -4,8 +4,8 @@ import { admitCloudWork, cloudWorkCost } from '../admission'
 import type { CustomerPrincipal } from '../auth/session'
 import type { ServiceContext } from '../context'
 import { ApiFailure, jsonResponse, readJson } from '../http'
-import { decode, digest, syncBatch } from './storage'
-import { finishUpload, putUploadChunk, startUpload } from './uploads'
+import { decode, digest, syncBatch, writeFencedChunk } from './storage'
+import { finishFreshUploadGroup, finishUpload, putUploadChunk, reserveFreshUploadGroup, startUpload } from './uploads'
 
 export async function handleUploadBatch(request: Request, principal: CustomerPrincipal, context: ServiceContext): Promise<Response> {
   const input = await readJson(request, UploadBatchRequestSchema, maxCommitJsonBytes)
@@ -35,8 +35,17 @@ export async function handleUploadBatch(request: Request, principal: CustomerPri
     if (await digest(bytes) !== start.chunks[0].cipherDigest) throw new ApiFailure('IDEMPOTENCY_MISMATCH')
     return { start, bytes }
   }))
-  // IDs and revision IDs are independent within this bounded request. Drain every operation
-  // before reporting partial failure; retrying uses the same exact reservation and ciphertext
+  const fresh = await reserveFreshUploadGroup(principal, items.map(item => item.start), context)
+  // Drain every operation before reporting a partial R2 failure; retries keep the exact generations
+  if (fresh) {
+    const writes = await Promise.allSettled(fresh.map(({ generation }, index) => writeFencedChunk(principal, generation, 0, items[index].bytes, context)))
+    for (const write of writes) if (write.status === 'rejected') {
+      if (write.reason instanceof ApiFailure && write.reason.code === 'NOT_FOUND') throw new ApiFailure('SERVICE_UNAVAILABLE', 1)
+      throw write.reason
+    }
+    return jsonResponse({ version: wireVersion, kind: input.kind, uploads: await finishFreshUploadGroup(principal, fresh, context) })
+  }
+  // Existing reservations retain their original idempotency and recovery checks
   const settled = await Promise.allSettled(items.map(async ({ start, bytes }) => {
     await startUpload(principal, start, context)
     const body = new Request(request.url, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: new Uint8Array(bytes) })

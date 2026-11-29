@@ -75,3 +75,15 @@ it('fences an overlapping exact transfer and charges its generation only once', 
   expect(await f.db.prepare('SELECT COUNT(*) AS total FROM storage_generations WHERE account_id = ?').bind(signed.accountId).first('total')).toBe(1)
   expect(await f.db.prepare('SELECT payload_bytes FROM quota_counters WHERE scope = ?').bind(signed.accountId).first('payload_bytes')).toBe(97)
 })
+
+it('rejects an oversized fresh batch before allocating or writing any member', async () => {
+  const f = await fixture(), signed = await customer(f)
+  const items = [item(randomBytes(16 * 1024)), item(randomBytes(16 * 1024))]
+  await f.db.prepare('UPDATE accounts SET capacity_bytes=? WHERE id=?').bind(24 * 1024, signed.accountId).run()
+  const send = (members: typeof items) => post(f, operation, { version: 1, kind: 'transfer', items: members }, signed.headers)
+  expect(await (await send(items)).json()).toMatchObject({ error: { code: 'QUOTA_EXCEEDED' } })
+  expect(await f.db.prepare('SELECT COUNT(*) FROM upload_reservations WHERE account_id=?').bind(signed.accountId).first('COUNT(*)')).toBe(0)
+  expect(await f.db.prepare('SELECT COUNT(*) FROM storage_generations WHERE account_id=?').bind(signed.accountId).first('COUNT(*)')).toBe(0)
+  expect((await f.objects.list()).objects).toHaveLength(0)
+  expect((await send(items.slice(0, 1))).status).toBe(200)
+})
