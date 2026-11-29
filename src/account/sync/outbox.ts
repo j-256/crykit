@@ -25,6 +25,7 @@ const MAX_CONCURRENT_INITIAL_UPLOAD_BATCHES = Math.ceil(MAX_INITIAL_BATCH_UPLOAD
 export const MAX_METADATA_READS = 100
 export interface TransferBudget { remaining: number; metadataRemaining: number }
 export function transferBudget(): TransferBudget { return { remaining: MAX_TRANSFER_CHUNKS, metadataRemaining: MAX_METADATA_READS } }
+const fitsInitialBatch = (start: UploadStart) => start.chunks.length === 1 && start.chunks[0].cipherBytes <= maxUploadBatchCipherBytes
 const uploadSchema = z.strictObject({ start: z.string(), payloadId: z.string(), nextChunk: z.number().int().nonnegative(), ready: z.boolean() })
 export const TransportCommandSchema = z.strictObject({ version: z.literal(1), kind: z.literal('transport-command'), request: z.string(), uploads: z.array(uploadSchema), receipt: CommitReceiptSchema.optional(), continuation: CommitContinuationSchema.optional() })
 export type TransportCommand = z.infer<typeof TransportCommandSchema>
@@ -119,14 +120,13 @@ export class EncryptedOutbox {
     return fresh
   }
   private async transferSmallInitialUploads(state: TransportCommand, client: SyncClient): Promise<void> {
-    if (!client.supportsUploadBatch()) return
     const groups: { bytes: number; members: { upload: TransportCommand['uploads'][number]; start: UploadStart }[] }[] = []
     let limit = MAX_INITIAL_BATCH_UPLOADS
     for (const upload of state.uploads) {
       if (!limit) break
       if (upload.ready || upload.nextChunk) continue
       const start = UploadStartSchema.parse(JSON.parse(upload.start))
-      if (start.chunks.length !== 1 || start.chunks[0].cipherBytes > maxUploadBatchCipherBytes) continue
+      if (!fitsInitialBatch(start)) continue
       const cipherBytes = start.chunks[0].cipherBytes
       let group = groups.at(-1)
       if (!group || group.members.length === maxUploadBatchItems || group.bytes + cipherBytes > maxUploadBatchCipherBytes) {
@@ -169,11 +169,6 @@ export class EncryptedOutbox {
     // Receipt lookup precedes retry even when the previous process died before recording a successful response
     const receipt = await client.receipt(mutationId)
     if (receipt) return accept(receipt)
-    if (initialPublication) {
-      try { await this.transferSmallInitialUploads(state, client) }
-      catch (error) { await save(); throw error }
-    }
-    const pending = state.uploads.filter(upload => !upload.ready)
     const transfer = async (upload: TransportCommand['uploads'][number]) => {
       if (budget.remaining === 0) return
       const start = UploadStartSchema.parse(JSON.parse(upload.start))
@@ -202,6 +197,13 @@ export class EncryptedOutbox {
         }
       }
     }
+    if (initialPublication && client.supportsUploadBatch()) {
+      // An ineligible member has its own generation and raw allowance, so it can overlap the small wave
+      const early = state.uploads.find(upload => !upload.ready && !fitsInitialBatch(UploadStartSchema.parse(JSON.parse(upload.start))))
+      const prepared = await Promise.allSettled([this.transferSmallInitialUploads(state, client), early ? transfer(early) : undefined])
+      for (const outcome of prepared) if (outcome.status === 'rejected') { await save(); throw outcome.reason }
+    }
+    const pending = state.uploads.filter(upload => !upload.ready)
     // Two workers fill the bounded chunk budget without reopening the whole workspace per upload
     const worker = async () => { while (budget.remaining > 0) { const upload = pending.shift(); if (!upload) return; await transfer(upload) } }
     const results = await Promise.allSettled(Array.from({ length: MAX_CONCURRENT_UPLOADS }, worker))

@@ -470,10 +470,10 @@ it.each(['batch', 'old-server'] as const)('starter transfer preserves exact prog
   expect(await service.db.prepare('SELECT COUNT(*) AS total FROM sync_documents').first('total')).toBe(0)
 })
 
-it('stages an entire small starter registration in one bounded batch wave', async () => {
+it.each(['small', 'mixed'] as const)('stages a %s starter registration in one bounded batch wave', async size => {
   const { EncryptedOutbox, transferBudget } = await import('../account/sync/outbox')
   const { maxChangedHeads } = await import('../account/protocol')
-  const { maxUploadBatchItems } = await import('../account/upload-batch-protocol')
+  const { maxUploadBatchCipherBytes, maxUploadBatchItems } = await import('../account/upload-batch-protocol')
   const { SyncClient } = await import('../account/sync/client')
   const { stageAccountBytes } = await import('../workspace/account-cache')
   service = await createServiceFixture({ now: 1_800_000_000_000 })
@@ -483,7 +483,8 @@ it('stages an entire small starter registration in one bounded batch wave', asyn
   const budget = transferBudget()
   const records = []
   for (let index = 0; index < maxChangedHeads; index++) {
-    const record = await stageAccountBytes(database, token, new TextEncoder().encode('Starter ' + index), [])
+    const bytes = size === 'mixed' && index === 0 ? new Uint8Array(maxUploadBatchCipherBytes + 1) : new TextEncoder().encode('Starter ' + index)
+    const record = await stageAccountBytes(database, token, bytes, [])
     await database.encryptedRevisions.add(record)
     records.push(record)
   }
@@ -492,9 +493,14 @@ it('stages an entire small starter registration in one bounded batch wave', asyn
   await outbox.prepare(command)
   const sizes: number[] = []
   const individualTransfers: string[] = []
+  let rawStarted = false, overlapped = false
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
-    if (path.endsWith('/upload-batches')) sizes.push(JSON.parse(init.body as string).items.length)
+    if (path.endsWith('/upload-batches')) {
+      sizes.push(JSON.parse(init.body as string).items.length)
+      overlapped ||= rawStarted
+    }
     if (path.includes('/uploads')) individualTransfers.push(path)
+    if (path.endsWith('/uploads')) rawStarted = true
     const headers = new Headers(init.headers)
     headers.set('cookie', session.headers.cookie)
     headers.set('origin', 'http://127.0.0.1')
@@ -503,8 +509,10 @@ it('stages an entire small starter registration in one bounded batch wave', asyn
   const client = new SyncClient(token, new AbortController().signal)
   expect((await outbox.advance(command.mutationId, client, budget, true))?.mutationId).toBe(command.mutationId)
   expect(sizes).toHaveLength(Math.ceil(maxChangedHeads / maxUploadBatchItems))
-  expect(sizes.reduce((total, size) => total + size, 0)).toBe(records.length)
+  const large = size === 'mixed' ? 1 : 0
+  expect(sizes.reduce((total, size) => total + size, 0)).toBe(records.length - large)
   expect(Math.max(...sizes)).toBe(maxUploadBatchItems)
-  expect(individualTransfers).toEqual([])
-  expect(budget).toEqual(transferBudget())
+  expect(individualTransfers).toHaveLength(3 * large)
+  expect(overlapped).toBe(size === 'mixed')
+  expect(budget).toEqual({ ...transferBudget(), remaining: transferBudget().remaining - large })
 })
