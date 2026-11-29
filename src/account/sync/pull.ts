@@ -7,6 +7,8 @@ import { blobIdentity } from '../../workspace/blobs'
 import { workspaceControlDocumentId } from '../../workspace/directory'
 import { SyncClient, SyncError } from './client'
 import { readSyncState, writeSyncState, type TransferBudget } from './outbox'
+import { maxRevisionWindowChunks, maxRevisionWindowDescriptors, maxRevisionWindowRoots } from '../revision-window-protocol'
+import type { RevisionWindowEntry } from './decode-revision-window'
 import { BaselinePageSchema, DirectoryPageSchema, DirectorySchema, PublicationControlSchema, publicationPageSchema, stagePublicationPages } from './publication'
 import { readPublicationPages } from './projection'
 
@@ -137,6 +139,7 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
   // Only this pull operation shares completed immutable D/R visits, separately for parent metadata and payload
   // Partial-budget traversals confer no reusable completeness; a resumed operation starts with an empty set
   const completed = new Set<string>()
+  let fetched: ReadonlyMap<string, RevisionWindowEntry> = new Map()
   return async (roots: readonly CipherRef[]): Promise<boolean> => {
     assertActiveProfile(token)
     if (database.accountId !== token.accountId) throw new SyncError('INTEGRITY_FAILED')
@@ -164,10 +167,33 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
       const local = window.get(id)!
       if (local.error !== undefined) throw local.error
       let record = local.record
+      if (!record && !fetched.has(ref.revisionId) && budget.metadataRemaining > 1 && (!payload || budget.remaining > 0) && typeof client.revisionWindow === 'function') {
+        const roots = [{ ...ref, payload }], revisions = new Set([ref.revisionId])
+        for (let index = pending.length - 1; index >= 0 && roots.length < maxRevisionWindowRoots; index--) {
+          const candidate = pending[index], key = visitIdentity(candidate), cached = window.get(key)
+          if (revisions.has(candidate.ref.revisionId) || seen.has(key) || completed.has(key) || !cached || cached.record || cached.error !== undefined || fetched.has(candidate.ref.revisionId)) continue
+          roots.push({ ...candidate.ref, payload: candidate.payload })
+          revisions.add(candidate.ref.revisionId)
+        }
+        // Reserve one metadata read for the exact fallback if the response omits the demanded descriptor
+        const descriptors = Math.min(budget.metadataRemaining - 1, maxRevisionWindowDescriptors)
+        const chunks = Math.min(budget.remaining, maxRevisionWindowChunks)
+        const batch = await client.revisionWindow({ version: 1, roots, descriptors, chunks })
+        assertActiveProfile(token)
+        if (batch?.size) {
+          const parts = [...batch.values()].reduce((total, entry) => total + entry.chunks.size, 0)
+          if (batch.size > descriptors || parts > chunks) throw new SyncError('INTEGRITY_FAILED')
+          budget.metadataRemaining -= batch.size
+          budget.remaining -= parts
+          fetched = batch
+        }
+      }
+      // The response cache is only a source of bytes. The demanded walk still owns staging and order
+      const prefetched = fetched.get(ref.revisionId)
       if (!record) {
-        if (budget.metadataRemaining === 0) { assertActiveProfile(token); return false }
-        budget.metadataRemaining--
-        const descriptor = await client.revision(ref.revisionId)
+        if (!prefetched && budget.metadataRemaining === 0) { assertActiveProfile(token); return false }
+        if (!prefetched) budget.metadataRemaining--
+        const descriptor = prefetched?.descriptor ?? await client.revision(ref.revisionId)
         if (descriptor.documentId !== ref.documentId || descriptor.accountId !== token.accountId || descriptor.revisionId !== ref.revisionId) throw new SyncError('INTEGRITY_FAILED')
         record = { revisionId: ref.revisionId, payloadId: accountLocalId(), descriptor }
         assertActiveProfile(token)
@@ -184,9 +210,11 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
         for (const chunk of record.descriptor.chunks) {
           assertActiveProfile(token)
           if (local.present.has(chunk.index)) continue
-          if (budget.remaining === 0) return false
-          budget.remaining--
-          const bytes = await client.chunk(ref.revisionId, chunk.index)
+          const windowChunk = prefetched?.descriptor.documentId === ref.documentId && prefetched.descriptor.chunks[chunk.index]?.cipherDigest === chunk.cipherDigest
+            ? prefetched.chunks.get(chunk.index) : undefined
+          if (!windowChunk && budget.remaining === 0) return false
+          if (!windowChunk) budget.remaining--
+          const bytes = windowChunk ?? await client.chunk(ref.revisionId, chunk.index)
           if (bytes.length !== chunk.cipherBytes) throw new SyncError('INTEGRITY_FAILED')
           assertActiveProfile(token)
           await database.stagedCipherChunks.put({ payloadId: record.payloadId, index: chunk.index, bytes })

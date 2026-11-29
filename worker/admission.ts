@@ -10,7 +10,7 @@ const dayMs = 24 * 60 * minuteMs
 const retrySeconds = 60
 const approvalStatusPath = '/api/v1/auth/devices/status'
 const defaultBudgets = Object.freeze({ daily: 500_000, monthly: 5_000_000, dailyWork: 2_000_000, monthlyWork: 3_000_000 })
-export const cloudWorkCost = Object.freeze({ uploadReservation: 1, uploadChunk: 2, finishUpload: 1, commit: 128, cleanup: 128 })
+export const cloudWorkCost = Object.freeze({ uploadReservation: 1, uploadChunk: 2, finishUpload: 1, commit: 128, cleanup: 128, revisionWindow: 4, revisionWindowPart: 3 })
 export function commitWorkUnits(input: CommitRequest): number {
   // Declared references add work to dense commands even when the request count is unchanged
   return cloudWorkCost.commit + input.heads.length + input.expected.length + input.revisions.reduce((total, revision) => total + revision.parents.length + revision.dependencies.length + revision.chunks.length, 0)
@@ -111,9 +111,13 @@ export async function admitCloudRequest(context: ServiceContext): Promise<void> 
 export async function admitCloudWork(principal: CustomerPrincipal, units: number, context: ServiceContext): Promise<void> {
   // A captured read-only identity cannot spend mutation allowance; later live write guards still apply
   if (principal.access !== 'active') throw new ApiFailure('FORBIDDEN')
+  await admitCloudReadWork(units, context)
+}
+
+export async function admitCloudReadWork(units: number, context: ServiceContext): Promise<void> {
   if (!Number.isSafeInteger(units) || units <= 0) throw new ApiFailure('SERVICE_UNAVAILABLE')
   // Weights distinguish bounded SQL-heavy work from reads; they are not a billing meter
-  // Call only after customer authentication and schema validation, before data mutation
+  // Call only after customer authentication and schema validation, before database or object work
   await claimBudget(context, await budgetWindows(context, 'work', units))
 }
 

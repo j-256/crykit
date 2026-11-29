@@ -46,6 +46,14 @@ export async function chunkRow(generation: string, index: number, context: Servi
   if (!row) throw new ApiFailure('NOT_FOUND')
   return row
 }
+export async function readReadyChunk(row: Pick<FencedChunk, 'object_key' | 'cipher_bytes' | 'cipher_digest'>, context: ServiceContext): Promise<Uint8Array<ArrayBuffer>> {
+  const object = await context.env.OBJECTS!.get(row.object_key)
+  if (!object) throw new ApiFailure('NOT_FOUND')
+  if (object.size !== row.cipher_bytes) throw new ApiFailure('INTEGRITY_FAILED')
+  const bytes = new Uint8Array(await object.arrayBuffer())
+  if (bytes.length !== row.cipher_bytes || await digest(bytes) !== row.cipher_digest) throw new ApiFailure('INTEGRITY_FAILED')
+  return bytes
+}
 const writableGeneration = `EXISTS (SELECT 1 FROM storage_generations g JOIN upload_reservations u ON u.generation = g.id AND u.account_id = g.account_id WHERE g.id = ? AND g.account_id = ? AND g.state IN ('staging','ready') AND (g.expires_at > ? OR g.state = 'ready'))`
 export async function writeFencedChunk(principal: CustomerPrincipal, generation: string, index: number, bytes: Uint8Array, context: ServiceContext): Promise<void> {
   const db = context.env.DB!, objects = context.env.OBJECTS!

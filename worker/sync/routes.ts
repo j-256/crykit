@@ -2,6 +2,7 @@ import { RECOVERY_SUPERSESSION_VERSIONS, RecoverySupersessionSchema, RecoveryBin
 import { recoveryOperationStatus, supersedeRecoveryPublication, cancelRecoveryPreparation, removeRecovery, bindRecoveryPublication, completeRecovery, recoveryChunk, listRecoveries, reserveRecovery, sealRecovery } from './recovery'
 import { z } from 'zod'
 import { MutationTransitionDocumentsSchema, maxMutationTransitionQueryBytes, CommitRequestSchema, maxCommitJsonBytes, OpaqueIdSchema, UploadStartSchema, maxChangePageRevisions } from '../../src/account/protocol'
+import { maxRevisionWindowRequestBytes, revisionWindowPath, RevisionWindowRequestSchema } from '../../src/account/revision-window-protocol'
 import { requireCustomer } from '../auth/session'
 import type { ServiceContext } from '../context'
 import { ApiFailure, jsonResponse, readJson } from '../http'
@@ -9,14 +10,21 @@ import { commitRevisions, mutationReceipt, revisionDescriptor } from './commit'
 import { readChanges } from './changes'
 import { readMutationTransition } from './transitions'
 import { finishUpload, putUploadChunk, reservation, startUpload } from './uploads'
-import { chunkRow, digest, syncBatch } from './storage'
-import { admitCloudWork, cloudWorkCost, commitWorkUnits } from '../admission'
+import { chunkRow, readReadyChunk, syncBatch } from './storage'
+import { admitCloudReadWork, admitCloudWork, cloudWorkCost, commitWorkUnits } from '../admission'
+
+import { revisionWindow } from './revision-window'
 
 const FinishSchema = z.strictObject({version:z.literal(1)})
 export async function syncRoute(request: Request, context: ServiceContext): Promise<Response | null> {
   const url = new URL(request.url)
   if (!url.pathname.startsWith('/api/v1/sync/')) return null
   const principal = await requireCustomer(request,context), path = url.pathname.slice('/api/v1/sync/'.length)
+  if (path === revisionWindowPath && request.method === 'POST') {
+    const input = await readJson(request, RevisionWindowRequestSchema, maxRevisionWindowRequestBytes)
+    await admitCloudReadWork(cloudWorkCost.revisionWindow + input.roots.length + input.descriptors * 2 + cloudWorkCost.revisionWindowPart * input.chunks, context)
+    return jsonResponse(await revisionWindow(principal, input, context))
+  }
   if (path === 'recoveries' && request.method === 'GET') return jsonResponse(await listRecoveries(principal, context))
   if (path === 'recoveries' && request.method === 'POST') {
     const input = await readJson(request, RecoveryReserveSchema, maxCommitJsonBytes)
@@ -87,10 +95,7 @@ export async function syncRoute(request: Request, context: ServiceContext): Prom
     if (action === 'chunks' && indexText && Number.isSafeInteger(index)) {
       const upload = await reservation(principal,revision.uploadId,context), row = await chunkRow(upload.generation,index,context)
       if (row.state !== 'ready') throw new ApiFailure('NOT_FOUND')
-      const object = await context.env.OBJECTS!.get(row.object_key)
-      if (!object) throw new ApiFailure('NOT_FOUND')
-      const bytes = new Uint8Array(await object.arrayBuffer())
-      if (bytes.length !== row.cipher_bytes || await digest(bytes) !== row.cipher_digest) throw new ApiFailure('INTEGRITY_FAILED')
+      const bytes = await readReadyChunk(row, context)
       await syncBatch(principal,"EXISTS (SELECT 1 FROM upload_chunks WHERE generation = ? AND chunk_index = ? AND state = 'ready')",[upload.generation,index],[],context,'NOT_FOUND',false,false)
       return new Response(bytes,{headers:{'content-type':'application/octet-stream','cache-control':'no-store','x-content-type-options':'nosniff'}})
     }

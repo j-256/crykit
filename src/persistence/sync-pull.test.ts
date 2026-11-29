@@ -380,6 +380,50 @@ it('closureReadWindowRetriesMissingMetadataAndFailedTransfersWithFreshAccountSco
   await expect(readAccountBytes(database, token, cipherRef(record))).rejects.toThrow()
 })
 
+it('stages a fetched window in the exact demanded closure without rereading its parts', async () => {
+  const { ensureRemoteClosure } = await import('../account/sync/pull')
+  const { stagePublicationJson } = await import('../account/sync/publication')
+  const { cipherRef, readAccountBytes } = await import('../workspace/account-cache')
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  database = new AccountDatabase(token.accountId)
+  const leaf = await stagePublicationJson(database, token, { value: 'leaf' }, [])
+  const root = await stagePublicationJson(database, token, { value: 'root' }, [cipherRef(leaf)])
+  const [rootBytes, leafBytes] = await Promise.all([root, leaf].map(async record => (await database!.stagedCipherChunks.get([record.payloadId, 0]))!.bytes))
+  await database.encryptedRevisions.bulkDelete([root.revisionId, leaf.revisionId])
+  const revision = vi.fn(async () => { throw new Error('Window metadata was fetched again') })
+  const chunk = vi.fn(async () => { throw new Error('Window ciphertext was fetched again') })
+  const revisionWindow = vi.fn(async () => new Map([[root.revisionId, { descriptor: root.descriptor, chunks: new Map([[0, rootBytes]]) }], [leaf.revisionId, { descriptor: leaf.descriptor, chunks: new Map([[0, leafBytes]]) }]]))
+  const client = { revision, chunk, revisionWindow } as unknown as SyncClient
+  const budget = { metadataRemaining: 3, remaining: 2 }
+  await expect(ensureRemoteClosure(database, token, client, [cipherRef(root)], budget)).resolves.toBe(true)
+  expect(revisionWindow).toHaveBeenCalledExactlyOnceWith({ version: 1, roots: [{ ...cipherRef(root), payload: true }], descriptors: 2, chunks: 2 })
+  expect(revision).not.toHaveBeenCalled(); expect(chunk).not.toHaveBeenCalled()
+  expect(budget).toEqual({ metadataRemaining: 1, remaining: 0 })
+  expect(JSON.parse(new TextDecoder().decode(await readAccountBytes(database, token, cipherRef(leaf))))).toEqual({ value: 'leaf' })
+})
+
+it('reads a demanded part individually when the batch omits that ciphertext', async () => {
+  const { ensureRemoteClosure } = await import('../account/sync/pull')
+  const { stagePublicationJson } = await import('../account/sync/publication')
+  const { cipherRef, readAccountBytes } = await import('../workspace/account-cache')
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  database = new AccountDatabase(token.accountId)
+  const record = await stagePublicationJson(database, token, { value: 'individual part' }, [])
+  const body = (await database.stagedCipherChunks.get([record.payloadId, 0]))!.bytes
+  await database.encryptedRevisions.delete(record.revisionId)
+  const revisionWindow = vi.fn(async () => new Map([[record.revisionId, { descriptor: record.descriptor, chunks: new Map() }]]))
+  const revision = vi.fn(async () => record.descriptor)
+  const chunk = vi.fn(async () => body)
+  const client = { revisionWindow, revision, chunk } as unknown as SyncClient
+  const budget = { metadataRemaining: 2, remaining: 1 }
+  await expect(ensureRemoteClosure(database, token, client, [cipherRef(record)], budget)).resolves.toBe(true)
+  expect(revisionWindow).toHaveBeenCalledTimes(1)
+  expect(revision).not.toHaveBeenCalled()
+  expect(chunk).toHaveBeenCalledExactlyOnceWith(record.revisionId, 0)
+  expect(budget).toEqual({ metadataRemaining: 1, remaining: 0 })
+  expect(JSON.parse(new TextDecoder().decode(await readAccountBytes(database, token, cipherRef(record))))).toEqual({ value: 'individual part' })
+})
+
 it('canonicalMaximumDescriptorWindowBoundsRowsBytesAndKeyRequestsWithoutLoadingCiphertext', async () => {
   const { IDBObjectStore } = await import('fake-indexeddb')
   const { ensureRemoteClosure } = await import('../account/sync/pull')

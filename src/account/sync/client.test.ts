@@ -146,6 +146,32 @@ it('distinguishes structured remote upload failure from malformed local response
 
 const recoveryDescriptor = { format: 1 as const, accountId, documentId, revisionId: documentId, parents: [], dependencies: [], protected: false, plainBytes: 16, keyEnvelope: { version: 1 as const, algorithm: 'xchacha20poly1305-ietf' as const, nonce: 'A'.repeat(32), ciphertext: 'A'.repeat(64) }, streamHeader: 'A'.repeat(32), uploadId: documentId, chunks: [{ index: 0, cipherBytes: 33, cipherDigest: 'A'.repeat(43) }] }
 const recoveryPoint = { version: 1, operationId: accountId, state: 'pending', sealed: false, reservedBytes: 33, admittedBytes: 18000, revisions: [recoveryDescriptor], createdAt: 1, completedAt: null, expiresAt: null, mutationId: null, acceptedAt: null }
+it('decodes a bounded window rooted at the exact requested account revision', async () => {
+  const token = installProfile(accountId, new Uint8Array(32), session)
+  const client = new SyncClient(token, new AbortController().signal)
+  const roots = [{ documentId, revisionId: documentId, payload: true }]
+  const input = { version: 1 as const, roots, descriptors: 1, chunks: 1 }
+  const part = { index: 0, ciphertext: 'A'.repeat(44) }
+  const reply = (descriptor = recoveryDescriptor, chunks = [part]) => Response.json({ version: 1, entries: [{ descriptor, chunks }] })
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(reply())
+  await expect(client.revisionWindow(input)).resolves.toEqual(new Map([[documentId, { descriptor: recoveryDescriptor, chunks: new Map([[0, new Uint8Array(33)]]) }]]))
+  expect(fetch).toHaveBeenCalledWith('/api/v1/sync/revision-window', expect.objectContaining({ method: 'POST', cache: 'no-store', headers: expect.objectContaining({ 'x-csrf-token': session.csrf }) }))
+  for (const response of [reply({ ...recoveryDescriptor, accountId: documentId }), reply({ ...recoveryDescriptor, revisionId: accountId }), reply(recoveryDescriptor, [{ ...part, ciphertext: 'A'.repeat(43) }]), reply(recoveryDescriptor, [part, part])]) {
+    fetch.mockResolvedValueOnce(response)
+    await expect(client.revisionWindow(input)).rejects.toMatchObject({ code: 'INTEGRITY_FAILED' })
+  }
+  fetch.mockResolvedValueOnce(reply())
+  await expect(client.revisionWindow({ ...input, roots: [{ ...roots[0], payload: false }] })).rejects.toMatchObject({ code: 'INTEGRITY_FAILED' })
+  fetch.mockResolvedValueOnce(Response.json({ error: { code: 'HEAD_CONFLICT', requestId: 'epoch-moved' } }, { status: 409 }))
+  await expect(client.revisionWindow(input)).resolves.toBeNull()
+  fetch.mockResolvedValueOnce(reply())
+  await expect(client.revisionWindow(input)).resolves.toBeInstanceOf(Map)
+  fetch.mockResolvedValueOnce(Response.json({ error: { code: 'NOT_FOUND', requestId: 'old-service' } }, { status: 404 }))
+  await expect(client.revisionWindow(input)).resolves.toBeNull()
+  await expect(client.revisionWindow(input)).resolves.toBeNull()
+  expect(fetch).toHaveBeenCalledTimes(9)
+})
+
 it('associatesRecoveryResponsesWithTheRequestedOperationAndAccount', async () => {
   const token = installProfile(accountId,new Uint8Array(32),session), client = new SyncClient(token,new AbortController().signal)
   const mock = vi.spyOn(globalThis,'fetch')

@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { serviceNoticeRequest } from '../service-notice'
 import { onProfileSessionChange, ProfileSessionChangedError, profileSignal, withProfileSession, type ProfileToken } from '../profile'
 import { MutationTransitionDocumentsSchema, MutationTransitionResponseSchema, maxMutationTransitionResponseBytes, type MutationTransitionResponse, ApiErrorSchema, ChangePageSchema, CommitReceiptSchema, CommitRequestSchema, OpaqueIdSchema, RevisionDescriptorSchema, UploadReadySchema, UploadStartSchema, maxChangePageRevisions, maxChunks, maxCommitJsonBytes, maxCursorBytes, plainChunkBytes, streamOverheadBytes, type ChangePage, type CommitReceipt, type CommitRequest, type RevisionDescriptor, type UploadReady, type UploadStart } from '../protocol'
+import { maxRevisionWindowResponseBytes, revisionWindowPath, RevisionWindowRequestSchema, RevisionWindowResponseSchema, type RevisionWindowRequest } from '../revision-window-protocol'
+import { decodeRevisionWindow, type RevisionWindowEntry } from './decode-revision-window'
 
 export const SYNC_REQUEST_TIMEOUT_MS = 30_000
 const MAX_CHANGE_RESPONSE_BYTES = maxChangePageRevisions * maxCommitJsonBytes
@@ -43,6 +45,7 @@ function retryAfter(response: Response): number {
 
 // Each request captures current session authority through body settlement; renewal alone changes that fence
 export class SyncClient {
+  private revisionWindowUnavailable = false
   constructor(private readonly token: ProfileToken, private readonly signal: AbortSignal) {}
   private async request(path: string, method = 'GET', body?: string | Uint8Array, maximum = maxCommitJsonBytes): Promise<Uint8Array> {
     const signal = AbortSignal.any([this.signal, profileSignal(this.token), AbortSignal.timeout(SYNC_REQUEST_TIMEOUT_MS)])
@@ -179,6 +182,25 @@ export class SyncClient {
     if (cursor !== null) { if (utf8.encode(cursor).length > maxCursorBytes) return Promise.reject(new SyncError('INVALID_REQUEST')); query.set('cursor', cursor) }
     if (limit !== undefined) query.set('limit', String(z.number().int().min(1).max(maxChangePageRevisions).parse(limit)))
     return this.json(`changes${query.size ? `?${query}` : ''}`, ChangePageSchema, 'GET', undefined, MAX_CHANGE_RESPONSE_BYTES)
+  }
+  async revisionWindow(input: RevisionWindowRequest): Promise<ReadonlyMap<string, RevisionWindowEntry> | null> {
+    if (this.revisionWindowUnavailable) return null
+    const request = RevisionWindowRequestSchema.parse(input)
+    return withProfileSession(this.token, async () => {
+      let result
+      try { result = await this.json(revisionWindowPath, RevisionWindowResponseSchema, 'POST', request, maxRevisionWindowResponseBytes) }
+      catch (error) {
+        if (!(error instanceof SyncError && error.remoteResponse)) throw error
+        // A change during an optional prefetch does not establish a local publication conflict
+        if (error.code === 'HEAD_CONFLICT') return null
+        // An older service has no window route; preserve the exact single-item transport
+        if (error.code !== 'NOT_FOUND') throw error
+        this.revisionWindowUnavailable = true
+        return null
+      }
+      try { return decodeRevisionWindow(this.token.accountId, request, result) }
+      catch { throw new SyncError('INTEGRITY_FAILED') }
+    })
   }
   revision(revisionId: string): Promise<RevisionDescriptor> { return this.json(`revisions/${OpaqueIdSchema.parse(revisionId)}`, RevisionDescriptorSchema) }
   chunk(revisionId: string, index: number): Promise<Uint8Array> { return this.request(`revisions/${OpaqueIdSchema.parse(revisionId)}/chunks/${indexPath(index)}`, 'GET', undefined, MAX_CHUNK_BYTES) }

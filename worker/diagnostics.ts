@@ -1,11 +1,12 @@
 import { z } from 'zod'
+import { revisionWindowPath } from '../src/account/revision-window-protocol'
 import type { LimitDiagnostic, SafeEvent } from '../src/account/protocol'
 
 const staticRoutes = [
   '/api/v1/service', '/api/v1/account', '/api/v1/shares',
   ...['signup/start', 'signup/finish', 'login/start', 'login/finish', 'verify', 'resend', 'devices/start', 'devices/status', 'devices/complete'].map(path => `/api/v1/auth/${path}`),
   ...['sessions/revoke', 'devices', 'devices/requests', 'devices/approve', 'devices/reject', 'credentials/start', 'credentials/commit', 'reauth/start', 'reauth/finish', 'email/start', 'email/confirm', 'username', 'storage', 'deletion', 'recovery'].map(path => `/api/v1/account/${path}`),
-  ...['uploads', 'commits', 'changes', 'cleanup', 'cleanup/preview'].map(path => `/api/v1/sync/${path}`),
+  ...['uploads', 'commits', 'changes', 'cleanup', 'cleanup/preview', revisionWindowPath].map(path => `/api/v1/sync/${path}`),
 ] as const
 const dynamicRoutes = [
   [/^\/api\/public\/v1\/shares\/[^/]+$/, '/api/public/v1/shares/:shareId'],
