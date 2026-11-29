@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { unpackJson, type PackedJson } from '../catalog/packed-json'
 import { prepareSourcePayloadValidation, sourcePayloadValid } from '../domain/source-fulfillment'
 import { assertPublicSourceContexts, publicSetupAllowsPin, publicCheckpointAllowsRef } from '../domain/public-source-context'
@@ -53,8 +54,12 @@ const frozenCatalogValues = new WeakSet<object>()
 const immutableExpandedSources = new WeakMap<CatalogSnapshot, { readonly baseline: CatalogSnapshot; readonly compact: CatalogSnapshot }>()
 const immutableLegacyComparisons = new WeakMap<CatalogSnapshot, WeakMap<CatalogSnapshot, boolean>>()
 const NATIVE_CATALOG_CACHE_LIMIT = 16
-const admittedArchiveCatalogs: { body: WeakRef<CatalogSnapshot>; packed: boolean }[] = []
+type SourceKeyOrders = WeakMap<object, readonly string[]>
+const admittedArchiveCatalogs: { body: WeakRef<CatalogSnapshot>; packed: boolean; sourceKeyOrders?: SourceKeyOrders }[] = []
 const nativeCatalogFields = new Set(Object.keys(NativeCatalogSnapshotSchema.shape))
+const catalogEntityMap = NativeCatalogSnapshotSchema.shape.entities
+const archiveCatalogEnvelope = NativeCatalogSnapshotSchema.extend({ entities: z.record(catalogEntityMap.keyType, z.unknown()) })
+const normalizedPackageEntities = new WeakMap<CatalogSnapshot, ReadonlyMap<string, unknown>>()
 
 function freezeCatalogValue(value: unknown): void {
   if (!value || typeof value !== 'object' || frozenCatalogValues.has(value)) return
@@ -71,26 +76,42 @@ function retainSchemaValidatedCatalog(catalog: CatalogSnapshot): CatalogSnapshot
   return catalog
 }
 
-function rememberCatalogBody(catalog: CatalogSnapshot, packed: boolean): void {
-  admittedArchiveCatalogs.push({ body: new WeakRef(catalog), packed })
+function rememberCatalogBody(catalog: CatalogSnapshot, packed: boolean, sourceKeyOrders?: SourceKeyOrders): void {
+  admittedArchiveCatalogs.push({ body: new WeakRef(catalog), packed, sourceKeyOrders })
   if (admittedArchiveCatalogs.length > NATIVE_CATALOG_CACHE_LIMIT) admittedArchiveCatalogs.shift()
 }
 
 // Both sides are complete JSON values, and the candidate has already passed bounded parsing
-// Compare every key and value without canonicalization copies; IDs and claimed digests never establish equality
-function sameJsonBody(left: unknown, right: unknown, ordered: boolean): boolean {
+// Preserve arbitrary map order because consumers can pick the first matching field
+// IDs and claimed digests never establish ordered equality
+function sameOrderedJsonBody(left: unknown, right: unknown, sourceKeyOrders?: SourceKeyOrders): boolean {
   if (Object.is(left, right)) return true
   if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false
   if (Array.isArray(left)) {
     if (!Array.isArray(right) || left.length !== right.length) return false
-    for (let index = 0; index < left.length; index++) if (!sameJsonBody(left[index], right[index], ordered)) return false
+    for (let index = 0; index < left.length; index++) if (!sameOrderedJsonBody(left[index], right[index], sourceKeyOrders)) return false
     return true
   }
   if (Array.isArray(right)) return false
-  const keys = Object.keys(left), otherKeys = Object.keys(right)
+  const keys = Object.keys(left), otherKeys = sourceKeyOrders?.get(right) ?? Object.keys(right)
   if (keys.length !== otherKeys.length) return false
-  return keys.every((key, index) => (ordered ? key === otherKeys[index] : Object.hasOwn(right, key))
-    && sameJsonBody((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key], ordered))
+  return keys.every((key, index) => key === otherKeys[index]
+    && sameOrderedJsonBody((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key], sourceKeyOrders))
+}
+
+function recordSourceKeyOrders(source: unknown, parsed: unknown, orders: SourceKeyOrders): void {
+  if (source === parsed || !source || !parsed || typeof source !== 'object' || typeof parsed !== 'object') return
+  if (Array.isArray(source)) {
+    if (Array.isArray(parsed)) for (let index = 0; index < source.length; index++) recordSourceKeyOrders(source[index], parsed[index], orders)
+    return
+  }
+  const original = source as Record<string, unknown>, normalized = parsed as Record<string, unknown>
+  const sourceKeys = Object.keys(original), parsedKeys = Object.keys(normalized)
+  // The schema normalizes its own object keys. Retain only the differing input orders so
+  // a repeated archive can reuse the exact schema output without keeping another JSON tree
+  if (sourceKeys.length === parsedKeys.length && sourceKeys.some((key, index) => key !== parsedKeys[index])
+    && sourceKeys.every(key => Object.hasOwn(normalized, key))) orders.set(parsed, sourceKeys)
+  for (const key of sourceKeys) recordSourceKeyOrders(original[key], normalized[key], orders)
 }
 
 function readNativeCatalog(value: unknown): CatalogSnapshot {
@@ -102,20 +123,37 @@ function readNativeCatalog(value: unknown): CatalogSnapshot {
   // Reject unknown envelope fields before walking a complete catalog body
   const unexpectedField = record && Object.keys(record).find(key => !nativeCatalogFields.has(key))
   if (unexpectedField !== undefined) schemaError('The native backup catalog has an unsupported shape', { issues: [`${unexpectedField}: Unrecognized catalog field`] })
+  let packedCatalog: CatalogSnapshot | undefined
   for (let index = admittedArchiveCatalogs.length - 1; index >= 0; index--) {
     const candidate = admittedArchiveCatalogs[index]!
     const catalog = candidate.body.deref()
     if (!catalog) { admittedArchiveCatalogs.splice(index, 1); continue }
     if (record?.id !== catalog.id || record.revisionId !== catalog.revisionId) continue
-    if (sameJsonBody(record, catalog, candidate.packed)) {
+    if (candidate.packed) packedCatalog ??= catalog
+    if (sameOrderedJsonBody(record, catalog, candidate.sourceKeyOrders)) {
       admittedArchiveCatalogs.push(...admittedArchiveCatalogs.splice(index, 1))
       return catalog
     }
   }
-  const result = NativeCatalogSnapshotSchema.safeParse(value)
+  const result = archiveCatalogEnvelope.safeParse(value)
   if (!result.success) schemaError('The native backup catalog has an unsupported shape', { issues: result.error.issues.slice(0, 20).map(issue => `${issue.path.join('.')}: ${issue.message}`) })
-  const catalog = retainSchemaValidatedCatalog(result.data as unknown as CatalogSnapshot)
-  rememberCatalogBody(catalog, false)
+  const normalized = packedCatalog && normalizedPackageEntities.get(packedCatalog)
+  const entities: Record<string, unknown> = {}
+  // The envelope checks every entity key. Rows may reuse schema output only after exact
+  // ordered comparison to sealed package JSON, including arbitrary nested field maps
+  for (const [key, row] of Object.entries(result.data.entities)) {
+    if (packedCatalog && normalized?.has(key) && sameOrderedJsonBody(row, packedCatalog.entities[key])) {
+      entities[key] = normalized.get(key)
+      continue
+    }
+    const parsed = catalogEntityMap.valueType.safeParse(row)
+    if (!parsed.success) schemaError('The native backup catalog has an unsupported shape', { issues: parsed.error.issues.slice(0, 20).map(issue => `${['entities', key, ...issue.path].join('.')}: ${issue.message}`) })
+    entities[key] = parsed.data
+  }
+  const catalog = retainSchemaValidatedCatalog({ ...result.data, entities } as unknown as CatalogSnapshot)
+  const sourceKeyOrders: SourceKeyOrders = new WeakMap()
+  recordSourceKeyOrders(value, catalog, sourceKeyOrders)
+  rememberCatalogBody(catalog, false, sourceKeyOrders)
   return catalog
 }
 
@@ -130,7 +168,23 @@ export function immutableCatalogSnapshot(catalog: CatalogSnapshot): CatalogSnaps
 export function immutablePackedCatalogSnapshot(packed: PackedJson): CatalogSnapshot {
   // Decode here so no caller can register objects with accessors or inherited fields as package JSON
   // Exact ordered equality preserves the package's arbitrary maps and the archive's member order
-  const catalog = immutableCatalogSnapshot(unpackJson<CatalogSnapshot>(packed))
+  const raw = unpackJson<CatalogSnapshot>(packed)
+  const parsed = NativeCatalogSnapshotSchema.safeParse(raw)
+  if (!parsed.success) schemaError('A transformed catalog has an unsupported shape')
+  const catalog = retainSchemaValidatedCatalog(raw)
+  const normalized = new Map<string, unknown>()
+  for (const [key, parsedRow] of Object.entries(parsed.data.entities)) {
+    const original = catalog.entities[key] as unknown as Readonly<Record<string, unknown>>
+    const row: Record<string, unknown> = { ...parsedRow }
+    // Keep the schema's row order and share nested package data only when it has the same
+    // complete shape and key order. This avoids retaining a duplicate decoded catalog
+    for (const [field, value] of Object.entries(row)) {
+      if (sameOrderedJsonBody(value, original[field])) row[field] = original[field]
+    }
+    freezeCatalogValue(row)
+    normalized.set(key, row)
+  }
+  normalizedPackageEntities.set(catalog, normalized)
   rememberCatalogBody(catalog, true)
   return catalog
 }
