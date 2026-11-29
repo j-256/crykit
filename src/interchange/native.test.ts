@@ -1,16 +1,17 @@
 import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
-import { zipSync } from 'fflate'
+import { gzipSync, zipSync } from 'fflate'
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { requirePlaythrough } from '../domain'
 import { addTestBuild, addTestCharacter, createTestLocalData } from '../domain/test-helpers'
-import { immutableCatalogSnapshot, isImmutableCatalogSnapshot, previewNativeBackup } from './native'
+import { immutableCatalogSnapshot, immutablePackedCatalogSnapshot, isImmutableCatalogSnapshot, previewNativeBackup } from './native'
 import { CURRENT_CATALOG } from '../catalog/bundled'
 import { checkpointContentDigest } from '../domain/checkpoint-identity'
 import { SYNTHETIC_RETAINED_CATALOG } from '../domain/retained-catalog.test-helpers'
 import { catalogSnapshotKey } from './identity'
 import { defaultBattleCalculation } from '../domain/battle-plan'
 import { defaultCalculation } from '../domain/calculation-plan'
-import { NativeLocalDataSchema, StoredNativeLocalDataSchema } from './native-schema'
+import { NativeCatalogSnapshotSchema, NativeLocalDataSchema, StoredNativeLocalDataSchema } from './native-schema'
 
 const encode = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
 
@@ -43,6 +44,40 @@ describe('complete source backup payloads', () => {
     const preview = await previewNativeBackup(bytes, 'complete.zip')
     expect(inMemory.entities[entityId]!.rawDescription).toBe('Absent from the archive')
     expect(preview.proposed.catalogs[0]!.entities[entityId]!.rawDescription).toBeUndefined()
+  })
+
+  it('reuses exact packaged rows while preserving the archive entity and nested field order', async () => {
+    const { checksum: _checksum, ...seed } = SYNTHETIC_RETAINED_CATALOG
+    const entities = Object.fromEntries(['first', 'second', 'third'].map(key => [key, {
+      ...seed.entities['synthetic:class:1'], id: key, rawDescription: 'Synthetic evidence',
+      fields: { detail: { state: 'known', value: { beta: 1, alpha: 0 } } },
+    }]))
+    const content = { ...seed, id: 'crystal-project/guide/ordered-backup-test', entities }
+    const packagedBytes = encode({ ...content, checksum: `builtin:sha256:${checkpointContentDigest(content)}` })
+    const packaged = immutablePackedCatalogSnapshot({
+      schemaVersion: 1, encoding: 'gzip-base64', sha256: createHash('sha256').update(packagedBytes).digest('hex'),
+      data: Buffer.from(gzipSync(packagedBytes)).toString('base64'),
+    })
+    const changed = { ...content, entities: {
+      third: entities.third,
+      second: { ...entities.second, fields: { detail: { state: 'known', value: { alpha: 0, beta: 1 } } } },
+      first: { ...entities.first, name: 'Changed synthetic entity' },
+    } }
+    const catalog = { ...changed, checksum: `builtin:sha256:${checkpointContentDigest(changed)}` }
+    const archive = nativeFixture({ mutatePayload: payload => { payload.catalogs = [catalog] } })
+    const opened = (await previewNativeBackup(archive, 'ordered.zip')).proposed.catalogs[0]!
+    expect(JSON.stringify(opened)).toBe(JSON.stringify(NativeCatalogSnapshotSchema.parse(catalog)))
+    expect(opened.entities.third!.fields).toBe(packaged.entities.third!.fields)
+    expect(opened.entities.second!.fields).not.toBe(packaged.entities.second!.fields)
+    expect(Object.isFrozen(opened.entities.third!.fields)).toBe(true)
+
+    const reordered = { ...catalog, entities: {
+      ...catalog.entities,
+      third: { ...catalog.entities.third, fields: { detail: { state: 'known', value: { alpha: 0, beta: 1 } } } },
+    } }
+    const secondArchive = nativeFixture({ mutatePayload: payload => { payload.catalogs = [reordered] } })
+    const reopened = (await previewNativeBackup(secondArchive, 'reordered.zip')).proposed.catalogs[0]!
+    expect(JSON.stringify(reopened)).toBe(JSON.stringify(NativeCatalogSnapshotSchema.parse(reordered)))
   })
 
   it('retains deeply immutable admitted catalogs without trusting altered archive contents', async () => {
