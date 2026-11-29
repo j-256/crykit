@@ -469,3 +469,42 @@ it.each(['batch', 'old-server'] as const)('starter transfer preserves exact prog
   expect(await service.db.prepare('SELECT COUNT(*) AS total FROM storage_generations').first('total')).toBe(records.length)
   expect(await service.db.prepare('SELECT COUNT(*) AS total FROM sync_documents').first('total')).toBe(0)
 })
+
+it('stages an entire small starter registration in one bounded batch wave', async () => {
+  const { EncryptedOutbox, transferBudget } = await import('../account/sync/outbox')
+  const { maxChangedHeads } = await import('../account/protocol')
+  const { maxUploadBatchItems } = await import('../account/upload-batch-protocol')
+  const { SyncClient } = await import('../account/sync/client')
+  const { stageAccountBytes } = await import('../workspace/account-cache')
+  service = await createServiceFixture({ now: 1_800_000_000_000 })
+  const session = await customer(service, 'starter_wave')
+  const token = installProfile(session.accountId, crypto.getRandomValues(new Uint8Array(32)), session)
+  database = new AccountDatabase(token.accountId)
+  const budget = transferBudget()
+  const records = []
+  for (let index = 0; index < maxChangedHeads; index++) {
+    const record = await stageAccountBytes(database, token, new TextEncoder().encode('Starter ' + index), [])
+    await database.encryptedRevisions.add(record)
+    records.push(record)
+  }
+  const command = { version: 1 as const, mutationId: accountLocalId(), revisions: records.map(record => record.descriptor), heads: [], expected: [] }
+  const outbox = new EncryptedOutbox(database, token)
+  await outbox.prepare(command)
+  const sizes: number[] = []
+  const individualTransfers: string[] = []
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (path.endsWith('/upload-batches')) sizes.push(JSON.parse(init.body as string).items.length)
+    if (path.includes('/uploads')) individualTransfers.push(path)
+    const headers = new Headers(init.headers)
+    headers.set('cookie', session.headers.cookie)
+    headers.set('origin', 'http://127.0.0.1')
+    return service!.request(path, { ...init, headers })
+  })
+  const client = new SyncClient(token, new AbortController().signal)
+  expect((await outbox.advance(command.mutationId, client, budget, true))?.mutationId).toBe(command.mutationId)
+  expect(sizes).toHaveLength(Math.ceil(maxChangedHeads / maxUploadBatchItems))
+  expect(sizes.reduce((total, size) => total + size, 0)).toBe(records.length)
+  expect(Math.max(...sizes)).toBe(maxUploadBatchItems)
+  expect(individualTransfers).toEqual([])
+  expect(budget).toEqual(transferBudget())
+})

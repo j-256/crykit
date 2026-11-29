@@ -11,7 +11,7 @@ import { claimBulkRebase } from './scheduler'
 import { preserveLocalSelections } from '../../workspace/local-selections'
 import { MappedWorkspaceIntentSchema, readMappedWorkspaceChanges } from '../../workspace/account-intents'
 import { assertActiveProfile, profileSignal, type ProfileToken } from '../profile'
-import { CommitRequestSchema, CommitReceiptSchema, UploadStartSchema, maxCommitJsonBytes, type CommitRequest, type CommitReceipt, type UploadStart } from '../protocol'
+import { CommitRequestSchema, CommitReceiptSchema, UploadStartSchema, maxChangedHeads, maxCommitJsonBytes, type CommitRequest, type CommitReceipt, type UploadStart } from '../protocol'
 import type { AccountDatabase, CipherRecord, CipherRef, EncryptedSyncState } from '../../persistence/account-database'
 import { accountLocalId, cipherRef, openAccountJson, stageAccountJson } from '../../workspace/account-cache'
 import { SyncError, SyncClient } from './client'
@@ -20,7 +20,8 @@ import { checkCommitProgress, CommitProgress } from './commit-progress'
 
 export const MAX_TRANSFER_CHUNKS = 16
 export const MAX_CONCURRENT_UPLOADS = 2
-const MAX_CONCURRENT_INITIAL_UPLOAD_BATCHES = Math.ceil(MAX_TRANSFER_CHUNKS / maxUploadBatchItems)
+const MAX_INITIAL_BATCH_UPLOADS = maxChangedHeads
+const MAX_CONCURRENT_INITIAL_UPLOAD_BATCHES = Math.ceil(MAX_INITIAL_BATCH_UPLOADS / maxUploadBatchItems)
 export const MAX_METADATA_READS = 100
 export interface TransferBudget { remaining: number; metadataRemaining: number }
 export function transferBudget(): TransferBudget { return { remaining: MAX_TRANSFER_CHUNKS, metadataRemaining: MAX_METADATA_READS } }
@@ -117,10 +118,10 @@ export class EncryptedOutbox {
     await writeSyncState(this.database, this.token, idFor(fresh), { version: 1, kind: 'transport-command', request: JSON.stringify({ ...original, mutationId: fresh }), uploads: state.uploads.map(upload => ({ ...upload, nextChunk: 0, ready: false })) }, undefined, original.revisions.map(({ documentId, revisionId }) => ({ documentId, revisionId })))
     return fresh
   }
-  private async transferSmallInitialUploads(state: TransportCommand, client: SyncClient, budget: TransferBudget): Promise<void> {
+  private async transferSmallInitialUploads(state: TransportCommand, client: SyncClient): Promise<void> {
     if (!client.supportsUploadBatch()) return
     const groups: { bytes: number; members: { upload: TransportCommand['uploads'][number]; start: UploadStart }[] }[] = []
-    let limit = budget.remaining
+    let limit = MAX_INITIAL_BATCH_UPLOADS
     for (const upload of state.uploads) {
       if (!limit) break
       if (upload.ready || upload.nextChunk) continue
@@ -137,10 +138,9 @@ export class EncryptedOutbox {
       group.bytes += cipherBytes
       limit--
     }
-    // The server has its own member and byte caps. Reserve this turn's actual transfer
-    // budget up front and refund only an absent endpoint, which leaves no server writes
+    // Small batches have their own bounded wave. The original allowance stays available for
+    // larger parts and servers without the additive transport
     const results = await Promise.allSettled(groups.map(async ({ members }) => {
-      budget.remaining -= members.length
       const chunks = await this.database.stagedCipherChunks.bulkGet(members.map(({ upload }) => [upload.payloadId, 0]))
       assertActiveProfile(this.token)
       const inputs = members.map(({ start }, index) => {
@@ -148,7 +148,7 @@ export class EncryptedOutbox {
         if (!row || row.bytes.length !== start.chunks[0].cipherBytes) throw new SyncError('LOCAL_INTEGRITY_FAILED')
         return { start, bytes: row.bytes }
       })
-      if (!await client.transferUploadBatch(inputs)) { budget.remaining += members.length; return }
+      if (!await client.transferUploadBatch(inputs)) return
       assertActiveProfile(this.token)
       for (const { upload } of members) { upload.nextChunk = 1; upload.ready = true }
     }))
@@ -170,7 +170,7 @@ export class EncryptedOutbox {
     const receipt = await client.receipt(mutationId)
     if (receipt) return accept(receipt)
     if (initialPublication) {
-      try { await this.transferSmallInitialUploads(state, client, budget) }
+      try { await this.transferSmallInitialUploads(state, client) }
       catch (error) { await save(); throw error }
     }
     const pending = state.uploads.filter(upload => !upload.ready)
