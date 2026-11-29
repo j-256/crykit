@@ -190,10 +190,12 @@ it('selects installed mixed historical evidence with the compact writer disabled
   fixture.options.captureGuest = async () => undefined
   fixture.options.run = async (token, signal) => { await prepareManagedSync(receiver.db, token); return runSyncIteration(token, signal) }
   const capture = vi.spyOn(await import('../workspace/account-snapshot'), 'captureAccountSnapshot')
+  const projectEvidence = vi.spyOn(await import('../workspace/guest-evidence'), 'guestEvidenceFromAccountProjection')
   const controller = fixture.create()
   await controller.begin(receiver.token)
   expect(controller.getSnapshot()).toMatchObject({ phase: 'complete', fresh: false })
   expect(fixture.opens).toBe(1)
+  expect(projectEvidence).toHaveBeenCalledOnce()
   expect(capture).not.toHaveBeenCalled()
   const backup = await captureWorkspaceSnapshot(await receiver.open())
   try {

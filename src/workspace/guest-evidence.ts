@@ -5,6 +5,9 @@ import { z } from 'zod'
 import { catalogEvidenceSchemas, validateCatalogEvidenceSources, type CatalogInheritedSnapshotSources } from './catalog-evidence'
 import Dexie from 'dexie'
 import type { BlobSource, WorkspaceBlobRef, WorkspaceState } from './documents'
+import type { AccountInheritedEvidence } from './account-evidence-snapshots'
+import type { AccountDatabase } from '../persistence/account-database'
+import type { ProfileToken } from '../account/profile'
 import { WorkspaceBlobRefSchema } from './file-schemas'
 import { NativeLocalDataSchema } from '../interchange/native-schema'
 import { PlannerJournalSchema } from './planner-journal'
@@ -13,7 +16,7 @@ import { INDEX_PAGE_BYTES, INDEX_PAGE_ENTRIES } from './directory'
 import { attachBackupBodies, capturedBackupEvidence, compareBackupRefs, equalMetadataStreams, historicalMetadataIdentity, metadataSource, readBackupMetadata, readJoinedHistoricalMembers, type InheritedSnapshotSources, type SnapshotMetadataV1 } from '../interchange/workspace-backup-evidence'
 import { WORKSPACE_BACKUP_LIMITS } from '../interchange/workspace-backup-schema'
 import { inheritedSnapshotSetDigest } from '../interchange/identity'
-import { assertOwnedWorkspaceSnapshot, openHistoricalSnapshot, disposeWorkspaceSnapshot, validateWorkspaceSnapshot, validateWorkspaceSnapshotV1, snapshotMetadata, projectWorkspaceSnapshotV1, type WorkspaceSnapshot, type WorkspaceSnapshotV2, type WorkspaceSnapshotV3 } from './snapshot'
+import { assertOwnedWorkspaceSnapshot, openHistoricalSnapshot, disposeWorkspaceSnapshot, validateWorkspaceSnapshot, validateWorkspaceSnapshotV1, snapshotMetadata, projectWorkspaceSnapshotV1, type WorkspaceSnapshot, type WorkspaceSnapshotV1, type WorkspaceSnapshotV2, type WorkspaceSnapshotV3 } from './snapshot'
 import { withImmutableWorkspaceBodyValidation } from './closure'
 
 const integer = z.number().int().nonnegative().safe(), digest = z.string().regex(/^[0-9a-f]{64}$/)
@@ -51,7 +54,7 @@ export function databaseEvidenceRows(database: Dexie): GuestEvidenceRows {
 }
 export interface CapturedGuestEvidence { readonly setDigest: string; readonly planner: GuestPlannerEvidence; check(): Promise<void> }
 interface LegacyStreamBinding { readonly id: string; readonly digest: string; readonly byteLength: number; readonly segments: readonly z.infer<typeof segmentSchema>[] }
-interface EvidenceValue { readonly emptyLegacyStreams?: readonly LegacyStreamBinding[]; readonly sources: InheritedSnapshotSources; readonly plannerStream: BlobSource; readonly graph?: StoredEvidenceGraph }
+interface EvidenceValue { readonly emptyLegacyStreams?: readonly LegacyStreamBinding[]; readonly sources: InheritedSnapshotSources; readonly plannerStream: BlobSource; readonly graph?: StoredEvidenceGraph; readonly validateCatalog?: () => Promise<void> }
 const captured = new WeakMap<CapturedGuestEvidence, EvidenceValue>()
 function freezeEvidence<T>(value: T): T {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) { for (const child of Object.values(value)) freezeEvidence(child); Object.freeze(value) }
@@ -190,12 +193,13 @@ interface GraphReuse {
   planner(): Promise<Locator | undefined>
 }
 interface EvidenceWriteOptions { readonly preserveCompactAccountEvidence?: true }
-async function writeGraph(writer: Writer, sources: InheritedSnapshotSources, plannerStream: BlobSource, options: EvidenceWriteOptions & { readonly reuse?: GraphReuse } = {}): Promise<void> {
-  const { reuse, preserveCompactAccountEvidence } = options
+async function writeGraph(writer: Writer, sources: InheritedSnapshotSources, plannerStream: BlobSource, options: EvidenceWriteOptions & { readonly reuse?: GraphReuse; readonly validateCatalog?: () => Promise<void> } = {}): Promise<void> {
+  const { reuse, preserveCompactAccountEvidence, validateCatalog } = options
   const compact = sources.version === 2
   if (compact) {
     if (!preserveCompactAccountEvidence) requireCompactCatalogWriters()
-    await validateCatalogEvidenceSources(sources as CatalogInheritedSnapshotSources, async () => {})
+    if (validateCatalog) await validateCatalog()
+    else await validateCatalogEvidenceSources(sources as CatalogInheritedSnapshotSources, async () => {})
   }
   const ref = (): Locator => ({ version: 1, key: crypto.randomUUID() })
   const put = async (table: string, value: unknown) => { const key = ref(); await writer.put(table, { key: key.key, value }); return key }
@@ -350,7 +354,7 @@ export async function writeCapturedGuestEvidence(evidence: CapturedGuestEvidence
   const owned = captured.get(evidence)
   if (!owned) throw new Error('A captured guest evidence sidecar is required')
   await evidence.check()
-  await writeGraph(writer, owned.sources, owned.plannerStream, options)
+  await writeGraph(writer, owned.sources, owned.plannerStream, { ...options, validateCatalog: owned.validateCatalog })
   await evidence.check()
 }
 
@@ -437,6 +441,48 @@ export async function guestEvidenceFromSnapshot(snapshot: WorkspaceSnapshotV2 | 
   const ownedPlanner = freezeEvidence(structuredClone(planner))
   const evidence: CapturedGuestEvidence = Object.freeze({ setDigest: compact ? await catalogEvidenceSetDigest(members as CatalogInheritedSnapshotSources['members']) : await inheritedSnapshotSetDigest(members.map(member => member.id)), planner: ownedPlanner, check: () => assertOwnedWorkspaceSnapshot(snapshot) })
   captured.set(evidence, { sources: { members, bodies, ...(compact ? { version: 2, catalogBodies: original.catalogBodies?.filter(body => catalogKeys.has(blobIdentity(body.ref))) ?? [] } : {}) }, plannerStream: metadataSource(ownedPlanner) })
+  return evidence
+}
+
+// Only the exact live native account owner may supply direct compact projection sources
+// The managed writer still validates the archive and its activation rechecks the observed ciphertext
+export async function guestEvidenceFromAccountProjection(current: WorkspaceSnapshotV1, inherited: AccountInheritedEvidence, database: AccountDatabase, token: ProfileToken): Promise<CapturedGuestEvidence> {
+  const { accountInheritedEvidenceCheck, accountInheritedSources, assertAccountInheritedEvidenceOwner } = await import('./account-evidence-snapshots')
+  const { assertInlineAccountSnapshotCompatibility } = await import('./account-snapshot')
+  if (inherited.origin !== 'evidence-v2') throw new Error('A compact account evidence owner is required')
+  const check = async () => {
+    await assertOwnedWorkspaceSnapshot(current)
+    await assertAccountInheritedEvidenceOwner(inherited, database, token)
+  }
+  await check()
+  accountInheritedEvidenceCheck(inherited, database, token)
+  await validateWorkspaceSnapshot(current, undefined, check)
+  await assertInlineAccountSnapshotCompatibility(current, inherited, database, token)
+  const guard = (source: BlobSource): BlobSource => ({
+    byteLength: source.byteLength,
+    async *open() {
+      await check()
+      for await (const bytes of source.open()) { await check(); yield bytes; await check() }
+      await check()
+    },
+  })
+  const openSources = async () => {
+    await check()
+    const sources = await accountInheritedSources(inherited) as CatalogInheritedSnapshotSources
+    if (sources.version !== 2 || new Set(sources.members.map(member => member.id)).size !== sources.members.length) throw new Error('Invalid compact account historical membership')
+    const bodies = (registry: CatalogInheritedSnapshotSources['bodies']) => registry.map(body => ({ ref: body.ref, content: guard(body.content) }))
+    return freezeEvidence({
+      ...sources, members: sources.members.map(member => ({ ...member, metadata: guard(member.metadata) })),
+      bodies: bodies(sources.bodies), catalogBodies: bodies(sources.catalogBodies),
+    })
+  }
+  const sources = await openSources(), planner = freezeEvidence(emptyPlannerEvidence())
+  const evidence = Object.freeze({ setDigest: inherited.setDigest, planner, check })
+  captured.set(evidence, { sources, plannerStream: metadataSource(planner), async validateCatalog() {
+    // Validation and writing each get the same owner's independently bounded view
+    // The physical write pass reads metadata twice and bodies once, within prior admission work
+    if (await validateCatalogEvidenceSources(await openSources(), check) !== inherited.setDigest) throw new Error('Account catalog set digest mismatch')
+  } })
   return evidence
 }
 
