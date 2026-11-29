@@ -207,6 +207,18 @@ it('narrows wide discovery when an older Worker rejects its root count', async (
   expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).roots)).toEqual([roots, roots.slice(0, 4), roots.slice(0, 4)])
 })
 
+it('retries discovery on an older Worker that rejects payload presence hints', async () => {
+  const token = installProfile(accountId, new Uint8Array(32), session)
+  const client = new SyncClient(token, new AbortController().signal)
+  const input = { version: 1 as const, roots: [{ documentId, revisionId: documentId, payload: true }], descriptors: 1, chunks: 1, presentPayloads: [documentId] }
+  const reply = () => Response.json({ version: 1, entries: [{ descriptor: recoveryDescriptor, chunks: [] }] })
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ error: { code: 'INVALID_REQUEST', requestId: 'old-hint' } }, { status: 400 }))
+    .mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply())
+  await expect(client.revisionWindow(input)).resolves.toBeInstanceOf(Map)
+  await expect(client.revisionWindow(input)).resolves.toBeInstanceOf(Map)
+  expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).presentPayloads)).toEqual([[documentId], undefined, undefined])
+})
+
 it('associatesRecoveryResponsesWithTheRequestedOperationAndAccount', async () => {
   const token = installProfile(accountId,new Uint8Array(32),session), client = new SyncClient(token,new AbortController().signal)
   const mock = vi.spyOn(globalThis,'fetch')

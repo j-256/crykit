@@ -218,3 +218,21 @@ it('rejects missing, repeated, invalid or non-exact part selectors', async () =>
   ]
   for (const body of malformed) expect((await post(f, endpoint, body, owner.headers)).status).toBe(400)
 })
+
+it('omits locally present ciphertext while still discovering through its exact metadata', async () => {
+  const f = await fixture(), owner = await customer(f)
+  const child = await prepared(f, owner)
+  const shared = await prepared(f, owner, { dependencies: [ref(child.descriptor)] })
+  const root = await prepared(f, owner, { dependencies: [ref(shared.descriptor)] })
+  const revisions = [child, shared, root].map(value => value.descriptor)
+  expect((await post(f, 'sync/commits', command(revisions, [ref(root.descriptor)], [{ documentId: root.descriptor.documentId, revisionId: null }]), owner.headers)).status).toBe(200)
+  const response = await post(f, endpoint, {
+    version: 1, roots: [visit(root.descriptor)], descriptors: 3, chunks: 2, presentPayloads: [shared.descriptor.revisionId],
+  }, owner.headers)
+  expect(response.status).toBe(200)
+  expect(RevisionWindowResponseSchema.parse(await response.json()).entries).toEqual([
+    { descriptor: root.descriptor, chunks: [{ index: 0, ciphertext: root.bytes.toString('base64url') }] },
+    { descriptor: shared.descriptor, chunks: [] },
+    { descriptor: child.descriptor, chunks: [{ index: 0, ciphertext: child.bytes.toString('base64url') }] },
+  ])
+})
