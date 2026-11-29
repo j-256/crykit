@@ -156,6 +156,57 @@ it.each(['live', 'missing proof', 'corrupt ciphertext', 'missing ciphertext'] as
   else expect(capture).not.toHaveBeenCalled()
 })
 
+it('selects installed mixed historical evidence with the compact writer disabled', async () => {
+  const fixture = await setup(), sender = fixture.device
+  const { compactCatalogEvidenceFixture } = await import('../workspace/catalog-evidence.test-helpers')
+  const { readCompactSnapshot, captureWorkspaceSnapshot, disposeWorkspaceSnapshot } = await import('../workspace/snapshot')
+  const { capturedBackupEvidence, inheritWorkspaceSnapshot, registerCatalogBackupEvidence } = await import('../interchange/workspace-backup-evidence')
+  const { previewAccountWorkspaceRestore, stageAccountWorkspaceRestore, activateAccountWorkspaceRestore, releaseAccountWorkspaceRestorePreview, releaseAccountWorkspaceRestoreStage } = await import('../workspace/account-restore')
+  const { readBlob } = await import('../workspace/blobs')
+  const evidence = await compactCatalogEvidenceFixture(true)
+  const bodies = [{ ref: evidence.ref, content: evidence.content }]
+  const owner = { async check() {}, async dispose() {} }
+  const compact = await readCompactSnapshot(evidence.raw, bodies, bodies, owner)
+  registerCatalogBackupEvidence(compact, { current: evidence.metadata, historical: new Map(), blobs: bodies, catalogBodies: bodies })
+  const legacy = ownWorkspaceSnapshot({ ...evidence.legacy.raw, state: { ...evidence.legacy.raw.state, blobs: bodies } }, owner)
+  const mixed = await inheritWorkspaceSnapshot(compact, [compact, legacy])
+  try {
+    vi.stubGlobal('__CRYKIT_COMPACT_CATALOG_QUALIFICATION__', true)
+    expect((await sender.settle()).state).toBe('synced')
+    const preview = await previewAccountWorkspaceRestore(sender.db, sender.token, mixed)
+    try {
+      const stage = await stageAccountWorkspaceRestore(preview)
+      try { await activateAccountWorkspaceRestore(stage) }
+      finally { await releaseAccountWorkspaceRestoreStage(stage) }
+    } finally { releaseAccountWorkspaceRestorePreview(preview) }
+    expect((await sender.settle()).state).toBe('synced')
+  } finally {
+    await disposeWorkspaceSnapshot(mixed)
+    await disposeWorkspaceSnapshot(compact)
+    await disposeWorkspaceSnapshot(legacy)
+    vi.stubGlobal('__CRYKIT_COMPACT_CATALOG_QUALIFICATION__', false)
+  }
+  const receiver = await service!.device(1)
+  fixture.options.captureGuest = async () => undefined
+  fixture.options.run = async (token, signal) => { await prepareManagedSync(receiver.db, token); return runSyncIteration(token, signal) }
+  const capture = vi.spyOn(await import('../workspace/account-snapshot'), 'captureAccountSnapshot')
+  const controller = fixture.create()
+  await controller.begin(receiver.token)
+  expect(controller.getSnapshot()).toMatchObject({ phase: 'complete', fresh: false })
+  expect(fixture.opens).toBe(1)
+  expect(capture).not.toHaveBeenCalled()
+  const backup = await captureWorkspaceSnapshot(await receiver.open())
+  try {
+    if (backup.version !== 3) throw new Error('The compact originals were not retained')
+    expect(backup.historicalEvidence?.snapshots.map(member => member.format)).toEqual(expect.arrayContaining(['compact-v2', 'legacy-v1']))
+    const { blobs, catalogBodies } = capturedBackupEvidence(backup)
+    for (const body of [blobs, catalogBodies].map(registry => registry?.find(body => body.ref.documentId === evidence.ref.documentId))) {
+      expect(body?.ref).toEqual(evidence.ref)
+      expect(await readBlob(body!.content, evidence.ref.byteLength)).toEqual(await readBlob(evidence.content, evidence.ref.byteLength))
+    }
+  } finally { await disposeWorkspaceSnapshot(backup) }
+})
+
 it('opens the unchanged installed account and preserves unresolved file conflicts', async () => {
   const { editorClosureFixture } = await import('../workspace/test-helpers')
   const editor = await editorClosureFixture()

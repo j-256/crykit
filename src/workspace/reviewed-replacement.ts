@@ -11,7 +11,7 @@ import { prepareAccountSyncAttachment, combineAccountActivationAttachments, rele
 import { accountLocalId, cipherRef, openAccountJson, stageAccountJson } from './account-cache'
 import { createAccountRecoveryService } from './account-recovery'
 import { captureAccountReviewWorkspace, captureAccountSyncWorkspace } from './account-sync-capture'
-import { assertLegacyAccountSnapshotCompatibility, captureAccountSnapshot, captureCurrentAccountSnapshot } from './account-snapshot'
+import { assertInlineAccountSnapshotCompatibility, captureAccountSnapshot, captureCurrentAccountSnapshot } from './account-snapshot'
 import { accountInheritedEvidenceCheck } from './account-evidence-snapshots'
 import { compactCatalogWritersEnabled } from './catalog-writer-capability'
 import { PENDING_COPY } from './guest-copy-journal'
@@ -302,15 +302,15 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
       || fresh.page.watermark !== floor.watermark || fresh.page.publicationEpoch !== floor.publicationEpoch
       || !same(candidate.state.heads, floor.heads) || !same(validated.control, floor.effective.control)
       || validated.lineageId !== floor.effective.lineageId || !captured.managed || compactCatalogWritersEnabled()
-      || !same(inherited?.root, validated.workspace.inheritedEvidence) || inherited && inherited.origin !== 'evidence-v1'
+      || !same(inherited?.root, validated.workspace.inheritedEvidence)
       || previous && previous.value.state !== 'accepted' && previous.value.state !== 'selected-latest') return undefined
     const [projection, pendingCopy, publication] = await database.syncState.bulkGet(['projection', PENDING_COPY, 'publication'])
     if (!same(projection?.ref, remote.ref) || pendingCopy || publication || await database.outbox.count()) return undefined
     // The fresh scan and full projection admission still own current authority
-    // Reuse only the exact legacy originals this capture independently admitted
+    // Reuse only the exact originals this capture independently admitted
     const current = await captureCurrentAccountSnapshot(validated.workspace, { ...fence, head: validated.workspace.head }, () => check(fence))
     try {
-      if (inherited) await assertLegacyAccountSnapshotCompatibility(current, inherited, database, token)
+      if (inherited) await assertInlineAccountSnapshotCompatibility(current, inherited, database, token)
       else if (current.state.blobs.some(({ content, ref }) => content.byteLength !== ref.byteLength)) throw new SyncError('LOCAL_INTEGRITY_FAILED')
       const evidenceCheck = inherited && accountInheritedEvidenceCheck(inherited, database, token)
       await check(fence)
