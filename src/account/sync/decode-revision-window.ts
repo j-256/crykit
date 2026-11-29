@@ -25,6 +25,14 @@ export function decodeRevisionWindow(accountId: string, input: RevisionWindowReq
     }
     entries.set(descriptor.revisionId, { descriptor, chunks })
   }
+  if (input.kind === 'exact') {
+    const roots = new Map(input.roots.map(root => [root.revisionId, root]))
+    for (const [id, { descriptor, chunks }] of entries) {
+      const root = roots.get(id)
+      if (root?.documentId !== descriptor.documentId || [...chunks.keys()].some(index => !root.missingChunks?.includes(index))) throw new Error('Exact revision window returned unrequested data')
+    }
+    return entries
+  }
   // Only edges reachable from the requested exact roots can populate the read cache
   // A metadata-only parent may carry payload only if a second authorized path demands it
   const pending = [...input.roots], seen = new Set<string>(), reached = new Set<string>(), payloads = new Set<string>()
