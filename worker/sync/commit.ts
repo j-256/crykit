@@ -13,7 +13,7 @@ import { borrowCertifiedMember, issueCertificate, workIdentityGuard, workIdentit
 export const closureStepsPerCall = 48
 export const closureRetryAfterSeconds = 1
 const PROGRESS_RETRY_AFTER_SECONDS = 0
-const headedFrontierBatchSize = 8
+const physicalFrontierBatchSize = 8
 interface RevisionRow { descriptor: string; document_id: string }
 interface WorkRow { digest: string; state: string; expires_at: number; work_id: string | null; processed_steps: number | null }
 export async function mutationReceipt(principal: CustomerPrincipal, mutationId: string, context: ServiceContext): Promise<CommitReceipt | null> {
@@ -88,11 +88,11 @@ async function validateDescriptors(principal: CustomerPrincipal, input: CommitRe
     attempt: records.length, rowsRead: recordsResult.meta.rows_read + parentsResult.meta.rows_read })
 }
 
-interface HeadedPin {
+interface PhysicalPin {
   revision_id: string; document_id: string; stored: string | null; generation: string | null; storage_state: string | null
 }
 
-async function readHeadedFrontier(work: WorkIdentity, candidateUploads: string, remaining: number, context: ServiceContext) {
+async function readPhysicalFrontier(work: WorkIdentity, candidateUploads: string, remaining: number, context: ServiceContext) {
   const result = await context.env.DB!.prepare(`WITH frontier AS MATERIALIZED (
     SELECT revision_id,document_id FROM publication_pins
     WHERE account_id=? AND mutation_id=? AND done=0 ORDER BY revision_id LIMIT ?
@@ -103,13 +103,13 @@ async function readHeadedFrontier(work: WorkIdentity, candidateUploads: string, 
   LEFT JOIN upload_reservations upload ON upload.account_id=?
     AND upload.upload_id=COALESCE(json_extract(candidate.value,'$.uploadId'),stored.upload_id)
   LEFT JOIN storage_generations g ON g.id=upload.generation AND g.account_id=upload.account_id AND g.upload_id=upload.upload_id
-  ORDER BY f.revision_id`).bind(work.accountId, work.mutationId, Math.min(remaining, headedFrontierBatchSize),
-  candidateUploads, work.accountId, work.accountId).all<HeadedPin>()
+  ORDER BY f.revision_id`).bind(work.accountId, work.mutationId, Math.min(remaining, physicalFrontierBatchSize),
+  candidateUploads, work.accountId, work.accountId).all<PhysicalPin>()
   return result.results
 }
 
-async function advanceHeadedFrontier(principal: CustomerPrincipal, work: WorkIdentity, workGuard: string,
-  frontier: readonly HeadedPin[], candidates: ReadonlyMap<string, RevisionDescriptor>, context: ServiceContext): Promise<number> {
+async function advancePhysicalFrontier(principal: CustomerPrincipal, work: WorkIdentity, workGuard: string,
+  frontier: readonly PhysicalPin[], candidates: ReadonlyMap<string, RevisionDescriptor>, headed: boolean, context: ServiceContext): Promise<number> {
   const startedAt = performance.now(), db = context.env.DB!, { accountId, mutationId } = work
   const members = []
   for (const pin of frontier) {
@@ -158,7 +158,7 @@ async function advanceHeadedFrontier(principal: CustomerPrincipal, work: WorkIde
         done=CASE WHEN excluded.retained>retained THEN 0 ELSE done END,retained=MAX(retained,excluded.retained)`)
       .bind(accountId, mutationId, json, accountId, mutationId),
   ], context)
-  context.emit({ operation: 'sync', stage: 'commit-headed-frontier', durationMs: Math.max(0, performance.now() - startedAt), attempt: members.length })
+  context.emit({ operation: 'sync', stage: headed ? 'commit-headed-frontier' : 'commit-headless-frontier', durationMs: Math.max(0, performance.now() - startedAt), attempt: members.length })
   for (const _member of members) context.checkpoint('sync.closure.step')
   return members.length
 }
@@ -218,10 +218,13 @@ async function prepareClosure(principal: CustomerPrincipal, input: CommitRequest
   const workBindings = workIdentityBindings(identity)
   const candidates = new Map(input.revisions.map(r => [r.revisionId, r]))
   const candidateUploads = JSON.stringify(input.revisions.map(({ revisionId, uploadId }) => ({ revisionId, uploadId })))
+  const headed = input.heads.length > 0
+  // A later certificate could accelerate another invocation; walking physical closure grants no authority from it
+  const mayBorrow = !headed && !!await db.prepare("SELECT 1 FROM publication_certificates WHERE account_id=? AND state='intact' LIMIT 1").bind(accountId).first()
   let step = 0
   while (step <= closureStepsPerCall) {
-    const frontier = input.heads.length && step < closureStepsPerCall
-      ? await readHeadedFrontier(identity, candidateUploads, closureStepsPerCall - step, context) : null
+    const frontier = !mayBorrow && step < closureStepsPerCall
+      ? await readPhysicalFrontier(identity, candidateUploads, closureStepsPerCall - step, context) : null
     const pin = frontier ? frontier[0] : await db.prepare('SELECT revision_id,document_id,retained FROM publication_pins WHERE account_id = ? AND mutation_id = ? AND done = 0 ORDER BY revision_id LIMIT 1').bind(accountId, input.mutationId).first<{ revision_id: string; document_id: string; retained:number }>()
     if (!pin) {
       await syncBatch(principal, `${workGuard} AND NOT EXISTS (
@@ -231,14 +234,14 @@ async function prepareClosure(principal: CustomerPrincipal, input: CommitRequest
     }
     if (step === closureStepsPerCall) break
     if (frontier) {
-      step += await advanceHeadedFrontier(principal, identity, workGuard, frontier, candidates, context)
+      step += await advancePhysicalFrontier(principal, identity, workGuard, frontier, candidates, headed, context)
       continue
     }
     step++
     const revision = candidates.get(pin.revision_id) ?? await revisionDescriptor(principal, pin.revision_id, context)
     if (revision.documentId !== pin.document_id) throw new ApiFailure('INTEGRITY_FAILED')
     const upload = await reservation(principal, revision.uploadId, context)
-    if (!input.heads.length && await borrowCertifiedMember(principal, identity, revision, upload.generation, context)) {
+    if (mayBorrow && await borrowCertifiedMember(principal, identity, revision, upload.generation, context)) {
       context.checkpoint('sync.closure.step')
       continue
     }

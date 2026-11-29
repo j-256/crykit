@@ -299,7 +299,7 @@ it('measuresWholeMaximumDescriptorAndHeadCommandBeforeChoosingTheWorkBudget',asy
   expect(receipt?.heads).toHaveLength(32)
   await measurement('max-command',{invocations,authQueriesFromProducer:4,admissionQueriesFromProducer:8,elapsedMs:performance.now()-started,largestRow:await f.db.prepare('SELECT MAX(metadata_bytes) AS size FROM mutation_receipts').first('size')})
 },30_000)
-function afterHeadedFrontierLookup(db: Awaited<ReturnType<typeof fixture>>['db'], action: () => Promise<void>) {
+function afterPhysicalFrontierLookup(db: Awaited<ReturnType<typeof fixture>>['db'], action: () => Promise<void>) {
   let intercepted = false
   return new Proxy(db, {
     get(target, key) {
@@ -333,7 +333,7 @@ it('concurrentSameCommandRetainedPromotionCannotBeOverwrittenByAStaleFrontierRea
   const input=command([archived.descriptor,root.descriptor],[{documentId:root.descriptor.documentId,revisionId:root.descriptor.revisionId}])
   const {context,principal}=await direct(f,signed),{commitRevisions}=await import('./commit')
   let otherSteps=0
-  const db=afterHeadedFrontierLookup(f.db, async () => {
+  const db=afterPhysicalFrontierLookup(f.db, async () => {
     // The second real worker expands the head while this worker holds the old archive flag
     await expect(commitRevisions(principal,input,{...context,checkpoint:stage=>{if(stage==='sync.closure.step'&&++otherSteps===2)throw new Error('Pause other worker')}})).rejects.toThrow('Pause other worker')
     expect(await f.db.prepare('SELECT retained FROM publication_pins WHERE mutation_id = ? AND revision_id = ?').bind(input.mutationId,archived.descriptor.revisionId).first('retained')).toBe(1)
@@ -396,7 +396,7 @@ it('staleFrontierCannotAdvanceAReplacementWorkIncarnation', async () => {
   const f = await fixture(), signed = await customer(f), root = await prepared(f, signed)
   const input = command([root.descriptor]), { context, principal } = await direct(f, signed)
   const { commitRevisions } = await import('./commit')
-  const db = afterHeadedFrontierLookup(f.db, async () => {
+  const db = afterPhysicalFrontierLookup(f.db, async () => {
     await f.db.prepare('UPDATE publication_progress SET work_id = ?,processed_steps = 0 WHERE mutation_id = ?').bind(freshId(), input.mutationId).run()
   })
   await expect(commitRevisions(principal, input, { ...context, env: { ...context.env, DB: db } })).rejects.toThrow('INTEGRITY_FAILED')
@@ -445,13 +445,90 @@ it('rejects a headed frontier if a selected generation closes after lookup', asy
   const { context, principal } = await direct(f, signed)
   const { commitRevisions } = await import('./commit')
   let closed = false
-  const db = afterHeadedFrontierLookup(f.db, async () => {
+  const db = afterPhysicalFrontierLookup(f.db, async () => {
     await f.db.prepare("UPDATE storage_generations SET state='closing' WHERE account_id=? AND upload_id=?")
       .bind(signed.accountId, member.descriptor.uploadId).run()
     closed = true
   })
   await expect(commitRevisions(principal, input, { ...context, env: { ...context.env, DB: db } })).rejects.toMatchObject({ code: 'INTEGRITY_FAILED' })
   expect(closed).toBe(true)
+  expect(await f.db.prepare('SELECT processed_steps FROM publication_progress WHERE mutation_id=?').bind(input.mutationId).first('processed_steps')).toBe(0)
+  expect(await f.db.prepare('SELECT receipt FROM mutation_receipts WHERE mutation_id=?').bind(input.mutationId).first()).toBeNull()
+})
+
+it('batches independent headless roots even when another account has an intact certificate', async () => {
+  const f = await fixture(), signed = await customer(f), other = await customer(f, 'certificateowner'), revisions = []
+  const otherRoot = await prepared(f, other)
+  const source = command([otherRoot.descriptor])
+  expect((await post(f, 'sync/commits', source, other.headers)).status).toBe(200)
+  expect(await f.db.prepare('SELECT state FROM publication_certificates WHERE mutation_id=?').bind(source.mutationId).first('state')).toBe('intact')
+  for (let index = 0; index < 16; index++) revisions.push((await prepared(f, signed)).descriptor)
+  const input = command(revisions, [], [])
+  const measured = measuredDatabase(f.db), { context, principal } = await direct(f, signed)
+  const { commitRevisions } = await import('./commit')
+  const startedAt = performance.now()
+  const receipt = await commitRevisions(principal, input, { ...context, env: { ...context.env, DB: measured.db } })
+  expect(receipt).toMatchObject({ heads: [], publicationEpoch: 0 })
+  const done = await f.db.prepare('SELECT COUNT(*) AS count FROM publication_pins WHERE mutation_id=? AND done=1 AND retained=0').bind(input.mutationId).first('count')
+  expect(done).toBe(revisions.length)
+  await measurement('wide-certificate-free-headless', { ...measured.values, commitMs: Math.round(performance.now() - startedAt) })
+  expect(measured.values.queries).toBeLessThan(125)
+  expect(measured.values.maxBindings).toBeLessThanOrEqual(100)
+})
+
+it('retains certificate-free headless progress and cleanup protection across a lost response', async () => {
+  const f = await fixture(), signed = await customer(f), revisions = []
+  for (let index = 0; index < 10; index++) revisions.push((await prepared(f, signed)).descriptor)
+  const input = command(revisions, [], [])
+  f.failNext('sync.closure.step')
+  expect((await post(f, 'sync/commits', input, signed.headers)).status).toBe(503)
+  const readProgress = () => f.db.prepare('SELECT work_id,processed_steps FROM publication_progress WHERE mutation_id=?').bind(input.mutationId).first<{ work_id: string; processed_steps: number }>()
+  const partial = await readProgress()
+  expect(partial?.processed_steps).toBeGreaterThan(1)
+  expect(partial?.processed_steps).toBeLessThan(revisions.length)
+  expect(await f.db.prepare('SELECT receipt FROM mutation_receipts WHERE mutation_id=?').bind(input.mutationId).first()).toBeNull()
+  const generation = await f.db.prepare('SELECT generation FROM upload_reservations WHERE upload_id=?').bind(revisions[0].uploadId).first<string>('generation')
+  const { context } = await direct(f, signed, 1_800_000_000_000 + 86_400_001)
+  expect(await claimGenerationCleanup(signed.accountId, generation!, context)).toBe(false)
+  const retry = await post(f, 'sync/commits', input, signed.headers)
+  expect(retry.status).toBe(200)
+  expect(await readProgress()).toEqual({ work_id: partial?.work_id, processed_steps: revisions.length })
+  expect(await f.db.prepare('SELECT state FROM publication_work WHERE mutation_id=?').bind(input.mutationId).first('state')).toBe('abandoned')
+  expect(await claimGenerationCleanup(signed.accountId, generation!, context)).toBe(true)
+})
+
+it('uses physical closure when a certificate becomes intact after headless batch selection', async () => {
+  const f = await fixture(), signed = await customer(f)
+  const leaf = await prepared(f, signed)
+  const head = await prepared(f, signed, { dependencies: [{ documentId: leaf.descriptor.documentId, revisionId: leaf.descriptor.revisionId }] })
+  expect((await post(f, 'sync/commits', command([leaf.descriptor, head.descriptor], [], []), signed.headers)).status).toBe(200)
+  const source = command([], [{ documentId: head.descriptor.documentId, revisionId: head.descriptor.revisionId }])
+  const child = await prepared(f, signed, { dependencies: source.heads })
+  const input = command([child.descriptor], [], [])
+  const { context, principal } = await direct(f, signed)
+  const { commitRevisions } = await import('./commit')
+  let issued = false
+  const db = afterPhysicalFrontierLookup(f.db, async () => {
+    await commitRevisions(principal, source, context)
+    issued = true
+  })
+  const receipt = await commitRevisions(principal, input, { ...context, env: { ...context.env, DB: db } })
+  expect(receipt.heads).toEqual([])
+  expect(issued).toBe(true)
+  expect(await f.db.prepare('SELECT state FROM publication_certificates WHERE mutation_id=?').bind(source.mutationId).first('state')).toBe('intact')
+  expect(await f.db.prepare('SELECT COUNT(*) AS count FROM publication_borrows WHERE mutation_id=?').bind(input.mutationId).first('count')).toBe(0)
+  expect(await f.db.prepare('SELECT COUNT(*) AS count FROM publication_pins WHERE mutation_id=? AND done=1').bind(input.mutationId).first('count')).toBe(3)
+})
+
+it('rechecks write admission after a certificate-free headless frontier read', async () => {
+  const f = await fixture(), signed = await customer(f), member = await prepared(f, signed)
+  const input = command([member.descriptor], [], [])
+  const { context, principal } = await direct(f, signed)
+  const { commitRevisions } = await import('./commit')
+  const db = afterPhysicalFrontierLookup(f.db, async () => {
+    await f.db.prepare("UPDATE accounts SET access='read-only' WHERE id=?").bind(signed.accountId).run()
+  })
+  await expect(commitRevisions(principal, input, { ...context, env: { ...context.env, DB: db } })).rejects.toMatchObject({ code: 'FORBIDDEN' })
   expect(await f.db.prepare('SELECT processed_steps FROM publication_progress WHERE mutation_id=?').bind(input.mutationId).first('processed_steps')).toBe(0)
   expect(await f.db.prepare('SELECT receipt FROM mutation_receipts WHERE mutation_id=?').bind(input.mutationId).first()).toBeNull()
 })
