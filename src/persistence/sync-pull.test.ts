@@ -52,6 +52,36 @@ it('admits the complete initial snapshot when multiple head groups share its wat
   expect(await database.syncState.get('remote')).toBeUndefined()
   expect(await database.profileMeta.get('active')).toEqual(fence)
 })
+it('continues an initial pull with bounded small window parts after the ordinary part allowance is exhausted', async () => {
+  const { stagePublicationControl, stagePublicationJson } = await import('../account/sync/publication')
+  const { cipherRef } = await import('../workspace/account-cache')
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  database = new AccountDatabase(token.accountId)
+  const source = await stagePublicationJson(database, token, { preserved: true }, [])
+  const control = await stagePublicationControl(database, token, accountLocalId(), [
+    { kind: 'immutable', key: 'build', valueKind: 'build', seed: cipherRef(source), digest: 'a'.repeat(64) },
+  ])
+  const records = await database.encryptedRevisions.toArray()
+  const bodies = await database.stagedCipherChunks.bulkGet(records.map(record => [record.payloadId, 0]))
+  await database.encryptedRevisions.bulkDelete(records.map(record => record.revisionId))
+  const page: ChangePage = { version: 1, mode: 'initial', watermark: 1, publicationEpoch: 1, groups: [
+    { sequence: 1, mutationId: accountLocalId(), heads: [control], revisions: [] },
+  ], hasMore: false, cursor: 'initial-floor' }
+  const revisionWindow = vi.fn(async () => new Map(records.map((record, index) => [record.revisionId, {
+    descriptor: record.descriptor, chunks: new Map([[0, bodies[index]!.bytes]]),
+  }])))
+  const revision = vi.fn(async (revisionId: string) => records.find(record => record.revisionId === revisionId)!.descriptor)
+  const chunk = vi.fn(async () => { throw new Error('Ordinary part allowance is exhausted') })
+  const client = { changes: async () => page, revision, chunk, revisionWindow } as unknown as SyncClient
+  const budget = { remaining: 0, metadataRemaining: 10 }
+  const candidate = await stagePull(database, token, client, async () => {}, budget)
+  expect(candidate?.heads.get(control.documentId)).toBe(control.revisionId)
+  expect(revisionWindow).toHaveBeenCalledTimes(1)
+  expect(revision).not.toHaveBeenCalled()
+  expect(chunk).not.toHaveBeenCalled()
+  expect(budget).toEqual({ remaining: 0, metadataRemaining: 10 - records.length })
+})
+
 it('requires initial batches to describe one snapshot and incremental mutations to advance in order', () => {
   const watermark = 29
   const first = { sequence: watermark, mutationId: accountLocalId(), heads: [{ documentId: accountLocalId(), revisionId: accountLocalId() }], revisions: [] }
