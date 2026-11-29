@@ -424,10 +424,12 @@ it('stages a fetched window in the exact demanded closure without rereading its 
   const chunk = vi.fn(async () => { throw new Error('Window ciphertext was fetched again') })
   const revisionWindow = vi.fn(async () => new Map([[root.revisionId, { descriptor: root.descriptor, chunks: new Map([[0, rootBytes]]) }], [leaf.revisionId, { descriptor: leaf.descriptor, chunks: new Map([[0, leafBytes]]) }]]))
   const client = { revision, chunk, revisionWindow } as unknown as SyncClient
+  const directPartWrite = vi.spyOn(database.stagedCipherChunks, 'put')
   const budget = { metadataRemaining: 3, remaining: 2 }
   await expect(ensureRemoteClosure(database, token, client, [cipherRef(root)], budget)).resolves.toBe(true)
   expect(revisionWindow).toHaveBeenCalledExactlyOnceWith({ version: 1, roots: [{ ...cipherRef(root), payload: true }], descriptors: 2, chunks: 2 })
   expect(revision).not.toHaveBeenCalled(); expect(chunk).not.toHaveBeenCalled()
+  expect(directPartWrite).not.toHaveBeenCalled()
   expect(budget).toEqual({ metadataRemaining: 1, remaining: 0 })
   expect(JSON.parse(new TextDecoder().decode(await readAccountBytes(database, token, cipherRef(leaf))))).toEqual({ value: 'leaf' })
 })
