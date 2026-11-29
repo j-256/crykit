@@ -11,6 +11,66 @@ export async function reservation(principal: CustomerPrincipal, uploadId: string
   if (!row) throw new ApiFailure('NOT_FOUND')
   return row
 }
+function insertReservation(db: D1Database, accountId: string, input: UploadStart, requestDigest: string, requestJson: string, generation: string, recoveryOperation: string | null = null) {
+  return db.prepare('INSERT INTO upload_reservations(account_id,upload_id,document_id,revision_id,request_digest,request_json,generation,descriptor_reserve,recovery_operation_id) VALUES (?,?,?,?,?,?,?,?,?)')
+    .bind(accountId, input.uploadId, input.documentId, input.revisionId, requestDigest, requestJson, generation, recoveryOperation ? 0 : input.metadataBytes, recoveryOperation)
+}
+
+function stageGeneration(db: D1Database, accountId: string, input: UploadStart, generation: string, expiresAt: number) {
+  return [
+    db.prepare("INSERT INTO storage_generations(account_id,id,upload_id,expires_at,state) VALUES (?,?,?,?,'staging')").bind(accountId, generation, input.uploadId, expiresAt),
+    ...input.chunks.map(chunk => db.prepare("INSERT INTO upload_chunks(account_id,generation,chunk_index,object_key,cipher_bytes,cipher_digest,seed,marker,state) VALUES (?,?,?,?,?,?,?,?,'allocated')")
+      .bind(accountId, generation, chunk.index, `sync/${randomId()}`, chunk.cipherBytes, chunk.cipherDigest, controlBody(0), controlBody(1))),
+  ]
+}
+
+interface FreshUpload { uploadId: string; generation: string; expiresAt: number }
+
+// The upload-batch schema admits only unique, single-chunk declarations to this path
+export async function reserveFreshUploadGroup(principal: CustomerPrincipal, inputs: readonly UploadStart[], context: ServiceContext): Promise<FreshUpload[] | null> {
+  const db = context.env.DB!, accountId = principal.accountId, expiresAt = context.now() + uploadReservationMs
+  const prepared = await Promise.all(inputs.map(async input => {
+    const requestJson = JSON.stringify(input)
+    return { input, requestJson, requestDigest: await digest(encoder.encode(requestJson)), generation: randomId() }
+  }))
+  const identities = JSON.stringify(inputs.map(({ uploadId, revisionId }) => ({ uploadId, revisionId })))
+  const statements = [db.prepare('INSERT OR IGNORE INTO quota_counters(scope) VALUES (?)').bind(accountId), db.prepare('INSERT OR IGNORE INTO account_sequences(account_id) VALUES (?)').bind(accountId)]
+  for (const { input, requestDigest, requestJson, generation } of prepared) {
+    statements.push(insertReservation(db, accountId, input, requestDigest, requestJson, generation), ...stageGeneration(db, accountId, input, generation, expiresAt))
+  }
+  const payloadBytes = inputs.reduce((sum, upload) => sum + upload.chunks[0].cipherBytes + controlReservationBytes, 0)
+  const metadataBytes = inputs.reduce((sum, upload) => sum + upload.metadataBytes, 0)
+  statements.push(db.prepare("UPDATE quota_counters SET payload_bytes=payload_bytes+?,reserved_metadata=reserved_metadata+? WHERE scope IN ('global',?)").bind(payloadBytes, metadataBytes, accountId))
+  // Exact replays, recoveries, and revived generations belong to the individual reservation path
+  const absent = `NOT EXISTS (SELECT 1 FROM json_each(?) j JOIN upload_reservations u ON u.account_id=?
+    AND (u.upload_id=json_extract(j.value,'$.uploadId') OR u.revision_id=json_extract(j.value,'$.revisionId')))
+    AND NOT EXISTS (SELECT 1 FROM json_each(?) j JOIN recovery_revisions r ON r.account_id=?
+    AND (r.upload_id=json_extract(j.value,'$.uploadId') OR r.revision_id=json_extract(j.value,'$.revisionId')))`
+  try {
+    await syncBatch(principal, absent, [identities, accountId, identities, accountId], statements, context, 'IDEMPOTENCY_MISMATCH')
+  } catch (error) {
+    if (error instanceof ApiFailure && error.code === 'IDEMPOTENCY_MISMATCH') return null
+    throw error
+  }
+  context.checkpoint('sync.reservation.created')
+  return prepared.map(({ input, generation }) => ({ uploadId: input.uploadId, generation, expiresAt }))
+}
+
+export async function finishFreshUploadGroup(principal: CustomerPrincipal, uploads: readonly FreshUpload[], context: ServiceContext): Promise<UploadReady[]> {
+  const db = context.env.DB!, accountId = principal.accountId, group = JSON.stringify(uploads)
+  // Every ready chunk must still belong to this exact live reservation and generation
+  await syncBatch(principal, `(SELECT COUNT(*) FROM json_each(?) j
+    JOIN upload_reservations u ON u.account_id=? AND u.upload_id=json_extract(j.value,'$.uploadId') AND u.generation=json_extract(j.value,'$.generation')
+    JOIN storage_generations g ON g.id=u.generation AND g.account_id=u.account_id AND g.upload_id=u.upload_id
+      AND (g.state='ready' OR (g.state='staging' AND g.expires_at>?)) AND g.expires_at=json_extract(j.value,'$.expiresAt')
+    JOIN upload_chunks c ON c.generation=g.id AND c.account_id=u.account_id AND c.chunk_index=0 AND c.state='ready' AND c.released=0
+    WHERE json_array_length(u.request_json,'$.chunks')=1)=?`, [group, accountId, context.now(), uploads.length], [
+    db.prepare("UPDATE storage_generations SET state='ready' WHERE account_id=? AND id IN (SELECT json_extract(value,'$.generation') FROM json_each(?))").bind(accountId, group),
+  ], context)
+  context.checkpoint('sync.upload.finished')
+  return uploads.map(({ uploadId, expiresAt }) => ({ version: 1, uploadId, expiresAt }))
+}
+
 export async function startUpload(principal: CustomerPrincipal, input: UploadStart, context: ServiceContext): Promise<UploadReady> {
   input = UploadStartSchema.parse(input)
   await assertCustomerWrite(principal, 'upload', context)
@@ -31,10 +91,9 @@ export async function startUpload(principal: CustomerPrincipal, input: UploadSta
   }
   const generation = randomId(), expiresAt = context.now() + uploadReservationMs
   const statements = [db.prepare('INSERT OR IGNORE INTO quota_counters(scope) VALUES (?)').bind(principal.accountId), db.prepare('INSERT OR IGNORE INTO account_sequences(account_id) VALUES (?)').bind(principal.accountId)]
-  if (!prior) statements.push(db.prepare('INSERT INTO upload_reservations(account_id,upload_id,document_id,revision_id,request_digest,request_json,generation,descriptor_reserve,recovery_operation_id) VALUES (?,?,?,?,?,?,?,?,?)').bind(principal.accountId, input.uploadId, input.documentId, input.revisionId, requestDigest, requestJson, generation, recovery ? 0 : input.metadataBytes, recovery?.operation_id ?? null))
+  if (!prior) statements.push(insertReservation(db, principal.accountId, input, requestDigest, requestJson, generation, recovery?.operation_id ?? null))
   else statements.push(db.prepare('UPDATE upload_reservations SET generation = ? WHERE account_id = ? AND upload_id = ?').bind(generation, principal.accountId, input.uploadId))
-  statements.push(db.prepare("INSERT INTO storage_generations(account_id,id,upload_id,expires_at,state) VALUES (?,?,?,?,'staging')").bind(principal.accountId, generation, input.uploadId, expiresAt))
-  for (const chunk of input.chunks) statements.push(db.prepare("INSERT INTO upload_chunks(account_id,generation,chunk_index,object_key,cipher_bytes,cipher_digest,seed,marker,state) VALUES (?,?,?,?,?,?,?,?,'allocated')").bind(principal.accountId, generation, chunk.index, `sync/${randomId()}`, chunk.cipherBytes, chunk.cipherDigest, controlBody(0), controlBody(1)))
+  statements.push(...stageGeneration(db, principal.accountId, input, generation, expiresAt))
   if (recovery) statements.push(db.prepare('UPDATE recovery_revisions SET staging_reserve=0 WHERE account_id=? AND upload_id=? AND operation_id=?').bind(principal.accountId,input.uploadId,recovery.operation_id))
   const payloadBytes = input.chunks.reduce((sum, chunk) => sum + chunk.cipherBytes + controlReservationBytes, 0)
   statements.push(db.prepare("UPDATE quota_counters SET payload_bytes = payload_bytes + ?, reserved_metadata = reserved_metadata + ? WHERE scope IN ('global',?)").bind(payloadBytes, prior || recovery ? 0 : input.metadataBytes, principal.accountId))
