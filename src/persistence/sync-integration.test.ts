@@ -517,7 +517,13 @@ it.each(['small', 'mixed'] as const)('stages a %s starter registration in one bo
   expect(budget).toEqual({ ...transferBudget(), remaining: transferBudget().remaining - large })
 })
 
-it.each(['ready', 'unavailable', 'rate-limited'] as const)('preserves the starter readiness gap when a later registration is %s', async later => {
+it.each([
+  { earlier: 'gap', later: 'ready' },
+  { earlier: 'gap', later: 'unavailable' },
+  { earlier: 'gap', later: 'rate-limited' },
+  { earlier: 'unsupported', later: 'rate-limited' },
+  { earlier: 'short-retry', later: 'rate-limited' },
+] as const)('preserves the ordered readiness result and retry floor for $earlier then $later', async ({ earlier, later }) => {
   const { EncryptedOutbox } = await import('../account/sync/outbox')
   const { SyncClient } = await import('../account/sync/client')
   const { stageAccountBytes } = await import('../workspace/account-cache')
@@ -539,14 +545,21 @@ it.each(['ready', 'unavailable', 'rate-limited'] as const)('preserves the starte
     started.push(id)
     if (started.length === members.length) release()
     await allStarted
+    if (id === members[1].uploadId && earlier === 'unsupported') return undefined
+    if (id === members[1].uploadId && earlier === 'short-retry') throw new SyncError('SERVICE_UNAVAILABLE', 1000)
     if (id === members[2].uploadId && later === 'unavailable') throw new Error('Later probe did not complete')
     if (id === members[2].uploadId && later === 'rate-limited') throw new SyncError('RATE_LIMITED', 2000)
     return id !== members[1].uploadId
   })
   const client = { supportsUploadBatch: () => true, verifyUploadBatch } as unknown as InstanceType<typeof SyncClient>
-  const observation = await outbox.observeStarterReadiness(members.map(member => member.mutationId), client)
-  expect(observation?.ready).toEqual([true, false])
-  expect(observation?.throttle?.retryAfterMs).toBe(later === 'rate-limited' ? 2000 : undefined)
+  const readiness = outbox.observeRegistrationReadiness(members.map(member => member.mutationId), client)
+  if (earlier === 'gap') {
+    const observation = await readiness
+    expect(observation?.ready).toEqual([true, false])
+    expect(observation?.throttle?.retryAfterMs).toBe(later === 'rate-limited' ? 2000 : undefined)
+  } else {
+    await expect(readiness).rejects.toMatchObject({ code: earlier === 'unsupported' ? 'RATE_LIMITED' : 'SERVICE_UNAVAILABLE', retryAfterMs: 2000 })
+  }
   expect(new Set(started)).toEqual(new Set(members.map(member => member.uploadId)))
   expect((await outbox.read(members[1].mutationId))?.uploads.every(upload => !upload.ready)).toBe(true)
 })
