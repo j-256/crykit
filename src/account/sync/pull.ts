@@ -332,7 +332,7 @@ async function ensureProjectionWithReader(database: AccountDatabase, token: Prof
   return !next.length || ensure(next.reverse())
 }
 
-export async function stagePull(database: AccountDatabase, token: ProfileToken, client: SyncClient, validate: (heads: ReadonlyMap<string, string>) => Promise<void>, budget: TransferBudget): Promise<PullCandidate | null> {
+export async function stagePull(database: AccountDatabase, token: ProfileToken, client: SyncClient, validate: (heads: ReadonlyMap<string, string>) => Promise<void>, budget: TransferBudget, observePage?: (cursor: string | null, page: ChangePage) => void): Promise<PullCandidate | null> {
   const ensure = closureReader(database, token, client, budget)
   const ensureProjection = (heads: ReadonlyMap<string, string>) => ensureProjectionWithReader(database, token, heads, ensure)
   const remote = await readRemoteState(database, token)
@@ -357,6 +357,7 @@ export async function stagePull(database: AccountDatabase, token: ProfileToken, 
     if (scan.mode && (page.mode !== scan.mode || page.watermark !== scan.watermark || page.publicationEpoch !== scan.publicationEpoch)) throw new SyncError('INTEGRITY_FAILED')
     if (scan.cursor === null && page.mode !== 'initial') throw new SyncError('INTEGRITY_FAILED')
     if (page.hasMore && page.cursor === scan.cursor) throw new SyncError('INTEGRITY_FAILED')
+    observePage?.(scan.cursor, page)
     scan.mode = page.mode; scan.watermark = page.watermark; scan.publicationEpoch = page.publicationEpoch; scan.page = page; scan.groupOffset = 0
     await save()
   }

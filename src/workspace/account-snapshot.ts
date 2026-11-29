@@ -1,4 +1,6 @@
 import { captureCompactCatalogSnapshot } from './catalog-capture'
+import { equalMetadataStreams } from '../interchange/workspace-backup-evidence'
+import { sameCatalogBodyRef } from './catalog-reference'
 import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
 import type { AccountFence } from '../persistence/account-database'
 import type { AccountDatabase } from '../persistence/account-database'
@@ -9,15 +11,10 @@ import { ARCHIVAL_DOCUMENT_KINDS, inspectWorkspaceClosures } from './closure'
 import { archiveWorkspaceUnit } from './pending-content'
 import { blobIdentity } from './blobs'
 import { splitWorkspace } from './documents'
-import { backupMetadataDigest, backupWorkspaceDocumentDigest, disposeWorkspaceSnapshot, ownWorkspaceSnapshot, validateWorkspaceSnapshot, type WorkspaceSnapshot } from './snapshot'
+import { assertOwnedWorkspaceSnapshot, backupMetadataDigest, backupWorkspaceDocumentDigest, disposeWorkspaceSnapshot, ownWorkspaceSnapshot, validateWorkspaceSnapshot, type WorkspaceSnapshot } from './snapshot'
 
-export async function captureAccountSnapshot(workspace: OpenAccountWorkspace, fence: AccountFence, assertSource: () => Promise<void>, source?: { readonly database: AccountDatabase; readonly token: ProfileToken; readonly validatedEvidence?: AccountInheritedEvidence }): Promise<WorkspaceSnapshot> {
+export async function captureCurrentAccountSnapshot(workspace: OpenAccountWorkspace, fence: AccountFence, assertSource: () => Promise<void>) {
   await assertSource()
-  if (source?.validatedEvidence) {
-    // Even a nonmatching root must come from a real live owner before it can accompany this capture
-    const { assertAccountInheritedEvidenceOwner } = await import('./account-evidence-snapshots')
-    await assertAccountInheritedEvidenceOwner(source.validatedEvidence, source.database, source.token)
-  }
   const output = new Map(workspace.state.blobs.map(blob => [blobIdentity(blob.ref), blob]))
   const units: NonNullable<WorkspaceSnapshot['sourceEvidence']>['units'] = []
   const projected = new Map(splitWorkspace(workspace.state).map(document => [document.key, document]))
@@ -39,7 +36,36 @@ export async function captureAccountSnapshot(workspace: OpenAccountWorkspace, fe
     await assertSource()
   }
   await check()
-  const current = await captureCompactCatalogSnapshot(ownWorkspaceSnapshot(snapshot, { check, async dispose() { disposed = true } }))
+  return captureCompactCatalogSnapshot(ownWorkspaceSnapshot(snapshot, { check, async dispose() { disposed = true } }))
+}
+
+// An already admitted legacy archive needs no new staging for an account-only selection
+// Current and historical graphs were checked independently, so compare their shared identities
+// and actual bytes before treating the two admitted registries as one
+export async function assertLegacyAccountSnapshotCompatibility(current: WorkspaceSnapshot, inherited: AccountInheritedEvidence, database: AccountDatabase, token: ProfileToken): Promise<void> {
+  const { accountInheritedSources, assertAccountInheritedEvidenceOwner } = await import('./account-evidence-snapshots')
+  if (current.version !== 1 || inherited.origin !== 'evidence-v1') throw new Error('Legacy account evidence is required')
+  await assertOwnedWorkspaceSnapshot(current)
+  await assertAccountInheritedEvidenceOwner(inherited, database, token)
+  const { bodies } = await accountInheritedSources(inherited)
+  const historical = new Map(bodies.map(body => [blobIdentity(body.ref), body]))
+  for (const { ref, content } of current.state.blobs) {
+    if (content.byteLength !== ref.byteLength) throw new Error('Current account body length changed')
+    const original = historical.get(blobIdentity(ref))
+    if (original && (!sameCatalogBodyRef(original.ref, ref) || !await equalMetadataStreams(original.content, content))) throw new Error('Contradictory shared backup body')
+  }
+  await assertOwnedWorkspaceSnapshot(current)
+  await inherited.check()
+}
+
+export async function captureAccountSnapshot(workspace: OpenAccountWorkspace, fence: AccountFence, assertSource: () => Promise<void>, source?: { readonly database: AccountDatabase; readonly token: ProfileToken; readonly validatedEvidence?: AccountInheritedEvidence }): Promise<WorkspaceSnapshot> {
+  await assertSource()
+  if (source?.validatedEvidence) {
+    // Even a nonmatching root must come from a real live owner before it can accompany this capture
+    const { assertAccountInheritedEvidenceOwner } = await import('./account-evidence-snapshots')
+    await assertAccountInheritedEvidenceOwner(source.validatedEvidence, source.database, source.token)
+  }
+  const current = await captureCurrentAccountSnapshot(workspace, fence, assertSource)
   if (!workspace.inheritedEvidence) return current
   if (!source) { await disposeWorkspaceSnapshot(current); throw new Error('Account historical evidence requires its encrypted source') }
   const { accountInheritedSources, openAccountInheritedEvidence } = await import('./account-evidence-snapshots')
@@ -53,7 +79,7 @@ export async function captureAccountSnapshot(workspace: OpenAccountWorkspace, fe
   try {
     inherited = borrowed ?? await openAccountInheritedEvidence(source.database, source.token, workspace.inheritedEvidence)
     joined = await joinWorkspaceSnapshotEvidence(current, await accountInheritedSources(inherited))
-    await check(); await inherited.check()
+    await assertOwnedWorkspaceSnapshot(current); await inherited.check()
     return joined
   } catch (error) { await disposeWorkspaceSnapshot(joined ?? current); throw error }
   finally { if (!borrowed) await inherited?.dispose() }

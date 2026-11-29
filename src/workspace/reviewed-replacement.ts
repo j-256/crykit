@@ -1,7 +1,7 @@
 import { admitWorkspaceMetadata, createMergeOperationScope, metadataAdmissionFacts, validateSnapshotBodies, type MergeOperationScope, type WorkspaceMetadataAdmission } from './snapshot-admission'
 import { z } from 'zod'
 import { assertActiveProfile, profileSignal, type ProfileToken } from '../account/profile'
-import { CommitRequestSchema, OpaqueIdSchema, type CommitRequest } from '../account/protocol'
+import { CommitRequestSchema, OpaqueIdSchema, type ChangePage, type CommitRequest } from '../account/protocol'
 import { SyncClient, SyncError } from '../account/sync/client'
 import { readSyncState, writeSyncState, transferBudget, PublicationOperationSchema, EncryptedOutbox } from '../account/sync/outbox'
 import { stagePull, readRemoteState, type PullCandidate } from '../account/sync/pull'
@@ -11,7 +11,10 @@ import { prepareAccountSyncAttachment, combineAccountActivationAttachments, rele
 import { accountLocalId, cipherRef, openAccountJson, stageAccountJson } from './account-cache'
 import { createAccountRecoveryService } from './account-recovery'
 import { captureAccountReviewWorkspace, captureAccountSyncWorkspace } from './account-sync-capture'
-import { captureAccountSnapshot } from './account-snapshot'
+import { assertLegacyAccountSnapshotCompatibility, captureAccountSnapshot, captureCurrentAccountSnapshot } from './account-snapshot'
+import { accountInheritedEvidenceCheck } from './account-evidence-snapshots'
+import { compactCatalogWritersEnabled } from './catalog-writer-capability'
+import { PENDING_COPY } from './guest-copy-journal'
 import { disposeWorkspaceSnapshot, backupMetadataDigest, snapshotMetadata, assertOwnedWorkspaceSnapshot, assertWorkspaceSnapshotCurrent, validateWorkspaceSnapshot, type WorkspaceSnapshot } from './snapshot'
 import { previewAccountWorkspaceRestore, stageAccountWorkspaceRestore, activateAccountWorkspaceRestore, releaseAccountWorkspaceRestorePreview, releaseAccountWorkspaceRestoreStage } from './account-restore'
 import { prepareAccountWorkspace, prepareAccountWorkspaceWithExistingEvidence } from './account-graph'
@@ -155,6 +158,11 @@ export interface AutomaticAccountSelection {
   readonly epoch: number
   readonly heads: readonly CipherRef[]
   readonly replacement?: StoredReviewedReplacement
+  readonly unchanged?: {
+    readonly scan: EncryptedSyncState
+    recheckEvidenceInTransaction(): Promise<void>
+    dispose(): Promise<void>
+  }
 }
 export interface ReviewedAccountData {
   readonly epoch: number
@@ -247,11 +255,10 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
     if (review.stale) throw new SyncError('REPLACEMENT_REVIEW_REQUIRED')
     return review
   }
-  async function discoverAccount() {
+  async function discoverAccount(observePage?: (cursor: string | null, page: ChangePage) => void) {
     const fence = await database.profileMeta.get('active')
     if (!fence) throw new SyncError('LOCAL_INTEGRITY_FAILED')
     const captured = await captureAccountReviewWorkspace(database, token, fence, signal)
-    let snapshot: WorkspaceSnapshot | undefined
     try {
       // A completed unactivated scan is a snapshot, not evidence that the account stayed unchanged
       // Restart discovery from the last selected remote floor and validate every complete group again
@@ -271,34 +278,77 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
           if (!projection) await assertProjectionAdvance(database, token, next, previousRemote?.value.effective)
           await assertProjectionSuccessor(database, token, next, projection)
           projection = next
-        }, transferBudget())
+        }, transferBudget(), observePage)
       }
       const validated = projection as RemoteProjection | null
       if (!validated) throw new SyncError('ACCOUNT_PROJECTION_UNAVAILABLE')
       const previous = await readReviewedReplacement(database, token)
-      snapshot = await captureAccountSnapshot(validated.workspace, { ...fence, head: validated.workspace.head }, () => check(fence), { database, token, validatedEvidence: captured.validatedEvidence })
-      return { fence, captured, candidate, validated, snapshot, previous }
+      return { fence, captured, candidate, validated, previous, previousRemote }
     } catch (error) {
-      try { if (snapshot) await disposeWorkspaceSnapshot(snapshot) } finally { await captured.dispose() }
+      await captured.dispose()
       throw error
     }
   }
-  async function automaticAccountSelection(): Promise<AutomaticAccountSelection | undefined> {
-    const { fence, captured, candidate, snapshot, previous } = await discoverAccount()
+  type Discovery = Awaited<ReturnType<typeof discoverAccount>>
+  function captureDiscoverySnapshot({ fence, captured, validated }: Discovery) {
+    return captureAccountSnapshot(validated.workspace, { ...fence, head: validated.workspace.head }, () => check(fence), { database, token, validatedEvidence: captured.validatedEvidence })
+  }
+  async function unchangedAccountSelection(discovery: Discovery, fresh: { cursor: string | null; page: ChangePage } | null | undefined): Promise<AutomaticAccountSelection | undefined> {
+    const { fence, captured, candidate, validated, previous, previousRemote } = discovery
+    const floor = previousRemote?.value, remote = candidate.previous, inherited = captured.validatedEvidence
+    if (!fresh || !floor?.cursor || !floor.initialComplete || floor.projectionPending !== false || !floor.effective
+      || !remote || !same(remote, previousRemote?.row) || fresh.cursor !== floor.cursor
+      || fresh.page.mode !== 'incremental' || fresh.page.hasMore || fresh.page.groups.length
+      || fresh.page.watermark !== floor.watermark || fresh.page.publicationEpoch !== floor.publicationEpoch
+      || !same(candidate.state.heads, floor.heads) || !same(validated.control, floor.effective.control)
+      || validated.lineageId !== floor.effective.lineageId || !captured.managed || compactCatalogWritersEnabled()
+      || !same(inherited?.root, validated.workspace.inheritedEvidence) || inherited && inherited.origin !== 'evidence-v1'
+      || previous && previous.value.state !== 'accepted' && previous.value.state !== 'selected-latest') return undefined
+    const [projection, pendingCopy, publication] = await database.syncState.bulkGet(['projection', PENDING_COPY, 'publication'])
+    if (!same(projection?.ref, remote.ref) || pendingCopy || publication || await database.outbox.count()) return undefined
+    // The fresh scan and full projection admission still own current authority
+    // Reuse only the exact legacy originals this capture independently admitted
+    const current = await captureCurrentAccountSnapshot(validated.workspace, { ...fence, head: validated.workspace.head }, () => check(fence))
     try {
+      if (inherited) await assertLegacyAccountSnapshotCompatibility(current, inherited, database, token)
+      else if (current.state.blobs.some(({ content, ref }) => content.byteLength !== ref.byteLength)) throw new SyncError('LOCAL_INTEGRITY_FAILED')
+      const evidenceCheck = inherited && accountInheritedEvidenceCheck(inherited, database, token)
+      await check(fence)
+      return { fence, remote, epoch: floor.publicationEpoch, heads: refs(candidate.heads), replacement: previous, unchanged: {
+        scan: candidate.scanRow,
+        async recheckEvidenceInTransaction() { await evidenceCheck?.recheckInTransaction() },
+        dispose: captured.dispose,
+      } }
+    } finally { await disposeWorkspaceSnapshot(current) }
+  }
+  async function automaticAccountSelection(settled: 'synced' | 'conflict'): Promise<AutomaticAccountSelection | ReviewedAccountData> {
+    let fresh: { cursor: string | null; page: ChangePage } | null | undefined
+    const discovery = await discoverAccount((cursor, page) => { fresh = fresh === undefined ? { cursor, page } : null })
+    let transferCapture = false
+    let snapshot: WorkspaceSnapshot | undefined
+    try {
+      const unchanged = await unchangedAccountSelection(discovery, fresh)
+      if (unchanged) { transferCapture = true; return unchanged }
+      const { fence, candidate, previous } = discovery
+      if (settled === 'conflict' || previous?.value.state === 'paused') { transferCapture = true; return await buildReview(discovery) }
+      snapshot = await captureDiscoverySnapshot(discovery)
       // Construction validates current and inherited originals together; only review needs a reusable metadata admission
       await assertOwnedWorkspaceSnapshot(snapshot)
       if (snapshot.state.blobs.some(({ content, ref }) => content.byteLength !== ref.byteLength)) throw new SyncError('LOCAL_INTEGRITY_FAILED')
       await check(fence)
-      if (previous?.value.state === 'paused') return undefined
       if (!candidate.previous) throw new SyncError('ACCOUNT_PROJECTION_UNAVAILABLE')
       return { fence, remote: candidate.previous, epoch: candidate.state.publicationEpoch, heads: refs(candidate.heads), replacement: previous }
-    } finally { try { await disposeWorkspaceSnapshot(snapshot) } finally { await captured.dispose() } }
+    } finally {
+      try { if (snapshot) await disposeWorkspaceSnapshot(snapshot) }
+      finally { if (!transferCapture) await discovery.captured.dispose() }
+    }
   }
-  async function refresh(): Promise<ReviewedAccountData> {
-    const { fence, captured, candidate, validated, snapshot, previous } = await discoverAccount()
+  async function buildReview(discovery: Discovery): Promise<ReviewedAccountData> {
+    const { fence, captured, candidate, validated, previous } = discovery
+    let snapshot: WorkspaceSnapshot | undefined
     let scope: MergeOperationScope | undefined
     try {
+      snapshot = await captureDiscoverySnapshot(discovery)
       scope = createMergeOperationScope(token, signal, () => check(fence))
       const admission = await admitWorkspaceMetadata(snapshot, scope)
       const review: Review = { database, token, fence, captured, candidate, projection: validated, snapshot, previous, scope, admission, pendingSources: new Set(), disposed: false, stale: false }
@@ -319,6 +369,7 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
       return handle
     } catch (error) { scope?.dispose(); if (snapshot) await disposeWorkspaceSnapshot(snapshot); await captured.dispose(); throw error }
   }
+  async function refresh(): Promise<ReviewedAccountData> { return buildReview(await discoverAccount()) }
   async function assertUnchangedReview(handle: ReviewedAccountData): Promise<void> {
     const review = ownedReview(handle)
     const stale = (): never => { review.stale = true; throw new SyncError('REPLACEMENT_REVIEW_REQUIRED') }
