@@ -734,33 +734,45 @@ async function prepareGraph(database: AccountDatabase, token: ProfileToken, owne
     budget.potential(member.metadata.byteLength)
     const accepted = installed?.member(member.id)
     const segments: Segment[] = []
-    let length = 0
-    for await (const bytes of guarded(member.metadata, member.id).open()) {
-      // Installed originals already reserved physical visits during authentication
-      // Only new originals transfer a logical reservation into a staged segment
-      if (!reused) budget.stagedOriginal(member.id, segments.length)
-      if (!bytes.length || bytes.length > WORKSPACE_BACKUP_LIMITS.payload) throw new Error('Account metadata token page limit')
-      length = checked(length, bytes.length, member.metadata.byteLength)
-      const existing = reused?.segments[segments.length]?.content
-      const sha256 = await hashBytes(bytes)
-      let content: CipherRef
-      if (accepted) {
-        const leaf = accepted.segments[segments.length]
-        if (!leaf || leaf.ordinal !== segments.length || leaf.byteLength !== bytes.length || leaf.sha256 !== sha256 || outputNodes.has(refKey(leaf.content))) throw new Error('Installed historical page differs from source')
-        // Transfer the original visit and logical size exactly as staging would. The installed
-        // payload belongs to the local archive and must never enter this owner's install or cleanup set
-        budget.room(1); budget.declare(bytes.length); budget.reserve(leaf.content, 'segment')
-        outputNodes.add(refKey(leaf.content)); content = leaf.content
-      } else content = existing && retainClosure(existing) ? existing : await stageBytes(bytes, [])
-      segments.push({ ordinal: segments.length, byteLength: bytes.length, sha256, content })
-      await sourceCheck()
+    let length = 0, streamDigest: string
+    if (accepted) {
+      if (member.subset.length || accepted.byteLength !== member.metadata.byteLength) throw new Error('Installed historical stream differs from source')
+      // The private mapping proof binds the locally authenticated identity and segment index to
+      // exact installed ciphertext. The guarded pass above already read those original pages
+      // Keep the legacy byte budget for writing and verifying the member even when reusing its index
+      for (const [ordinal, segment] of accepted.segments.entries()) {
+        if (segment.ordinal !== ordinal || !segment.byteLength || segment.byteLength > WORKSPACE_BACKUP_LIMITS.payload || outputNodes.has(refKey(segment.content))) throw new Error('Installed historical page differs from source')
+        budget.consume(segment.byteLength)
+        budget.stagedOriginal(member.id, ordinal)
+        length = checked(length, segment.byteLength, member.metadata.byteLength)
+        // The local archive keeps ownership of the retained payload through native admission and CAS
+        budget.room(1); budget.declare(segment.byteLength); budget.reserve(segment.content, 'segment')
+        outputNodes.add(refKey(segment.content))
+        segments.push(segment)
+        await sourceCheck()
+      }
+      if (length !== member.metadata.byteLength) throw new Error('Installed historical stream differs from source')
+      budget.consume(length)
+      streamDigest = accepted.digest
+    } else {
+      for await (const bytes of guarded(member.metadata, member.id).open()) {
+        // Only new originals transfer a logical reservation into a staged segment
+        if (!reused) budget.stagedOriginal(member.id, segments.length)
+        if (!bytes.length || bytes.length > WORKSPACE_BACKUP_LIMITS.payload) throw new Error('Account metadata token page limit')
+        length = checked(length, bytes.length, member.metadata.byteLength)
+        const existing = reused?.segments[segments.length]?.content
+        const sha256 = await hashBytes(bytes)
+        const content = existing && retainClosure(existing) ? existing : await stageBytes(bytes, [])
+        segments.push({ ordinal: segments.length, byteLength: bytes.length, sha256, content })
+        await sourceCheck()
+      }
+      if (length !== member.metadata.byteLength) throw new Error('Account historical metadata length mismatch')
+      const identity = await historicalMetadataIdentity(guarded(member.metadata, member.id))
+      if (identity.id !== member.id) throw new Error('Account historical metadata identity mismatch')
+      streamDigest = identity.metadataStreamDigest
     }
-    if (length !== member.metadata.byteLength) throw new Error('Account historical metadata length mismatch')
-    const identity = await historicalMetadataIdentity(guarded(member.metadata, member.id))
-    if (identity.id !== member.id) throw new Error('Account historical metadata identity mismatch')
-    if (accepted && (accepted.digest !== identity.metadataStreamDigest || accepted.byteLength !== length || accepted.segments.length !== segments.length || member.subset.length)) throw new Error('Installed historical stream differs from source')
     const pages = await page('evidence-metadata-page', segments, entry => [entry.content])
-    const metadata = await stageJson({ version: 1, kind: 'evidence-metadata-stream', codec: 'backup-json-tokens-v1', digest: identity.metadataStreamDigest, byteLength: length, pages }, [pages])
+    const metadata = await stageJson({ version: 1, kind: 'evidence-metadata-stream', codec: 'backup-json-tokens-v1', digest: streamDigest, byteLength: length, pages }, [pages])
     const blobSubset = await writeSubset()
     written.push({ id: member.id, metadata, blobSubset })
   }

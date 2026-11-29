@@ -98,7 +98,7 @@ it('uses exact installed leaves for both physical passes and validates the origi
   const memberDecodeCount = () => decode.mock.calls.filter(([source]) => originals.some(original => original.bytes.length === source.byteLength)).length
   expect.soft(memberDecodeCount()).toBe(2)
   for (const leaf of leaves) {
-    expect(localReads.filter(id => id === leaf.record.revisionId)).toHaveLength(6)
+    expect(localReads.filter(id => id === leaf.record.revisionId)).toHaveLength(4)
     expect(reads.filter(id => id === leaf.record.revisionId)).toHaveLength(2)
   }
   const mapped = (await readIncrementalAccountEvidence(database, token, root.inheritedEvidence))!
