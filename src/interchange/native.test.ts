@@ -3,8 +3,10 @@ import { zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { requirePlaythrough } from '../domain'
 import { addTestBuild, addTestCharacter, createTestLocalData } from '../domain/test-helpers'
-import { isImmutableCatalogSnapshot, previewNativeBackup } from './native'
+import { immutableCatalogSnapshot, isImmutableCatalogSnapshot, previewNativeBackup } from './native'
 import { CURRENT_CATALOG } from '../catalog/bundled'
+import { checkpointContentDigest } from '../domain/checkpoint-identity'
+import { SYNTHETIC_RETAINED_CATALOG } from '../domain/retained-catalog.test-helpers'
 import { catalogSnapshotKey } from './identity'
 import { defaultBattleCalculation } from '../domain/battle-plan'
 import { defaultCalculation } from '../domain/calculation-plan'
@@ -27,6 +29,22 @@ describe('complete source backup payloads', () => {
       expect(Object.hasOwn(restored, 'userTurnStart')).toBe(userTurnStart !== undefined)
     }
   })
+  it('does not graft inherited in-memory catalog fields onto archive entities', async () => {
+    const { checksum: _checksum, ...base } = SYNTHETIC_RETAINED_CATALOG
+    const content = { ...base, id: 'crystal-project/guide/archive-cache-test' as typeof base.id }
+    const archiveCatalog = { ...content, checksum: `builtin:sha256:${checkpointContentDigest(content)}` }
+    const [entityId, original] = Object.entries(archiveCatalog.entities).find(([, entity]) => !Object.hasOwn(entity, 'rawDescription'))!
+    const inherited = Object.assign(Object.create({ rawDescription: 'Absent from the archive' }), original) as typeof original
+    const inMemory = immutableCatalogSnapshot({
+      ...archiveCatalog,
+      entities: { ...archiveCatalog.entities, [entityId]: inherited },
+    })
+    const bytes = nativeFixture({ storeBundle: true, mutatePayload: payload => { payload.catalogs = [archiveCatalog] } })
+    const preview = await previewNativeBackup(bytes, 'complete.zip')
+    expect(inMemory.entities[entityId]!.rawDescription).toBe('Absent from the archive')
+    expect(preview.proposed.catalogs[0]!.entities[entityId]!.rawDescription).toBeUndefined()
+  })
+
   it('retains deeply immutable admitted catalogs without trusting altered archive contents', async () => {
     // Store the complete bodies so this admission check does not spend its deadline deflating each catalog
     const archive = (catalog: unknown, mutateLocalData?: (data: Record<string, unknown>) => void) => nativeFixture({

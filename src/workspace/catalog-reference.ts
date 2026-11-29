@@ -1,7 +1,7 @@
 import { maxDocumentBytes } from '../account/protocol'
 import { encodeBackupJson } from '../interchange/workspace-backup-json'
 import { immutableCatalogSnapshot } from '../interchange/native'
-import { sourcePayloadValid } from '../domain/source-fulfillment'
+import { prepareSourcePayloadValidation, sourcePayloadValid } from '../domain/source-fulfillment'
 import { parseCatalogSourceId, parseSourceRevision } from '../domain/source-identity'
 import { blobIdentity, verifiedBlob } from './blobs'
 import { decodeWorkspaceDocument } from './document-codec'
@@ -51,7 +51,10 @@ export async function resolveRetainedCatalog(input: unknown, registry: OwnedCata
     || !document.value || typeof document.value !== 'object' || !('kind' in document.value) || document.value.kind !== 'compressed-catalog-snapshot') throw new Error('Retained catalog frame association mismatch')
   // Decode only after the entire exact frame is authenticated; bundle equality cannot hide a bad saved tail
   const snapshot = immutableCatalogSnapshot(decodeCatalogPayload(document.value, reserveExpanded) as import('../domain/types').CatalogSnapshot)
-  if (snapshot.id !== reference.catalogId || snapshot.revisionId !== reference.catalogRevisionId || snapshot.checksum !== reference.checksum || snapshot.schemaVersion !== reference.schemaVersion || !sourcePayloadValid(snapshot)) throw new Error('Retained catalog source mismatch')
+  if (snapshot.id !== reference.catalogId || snapshot.revisionId !== reference.catalogRevisionId || snapshot.checksum !== reference.checksum || snapshot.schemaVersion !== reference.schemaVersion) throw new Error('Retained catalog source mismatch')
+  // The exact immutable source can use Web Crypto after frame authentication; insecure origins retain the synchronous verifier
+  const valid = globalThis.crypto?.subtle ? await prepareSourcePayloadValidation(snapshot, () => {}) : sourcePayloadValid(snapshot)
+  if (!valid) throw new Error('Retained catalog source mismatch')
   await owned.check()
   return Object.freeze({ snapshot, body })
 }

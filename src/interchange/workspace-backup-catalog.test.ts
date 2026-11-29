@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { createHash } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
-import { CURRENT_CATALOG } from '../catalog/bundled'
+import * as packagedCatalogs from '../catalog/bundled'
 import { SYNTHETIC_RETAINED_CATALOG } from '../domain/retained-catalog.test-helpers'
 import { createBlankLocalData } from '../domain/local-data'
 import { privateRecordKey } from '../workspace/documents'
@@ -13,6 +13,7 @@ import { readWorkspaceBackup, exportWorkspaceBackup } from './workspace-backup'
 import { encodeBackupJson } from './workspace-backup-json'
 import { encodeBackupPage } from './workspace-backup-compression'
 
+const { CURRENT_CATALOG } = packagedCatalogs
 const hash = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex')
 const word = (value: number) => { const bytes = Buffer.alloc(4); bytes.writeUInt32LE(value); return bytes }
 async function fixture() {
@@ -64,7 +65,8 @@ it('keeps legacy and compact historical metadata flat with distinct exact identi
   const members = [{ format: 'legacy-v1', id: id(legacy, 1), raw: legacy }, { format: 'compact-v2', id: id(f.raw, 2), raw: f.raw }].sort((a, b) => `${a.format}:${a.id}`.localeCompare(`${b.format}:${b.id}`))
   const raw = { ...f.raw, historicalEvidence: { version: 2, snapshots: members.map(({ format, id }) => ({ format, id })), blobs: [], catalogBodies: [f.body] } }
   const documents = [...members.map(member => metadata(`historical:${member.format}:${member.id}`, member.raw)), await bodyDocument(f)]
-  vi.doMock('../catalog/bundled', async () => ({ ...await vi.importActual<typeof import('../catalog/bundled')>('../catalog/bundled'), BUNDLED_CATALOGS: [] }))
+  // Preserve other real package exports without reinitializing a bundle this reader cannot use
+  vi.doMock('../catalog/bundled', () => ({ ...packagedCatalogs, BUNDLED_CATALOGS: [] }))
   vi.resetModules()
   const reader = await import('./workspace-backup'), snapshots = await import('../workspace/snapshot')
   const opened = await reader.readWorkspaceBackup(archive(raw, documents))

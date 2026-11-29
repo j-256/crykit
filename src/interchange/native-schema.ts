@@ -49,11 +49,13 @@ const timestamp = z.string().max(128).refine(
 )
 const dateOrTimestamp = z.string().max(128).refine(isDomainTimestamp, 'Expected a valid calendar date or ISO 8601 UTC timestamp')
 
+// A complete catalog contains many JSON scalar leaves; avoid creating validation issues for other scalar types at each leaf
+const jsonScalar = z.custom<null | boolean | number | string>(value => value === null
+  || typeof value === 'boolean'
+  || typeof value === 'number' && Number.isFinite(value)
+  || typeof value === 'string' && value.length <= MAX_LONG_TEXT_LENGTH)
 const jsonValue: z.ZodType = z.lazy(() => z.union([
-  z.null(),
-  z.boolean(),
-  finiteNumber,
-  longText,
+  jsonScalar,
   z.array(jsonValue).max(MAX_COLLECTION_LENGTH),
   z.record(z.string().max(MAX_ID_LENGTH), jsonValue),
 ]))

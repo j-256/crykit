@@ -257,9 +257,23 @@ const CRC32_TABLE = Uint32Array.from({ length: BYTE_MASK + 1 }, (_, value) => {
   return value
 })
 
+const CRC32_WORD_BYTES = 4
+const [crcByte1, crcByte2, crcByte3, crcByte4] = (() => {
+  const advance = (table: Uint32Array) => table.map(crc => (crc >>> BITS_PER_BYTE) ^ CRC32_TABLE[crc & BYTE_MASK]!)
+  const second = advance(CRC32_TABLE), third = advance(second)
+  return [CRC32_TABLE, second, third, advance(third)] as const
+})()
+
 function crc32(data: Uint8Array): number {
   let crc = CRC32_INITIAL
-  for (let index = 0; index < data.length; index += 1) crc = (crc >>> BITS_PER_BYTE) ^ CRC32_TABLE[(crc ^ data[index]!) & BYTE_MASK]!
+  let index = 0
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  // Advance four reflected CRC byte steps per word, then verify every remaining byte in order
+  for (; index <= data.length - CRC32_WORD_BYTES; index += CRC32_WORD_BYTES) {
+    const word = crc ^ view.getUint32(index, true)
+    crc = crcByte4[word & BYTE_MASK]! ^ crcByte3[(word >>> 8) & BYTE_MASK]! ^ crcByte2[(word >>> 16) & BYTE_MASK]! ^ crcByte1[word >>> 24]!
+  }
+  for (; index < data.length; index += 1) crc = (crc >>> BITS_PER_BYTE) ^ crcByte1[(crc ^ data[index]!) & BYTE_MASK]!
   return (crc ^ CRC32_INITIAL) >>> 0
 }
 

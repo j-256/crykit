@@ -1,3 +1,4 @@
+import { unpackJson, type PackedJson } from '../catalog/packed-json'
 import { prepareSourcePayloadValidation, sourcePayloadValid } from '../domain/source-fulfillment'
 import { assertPublicSourceContexts, publicSetupAllowsPin, publicCheckpointAllowsRef } from '../domain/public-source-context'
 import { assertRetainedSelections, retainedSelectionRefs } from '../domain/retained-selections'
@@ -52,7 +53,8 @@ const frozenCatalogValues = new WeakSet<object>()
 const immutableExpandedSources = new WeakMap<CatalogSnapshot, { readonly baseline: CatalogSnapshot; readonly compact: CatalogSnapshot }>()
 const immutableLegacyComparisons = new WeakMap<CatalogSnapshot, WeakMap<CatalogSnapshot, boolean>>()
 const NATIVE_CATALOG_CACHE_LIMIT = 16
-const admittedCatalogBodies: WeakRef<CatalogSnapshot>[] = []
+const admittedArchiveCatalogs: { body: WeakRef<CatalogSnapshot>; packed: boolean }[] = []
+const nativeCatalogFields = new Set(Object.keys(NativeCatalogSnapshotSchema.shape))
 
 function freezeCatalogValue(value: unknown): void {
   if (!value || typeof value !== 'object' || frozenCatalogValues.has(value)) return
@@ -66,35 +68,55 @@ function freezeCatalogValue(value: unknown): void {
 function retainSchemaValidatedCatalog(catalog: CatalogSnapshot): CatalogSnapshot {
   freezeCatalogValue(catalog)
   validatedImmutableCatalogs.add(catalog)
-  admittedCatalogBodies.push(new WeakRef(catalog))
-  if (admittedCatalogBodies.length > NATIVE_CATALOG_CACHE_LIMIT) admittedCatalogBodies.shift()
   return catalog
+}
+
+function rememberCatalogBody(catalog: CatalogSnapshot, packed: boolean): void {
+  admittedArchiveCatalogs.push({ body: new WeakRef(catalog), packed })
+  if (admittedArchiveCatalogs.length > NATIVE_CATALOG_CACHE_LIMIT) admittedArchiveCatalogs.shift()
 }
 
 // Both sides are complete JSON values, and the candidate has already passed bounded parsing
 // Compare every key and value without canonicalization copies; IDs and claimed digests never establish equality
-function sameJsonBody(left: unknown, right: unknown): boolean {
+function sameJsonBody(left: unknown, right: unknown, ordered: boolean): boolean {
   if (Object.is(left, right)) return true
-  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false
-  const keys = Object.keys(left)
-  if (keys.length !== Object.keys(right).length) return false
-  return keys.every(key => Object.hasOwn(right, key) && sameJsonBody((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]))
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false
+    for (let index = 0; index < left.length; index++) if (!sameJsonBody(left[index], right[index], ordered)) return false
+    return true
+  }
+  if (Array.isArray(right)) return false
+  const keys = Object.keys(left), otherKeys = Object.keys(right)
+  if (keys.length !== otherKeys.length) return false
+  return keys.every((key, index) => (ordered ? key === otherKeys[index] : Object.hasOwn(right, key))
+    && sameJsonBody((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key], ordered))
 }
 
 function readNativeCatalog(value: unknown): CatalogSnapshot {
   // Weak handles bound lookup work without keeping a closed account's catalog bodies alive
-  // Archive checks precede this reuse, and source integrity and the current planner graph still follow it
-  for (let index = admittedCatalogBodies.length - 1; index >= 0; index--) {
-    const catalog = admittedCatalogBodies[index]!.deref()
-    if (!catalog) { admittedCatalogBodies.splice(index, 1); continue }
-    if (sameJsonBody(value, catalog)) {
-      admittedCatalogBodies.push(...admittedCatalogBodies.splice(index, 1))
+  // Only locally decoded package or bounded archive JSON can seed this cache. In-memory
+  // objects can carry accessors or inherited fields that own-key equality cannot authenticate
+  // Source integrity and the current planner graph still follow reuse
+  const record = isJsonObject(value as JsonValue) ? value as Record<string, unknown> : undefined
+  // Reject unknown envelope fields before walking a complete catalog body
+  const unexpectedField = record && Object.keys(record).find(key => !nativeCatalogFields.has(key))
+  if (unexpectedField !== undefined) schemaError('The native backup catalog has an unsupported shape', { issues: [`${unexpectedField}: Unrecognized catalog field`] })
+  for (let index = admittedArchiveCatalogs.length - 1; index >= 0; index--) {
+    const candidate = admittedArchiveCatalogs[index]!
+    const catalog = candidate.body.deref()
+    if (!catalog) { admittedArchiveCatalogs.splice(index, 1); continue }
+    if (record?.id !== catalog.id || record.revisionId !== catalog.revisionId) continue
+    if (sameJsonBody(record, catalog, candidate.packed)) {
+      admittedArchiveCatalogs.push(...admittedArchiveCatalogs.splice(index, 1))
       return catalog
     }
   }
   const result = NativeCatalogSnapshotSchema.safeParse(value)
   if (!result.success) schemaError('The native backup catalog has an unsupported shape', { issues: result.error.issues.slice(0, 20).map(issue => `${issue.path.join('.')}: ${issue.message}`) })
-  return retainSchemaValidatedCatalog(result.data as unknown as CatalogSnapshot)
+  const catalog = retainSchemaValidatedCatalog(result.data as unknown as CatalogSnapshot)
+  rememberCatalogBody(catalog, false)
+  return catalog
 }
 
 export function immutableCatalogSnapshot(catalog: CatalogSnapshot): CatalogSnapshot {
@@ -103,6 +125,14 @@ export function immutableCatalogSnapshot(catalog: CatalogSnapshot): CatalogSnaps
   if (validatedImmutableCatalogs.has(catalog)) return catalog
   if (!NativeCatalogSnapshotSchema.safeParse(catalog).success) schemaError('A transformed catalog has an unsupported shape')
   return retainSchemaValidatedCatalog(catalog)
+}
+
+export function immutablePackedCatalogSnapshot(packed: PackedJson): CatalogSnapshot {
+  // Decode here so no caller can register objects with accessors or inherited fields as package JSON
+  // Exact ordered equality preserves the package's arbitrary maps and the archive's member order
+  const catalog = immutableCatalogSnapshot(unpackJson<CatalogSnapshot>(packed))
+  rememberCatalogBody(catalog, true)
+  return catalog
 }
 
 // Expansion only selects or combines records from these exact schema-admitted immutable sources
