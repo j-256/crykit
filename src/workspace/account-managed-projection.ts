@@ -50,7 +50,7 @@ export async function prepareManagedAccountProjection(database: AccountDatabase,
         await assertAccountInheritedEvidenceOwner(inherited, database, token)
         if (!guestPlannerValuesEqual(inherited.root, native.opened.inheritedEvidence)) throw new Error('The account projection evidence root changed')
         snapshot = ownWorkspaceSnapshot({ dataGeneration: LAUNCH_DATA_GENERATION, version: 1, snapshotId: accountLocalId(), capturedAt: native.opened.state.planner.localData.updatedAt, revisionVector: { projection: JSON.stringify(native.head) }, state: native.opened.state }, { check, dispose: async () => {} })
-        snapshot = await joinWorkspaceSnapshotEvidence(snapshot, await accountInheritedSources(inherited), { signal: profileSignal(token) })
+        snapshot = await joinWorkspaceSnapshotEvidence(snapshot, await accountInheritedSources(inherited), { signal: profileSignal(token), captureValidatedHistoricalMembers: true })
         const evidence = await guestEvidenceFromSnapshot(snapshot, emptyPlannerEvidence())
         evidenceRef = await prepareLocalEvidence(store.adapter, operationId, evidence, { preserveCompactAccountEvidence: true })
       }

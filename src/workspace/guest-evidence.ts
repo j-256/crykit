@@ -10,7 +10,7 @@ import { NativeLocalDataSchema } from '../interchange/native-schema'
 import { PlannerJournalSchema } from './planner-journal'
 import { blobIdentity, BLOB_CHUNK_BYTES, hashBlob, memoryBlob } from './blobs'
 import { INDEX_PAGE_BYTES, INDEX_PAGE_ENTRIES } from './directory'
-import { attachBackupBodies, capturedBackupEvidence, compareBackupRefs, equalMetadataStreams, historicalMetadataIdentity, metadataSource, readBackupMetadata, type InheritedSnapshotSources, type SnapshotMetadataV1 } from '../interchange/workspace-backup-evidence'
+import { attachBackupBodies, capturedBackupEvidence, compareBackupRefs, equalMetadataStreams, historicalMetadataIdentity, metadataSource, readBackupMetadata, readJoinedHistoricalMembers, type InheritedSnapshotSources, type SnapshotMetadataV1 } from '../interchange/workspace-backup-evidence'
 import { WORKSPACE_BACKUP_LIMITS } from '../interchange/workspace-backup-schema'
 import { inheritedSnapshotSetDigest } from '../interchange/identity'
 import { assertOwnedWorkspaceSnapshot, openHistoricalSnapshot, disposeWorkspaceSnapshot, validateWorkspaceSnapshot, validateWorkspaceSnapshotV1, snapshotMetadata, projectWorkspaceSnapshotV1, type WorkspaceSnapshot, type WorkspaceSnapshotV2, type WorkspaceSnapshotV3 } from './snapshot'
@@ -415,16 +415,22 @@ export async function guestEvidenceFromSnapshot(snapshot: WorkspaceSnapshotV2 | 
   GuestPlannerEvidenceSchema.parse(planner)
   const compact = snapshot.version === 3
   const original = capturedBackupEvidence(snapshot), catalogKeys = new Set<string>(), members: InheritedSnapshotSources['members'][number][] = [], keys = new Set<string>()
-  for (const { id } of snapshot.historicalEvidence?.snapshots ?? []) {
+  const addMember = (member: Omit<InheritedSnapshotSources['members'][number], 'metadata'>) => {
+    const { id, subset, catalogSubset = [] } = member, metadata = original.historical.get(id)
+    if (!metadata) throw new Error('Missing inherited metadata')
+    for (const ref of subset) keys.add(blobIdentity(ref))
+    for (const ref of catalogSubset) catalogKeys.add(blobIdentity(ref))
+    members.push({ id, metadata, subset, ...(compact ? { format: member.format ?? 'legacy-v1', catalogSubset } : {}) })
+  }
+  const admitted = await readJoinedHistoricalMembers(snapshot)
+  if (admitted) {
+    // The join verified the complete members in its own append-only encrypted staging
+    // The writer still reads the exact owned streams; independent history opens revalidate
+    for (const member of admitted) addMember(member)
+  } else for (const { id } of snapshot.historicalEvidence?.snapshots ?? []) {
     const child = await openHistoricalSnapshot(snapshot, id)
     try {
-      const metadata = original.historical.get(id)
-      if (!metadata) throw new Error('Missing inherited metadata')
-      const subset = child.state.blobs.map(blob => blob.ref)
-      for (const ref of subset) keys.add(blobIdentity(ref))
-      const catalogSubset = child.version === 3 ? child.catalogBodies : []
-      for (const ref of catalogSubset) catalogKeys.add(blobIdentity(ref))
-      members.push({ id, metadata, subset, ...(compact ? { format: child.version === 3 ? 'compact-v2' : 'legacy-v1', catalogSubset } : {}) })
+      addMember({ id, subset: child.state.blobs.map(blob => blob.ref), ...(child.version === 3 ? { format: 'compact-v2', catalogSubset: child.catalogBodies } : {}) })
     } finally { await disposeWorkspaceSnapshot(child) }
   }
   const bodies = original.blobs.filter(blob => keys.has(blobIdentity(blob.ref)))

@@ -9,6 +9,8 @@ import { exportWorkspaceBackup, readWorkspaceBackup } from './workspace-backup'
 import * as snapshots from '../workspace/snapshot'
 import { disposeWorkspaceSnapshot, snapshotMetadata, validateWorkspaceSnapshot, type WorkspaceSnapshot, type WorkspaceSnapshotV1 } from '../workspace/snapshot'
 import { memoryBlob, readBlob } from '../workspace/blobs'
+import { historicalEvidenceId, joinWorkspaceSnapshotEvidence, metadataSource, readJoinedHistoricalMembers } from './workspace-backup-evidence'
+import { emptyPlannerEvidence, guestEvidenceFromSnapshot, guestEvidenceSources } from '../workspace/guest-evidence'
 
 async function collect(stream: AsyncIterable<Uint8Array>) {
   const parts: Uint8Array[] = []
@@ -49,6 +51,47 @@ it('batches encrypted writes while staging complete inherited sources', async ()
     try { expect(snapshotMetadata(historical)).toEqual(snapshotMetadata(current)) }
     finally { await disposeWorkspaceSnapshot(historical) }
   } finally { if (inherited) await disposeWorkspaceSnapshot(inherited); vi.restoreAllMocks() }
+})
+
+it('uses only the ordered historical refs from the exact live opted-in join', async () => {
+  const raw = await original(), subset = raw.state.blobs.map(body => body.ref)
+  let retired = false
+  const ownCurrent = () => snapshots.ownWorkspaceSnapshot(raw, {
+    async check() { if (retired) throw new Error('Joined source owner retired') },
+    async dispose() {},
+  })
+  const members = await Promise.all(['historical-z', 'historical-a'].map(async snapshotId => {
+    const metadata = metadataSource(snapshotMetadata({ ...raw, snapshotId }))
+    return { id: await historicalEvidenceId(metadata), metadata, subset }
+  }))
+  const inherited = { members, bodies: raw.state.blobs }
+  const joined = await joinWorkspaceSnapshotEvidence(ownCurrent(), inherited, { captureValidatedHistoricalMembers: true })
+  const ordinary = await joinWorkspaceSnapshotEvidence(ownCurrent(), inherited)
+  const planner = emptyPlannerEvidence()
+  const reopen = vi.spyOn(snapshots, 'openHistoricalSnapshot')
+  try {
+    const expected = members.map(({ id, subset }) => ({ id, subset })).sort((a, b) => a.id.localeCompare(b.id))
+    expect(await readJoinedHistoricalMembers(joined)).toEqual(expected)
+    expect(await readJoinedHistoricalMembers({ ...joined })).toBeUndefined()
+    await expect(guestEvidenceFromSnapshot({ ...joined }, planner)).rejects.toThrow('A registered owned workspace snapshot is required')
+    expect(await readJoinedHistoricalMembers(ordinary)).toBeUndefined()
+    const admitted = await guestEvidenceFromSnapshot(joined, planner)
+    expect(reopen).not.toHaveBeenCalled()
+    const reopened = await guestEvidenceFromSnapshot(ordinary, planner)
+    expect(reopen).toHaveBeenCalledTimes(members.length)
+    expect(admitted.setDigest).toBe(reopened.setDigest)
+    for (const evidence of [admitted, reopened]) {
+      expect(guestEvidenceSources(evidence).members.map(({ id, subset }) => ({ id, subset }))).toEqual(expected)
+    }
+    retired = true
+    await expect(readJoinedHistoricalMembers(joined)).rejects.toThrow('Joined source owner retired')
+    await expect(guestEvidenceFromSnapshot(joined, planner)).rejects.toThrow('Joined source owner retired')
+    await expect(admitted.check()).rejects.toThrow('Joined source owner retired')
+  } finally {
+    reopen.mockRestore()
+    await disposeWorkspaceSnapshot(joined)
+    await disposeWorkspaceSnapshot(ordinary)
+  }
 })
 
 it('captures and preserves the launch guest and account metadata boundary', async () => {
