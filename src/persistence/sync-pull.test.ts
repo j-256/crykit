@@ -510,6 +510,31 @@ it('overlaps independent discovery windows without reordering staged revisions',
   expect(budget).toEqual({ metadataRemaining: 12, remaining: 8 })
 })
 
+it('retains fetched sibling parts across a window needed by an earlier descendant', async () => {
+  const { ensureRemoteClosure } = await import('../account/sync/pull')
+  const { stagePublicationJson } = await import('../account/sync/publication')
+  const { cipherRef } = await import('../workspace/account-cache')
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  database = new AccountDatabase(token.accountId)
+  const child = await stagePublicationJson(database, token, { child: true }, [])
+  const parent = await stagePublicationJson(database, token, { parent: true }, [cipherRef(child)])
+  const sibling = await stagePublicationJson(database, token, { sibling: true }, [])
+  const records = [parent, child, sibling]
+  const bodies = await database.stagedCipherChunks.bulkGet(records.map(record => [record.payloadId, 0]))
+  await database.encryptedRevisions.bulkDelete(records.map(record => record.revisionId))
+  const entry = (index: number) => [records[index].revisionId, { descriptor: records[index].descriptor, chunks: new Map([[0, bodies[index]!.bytes]]) }] as const
+  const revisionWindow = vi.fn(async (): Promise<ReadonlyMap<string, import('../account/sync/decode-revision-window').RevisionWindowEntry>> => {
+    throw new Error('A retained sibling window was fetched a second time')
+  })
+    .mockResolvedValueOnce(new Map([entry(0), entry(2)])).mockResolvedValueOnce(new Map([entry(1)]))
+  const client = { revisionWindow } as unknown as SyncClient
+  const budget = { metadataRemaining: 8, remaining: 5 }
+  await expect(ensureRemoteClosure(database, token, client, [cipherRef(sibling), cipherRef(parent)], budget)).resolves.toBe(true)
+  expect(revisionWindow).toHaveBeenCalledTimes(2)
+  expect(budget).toEqual({ metadataRemaining: 5, remaining: 2 })
+  expect((await database.encryptedRevisions.bulkGet(records.map(record => record.revisionId))).every(Boolean)).toBe(true)
+})
+
 it('canonicalMaximumDescriptorWindowBoundsRowsBytesAndKeyRequestsWithoutLoadingCiphertext', async () => {
   const { IDBObjectStore } = await import('fake-indexeddb')
   const { ensureRemoteClosure } = await import('../account/sync/pull')

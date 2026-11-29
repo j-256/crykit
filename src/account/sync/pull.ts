@@ -48,6 +48,7 @@ const DISCOVERY_LOOKAHEAD_ROOTS = DISCOVERY_WINDOW_ROOTS * 2
 const MIN_PARALLEL_DISCOVERY_CHUNKS = DISCOVERY_LOOKAHEAD_ROOTS + DISCOVERY_WINDOW_ROOTS
 const SPECULATIVE_DISCOVERY_TIMEOUT_MS = 1_000
 const INITIAL_SMALL_PARTS = 32
+const RETAINED_DISCOVERY_WINDOWS = 4
 // A useful exact window must amortize its extra query and response validation
 const MIN_EXACT_WINDOW_PARTS = 3
 type ClosureVisit = { readonly ref: CipherRef; readonly payload: boolean }
@@ -149,8 +150,13 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
   // An initial scan can consume additional bounded small parts without expanding individual large reads
   let smallParts = initial ? INITIAL_SMALL_PARTS : 0
   const windowParts = (ordinary: number) => Math.min(smallParts + ordinary, maxRevisionWindowChunks)
-  let discovered: ReadonlyMap<string, RevisionWindowEntry> = new Map()
-  let ahead: ReadonlyMap<string, RevisionWindowEntry> | null = null
+  const discovered: ReadonlyMap<string, RevisionWindowEntry>[] = []
+  const retainDiscovery = (primary: ReadonlyMap<string, RevisionWindowEntry> | null, secondary?: ReadonlyMap<string, RevisionWindowEntry> | null) => {
+    // Descendant discovery can run before an already-delivered sibling. Keep a bounded overlapping prefix
+    if (secondary) discovered.unshift(secondary)
+    if (primary) discovered.unshift(primary)
+    if (discovered.length > RETAINED_DISCOVERY_WINDOWS) discovered.length = RETAINED_DISCOVERY_WINDOWS
+  }
   let exact: ReadonlyMap<string, RevisionWindowEntry> = new Map()
   const accountForWindow = (request: RevisionWindowRequest, batch: ReadonlyMap<string, RevisionWindowEntry> | null) => {
     assertActiveProfile(token)
@@ -167,7 +173,7 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
     const batch = accountForWindow(request, await client.revisionWindow(request))
     if (!batch) return
     if (request.kind === 'exact') exact = batch
-    else { discovered = batch; ahead = null }
+    else retainDiscovery(batch)
   }
   const readParallelDiscovery = async (request: RevisionWindowRequest) => {
     const laterChunks = Math.floor(request.chunks / 3), laterDescriptors = Math.floor(request.descriptors / 3)
@@ -179,13 +185,17 @@ function closureReader(database: AccountDatabase, token: ProfileToken, client: S
     if (current.status === 'rejected') throw current.reason
     const primary = accountForWindow(first, current.value)
     const lookahead = speculative.status === 'fulfilled' ? accountForWindow(later, speculative.value) : null
-    if (primary) { discovered = primary; ahead = lookahead }
-    else if (lookahead) ahead = lookahead
+    retainDiscovery(primary, lookahead)
   }
-  const discoveryEntry = (revisionId: string) => discovered.get(revisionId) ?? ahead?.get(revisionId)
+  const discoveryEntry = (revisionId: string) => {
+    for (const batch of discovered) {
+      const entry = batch.get(revisionId)
+      if (entry) return entry
+    }
+  }
   const prefetchedPart = (record: CipherRecord, chunk: RevisionDescriptor['chunks'][number]) => {
-    for (const batch of [exact, discovered, ahead]) {
-      const entry = batch?.get(record.revisionId)
+    for (const batch of [exact, ...discovered]) {
+      const entry = batch.get(record.revisionId)
       if (entry?.descriptor.documentId === record.descriptor.documentId && entry.descriptor.chunks[chunk.index]?.cipherDigest === chunk.cipherDigest) {
         const part = entry.chunks.get(chunk.index)
         if (part) return part
