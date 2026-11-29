@@ -58,7 +58,6 @@ it.each(['absent', 'untouched'] as const)('opens %s local data only after remote
   const fixture = await setup(workspace(createBlankLocalData({ now })))
   if (kind === 'absent') fixture.options.captureGuest = async () => undefined
   const capture = vi.spyOn(await import('../workspace/account-snapshot'), 'captureAccountSnapshot')
-  const admit = vi.spyOn(await import('../workspace/snapshot-admission'), 'admitWorkspaceMetadata')
   const { openAccountJson } = await import('../workspace/account-cache')
   const controller = fixture.create(), { db, token } = fixture.device
   await controller.begin(token)
@@ -71,9 +70,7 @@ it.each(['absent', 'untouched'] as const)('opens %s local data only after remote
   const row = (await db.syncState.get(reconciliation.SIGNIN_DECISION_KEY))!
   expect(await openAccountJson(db, token, row.ref, reconciliation.SigninDecisionSchema)).toMatchObject({ action: 'account', status: 'complete' })
   expect((await db.encryptedRevisions.get(row.ref.revisionId))?.descriptor.dependencies).toEqual([(await db.profileMeta.get('active'))!.head])
-  expect(capture).toHaveBeenCalled()
-  const accountSnapshot = await capture.mock.results.at(-1)!.value
-  expect(admit.mock.calls.some(([snapshot]) => snapshot === accountSnapshot)).toBe(false)
+  expect(capture).not.toHaveBeenCalled()
   await controller.dispose()
   capture.mockClear()
   await fixture.create().begin(token)
@@ -82,7 +79,7 @@ it.each(['absent', 'untouched'] as const)('opens %s local data only after remote
   expect(capture).not.toHaveBeenCalled()
 })
 
-it.each(['projection', 'remote', 'fence', 'reviewed-replacement', 'publication', 'guest-copy:pending', 'outbox', 'decision'] as const)('refuses an automatic receipt if %s changes during receipt staging', async change => {
+it.each(['projection', 'remote', 'scan', 'fence', 'reviewed-replacement', 'publication', 'guest-copy:pending', 'outbox', 'decision'] as const)('refuses an automatic receipt if %s changes during receipt staging', async change => {
   const fixture = await setup()
   fixture.options.captureGuest = async () => undefined
   const receipts = await import('./account-activation-attachments')
@@ -91,7 +88,7 @@ it.each(['projection', 'remote', 'fence', 'reviewed-replacement', 'publication',
     const attachment = await prepare(...args)
     const { db } = fixture.device
     const fence = (await db.profileMeta.get('active'))!
-    if (change === 'projection' || change === 'remote') await db.syncState.delete(change)
+    if (change === 'projection' || change === 'remote' || change === 'scan') await db.syncState.delete(change)
     else if (change === 'fence') await db.profileMeta.put({ ...fence, headRevision: fence.headRevision + 1 })
     else if (change === 'outbox') await db.outbox.add({ id: 'concurrent-intent', ref: fence.head, status: 'unmapped-local' })
     else await db.syncState.put({ id: change === 'decision' ? reconciliation.SIGNIN_DECISION_KEY : change, ref: fence.head })
@@ -104,6 +101,123 @@ it.each(['projection', 'remote', 'fence', 'reviewed-replacement', 'publication',
   const row = await fixture.device.db.syncState.get(reconciliation.SIGNIN_DECISION_KEY)
   if (change === 'decision') expect(row?.ref).toEqual((await fixture.device.db.profileMeta.get('active'))!.head)
   else expect(row).toBeUndefined()
+})
+
+it.each(['live', 'missing proof', 'corrupt ciphertext', 'missing ciphertext'] as const)('requires the exact retained archive for automatic selection: %s', async condition => {
+  const fixture = await setup(), first = fixture.create()
+  await first.begin(fixture.device.token)
+  await first.choose('merge')
+  await first.confirm()
+  expect(first.getSnapshot().phase).toBe('complete')
+  await first.dispose()
+  const sender = await service!.device(0)
+  expect((await sender.settle()).state).toBe('synced')
+  expect((await sender.native()).inheritedEvidence).toBeDefined()
+  const receiver = await service!.device(1)
+  fixture.options.captureGuest = async () => undefined
+  fixture.options.run = async (token, signal) => { await prepareManagedSync(receiver.db, token); return runSyncIteration(token, signal) }
+  const capture = vi.spyOn(await import('../workspace/account-snapshot'), 'captureAccountSnapshot')
+  if (condition === 'missing proof') {
+    const accountCapture = await import('../workspace/account-sync-capture'), reviewCapture = accountCapture.captureAccountReviewWorkspace
+    vi.spyOn(accountCapture, 'captureAccountReviewWorkspace').mockImplementationOnce(async (...args) => ({
+      ...await reviewCapture(...args), validatedEvidence: undefined,
+    }))
+  }
+  if (condition === 'corrupt ciphertext' || condition === 'missing ciphertext') {
+    const receipts = await import('./account-activation-attachments'), prepare = receipts.prepareAccountReceiptAttachment
+    const { readIncrementalMappedRoot } = await import('../workspace/account-local-mapping')
+    const { openAccountJson } = await import('../workspace/account-cache')
+    const { AccountWorkspaceRootV2Schema } = await import('../workspace/account-graph')
+    vi.spyOn(receipts, 'prepareAccountReceiptAttachment').mockImplementationOnce(async (...args) => {
+      const attachment = await prepare(...args)
+      const { db, token } = receiver, fence = (await db.profileMeta.get('active'))!
+      const mapped = (await readIncrementalMappedRoot(db, token, fence))!
+      const { inheritedEvidence } = await openAccountJson(db, token, mapped, AccountWorkspaceRootV2Schema)
+      const record = (await db.encryptedRevisions.get(inheritedEvidence.revisionId))!
+      const key = [record.payloadId, 0] as const
+      const chunk = (await db.stagedCipherChunks.get([...key]))!
+      if (condition === 'missing ciphertext') await db.stagedCipherChunks.delete([...key])
+      else { chunk.bytes[0] ^= 1; await db.stagedCipherChunks.put(chunk) }
+      return attachment
+    })
+  }
+  const controller = fixture.create()
+  await controller.begin(receiver.token)
+  if (condition === 'live' || condition === 'missing proof') {
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'complete', fresh: false })
+    expect(await receiver.db.syncState.get(reconciliation.SIGNIN_DECISION_KEY)).toBeDefined()
+    expect(fixture.opens).toBe(2)
+  } else {
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'failed', reason: 'preparation-failed' })
+    expect(await receiver.db.syncState.get(reconciliation.SIGNIN_DECISION_KEY)).toBeUndefined()
+    expect(fixture.opens).toBe(1)
+  }
+  if (condition === 'missing proof') expect(capture).toHaveBeenCalledOnce()
+  else expect(capture).not.toHaveBeenCalled()
+})
+
+it('opens the unchanged installed account and preserves unresolved file conflicts', async () => {
+  const { editorClosureFixture } = await import('../workspace/test-helpers')
+  const editor = await editorClosureFixture()
+  const fixture = await setup(undefined, { ...editor.state, editorDocuments: [editor.file] })
+  let first = fixture.device
+  expect((await first.settle()).state).toBe('synced')
+  let second = await service!.device(1)
+  expect((await second.settle()).state).toBe('synced')
+  const edit = async (device: typeof first, filename: string) => {
+    const repository = await device.open(), state = await repository.readWorkspace()
+    await repository.commitWorkspace({ ...state, editorDocuments: [{ ...state.editorDocuments[0], revision: 1, filename }] }, state.planner.localData.revision)
+  }
+  await edit(second, 'Second device.json')
+  first = await service!.device(0)
+  await edit(first, 'First device.json')
+  expect((await first.settle()).state).toBe('synced')
+  second = await service!.device(1)
+  expect((await second.settle()).state).toBe('conflict')
+  const receiver = await service!.device(2), runStates: string[] = []
+  fixture.options.captureGuest = async () => undefined
+  fixture.options.run = async (token, signal) => {
+    await prepareManagedSync(receiver.db, token)
+    const outcome = await runSyncIteration(token, signal)
+    runStates.push(outcome.state)
+    return outcome
+  }
+  const capture = vi.spyOn(await import('../workspace/account-snapshot'), 'captureAccountSnapshot')
+  const controller = fixture.create()
+  await controller.begin(receiver.token)
+  expect(runStates.at(-1)).toBe('conflict')
+  expect(controller.getSnapshot()).toMatchObject({ phase: 'complete', fresh: false })
+  expect(capture).not.toHaveBeenCalled()
+  expect(fixture.opens).toBe(1)
+  expect((await (await receiver.open()).readWorkspace()).conflicts).toMatchObject([{ disposition: { kind: 'unresolved' } }])
+})
+
+it.each(['staging', 'commit'] as const)('refuses automatic opening when the same session identity rotates during receipt %s', async phase => {
+  const fixture = await setup()
+  fixture.options.captureGuest = async () => undefined
+  const { setProfileSession, withProfileSession } = await import('../account/profile')
+  const { token, db } = fixture.device
+  const session = await withProfileSession(token, async ({ key: _key, ...session }) => session)
+  const receipts = await import('./account-activation-attachments')
+  if (phase === 'staging') {
+    const prepare = receipts.prepareAccountReceiptAttachment
+    vi.spyOn(receipts, 'prepareAccountReceiptAttachment').mockImplementationOnce(async (...args) => {
+      const attachment = await prepare(...args)
+      setProfileSession(token, session)
+      return attachment
+    })
+  } else {
+    const commit = receipts.commitAccountReceipt
+    vi.spyOn(receipts, 'commitAccountReceipt').mockImplementationOnce(async (...args) => {
+      await commit(...args)
+      setProfileSession(token, session)
+    })
+  }
+  const controller = fixture.create()
+  await controller.begin(token)
+  expect(controller.getSnapshot()).toMatchObject({ phase: 'failed', reason: 'signin-required' })
+  expect(fixture.opens).toBe(0)
+  expect(await db.syncState.get(reconciliation.SIGNIN_DECISION_KEY)).toBeUndefined()
 })
 
 it('refuses an automatic receipt after a known empty guest capture loses its source', async () => {

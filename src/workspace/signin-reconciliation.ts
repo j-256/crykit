@@ -5,7 +5,7 @@ import { prewarmSigninMergeWorker } from './signin-merge-prewarm'
 import { mapIncrementalAccountBaseline } from './account-local-mapping-client'
 import { createMergeOperationScope, type MergeOperationScope } from './snapshot-admission'
 import { beginSigninMergeDiagnostics, type SigninMergeStage } from './signin-merge-diagnostics'
-import { assertActiveProfile, onProfileSessionChange, profileAccess, profileSignal, type ProfileToken } from '../account/profile'
+import { assertActiveProfile, ProfileSessionChangedError, onProfileSessionChange, profileAccess, profileSignal, type ProfileToken } from '../account/profile'
 import { OpaqueIdSchema } from '../account/protocol'
 import { attachSyncScheduler, drainSyncSchedulers, subscribeSync, type Runner, type SyncSchedulerOwner, type SyncState } from '../account/sync/scheduler'
 import { readRemoteHeads, RemoteStateSchema } from '../account/sync/pull'
@@ -130,6 +130,8 @@ export interface SigninReconciliationOptions {
   readonly admittedOffline?: boolean
 }
 
+interface SessionAutomaticSelection extends AutomaticAccountSelection { readonly sessionVersion: number }
+
 export function createSigninReconciliation(options: SigninReconciliationOptions) {
   let diagnostics: ReturnType<typeof beginSigninMergeDiagnostics>
   let diagnosticStarted = 0
@@ -155,6 +157,7 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
   let lifetime = new AbortController()
   let operationId: string | undefined
   let unsubscribeSession: (() => void) | undefined
+  let sessionVersion = 0
   const online = () => { void reconnect() }
   const check = () => { if (disposed || cancelling) throw new Error('SIGNIN_CANCELLED'); lifetime.signal.throwIfAborted(); assertActiveProfile(token) }
   const publish = (change: Partial<SigninReconciliationState>) => {
@@ -192,7 +195,7 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
   }
   function safeReason(error: unknown) {
     const code = error instanceof Error ? error.message : ''
-    const known: Record<string, string> = { QUOTA_EXCEEDED: 'quota', LOCAL_REVISION_CONFLICT: 'review-stale', HEAD_CONFLICT: 'review-stale', REPLACEMENT_REVIEW_REQUIRED: 'replacement-review-required', IDEMPOTENCY_MISMATCH: 'source-changed', SIGNIN_SOURCE_CHANGED: 'source-changed', SIGNIN_RECEIPT_MISMATCH: 'receipt-mismatch', SIGNIN_OFFLINE: 'offline', ONLINE_ACCESS_DISCONNECTED: 'signin-required', AUTH_REQUIRED: 'signin-required', CSRF_FAILED: 'signin-required', SIGNIN_CANCELLED: 'cancelled', SIGNIN_MERGE_RESOURCE_LIMIT: 'resource-limit', SIGNIN_COORDINATION_UNAVAILABLE: 'coordination-unavailable', PROFILE_CHANGED: 'profile-changed', ACCOUNT_PROJECTION_UNAVAILABLE: 'account-unavailable' }
+    const known: Record<string, string> = { QUOTA_EXCEEDED: 'quota', LOCAL_REVISION_CONFLICT: 'review-stale', HEAD_CONFLICT: 'review-stale', REPLACEMENT_REVIEW_REQUIRED: 'replacement-review-required', IDEMPOTENCY_MISMATCH: 'source-changed', SIGNIN_SOURCE_CHANGED: 'source-changed', SIGNIN_RECEIPT_MISMATCH: 'receipt-mismatch', SIGNIN_OFFLINE: 'offline', ONLINE_ACCESS_DISCONNECTED: 'signin-required', AUTH_REQUIRED: 'signin-required', PROFILE_SESSION_CHANGED: 'signin-required', CSRF_FAILED: 'signin-required', SIGNIN_CANCELLED: 'cancelled', SIGNIN_MERGE_RESOURCE_LIMIT: 'resource-limit', SIGNIN_COORDINATION_UNAVAILABLE: 'coordination-unavailable', PROFILE_CHANGED: 'profile-changed', ACCOUNT_PROJECTION_UNAVAILABLE: 'account-unavailable' }
     if (['A pending copy must be resumed by its saved operation ID or kept before starting a new sign-in merge', 'The saved sign-in copy is unavailable', 'The saved sign-in copy identity is unsupported'].includes(code)) return 'saved-copy-review-required'
     return known[code] ?? (state.phase === 'opening' ? 'opening-failed' : 'preparation-failed')
   }
@@ -206,29 +209,38 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
     active = pending
     return pending
   }
-  async function commitAutomaticReceipt(selection: AutomaticAccountSelection, attachment: AccountActivationAttachment) {
+  function checkSession(expected: number) {
+    if (sessionVersion !== expected) throw new ProfileSessionChangedError()
+  }
+  async function commitAutomaticReceipt(selection: SessionAutomaticSelection, attachment: AccountActivationAttachment) {
     const db = database!
     // The projection and replacement can change without moving the workspace fence
     // Enclose their comparisons and the existing encrypted receipt CAS in one transaction
     const signal = AbortSignal.any([lifetime.signal, profileSignal(token)])
     let pending: import('dexie').Transaction | undefined
-    const abort = () => pending?.abort()
+    const abort = () => { if (pending?.active) pending.abort() }
+    const stopSession = onProfileSessionChange(token, abort)
     signal.addEventListener('abort', abort, { once: true })
     try {
       await db.transaction('rw', db.tables, async transaction => {
         pending = transaction
-        check()
+        check(); checkSession(selection.sessionVersion)
         const [remote, projection, replacement, pendingCopy, publication] = await db.syncState.bulkGet(['remote', 'projection', REVIEWED_REPLACEMENT_KEY, PENDING_COPY, 'publication'])
         if (!jsonEqual(remote, selection.remote) || !jsonEqual(projection?.ref, selection.remote.ref)
           || !jsonEqual(replacement, selection.replacement?.row) || pendingCopy || publication || await db.outbox.count()) throw new Error('LOCAL_REVISION_CONFLICT')
-        check()
+        if (selection.unchanged) {
+          if (!jsonEqual(await db.syncState.get('scan'), selection.unchanged.scan)) throw new Error('LOCAL_REVISION_CONFLICT')
+          await selection.unchanged.recheckEvidenceInTransaction()
+        }
+        check(); checkSession(selection.sessionVersion)
         if (profileAccess(token) !== 'connected' || typeof navigator !== 'undefined' && !navigator.onLine) throw new Error('SIGNIN_OFFLINE')
         await commitAccountReceipt(db, token, attachment)
-        check()
+        check(); checkSession(selection.sessionVersion)
       })
-    } finally { signal.removeEventListener('abort', abort) }
+    } catch (error) { checkSession(selection.sessionVersion); throw error }
+    finally { signal.removeEventListener('abort', abort); stopSession() }
   }
-  async function remember(value: SigninDecision, cancellation = false, automatic?: AutomaticAccountSelection) {
+  async function remember(value: SigninDecision, cancellation = false, automatic?: SessionAutomaticSelection) {
     if (cancellation) assertActiveProfile(token); else check()
     const expected = automatic?.fence ?? await database!.profileMeta.get('active')
     if (!expected) throw new Error('ACCOUNT_PROJECTION_UNAVAILABLE')
@@ -283,7 +295,8 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
     check()
     await selectedProjection()
     if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error('SIGNIN_OFFLINE')
-    const retainedPreparation = await database!.syncState.get('guest-copy:pending') || saved?.value.status === 'preparing'
+    const retainedPreparation = await database!.syncState.get(PENDING_COPY) || saved?.value.status === 'preparing'
+    const preparingSession = sessionVersion
     let settled: SyncState | undefined
     if (!retainedPreparation) {
       preparationStage('syncing-account')
@@ -310,18 +323,22 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
     preparationStage('checking-account')
     await releaseReview()
     const knownNoChoice = state.source === 'absent' || !!source && !!identity && state.source === 'available' && state.local?.meaningful === false
-    if (settled === 'synced' && !recoveryEntry && knownNoChoice && !saved?.value.cleanupPending
-      && state.replacement?.state !== 'paused' && profileAccess(token) === 'connected') {
-      const automatic = await service().automaticAccountSelection()
-      check()
-      if (automatic) {
-        const selected = await selectedProjection()
-        if (!selected || !jsonEqual(selected.ref, automatic.remote.ref) || selected.epoch !== automatic.epoch || !jsonEqual(selected.heads, automatic.heads)) throw new Error('HEAD_CONFLICT')
-        publish({ account: undefined, replacement: automatic.replacement?.value })
-        return automatic
+    if ((settled === 'synced' || settled === 'conflict') && !recoveryEntry && knownNoChoice && !saved?.value.cleanupPending
+      && (state.replacement === undefined || state.replacement.state === 'accepted' || state.replacement.state === 'selected-latest') && profileAccess(token) === 'connected') {
+      checkSession(preparingSession)
+      const choice = await service().automaticAccountSelection(settled)
+      if ('snapshot' in choice) review = choice
+      else {
+        try {
+          check(); checkSession(preparingSession)
+          const selected = await selectedProjection()
+          if (!selected || !jsonEqual(selected.ref, choice.remote.ref) || selected.epoch !== choice.epoch || !jsonEqual(selected.heads, choice.heads)) throw new Error('HEAD_CONFLICT')
+          publish({ account: undefined, replacement: choice.replacement?.value })
+          return { ...choice, sessionVersion: preparingSession }
+        } catch (error) { await choice.unchanged?.dispose(); throw error }
       }
     }
-    review = await service().refresh(); check()
+    review ??= await service().refresh(); check()
     const replacement = await service().status()
     if (replacement?.state !== 'paused') await requireSelectedReview(review)
     publish({ fresh: true, account: summarize(review.snapshot.state), replacement })
@@ -382,7 +399,7 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
       && saved?.value.status !== 'preparing' && !await database!.syncState.get(PENDING_COPY)) {
       check(); warmedMerge = prewarmSigninMergeWorker(token, lifetime.signal, createMergeWorker)
     }
-    let automatic: AutomaticAccountSelection | undefined
+    let automatic: SessionAutomaticSelection | undefined
     try { automatic = await prepareAccount() }
     catch (error) {
       releaseWarmWorker()
@@ -394,7 +411,10 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
     // Explicit recovery entry always reviews even empty snapshots and completed prior choices
     // Preparing receipts still resume below; opening retry follows activated ownership
     if (!recoveryEntry && state.replacement?.state !== 'paused' && (!source && state.source === 'absent' || source && !state.local?.meaningful)) {
-      await remember(SigninDecisionSchema.parse({ version: 1, kind: 'signin-decision', accountId: token.accountId, source: identity, action: 'account', operationId: accountLocalId(), status: 'complete' }), false, automatic)
+      try {
+        await remember(SigninDecisionSchema.parse({ version: 1, kind: 'signin-decision', accountId: token.accountId, source: identity, action: 'account', operationId: accountLocalId(), status: 'complete' }), false, automatic)
+      } finally { await automatic?.unchanged?.dispose() }
+      if (automatic) checkSession(automatic.sessionVersion)
       activated = true; await open(); return
     }
     publish({ phase: 'choosing', cleanupPending: saved?.value.cleanupPending })
@@ -417,7 +437,7 @@ export function createSigninReconciliation(options: SigninReconciliationOptions)
       diagnostics = beginSigninMergeDiagnostics(); diagnosticStarted = performance.now(); recordDiagnostic('signin', 'started')
       token = next; assertActiveProfile(token); preparationStage('waiting-for-sync'); await drainSyncSchedulers(); check(); database = new AccountDatabase(token.accountId)
       publish({ canOpenAccount: !!options.admittedOffline && !!await database.profileMeta.get('active') })
-      unsubscribeSession = onProfileSessionChange(token, online)
+      unsubscribeSession = onProfileSessionChange(token, () => { sessionVersion++; online() })
       if (typeof window !== 'undefined') window.addEventListener('online', online)
       await inspect()
     })
