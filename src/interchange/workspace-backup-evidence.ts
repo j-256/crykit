@@ -125,6 +125,39 @@ export async function equalMetadataStreams(a: BlobSource, b: BlobSource): Promis
     return !!l.done && !!r.done && compared === a.byteLength
   } finally { try { await left.return?.() } finally { await right.return?.() } }
 }
+export interface JoinWorkspaceEvidenceOptions {
+  readonly signal?: AbortSignal
+  readonly captureValidatedHistoricalMembers?: true
+}
+export type ValidatedHistoricalMember = Pick<InheritedSnapshotSources['members'][number], 'id' | 'format' | 'subset' | 'catalogSubset'>
+const joinedHistoricalMembers = new WeakMap<CapturedEvidence, readonly ValidatedHistoricalMember[]>()
+const MAX_JOINED_MEMBER_REFERENCES = 4096
+
+// Keep only ordered refs and formats from this exact admitted join. Oversized joins fall back
+// to the ordinary serial reader without retaining their whole member inventory
+function captureJoinedHistoricalMembers() {
+  let members: ValidatedHistoricalMember[] | undefined = []
+  let references = 0
+  const copyRefs = (refs: readonly WorkspaceBlobRef[]) => Object.freeze(refs.map(ref => Object.freeze({ ...ref })))
+  return {
+    add(member: ValidatedHistoricalMember) {
+      if (!members) return
+      references += 1 + member.subset.length + (member.catalogSubset?.length ?? 0)
+      if (references > MAX_JOINED_MEMBER_REFERENCES) { members = undefined; return }
+      members.push(Object.freeze({ ...member, subset: copyRefs(member.subset), ...(member.catalogSubset ? { catalogSubset: copyRefs(member.catalogSubset) } : {}) }))
+    },
+    attach(snapshot: InheritedWorkspaceSnapshot) {
+      if (members) joinedHistoricalMembers.set(capturedBackupEvidence(snapshot), Object.freeze(members))
+    },
+  }
+}
+export async function readJoinedHistoricalMembers(snapshot: WorkspaceSnapshotV2 | WorkspaceSnapshotV3): Promise<readonly ValidatedHistoricalMember[] | undefined> {
+  const original = captured.get(snapshot)
+  const members = original && joinedHistoricalMembers.get(original)
+  if (members) await assertOwnedWorkspaceSnapshot(snapshot)
+  return members
+}
+
 export function attachBackupBodies(raw: SnapshotMetadataV1, registry: ReadonlyMap<string, BlobEntry>): WorkspaceSnapshotV1
 export function attachBackupBodies(raw: SnapshotMetadataV2, registry: ReadonlyMap<string, BlobEntry>): WorkspaceSnapshotV2
 export function attachBackupBodies(raw: SnapshotMetadataV1 | SnapshotMetadataV2, registry: ReadonlyMap<string, BlobEntry>): WorkspaceSnapshot {
@@ -167,6 +200,7 @@ export async function finishEvidenceSnapshot(current: BlobSource, documents: rea
 interface JoinedSubsets {
   readonly members: ReadonlyMap<string, readonly WorkspaceBlobRef[]>
   readonly bodies: ReadonlySet<string>
+  readonly onValidatedHistoricalMember?: (member: ValidatedHistoricalMember) => void
 }
 async function constructEvidenceSnapshot(raw: SnapshotMetadataV2, current: BlobSource, documents: readonly BackupDocument[], staging: Staging, signal?: AbortSignal, retainedOwner?: SnapshotOwner, joinedSubsets?: JoinedSubsets): Promise<WorkspaceSnapshotV2> {
   const { state: _state, ...header } = raw
@@ -221,6 +255,7 @@ async function constructEvidenceSnapshot(raw: SnapshotMetadataV2, current: BlobS
         }
       }
       await validate(value, bodyValidation)
+      joinedSubsets?.onValidatedHistoricalMember?.({ id, subset: value.state.blobs })
     }
   })
   if (joinedSubsets && historicalUsed.size !== joinedSubsets.bodies.size) throw new Error('Orphan historical body')
@@ -304,10 +339,16 @@ export interface InheritedSnapshotSources {
 
 // Success adopts the current owner so frozen guest freshness survives terminal export
 // Failure leaves that owner with the caller; only this operation's new staging is deleted
-export function joinWorkspaceSnapshotEvidence(current: WorkspaceSnapshotV1, inherited: InheritedSnapshotSources & { version?: undefined }, options?: { readonly signal?: AbortSignal }): Promise<WorkspaceSnapshotV2>
-export function joinWorkspaceSnapshotEvidence(current: WorkspaceSnapshotV1 | WorkspaceSnapshotV3, inherited: InheritedSnapshotSources, options?: { readonly signal?: AbortSignal }): Promise<InheritedWorkspaceSnapshot>
-export async function joinWorkspaceSnapshotEvidence(current: WorkspaceSnapshotV1 | WorkspaceSnapshotV3, inherited: InheritedSnapshotSources, options: { readonly signal?: AbortSignal } = {}): Promise<InheritedWorkspaceSnapshot> {
-  if (inherited.version === 2 || current.version === 3) return inheritCatalogSnapshot(current, [], options, inherited)
+export function joinWorkspaceSnapshotEvidence(current: WorkspaceSnapshotV1, inherited: InheritedSnapshotSources & { version?: undefined }, options?: JoinWorkspaceEvidenceOptions): Promise<WorkspaceSnapshotV2>
+export function joinWorkspaceSnapshotEvidence(current: WorkspaceSnapshotV1 | WorkspaceSnapshotV3, inherited: InheritedSnapshotSources, options?: JoinWorkspaceEvidenceOptions): Promise<InheritedWorkspaceSnapshot>
+export async function joinWorkspaceSnapshotEvidence(current: WorkspaceSnapshotV1 | WorkspaceSnapshotV3, inherited: InheritedSnapshotSources, options: JoinWorkspaceEvidenceOptions = {}): Promise<InheritedWorkspaceSnapshot> {
+  const admittedMembers = options.captureValidatedHistoricalMembers ? captureJoinedHistoricalMembers() : undefined
+  const onValidatedHistoricalMember = admittedMembers?.add
+  if (inherited.version === 2 || current.version === 3) {
+    const snapshot = await inheritCatalogSnapshot(current, [], options, inherited, onValidatedHistoricalMember)
+    admittedMembers?.attach(snapshot)
+    return snapshot
+  }
   // Borrow byte sources, but detach constraint identities before any await can expose caller mutations
   const sourceMembers = inherited.members.map(member => ({ ...member, subset: structuredClone([...member.subset]) }))
   const sourceBodies = inherited.bodies.map(body => ({ ...body, ref: structuredClone(body.ref) }))
@@ -352,6 +393,8 @@ export async function joinWorkspaceSnapshotEvidence(current: WorkspaceSnapshotV1
     const metadata = metadataSource(raw)
     const documents: BackupDocument[] = [...members.map(([id, content]) => ({ key: `historical:${id}`, encoding: 'deflate-json-tokens-v1' as const, content })), ...blobs.map(blob => ({ key: blobIdentity(blob.ref), encoding: 'bytes' as const, content: blob.content }))]
     await assertOwnedWorkspaceSnapshot(current)
-    return await constructEvidenceSnapshot(raw, metadata, documents, staging, options.signal, { check: () => assertOwnedWorkspaceSnapshot(current), dispose: () => disposeWorkspaceSnapshot(current) }, { members: subsets, bodies: historicalBodies })
+    const snapshot = await constructEvidenceSnapshot(raw, metadata, documents, staging, options.signal, { check: () => assertOwnedWorkspaceSnapshot(current), dispose: () => disposeWorkspaceSnapshot(current) }, { members: subsets, bodies: historicalBodies, onValidatedHistoricalMember })
+    admittedMembers?.attach(snapshot)
+    return snapshot
   } catch (error) { await staging.dispose(); throw error }
 }

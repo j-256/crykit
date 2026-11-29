@@ -1,5 +1,5 @@
 import { SnapshotHeaderV3Schema } from './workspace-backup-schema'
-import { compareBackupRefs, historicalMetadataIdentity, readBackupMetadata, attachBackupBodies, registerBackupMetadata, registerCatalogBackupEvidence, type BackupDocument, type SnapshotMetadataV1 } from './workspace-backup-evidence'
+import { compareBackupRefs, historicalMetadataIdentity, readBackupMetadata, attachBackupBodies, registerBackupMetadata, registerCatalogBackupEvidence, type BackupDocument, type SnapshotMetadataV1, type ValidatedHistoricalMember } from './workspace-backup-evidence'
 import { readCompactSnapshot, registerHistoricalSnapshotReader, ownWorkspaceSnapshot, validateWorkspaceSnapshotV1, vectorDigest, type SnapshotMetadataV3, type WorkspaceSnapshotV3, type SnapshotOwner } from '../workspace/snapshot'
 import { blobIdentity, hashBlob, memoryBlob } from '../workspace/blobs'
 import { sameCatalogBodyRef } from '../workspace/catalog-reference'
@@ -24,7 +24,7 @@ export async function catalogEvidenceSetDigest(members: readonly { format: Histo
 
 // Manifest, chain and EOF checks must precede this reader; every role is admitted independently
 // Native originals never satisfy retained catalog registry edges, even when their refs happen to match
-export async function finishCatalogSnapshot(current: import('../workspace/documents').BlobSource, documents: readonly BackupDocument[], staging: Awaited<ReturnType<typeof createBackupStaging>>, expectedVector: string, signal?: AbortSignal, retainedOwner?: SnapshotOwner): Promise<WorkspaceSnapshotV3> {
+export async function finishCatalogSnapshot(current: import('../workspace/documents').BlobSource, documents: readonly BackupDocument[], staging: Awaited<ReturnType<typeof createBackupStaging>>, expectedVector: string, signal?: AbortSignal, retainedOwner?: SnapshotOwner, onValidatedHistoricalMember?: (member: ValidatedHistoricalMember) => void): Promise<WorkspaceSnapshotV3> {
   const raw = await readBackupMetadata(current) as SnapshotMetadataV3
   const { state: _state, ...header } = raw
   SnapshotHeaderV3Schema.parse(header)
@@ -80,7 +80,10 @@ export async function finishCatalogSnapshot(current: import('../workspace/docume
   }
   const snapshot = await readCompactSnapshot(raw, native, catalogs, owner)
   note(raw)
-  for (const member of members) await open(member, { check: owner.check, async dispose() {} })
+  for (const member of members) {
+    const child = await open(member, { check: owner.check, async dispose() {} })
+    onValidatedHistoricalMember?.({ ...member, subset: child.state.blobs.map(body => body.ref), catalogSubset: child.version === 3 ? child.catalogBodies : [] })
+  }
   if (usedNative.size !== native.length || usedCatalog.size !== catalogs.length) throw new Error('Orphan compact backup body')
   // Current subset must resolve against the aggregate as exact refs, never by matching digest alone
   for (const ref of raw.catalogBodies) if (!catalogs.some(body => sameCatalogBodyRef(body.ref, ref))) throw new Error('Current catalog body is absent from aggregate')

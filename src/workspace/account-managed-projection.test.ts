@@ -76,7 +76,12 @@ it.each(['immediate sync', 'save before sync'] as const)('opens and syncs previo
     const native = await prepareAccountWorkspaceWithEvidence(database, token, compact.state, prepared)
     vi.stubGlobal('__CRYKIT_COMPACT_CATALOG_QUALIFICATION__', false)
 
-    projection = await prepareManagedAccountProjection(database, token, before, native)
+    const snapshots = await import('./snapshot')
+    const reopenHistorical = vi.spyOn(snapshots, 'openHistoricalSnapshot')
+    try {
+      projection = await prepareManagedAccountProjection(database, token, before, native)
+      expect(reopenHistorical).not.toHaveBeenCalled()
+    } finally { reopenHistorical.mockRestore() }
     const after = await activateLocalAccountCommit(database, token, projection.prepared)
     backup = await captureWorkspaceSnapshot(await openAccountManagedRepository(database, token, after))
     expect(backup.state.planner.catalogs).toEqual([fixture.catalog])

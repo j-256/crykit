@@ -1,13 +1,13 @@
 import { createBackupStaging } from '../workspace/backup-staging'
 import { blobIdentity } from '../workspace/blobs'
 import { assertOwnedWorkspaceSnapshot, disposeWorkspaceSnapshot, snapshotMetadata, projectWorkspaceSnapshotV1, vectorDigest, type WorkspaceSnapshot, type SnapshotMetadataV3 } from '../workspace/snapshot'
-import { capturedBackupEvidence, compareBackupRefs, equalMetadataStreams, historicalEvidenceId, metadataSource, type BackupDocument, type InheritedSnapshotSources } from './workspace-backup-evidence'
+import { capturedBackupEvidence, compareBackupRefs, equalMetadataStreams, historicalEvidenceId, metadataSource, type BackupDocument, type InheritedSnapshotSources, type ValidatedHistoricalMember } from './workspace-backup-evidence'
 import { compactHistoricalIdentity, finishCatalogSnapshot, historicalMemberKey, type HistoricalMemberFormat } from './workspace-backup-catalog'
 import { sameCatalogBodyRef } from '../workspace/catalog-reference'
 
 // Each output owns independent encrypted staging; duplicate frames share only within their declared role
 // Legacy metadata streams are copied byte-for-byte and never reserialized under the compact identity domain
-export async function inheritCatalogSnapshot(current: WorkspaceSnapshot, sources: readonly WorkspaceSnapshot[], options: { readonly signal?: AbortSignal } = {}, inherited?: InheritedSnapshotSources) {
+export async function inheritCatalogSnapshot(current: WorkspaceSnapshot, sources: readonly WorkspaceSnapshot[], options: { readonly signal?: AbortSignal } = {}, inherited?: InheritedSnapshotSources, onValidatedHistoricalMember?: (member: ValidatedHistoricalMember) => void) {
   // Capture public collections and source capabilities before the first asynchronous staging boundary
   const selected = new Set(sources), inputs = [...new Set([current, ...sources])]
   const bind = (source: import('../workspace/documents').BlobSource) => ({ byteLength: source.byteLength, open: source.open.bind(source) })
@@ -66,7 +66,7 @@ export async function inheritCatalogSnapshot(current: WorkspaceSnapshot, sources
       ...fallbacks.map(body => ({ key: `catalog-body:${blobIdentity(body.ref)}`, encoding: 'bytes' as const, content: body.content })),
     ]
     for (const input of inputs) await assertOwnedWorkspaceSnapshot(input)
-    const result = await finishCatalogSnapshot(content, documents, staging, await vectorDigest(current.revisionVector), options.signal, inherited ? { check: () => assertOwnedWorkspaceSnapshot(current), dispose: () => disposeWorkspaceSnapshot(current) } : undefined)
+    const result = await finishCatalogSnapshot(content, documents, staging, await vectorDigest(current.revisionVector), options.signal, inherited ? { check: () => assertOwnedWorkspaceSnapshot(current), dispose: () => disposeWorkspaceSnapshot(current) } : undefined, onValidatedHistoricalMember)
     if (!result.historicalEvidence) throw new Error('Missing inherited catalog evidence')
     return result as typeof result & { readonly historicalEvidence: NonNullable<typeof result.historicalEvidence> }
   } catch (error) { await staging.dispose(); throw error }
