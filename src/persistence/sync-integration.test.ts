@@ -516,3 +516,37 @@ it.each(['small', 'mixed'] as const)('stages a %s starter registration in one bo
   expect(overlapped).toBe(size === 'mixed')
   expect(budget).toEqual({ ...transferBudget(), remaining: transferBudget().remaining - large })
 })
+
+it.each(['ready', 'unavailable', 'rate-limited'] as const)('preserves the starter readiness gap when a later registration is %s', async later => {
+  const { EncryptedOutbox } = await import('../account/sync/outbox')
+  const { SyncClient } = await import('../account/sync/client')
+  const { stageAccountBytes } = await import('../workspace/account-cache')
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
+  database = new AccountDatabase(token.accountId)
+  const outbox = new EncryptedOutbox(database, token)
+  const members: { mutationId: string; uploadId: string }[] = []
+  for (const name of ['ready first', 'needs revival', 'ready last']) {
+    const record = await stageAccountBytes(database, token, new TextEncoder().encode(name), [])
+    await database.encryptedRevisions.add(record)
+    const command = { version: 1 as const, mutationId: accountLocalId(), revisions: [record.descriptor], heads: [], expected: [] }
+    await outbox.prepare(command)
+    members.push({ mutationId: command.mutationId, uploadId: record.descriptor.uploadId })
+  }
+  const started: string[] = []
+  let release: () => void = () => {}
+  const allStarted = new Promise<void>(resolve => { release = resolve })
+  const verifyUploadBatch = vi.fn(async ([id]: string[]) => {
+    started.push(id)
+    if (started.length === members.length) release()
+    await allStarted
+    if (id === members[2].uploadId && later === 'unavailable') throw new Error('Later probe did not complete')
+    if (id === members[2].uploadId && later === 'rate-limited') throw new SyncError('RATE_LIMITED', 2000)
+    return id !== members[1].uploadId
+  })
+  const client = { supportsUploadBatch: () => true, verifyUploadBatch } as unknown as InstanceType<typeof SyncClient>
+  const observation = await outbox.observeStarterReadiness(members.map(member => member.mutationId), client)
+  expect(observation?.ready).toEqual([true, false])
+  expect(observation?.throttle?.retryAfterMs).toBe(later === 'rate-limited' ? 2000 : undefined)
+  expect(new Set(started)).toEqual(new Set(members.map(member => member.uploadId)))
+  expect((await outbox.read(members[1].mutationId))?.uploads.every(upload => !upload.ready)).toBe(true)
+})

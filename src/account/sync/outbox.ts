@@ -22,6 +22,7 @@ export const MAX_TRANSFER_CHUNKS = 16
 export const MAX_CONCURRENT_UPLOADS = 2
 const MAX_INITIAL_BATCH_UPLOADS = maxChangedHeads
 const MAX_CONCURRENT_INITIAL_UPLOAD_BATCHES = Math.ceil(MAX_INITIAL_BATCH_UPLOADS / maxUploadBatchItems)
+const MAX_STARTER_READINESS_REGISTRATIONS = 3
 export const MAX_METADATA_READS = 100
 export interface TransferBudget { remaining: number; metadataRemaining: number }
 export function transferBudget(): TransferBudget { return { remaining: MAX_TRANSFER_CHUNKS, metadataRemaining: MAX_METADATA_READS } }
@@ -80,6 +81,31 @@ export class EncryptedOutbox {
       uploads.push({ start: JSON.stringify(start), payloadId: record.payloadId, nextChunk: 0, ready: false })
     }
     await writeSyncState(this.database, this.token, idFor(input.mutationId), { version: 1, kind: 'transport-command', request, uploads }, undefined, input.revisions.map(({ documentId, revisionId }) => ({ documentId, revisionId })))
+  }
+  async observeStarterReadiness(mutations: readonly string[], client: SyncClient): Promise<{ ready: boolean[]; throttle?: SyncError } | undefined> {
+    if (!client.supportsUploadBatch()) return undefined
+    if (mutations.length > MAX_STARTER_READINESS_REGISTRATIONS) throw new SyncError('LOCAL_INTEGRITY_FAILED')
+    // This lookahead only observes exact declarations; an unavailable batch route leaves revival to the caller
+    const results = await Promise.allSettled(mutations.map(async mutationId => {
+      const state = await this.read(mutationId)
+      if (!state) throw new SyncError('LOCAL_INTEGRITY_FAILED')
+      if (!state.uploads.length) return true
+      return client.verifyUploadBatch(state.uploads.map(upload => UploadStartSchema.parse(JSON.parse(upload.start)).uploadId))
+    }))
+    assertActiveProfile(this.token)
+    const ready: boolean[] = []
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason
+      if (result.value === undefined) return undefined
+      ready.push(result.value)
+      if (!result.value) break
+    }
+    let throttle: SyncError | undefined
+    // Beyond the first gap only an explicit service retry floor can affect this turn
+    for (const later of results.slice(ready.length)) {
+      if (later.status === 'rejected' && later.reason instanceof SyncError && later.reason.retryAfterMs > (throttle?.retryAfterMs ?? 0)) throttle = later.reason
+    }
+    return { ready, throttle }
   }
   async verifyReadiness(mutationId: string, client: SyncClient, initialPublication = false): Promise<boolean> {
     const state = await this.read(mutationId)
@@ -319,14 +345,27 @@ async function foregroundIteration(token: ProfileToken, signal: AbortSignal): Pr
       const initialPublication = operation.value.lineageId === undefined
       if (selected.mutationId === operation.value.finalMutationId && operation.value.readinessOffset < operation.value.offset) {
         const previous = commands[operation.value.readinessOffset]
+        let throttle: SyncError | undefined
         if (operation.value.revivalMutationId) {
           if (!await outbox.advance(operation.value.revivalMutationId, client, budget, initialPublication)) return { state: 'syncing', moreWork: true }
           delete operation.value.revivalMutationId
           operation.value.readinessOffset++
-        } else if (await outbox.verifyReadiness(previous.mutationId, client, initialPublication)) operation.value.readinessOffset++
-        else operation.value.revivalMutationId = await outbox.prepareRevival(previous.mutationId)
+        } else {
+          const registered = commands.slice(operation.value.readinessOffset, Math.min(operation.value.offset, operation.value.readinessOffset + MAX_STARTER_READINESS_REGISTRATIONS))
+          const observation = initialPublication ? await outbox.observeStarterReadiness(registered.map(command => command.mutationId), client) : undefined
+          if (observation) {
+            const { ready } = observation
+            throttle = observation.throttle
+            const incomplete = ready.indexOf(false)
+            // Record only the ordered ready prefix. Any later receipt still waits for its predecessor's exact revival
+            operation.value.readinessOffset += incomplete < 0 ? ready.length : incomplete
+            if (incomplete >= 0) operation.value.revivalMutationId = await outbox.prepareRevival(registered[incomplete].mutationId)
+          } else if (await outbox.verifyReadiness(previous.mutationId, client, initialPublication)) operation.value.readinessOffset++
+          else operation.value.revivalMutationId = await outbox.prepareRevival(previous.mutationId)
+        }
         operation.row = await writeSyncState(database, token, 'publication', operation.value, operation.row, [operation.value.commands, operation.value.bindings, ...(operation.value.target ? [operation.value.target] : []), ...(operation.value.intentRef ? [operation.value.intentRef] : [])])
-        return { state: 'syncing', moreWork: true }
+        if (throttle) throw throttle
+        if (!initialPublication || operation.value.revivalMutationId || operation.value.readinessOffset < operation.value.offset) return { state: 'syncing', moreWork: true }
       }
       let receipt: CommitReceipt | null
       try {
