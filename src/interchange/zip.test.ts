@@ -10,6 +10,7 @@ describe('safe ZIP handling', () => {
     const values = [
       { name: 'empty.bin', data: new Uint8Array(), crc: 0 },
       { name: 'check.txt', data: bytes('123456789'), crc: 0xcbf43926 },
+      { name: 'two-tail.txt', data: bytes('1234567890'), crc: 0x261daee5 },
       { name: 'bytes.bin', data: Uint8Array.from({ length: 256 }, (_, index) => index), crc: 0x29058c73 },
     ]
     const archive = zipSync(Object.fromEntries(values.map(value => [value.name, value.data])), { level })

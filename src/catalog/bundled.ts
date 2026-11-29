@@ -1,11 +1,10 @@
 import sourceEntityIds from './bundled-source-entity-ids.json' with { type: 'json' }
 import vanillaReceipt from './vanilla-current.json' with { type: 'json' }
 import vanillaPacked from './vanilla-current.packed.json' with { type: 'json' }
-import { unpackJson } from './packed-json'
-import { immutableCatalogSnapshot } from '../interchange/native'
+import { immutablePackedCatalogSnapshot } from '../interchange/native'
 import type { CatalogSnapshot, EntityId } from '../domain/types'
 
-export const CURRENT_CATALOG = immutableCatalogSnapshot(unpackJson<CatalogSnapshot>(vanillaPacked))
+export const CURRENT_CATALOG = immutablePackedCatalogSnapshot(vanillaPacked)
 if (CURRENT_CATALOG.checksum !== vanillaReceipt.checksum) throw new Error('The generated vanilla catalog does not match its checksum receipt')
 // Stable immutable membership lets native validation reuse this exact catalog lookup
 export const BUNDLED_CATALOGS = Object.freeze([CURRENT_CATALOG])

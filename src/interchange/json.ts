@@ -20,37 +20,42 @@ export function parseBoundedJson(bytes: Uint8Array, label: string, limits: { rea
     })
   }
   let nodes = 0
-  const visit = (candidate: unknown, depth: number): JsonValue => {
+  const visit = (candidate: unknown, depth: number): void => {
     nodes += 1
     if (nodes > limits.maxNodes || depth > MAX_JSON_DEPTH) {
       throw new AppDataError('invalid-json', `${label} exceeds safe JSON complexity limits`, {
         recoverable: true,
       })
     }
-    if (candidate === null || typeof candidate === 'boolean' || typeof candidate === 'string') return candidate
+    if (candidate === null || typeof candidate === 'boolean' || typeof candidate === 'string') return
     if (typeof candidate === 'number') {
       if (!Number.isFinite(candidate)) {
         throw new AppDataError('invalid-json', `${label} contains a non-finite number`, { recoverable: true })
       }
-      return candidate
+      return
     }
-    if (Array.isArray(candidate)) return candidate.map((entry) => visit(entry, depth + 1))
+    if (Array.isArray(candidate)) {
+      for (const entry of candidate) visit(entry, depth + 1)
+      return
+    }
     if (typeof candidate !== 'object') {
       throw new AppDataError('invalid-json', `${label} contains an unsupported value`, { recoverable: true })
     }
-    const result: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>
-    for (const [key, entry] of Object.entries(candidate)) {
+    const record = candidate as Record<string, unknown>
+    for (const key of Object.keys(record)) {
       if (FORBIDDEN_KEYS.has(key)) {
         throw new AppDataError('invalid-json', `${label} contains an unsafe object key`, {
           recoverable: true,
           details: { key },
         })
       }
-      result[key] = visit(entry, depth + 1)
+      visit(record[key], depth + 1)
     }
-    return result
+    // JSON.parse owns every nested object, so preserve null-prototype records without making a second tree
+    Object.setPrototypeOf(record, null)
   }
-  return visit(value, 0)
+  visit(value, 0)
+  return value as JsonValue
 }
 
 export function isJsonObject(value: JsonValue): value is { readonly [key: string]: JsonValue } {

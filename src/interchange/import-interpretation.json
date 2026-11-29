@@ -51,7 +51,7 @@
     "src/interchange/errors.ts": "253d90dde542be8788bd3d608f0ce17c86f3ba2071fe81d98246c29c4802895a",
     "src/interchange/field-names.ts": "c582b0f36a6039b881ff7687ca2d95dead293a48c26ac9a55cc8703486d276c4",
     "src/interchange/import-interpretations.ts": "dddeb1d8ebd42452d032582013429dc236177dce1aaecee450e7ad6151484137",
-    "src/interchange/json.ts": "c088b7277734a09dea984357ada4df1589f5bfc363d6c82682c312deb8069df3",
+    "src/interchange/json.ts": "61b1bdb3751bba936dd65ef65be6a8cf0968519cf1cf00ea590370391d0a3474",
     "src/interchange/mod-content.ts": "a2bc85bc8e267ca920cbccc01b3e909949d2eef73c779888db4383b89b198f35",
     "src/interchange/normalize-xlsx.ts": "52b3e5877d5c8fd043e6600e824819b5d896c950429308ef67294b7ad76fd08e",
     "src/interchange/research.ts": "f8f510646ebca543895fc39017f384e78cb0f729a0a2bce2c4a4d58cafe4a208",
@@ -60,6 +60,6 @@
     "src/interchange/util.ts": "8916a832f709c3dd8d27f4ba39175c964d4e9ee16aa9a986197a799d6c788f81",
     "src/interchange/xlsx.ts": "beda94cfe04a84ea216c05ef92136986cd2a5051230350190bc6b3c1c76ed548",
     "src/interchange/xml.ts": "18ed4d7510388e670a7dd18df82f3283e15633dda282e997774a6c92f3671212",
-    "src/interchange/zip.ts": "4b89804c750ef1036dee6a01ed2aa72b9f299025803b9dec50e611cc592aba36"
+    "src/interchange/zip.ts": "9a6df46a9610ba65057985941b71848a154f35beec807abb6990aa65733277c8"
   }
 }

@@ -10,6 +10,16 @@ describe('bounded JSON parsing', () => {
     expect(parseBoundedJson(bytes(value), 'fixture', { maxNodes: 4 })).toEqual(value)
   })
 
+  it('preserves null-prototype records and nested array order', () => {
+    const value = parseBoundedJson(bytes({ rows: [{ quantity: 0 }, { quantity: null }] }), 'fixture') as { rows: readonly { quantity: number | null }[] }
+    expect(Object.getPrototypeOf(value)).toBeNull()
+    expect(Array.isArray(value.rows)).toBe(true)
+    expect(value.rows.map(row => row.quantity)).toEqual([0, null])
+    for (const row of value.rows) expect(Object.getPrototypeOf(row)).toBeNull()
+    const unsafe = new TextEncoder().encode('{"rows":[{"constructor":null}]}')
+    expect(() => parseBoundedJson(unsafe, 'fixture')).toThrow('unsafe object key')
+  })
+
   it('preserves depth and unsafe-key guards with the native backup budget', () => {
     let nested: unknown = 0
     for (let depth = 0; depth < 65; depth++) nested = [nested]
