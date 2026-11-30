@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { loadAccountUpdate } from './workspace-updates'
+import { loadAccountUpdate, readCurrentAccountWorkspace } from './workspace-updates'
 import { accountTableDigests, mergeInstallationBoundary } from './signin-qualification-storage'
 import { observeMappingQualificationExceptions } from './signin-mapping-exception-probe'
 import { expect, test } from './compact-writer-test-fixture'
@@ -206,12 +206,13 @@ test('preserves competing edits to the same native document from old and new cli
     await candidate.getByRole('button', { name: 'Sign in', exact: true }).click()
     await finishAccountSignin(candidate)
     await expect.poll(() => candidate.evaluate(() => (window as any).workspaceProof.signinMergeAcceptance()), { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toMatchObject({ accepted: true })
-    if (await candidate.getByRole('button', { name: 'Load updated data', exact: true }).isVisible()) await loadAccountUpdate(candidate)
-    const starting = await candidate.evaluate(() => (window as any).workspaceProof.qualificationEvidence())
+    const starting = await readCurrentAccountWorkspace(candidate, () => candidate.evaluate(() => (window as any).workspaceProof.qualificationEvidence()))
     expect(starting.editors.find((file: any) => file.id === 'editor-1')).toEqual(original.file)
     const gate = new Promise<void>(resolve => { release = resolve })
     await candidate.route('**/api/v1/sync/**', async route => { await gate; await route.continue() })
     await candidate.evaluate(() => (window as any).workspaceProof.editConflictFile('Competing invalid draft.json', false, 0xd802))
+    // Check the mounted repository for the edit because the earlier old editor read opens a fresh one
+    await readCurrentAccountWorkspace(page, () => page.evaluate(() => (window as any).workspaceProof.conflictSnapshot()))
     const oldPublication = page.waitForResponse(response => response.url().endsWith('/sync/commits') && response.ok() && response.request().postDataJSON().heads.length > 0)
     await page.evaluate(() => (window as any).workspaceProof.editConflictFile('Competing invalid draft.json', false, 0xd801))
     await oldPublication
@@ -221,8 +222,7 @@ test('preserves competing edits to the same native document from old and new cli
     release()
     await candidate.unrouteAll({ behavior: 'wait' })
     await expect.poll(() => candidate.evaluate(() => (window as any).workspaceProof.signinMergeAcceptance()), { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toMatchObject({ accepted: true })
-    if (await candidate.getByRole('button', { name: 'Load updated data', exact: true }).isVisible()) await loadAccountUpdate(candidate)
-    const conflicts = await candidate.evaluate(() => (window as any).workspaceProof.conflictSnapshot())
+    const conflicts = await readCurrentAccountWorkspace(candidate, () => candidate.evaluate(() => (window as any).workspaceProof.conflictSnapshot()))
     expect(conflicts.conflicts).toHaveLength(1)
     expect(conflicts.conflicts[0]).toMatchObject({ disposition: 'unresolved' })
     expect(conflicts.conflicts[0].versions.map((value: any) => value.draftBytes).sort()).toEqual([[1, 216], [2, 216]])

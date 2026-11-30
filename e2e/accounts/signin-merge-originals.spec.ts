@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { expect, test } from './compact-writer-test-fixture'
-import { loadAccountUpdate } from './workspace-updates'
+import { loadAccountUpdate, readCurrentAccountWorkspace } from './workspace-updates'
 import { smallMergeOriginalsFixture } from './signin-merge-originals-fixture'
 import { originalPublicationBodies } from './signin-originals-publication'
 import { beginSeededAccount, mountSeededAccount, finishAccountSignin, ACCOUNT_PREPARATION_TIMEOUT_MS } from './signin-helpers'
@@ -36,8 +36,7 @@ test('small retained-source Merge preserves originals across devices and checks 
     destinationPublication = { status: accepted.status(), heads: accepted.request().postDataJSON().heads.length }
     await expect(account.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Synced', { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
     await expect.poll(() => account.evaluate(() => (window as any).workspaceProof.signinMergeAcceptance()), { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toMatchObject({ accepted: true })
-    if (await account.getByRole('button', { name: 'Load updated data', exact: true }).isVisible()) await loadAccountUpdate(account)
-    destinationEvidence = await account.evaluate(() => (window as any).workspaceProof.qualificationEvidence())
+    destinationEvidence = await readCurrentAccountWorkspace(account, () => account.evaluate(() => (window as any).workspaceProof.qualificationEvidence()))
     expect(destinationEvidence.progress).toContainEqual(expect.objectContaining({ id: 'account', unlocked: { state: 'known', value: true } }))
     expect(destinationEvidence.editors).toContainEqual(expect.objectContaining({ id: 'editor-1', revision: 0 }))
   } finally { await destination.close() }
@@ -121,8 +120,7 @@ test('small retained-source Merge preserves originals across devices and checks 
     await second.getByRole('button', { name: 'Sign in', exact: true }).click()
     await finishAccountSignin(second)
     await expect.poll(() => second.evaluate(() => (window as any).workspaceProof.signinMergeAcceptance()), { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toMatchObject({ accepted: true })
-    if (await second.getByRole('button', { name: 'Load updated data', exact: true }).isVisible()) await loadAccountUpdate(second)
-    const downloaded = await second.evaluate(() => (window as any).workspaceProof.qualificationEvidence())
+    const downloaded = await readCurrentAccountWorkspace(second, () => second.evaluate(() => (window as any).workspaceProof.qualificationEvidence()))
     await testInfo.attach('independent-original-body-roles', { body: JSON.stringify({ source, destinationEvidence, merged, downloaded }), contentType: 'application/json' })
     const publication = originalPublicationBodies(merged)
     for (const body of [...source.bodies, ...destinationEvidence.bodies]) expect(downloaded.bodies).toContainEqual(body)
