@@ -13,7 +13,7 @@ import {
   expireServiceSnapshot,
 } from './service-backup'
 import { closeServiceForRecovery, promoteServiceRestore, restoreServiceSnapshot } from './service-restore'
-import { recoverySecretNames } from './recovery-codec'
+import { recoveryIndexGroupSize, recoverySecretNames } from './recovery-codec'
 
 const fixtures: ServiceFixture[] = []
 afterEach(async () => {
@@ -72,6 +72,60 @@ async function staged(f: ServiceFixture) {
   await closeServiceForRecovery(c)
   return { target, c }
 }
+it('keeps V2 capture format across retries and authenticates bounded index groups', async () => {
+  const f = await fixture(), c = context(f), snapshot = id()
+  await initializeRevocationLedger(c)
+  // Include a wide UTF-8 tuple to span pages and force at least two index groups
+  await f.db.prepare('INSERT INTO service_audit(id,job_id,stage,code,created_at) VALUES (?,?,?,?,?)')
+    .bind(id(), id(), 'capture', 'é'.repeat(300_000), c.now()).run()
+  expect((await captureServiceSnapshot(c, snapshot, 2)).state).toBe('running')
+  const interrupted = {
+    ...c,
+    checkpoint(stage: string) {
+      if (stage === 'backup.body.written') throw new Error('Synthetic lost response after packed page write')
+    },
+  }
+  await expect(captureServiceSnapshot(interrupted, snapshot)).rejects.toThrow('Synthetic lost response')
+  const firstPage = () => f.db.prepare('SELECT object_id FROM service_snapshot_objects WHERE snapshot_id=? AND ordinal=0')
+    .bind(snapshot).first('object_id')
+  const allocated = await firstPage()
+  expect(allocated).toBeTruthy()
+  expect((await captureServiceSnapshot(c, snapshot)).state).toBe('running')
+  expect(await firstPage()).toBe(allocated)
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const receipt = await captureServiceSnapshot(c, snapshot)
+    if (receipt.state === 'complete') break
+    expect(receipt.state).toBe('running')
+  }
+  const manifest = await readSnapshotManifest(c, snapshot)
+  expect(manifest.version).toBe(2)
+  expect(manifest.items).toBeGreaterThan(recoveryIndexGroupSize)
+  expect(await f.db.prepare("SELECT COUNT(*) AS n FROM service_snapshot_objects WHERE snapshot_id=? AND kind='index'")
+    .bind(snapshot).first('n')).toBe(Math.ceil(manifest.items / recoveryIndexGroupSize))
+  expect(await f.db.prepare('SELECT state FROM service_snapshots WHERE id=?').bind(snapshot).first('state')).toBe('complete')
+
+  const interiorGroup = await f.db.prepare(`SELECT o.object_key,o.size FROM service_snapshot_objects r
+    JOIN service_backup_objects o ON o.id=r.object_id WHERE r.snapshot_id=? AND r.kind='index' ORDER BY r.ordinal LIMIT 1`)
+    .bind(snapshot).first<{ object_key: string; size: number }>()
+  expect(interiorGroup!.object_key).not.toBe(manifest.last?.key)
+  await f.backups.put(interiorGroup!.object_key, randomBytes(interiorGroup!.size))
+  await expect(verifyServiceSnapshot(c, snapshot)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' })
+  await expect(verifyServiceSnapshot(c, snapshot)).rejects.toMatchObject({ code: 'INTEGRITY_FAILED' })
+  expect(await f.db.prepare('SELECT state,code FROM service_snapshots WHERE id=?').bind(snapshot).first())
+    .toMatchObject({ state: 'reverifying', code: 'INTEGRITY_FAILED' })
+}, 90_000)
+
+it('keeps an in-flight V1 capture readable when the scheduler switches to V2', async () => {
+  const f = await fixture(), c = context(f), snapshot = id()
+  await initializeRevocationLedger(c)
+  expect((await captureServiceSnapshot(c, snapshot)).state).toBe('running')
+  let state = 'running'
+  for (let attempt = 0; attempt < 200 && state === 'running'; attempt++)
+    state = (await captureServiceSnapshot(c, snapshot, 2)).state
+  expect(state).toBe('complete')
+  expect(await readSnapshotManifest(c, snapshot)).toMatchObject({ version: 1 })
+}, 90_000)
+
 it('localCaptureStepsKeepNativeFaultsAndRejectNonSnapshotCommands', async () => {
   const f = await fixture(), c = context(f), snapshot = id()
   await initializeRevocationLedger(c)
@@ -919,17 +973,8 @@ it('simultaneous final dedup reference removals still claim and fence the object
   await initializeRevocationLedger(c)
   const a = await capture(f),
     b = await capture(f)
-  for (const snapshot of [a, b])
-    for (let i = 0; i < 1000; i++) {
-      if (
-        (await f.db
-          .prepare('SELECT kind FROM service_snapshot_objects WHERE snapshot_id=? ORDER BY ordinal LIMIT 1')
-          .bind(snapshot)
-          .first('kind')) === 'cipher'
-      )
-        break
-      await expireServiceSnapshot(c, snapshot)
-    }
+  expect(await f.db.prepare("SELECT COUNT(*) AS refs FROM service_snapshot_objects WHERE kind='cipher' AND snapshot_id IN (?,?)")
+    .bind(a, b).first('refs')).toBe(2)
   let arrived = 0,
     release!: () => void
   const gate = new Promise<void>((resolve) => {
@@ -941,7 +986,7 @@ it('simultaneous final dedup reference removals still claim and fence the object
       if (key === 'prepare')
         return (sql: string) => {
           const statement = target.prepare(sql)
-          if (sql !== 'SELECT * FROM service_backup_objects WHERE id=?') return statement
+          if (sql !== 'SELECT ordinal FROM service_snapshot_objects WHERE snapshot_id=? ORDER BY ordinal LIMIT ?') return statement
           return new Proxy(statement, {
             get(inner, method) {
               if (method === 'bind')
@@ -949,9 +994,9 @@ it('simultaneous final dedup reference removals still claim and fence the object
                   const bound = inner.bind(...args)
                   return new Proxy(bound, {
                     get(value, operation) {
-                      if (operation === 'first')
+                      if (operation === 'all')
                         return async () => {
-                          const result = await value.first()
+                          const result = await value.all()
                           if (++arrived === 2) release()
                           await gate
                           return result

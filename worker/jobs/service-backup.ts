@@ -6,7 +6,9 @@ import { runGuardedBatch } from '../db/guarded-batch'
 import { ApiFailure } from '../http'
 import { decode, digest } from '../sync/storage'
 import { readRevocationHead } from './ledger'
-import { recoveryTables, recoveryProjection } from './recovery-projection'
+import { recoveryTables, recoveryProjection, type RecoveryTable } from './recovery-projection'
+import { packRecoveryPage, packedRecoveryRowsPerPage } from './recovery-packed-page'
+import { expireServiceSnapshot } from './recovery-expiry'
 import {
   allocateRecoveryObject,
   recoveryCapacitySql,
@@ -15,7 +17,6 @@ import {
   readRecoveryObject,
   writeRecoveryObject,
   activeRecoveryService,
-  fenceRecoveryObject,
   type RecoveryObject,
 } from './recovery-storage'
 import {
@@ -24,6 +25,7 @@ import {
   manifestSchema,
   openRecovery,
   recoveryFragmentBytes,
+  recoveryIndexGroupSize,
   recoveryPolicySchema,
   objectReferenceSchema,
   cipherObjectReferenceSchema,
@@ -31,12 +33,17 @@ import {
   reference,
   sealRecovery,
   secretIdentity,
+  serviceBackupRetentionMs,
   type ObjectReference,
   type RecoveryManifest,
+  type RecoveryFormat,
 } from './recovery-codec'
+
+export { expireServiceSnapshot } from './recovery-expiry'
 
 interface Snapshot {
   id: string
+  format?: RecoveryFormat
   source_generation: string
   state: string
   created_at: number
@@ -52,7 +59,7 @@ interface Snapshot {
   code: string | null
 }
 export interface SnapshotItem {
-  kind: 'page' | 'cipher'
+  kind: 'page' | 'cipher' | 'packed'
   sourceKey: string | null
   accountId?: string
   table?: string
@@ -62,27 +69,33 @@ export interface SnapshotItem {
   object: ObjectReference
   label?: string
 }
-const snapshotItemSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('page'),
-    sourceKey: z.null(),
-    table: z.enum(recoveryTables as [(typeof recoveryTables)[number], ...typeof recoveryTables]),
-    row: z.number().int().positive().safe(),
-    offset: z.number().int().nonnegative().safe(),
-    total: z.number().int().positive().max(recoveryMaximumRowBytes),
-    label: z.string().max(96),
-    object: objectReferenceSchema,
-  }),
-  z.strictObject({
-    kind: z.literal('cipher'),
-    sourceKey: z.string().regex(/^sync\/[A-Za-z0-9_-]{22}$/),
-    accountId: OpaqueIdSchema,
-    object: cipherObjectReferenceSchema,
-  }),
-])
+const pageItemSchema = z.strictObject({
+  kind: z.literal('page'),
+  sourceKey: z.null(),
+  table: z.enum(recoveryTables as [(typeof recoveryTables)[number], ...typeof recoveryTables]),
+  row: z.number().int().positive().safe(),
+  offset: z.number().int().nonnegative().safe(),
+  total: z.number().int().positive().max(recoveryMaximumRowBytes),
+  label: z.string().max(96),
+  object: objectReferenceSchema,
+})
+const cipherItemSchema = z.strictObject({
+  kind: z.literal('cipher'),
+  sourceKey: z.string().regex(/^sync\/[A-Za-z0-9_-]{22}$/),
+  accountId: OpaqueIdSchema,
+  object: cipherObjectReferenceSchema,
+})
+const packedItemSchema = z.strictObject({
+  kind: z.literal('packed'), sourceKey: z.null(), label: z.string().max(96), object: objectReferenceSchema,
+})
+const indexGroupSchema = z.strictObject({
+  start: z.number().int().nonnegative().safe(),
+  items: z.array(z.discriminatedUnion('kind', [packedItemSchema, cipherItemSchema])).min(1).max(recoveryIndexGroupSize),
+  previous: objectReferenceSchema.nullable(),
+})
 const linkSchema = z.strictObject({
   ordinal: z.number().int().nonnegative().safe(),
-  item: snapshotItemSchema,
+  item: z.discriminatedUnion('kind', [pageItemSchema, cipherItemSchema]),
   previous: objectReferenceSchema.nullable(),
 })
 type Link = z.infer<typeof linkSchema>
@@ -95,7 +108,6 @@ interface StoredReference {
 }
 const snapshotFixedReservation = 8192
 const snapshotRowReservation = 512
-const serviceBackupRetentionMs = 30 * 24 * 60 * 60 * 1000
 const expiryRetryDelayMs = 60 * 60 * 1000
 const rootPrefix = 'service-snapshots/v1/'
 function receipt(snapshotId: string, state: JobReceipt['state'], context: ServiceContext): JobReceipt {
@@ -157,9 +169,12 @@ export async function serviceRecoveryStatus(context: ServiceContext) {
     code,
   }
 }
-async function capture(context: ServiceContext, id: string): Promise<void> {
+async function capture(context: ServiceContext, id: string, format: RecoveryFormat): Promise<void> {
   const db = context.env.DB!,
     policy = capturePolicy(context.env.SERVICE_BACKUP_POLICY)
+  // Keep the default writer compatible with deployments whose additive migration is still pending
+  const formatColumn = format === 2 ? ',format' : ''
+  const formatValue = format === 2 ? ',2' : ''
   const paused = async (code: string) => {
     try {
       await runGuardedBatch(
@@ -176,7 +191,7 @@ async function capture(context: ServiceContext, id: string): Promise<void> {
         [
           db
             .prepare(
-              "INSERT INTO service_snapshots(id,source_generation,state,created_at,ledger,secrets,rows,bytes,reserve,code) SELECT ?,generation,'paused',?,'{}','{}',0,0,?,? FROM recovery_control WHERE id=1",
+              `INSERT INTO service_snapshots(id,source_generation,state,created_at,ledger,secrets,rows,bytes,reserve,code${formatColumn}) SELECT ?,generation,'paused',?,'{}','{}',0,0,?,?${formatValue} FROM recovery_control WHERE id=1`,
             )
             .bind(id, context.now(), snapshotFixedReservation, code),
           db
@@ -203,7 +218,7 @@ async function capture(context: ServiceContext, id: string): Promise<void> {
   const statements = [
     db
       .prepare(
-        `INSERT INTO service_snapshots(id,source_generation,state,created_at,ledger,secrets,rows,bytes,reserve) SELECT ?,(SELECT generation FROM recovery_control WHERE id=1),'pages',?,?,?,SUM(rows),SUM(bytes),?+SUM(bytes)*6+SUM(rows)*? FROM recovery_source_stats`,
+        `INSERT INTO service_snapshots(id,source_generation,state,created_at,ledger,secrets,rows,bytes,reserve${formatColumn}) SELECT ?,(SELECT generation FROM recovery_control WHERE id=1),'pages',?,?,?,SUM(rows),SUM(bytes),?+SUM(bytes)*6+SUM(rows)*?${formatValue} FROM recovery_source_stats`,
       )
       .bind(
         id,
@@ -343,6 +358,76 @@ async function page(snapshot: Snapshot, context: ServiceContext) {
       .bind(finished ? row.id : snapshot.cursor, finished ? 0 : nextOffset, snapshot.id),
   ])
 }
+interface PackedSourceRow {
+  id: number
+  table_name: RecoveryTable
+  source_rowid: number
+  total: number
+  start: number
+  body_hex: string
+}
+
+function packedSourceBytes(row: PackedSourceRow): Uint8Array {
+  const length = Math.min(recoveryFragmentBytes, row.total - row.start)
+  if (length <= 0 || row.body_hex.length !== length * 2 || !/^[A-F0-9]+$/.test(row.body_hex))
+    throw new ApiFailure('INTEGRITY_FAILED')
+  const bytes = new Uint8Array(length)
+  for (let i = 0; i < length; i++) bytes[i] = Number.parseInt(row.body_hex.slice(i * 2, i * 2 + 2), 16)
+  return bytes
+}
+
+async function packedPage(snapshot: Snapshot, context: ServiceContext) {
+  const db = context.env.DB!
+  let ref = await stored(snapshot, 'page', snapshot.page, context)
+  if (!ref) {
+    // Project lengths first and cap returned raw byte slices independently of the largest supported row
+    const { results: rows } = await db.prepare(`
+      WITH candidates AS (
+        SELECT id,table_name,source_rowid,length(CAST(body AS BLOB)) AS total
+        FROM service_snapshot_rows WHERE snapshot_id=? AND id>? ORDER BY id LIMIT ?
+      ), spans AS (
+        SELECT *,COALESCE(SUM(total) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) AS preceding
+        FROM candidates
+      )
+      SELECT s.id,s.table_name,s.source_rowid,s.total,CASE WHEN s.preceding=0 THEN ? ELSE 0 END AS start,
+        hex(substr(CAST(r.body AS BLOB),1+CASE WHEN s.preceding=0 THEN ? ELSE 0 END,?)) AS body_hex
+      FROM spans s JOIN service_snapshot_rows r ON r.id=s.id WHERE s.preceding<? ORDER BY s.id
+    `).bind(snapshot.id, snapshot.cursor, packedRecoveryRowsPerPage,
+      snapshot.offset, snapshot.offset, recoveryFragmentBytes, snapshot.offset + recoveryFragmentBytes).all<PackedSourceRow>()
+    if (!rows.length) {
+      if (snapshot.offset !== 0) throw new ApiFailure('INTEGRITY_FAILED')
+      await runGuardedBatch(db, owner(snapshot), [
+        db.prepare("UPDATE service_snapshots SET state='cipher',cursor=0,offset=0 WHERE id=?").bind(snapshot.id),
+      ])
+      return
+    }
+    const packed = packRecoveryPage(rows.map((row) => ({
+      table: row.table_name, row: row.source_rowid, total: row.total, offset: row.start, bytes: packedSourceBytes(row),
+    })))
+    const label = `${snapshot.id}:packed-page:${snapshot.page}`
+    const encrypted = await sealRecovery(packed.bytes, label, context)
+    const detail = {
+      kind: 'packed', sourceKey: null, label, sealed: encodeBytes(encrypted),
+      nextCursor: packed.consumedRows ? rows[packed.consumedRows - 1].id : snapshot.cursor,
+      nextOffset: packed.nextOffset,
+    }
+    // The durable object reservation carries the exact next boundary across lost write responses
+    await allocateRecoveryObject(label, encrypted.length, await digest(encrypted), null, 'backup', owner(snapshot), context,
+      (objectId) => [
+        db.prepare("INSERT INTO service_snapshot_objects(snapshot_id,ordinal,object_id,kind,body) VALUES (?,?,?,'page',?)")
+          .bind(snapshot.id, snapshot.page, objectId, JSON.stringify(detail)),
+      ])
+    ref = await stored(snapshot, 'page', snapshot.page, context)
+  }
+  if (!ref?.body) throw new ApiFailure('INTEGRITY_FAILED')
+  const detail = JSON.parse(ref.body) as { sealed: string; nextCursor: number; nextOffset: number }
+  await writeRecoveryObject(ref.object_id, decode(detail.sealed), owner(snapshot), context)
+  await runGuardedBatch(db, owner(snapshot), [
+    db.prepare('UPDATE service_snapshots SET cursor=?,offset=?,page=page+1 WHERE id=?')
+      .bind(detail.nextCursor, detail.nextOffset, snapshot.id),
+  ])
+}
+
 async function copy(snapshot: Snapshot, context: ServiceContext) {
   const db = context.env.DB!,
     row = await db
@@ -417,51 +502,62 @@ async function copy(snapshot: Snapshot, context: ServiceContext) {
 }
 async function index(snapshot: Snapshot, context: ServiceContext) {
   const db = context.env.DB!,
-    ordinal = snapshot.page + snapshot.cursor
+    ordinal = snapshot.page + snapshot.cursor,
+    grouped = snapshot.format === 2,
+    nextCursor = Math.min(snapshot.cursor + (grouped ? recoveryIndexGroupSize : 1), snapshot.page)
   if (snapshot.cursor === snapshot.page) {
     await publishManifest(snapshot, context)
     return
   }
-  const item = await db
-    .prepare('SELECT * FROM service_snapshot_objects WHERE snapshot_id=? AND ordinal=?')
-    .bind(snapshot.id, snapshot.cursor)
-    .first<StoredReference>()
-  if (!item) throw new ApiFailure('INTEGRITY_FAILED')
   let ref = await stored(snapshot, 'index', ordinal, context)
   if (!ref) {
-    const object = await recoveryObject(item.object_id, context)
-    if (!object || object.state !== 'ready') throw new ApiFailure('INTEGRITY_FAILED')
-    await readRecoveryObject(object, context)
-    const { sealed: _sealed, ...detail } = JSON.parse(item.body!) as SnapshotItem & { sealed?: string }
-    const link = {
-      ordinal: snapshot.cursor,
-      item: { ...detail, object: reference(object) },
-      previous: snapshot.manifest ? (JSON.parse(snapshot.manifest) as ObjectReference) : null,
+    const previous = snapshot.manifest ? (JSON.parse(snapshot.manifest) as ObjectReference) : null
+    let bytes: Uint8Array, label: string
+    if (grouped) {
+      const { results } = await db.prepare(`
+        SELECT item.ordinal,json_remove(item.body,'$.sealed','$.nextCursor','$.nextOffset') AS body,
+          object.object_key,object.size,object.digest
+        FROM service_snapshot_objects item JOIN service_backup_objects object ON object.id=item.object_id
+        WHERE item.snapshot_id=? AND item.ordinal>=? AND item.ordinal<? AND object.state='ready' AND object.bucket='backup'
+        ORDER BY item.ordinal
+      `).bind(snapshot.id, snapshot.cursor, nextCursor)
+        .all<{ ordinal: number; body: string; object_key: string; size: number; digest: string }>()
+      if (results.length !== nextCursor - snapshot.cursor ||
+          results.some((item, index) => item.ordinal !== snapshot.cursor + index))
+        throw new ApiFailure('INTEGRITY_FAILED')
+      const link = indexGroupSchema.parse({
+        start: snapshot.cursor, previous,
+        items: results.map((row) => ({ ...JSON.parse(row.body), object: reference(row) })),
+      })
+      label = `${snapshot.id}:index-v2:${nextCursor - 1}`
+      // The final authenticated walk independently verifies every exact data object before publishing a verified point
+      bytes = await sealRecovery(jsonBytes(link), label, context)
+    } else {
+      const item = await db.prepare('SELECT * FROM service_snapshot_objects WHERE snapshot_id=? AND ordinal=?')
+        .bind(snapshot.id, snapshot.cursor).first<StoredReference>()
+      if (!item) throw new ApiFailure('INTEGRITY_FAILED')
+      const object = await recoveryObject(item.object_id, context)
+      if (!object || object.state !== 'ready') throw new ApiFailure('INTEGRITY_FAILED')
+      await readRecoveryObject(object, context)
+      const { sealed: _sealed, ...detail } = JSON.parse(item.body!) as SnapshotItem & { sealed?: string }
+      const link = { ordinal: snapshot.cursor, item: { ...detail, object: reference(object) }, previous }
+      label = `${snapshot.id}:index:${snapshot.cursor}`
+      bytes = await sealRecovery(jsonBytes(link), label, context)
     }
-    const bytes = await sealRecovery(jsonBytes(link), `${snapshot.id}:index:${snapshot.cursor}`, context)
     await allocateRecoveryObject(
-      `${snapshot.id}:index:${snapshot.cursor}`,
-      bytes.length,
-      await digest(bytes),
-      null,
-      'backup',
-      owner(snapshot),
-      context,
+      label, bytes.length, await digest(bytes), null, 'backup', owner(snapshot), context,
       (objectId) => [
-        db
-          .prepare(
-            "INSERT INTO service_snapshot_objects(snapshot_id,ordinal,object_id,kind,body) VALUES (?,?,?,'index',?)",
-          )
+        db.prepare("INSERT INTO service_snapshot_objects(snapshot_id,ordinal,object_id,kind,body) VALUES (?,?,?,'index',?)")
           .bind(snapshot.id, ordinal, objectId, encodeBytes(bytes)),
       ],
     )
     ref = await stored(snapshot, 'index', ordinal, context)
   }
-  await writeRecoveryObject(ref!.object_id, decode(ref!.body!), owner(snapshot), context)
+  if (!ref?.body) throw new ApiFailure('INTEGRITY_FAILED')
+  await writeRecoveryObject(ref.object_id, decode(ref.body), owner(snapshot), context)
   await runGuardedBatch(db, owner(snapshot), [
-    db
-      .prepare('UPDATE service_snapshots SET cursor=cursor+1,manifest=? WHERE id=?')
-      .bind(JSON.stringify(reference((await recoveryObject(ref!.object_id, context))!)), snapshot.id),
+    db.prepare('UPDATE service_snapshots SET cursor=?,manifest=? WHERE id=?')
+      .bind(nextCursor, JSON.stringify(reference((await recoveryObject(ref.object_id, context))!)), snapshot.id),
   ])
 }
 async function publishManifest(snapshot: Snapshot, context: ServiceContext) {
@@ -470,7 +566,7 @@ async function publishManifest(snapshot: Snapshot, context: ServiceContext) {
   let ref = await stored(snapshot, 'manifest', ordinal, context)
   if (!ref) {
     const manifest: RecoveryManifest = {
-      version: 1,
+      version: snapshot.format ?? 1,
       snapshotId: snapshot.id,
       sourceGeneration: snapshot.source_generation,
       createdAt: snapshot.created_at,
@@ -542,36 +638,41 @@ export async function readSnapshotManifest(context: ServiceContext, snapshotId: 
   if (manifest.createdAt <= context.now() - serviceBackupRetentionMs) throw new ApiFailure('NOT_FOUND')
   return manifest
 }
+async function readExactIndex(context: ServiceContext, ref: ObjectReference, label: string): Promise<unknown> {
+  objectReferenceSchema.parse(ref)
+  if (ref.size > 16 * 1024) throw new ApiFailure('INTEGRITY_FAILED')
+  const bytes = await readRecoveryObject(
+    { bucket: 'backup', object_key: ref.key, size: ref.size, digest: ref.digest }, context,
+  )
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(await openRecovery(bytes, label, context)))
+}
+
+async function verifySnapshotItem(context: ServiceContext, item: SnapshotItem): Promise<void> {
+  const { key, size, digest: expected } = item.object
+  await readRecoveryObject({ bucket: 'backup', object_key: key, size, digest: expected }, context)
+}
+
+export async function readSnapshotIndexGroup(
+  context: ServiceContext, snapshotId: string, endOrdinal: number, ref: ObjectReference,
+) {
+  const group = indexGroupSchema.parse(await readExactIndex(context, ref, `${snapshotId}:index-v2:${endOrdinal}`))
+  if (group.start % recoveryIndexGroupSize !== 0 || group.start + group.items.length - 1 !== endOrdinal ||
+      (group.start === 0) !== (group.previous === null) ||
+      group.items.some((item, index) => item.kind === 'packed' && item.label !== `${snapshotId}:packed-page:${group.start + index}`))
+    throw new ApiFailure('INTEGRITY_FAILED')
+  return group
+}
+
 export async function readSnapshotLink(
   context: ServiceContext,
   snapshotId: string,
   ordinal: number,
   ref: ObjectReference,
 ): Promise<Link> {
-  objectReferenceSchema.parse(ref)
-  if (ref.size > 16 * 1024) throw new ApiFailure('INTEGRITY_FAILED')
-  const bytes = await readRecoveryObject(
-    { bucket: 'backup', object_key: ref.key, size: ref.size, digest: ref.digest },
-    context,
-  )
-  const link = linkSchema.parse(
-    JSON.parse(
-      new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(
-        await openRecovery(bytes, `${snapshotId}:index:${ordinal}`, context),
-      ),
-    ),
-  )
+  const link = linkSchema.parse(await readExactIndex(context, ref, `${snapshotId}:index:${ordinal}`))
   if (link.ordinal !== ordinal || (link.item.kind === 'page' && link.item.label !== `${snapshotId}:page:${ordinal}`))
     throw new ApiFailure('INTEGRITY_FAILED')
-  await readRecoveryObject(
-    {
-      bucket: 'backup',
-      object_key: link.item.object.key,
-      size: link.item.object.size,
-      digest: link.item.object.digest,
-    },
-    context,
-  )
+  await verifySnapshotItem(context, link.item)
   return link
 }
 async function verifySnapshotStep(context: ServiceContext, snapshotId: string): Promise<void> {
@@ -579,20 +680,27 @@ async function verifySnapshotStep(context: ServiceContext, snapshotId: string): 
   if (!snapshot || !['verifying', 'reverifying', 'complete'].includes(snapshot.state))
     throw new ApiFailure('INTEGRITY_FAILED')
   const manifest = await readSnapshotManifest(context, snapshotId)
+  if (manifest.version !== (snapshot.format ?? 1)) throw new ApiFailure('INTEGRITY_FAILED')
   if (snapshot.state === 'complete') return
   let next: ObjectReference | null = null
+  let nextCursor = snapshot.cursor - 1
   if (snapshot.cursor >= 0) {
     const ref = snapshot.manifest ? (JSON.parse(snapshot.manifest) as ObjectReference) : manifest.last
     if (!ref) throw new ApiFailure('INTEGRITY_FAILED')
-    next = (await readSnapshotLink(context, snapshotId, snapshot.cursor, ref)).previous
-    if ((snapshot.cursor === 0) !== (next === null)) throw new ApiFailure('INTEGRITY_FAILED')
+    if (manifest.version === 2) {
+      const group = await readSnapshotIndexGroup(context, snapshotId, snapshot.cursor, ref)
+      for (const item of group.items) await verifySnapshotItem(context, item)
+      next = group.previous
+      nextCursor = group.start - 1
+    } else {
+      next = (await readSnapshotLink(context, snapshotId, snapshot.cursor, ref)).previous
+      if ((snapshot.cursor === 0) !== (next === null)) throw new ApiFailure('INTEGRITY_FAILED')
+    }
   }
   await runGuardedBatch(context.env.DB!, owner(snapshot), [
-    context.env
-      .DB!.prepare(
-        "UPDATE service_snapshots SET cursor=cursor-1,manifest=?,state=CASE WHEN cursor<=0 THEN 'complete' ELSE state END WHERE id=?",
-      )
-      .bind(next ? JSON.stringify(next) : null, snapshotId),
+    context.env.DB!.prepare(
+      "UPDATE service_snapshots SET cursor=?,manifest=?,state=CASE WHEN ?<0 THEN 'complete' ELSE state END WHERE id=?",
+    ).bind(nextCursor, next ? JSON.stringify(next) : null, nextCursor, snapshotId),
   ])
 }
 // Explicit verification is a durable bounded scan; SERVICE_UNAVAILABLE means resume the same scan
@@ -632,7 +740,9 @@ export async function cancelAccountSnapshots(accountId: string, context: Service
   return false
 }
 // Each call performs one bounded durable phase; callers schedule continuation explicitly
-export async function captureServiceSnapshot(context: ServiceContext, snapshotId: string): Promise<JobReceipt> {
+export async function captureServiceSnapshot(
+  context: ServiceContext, snapshotId: string, format: RecoveryFormat = 1,
+): Promise<JobReceipt> {
   if (!OpaqueIdSchema.safeParse(snapshotId).success || !context.env.DB || !context.env.LEDGER_BACKUPS)
     throw new ApiFailure('INTEGRITY_FAILED')
   let snapshot = await snapshotRow(snapshotId, context)
@@ -643,8 +753,8 @@ export async function captureServiceSnapshot(context: ServiceContext, snapshotId
     return receipt(snapshotId, 'waiting', context)
   }
   try {
-    if (!snapshot) await capture(context, snapshotId)
-    else if (snapshot.state === 'pages') await page(snapshot, context)
+    if (!snapshot) await capture(context, snapshotId, format)
+    else if (snapshot.state === 'pages') await (snapshot.format === 2 ? packedPage : page)(snapshot, context)
     else if (snapshot.state === 'cipher') await copy(snapshot, context)
     else if (snapshot.state === 'index') await index(snapshot, context)
     else if (snapshot.state === 'verifying' || snapshot.state === 'reverifying')
@@ -677,17 +787,20 @@ export async function captureServiceSnapshot(context: ServiceContext, snapshotId
   }
 }
 
-export async function expireDueServiceSnapshot(context: ServiceContext): Promise<void> {
+export async function expireDueServiceSnapshot(
+  context: ServiceContext, reserve?: () => Promise<boolean>, skipSnapshotId?: string,
+): Promise<boolean> {
   // Process a single durable step under the existing cleanup lease and skip expired tombstones
   const db = context.env.DB!
   const now = context.now()
   const snapshotId = await db
-    .prepare("SELECT id FROM service_snapshots WHERE state <> 'expired' AND created_at <= ? AND expiry_retry_at <= ? ORDER BY created_at LIMIT 1")
-    .bind(now - serviceBackupRetentionMs, now)
+    .prepare("SELECT id FROM service_snapshots WHERE state <> 'expired' AND created_at <= ? AND expiry_retry_at <= ? AND (? IS NULL OR id<>?) ORDER BY created_at LIMIT 1")
+    .bind(now - serviceBackupRetentionMs, now, skipSnapshotId ?? null, skipSnapshotId ?? null)
     .first<string>('id')
-  if (!snapshotId) return
+  if (!snapshotId || (reserve && !(await reserve()))) return false
   try {
     await expireServiceSnapshot(context, snapshotId)
+    return true
   } catch (error) {
     context.emit({
       operation: 'service-backup',
@@ -702,86 +815,4 @@ export async function expireDueServiceSnapshot(context: ServiceContext): Promise
       .run()
     throw error
   }
-}
-
-// Expiration claims references before fencing, so a simultaneous dedup claimant wins or loses atomically
-export async function expireServiceSnapshot(context: ServiceContext, snapshotId: string): Promise<boolean> {
-  const db = context.env.DB!,
-    snapshot = await snapshotRow(snapshotId, context)
-  if (!snapshot) throw new ApiFailure('NOT_FOUND')
-  if (snapshot.state === 'expired') return true
-  if (!['expiring', 'expired'].includes(snapshot.state))
-    await runGuardedBatch(
-      db,
-      {
-        sql: `SELECT ${activeRecoveryService} AND EXISTS(SELECT 1 FROM service_snapshots WHERE id=? AND state=?)`,
-        bindings: [snapshotId, snapshot.state],
-      },
-      [db.prepare("UPDATE service_snapshots SET state='expiring' WHERE id=?").bind(snapshotId)],
-    )
-  const ref = await db
-    .prepare('SELECT * FROM service_snapshot_objects WHERE snapshot_id=? ORDER BY ordinal LIMIT 1')
-    .bind(snapshotId)
-    .first<StoredReference>()
-  if (ref) {
-    await runGuardedBatch(
-      db,
-      { sql: "SELECT state='expiring' FROM service_snapshots WHERE id=?", bindings: [snapshotId] },
-      [
-        db
-          .prepare(
-            "UPDATE service_backup_objects SET state='closing' WHERE id=? AND state NOT IN ('closed','unsafe') AND NOT EXISTS(SELECT 1 FROM service_snapshot_objects WHERE object_id=? AND NOT(snapshot_id=? AND ordinal=?))",
-          )
-          .bind(ref.object_id, ref.object_id, snapshotId, ref.ordinal),
-      ],
-    )
-    const object = await recoveryObject(ref.object_id, context)
-    if (object?.state === 'unsafe' || (object?.state === 'closing' && !(await fenceRecoveryObject(object.id, context))))
-      throw new ApiFailure('INTEGRITY_FAILED')
-    await runGuardedBatch(
-      db,
-      { sql: "SELECT state='expiring' FROM service_snapshots WHERE id=?", bindings: [snapshotId] },
-      [
-        db
-          .prepare('DELETE FROM service_snapshot_objects WHERE snapshot_id=? AND ordinal=?')
-          .bind(snapshotId, ref.ordinal),
-        // Two expirations may both observe the other reference before either removes it
-        // The final removal must claim closing in this same transaction or it can orphan ready bytes
-        db
-          .prepare(
-            "UPDATE service_backup_objects SET state='closing' WHERE id=? AND state='ready' AND NOT EXISTS(SELECT 1 FROM service_snapshot_objects WHERE object_id=?)",
-          )
-          .bind(ref.object_id, ref.object_id),
-      ],
-    )
-    return false
-  }
-  const pending = await db
-    .prepare("SELECT id FROM service_backup_objects WHERE state='closing' LIMIT 1")
-    .first<string>('id')
-  if (pending) {
-    await fenceRecoveryObject(pending, context)
-    return false
-  }
-  const rows = await db
-    .prepare(
-      'DELETE FROM service_snapshot_rows WHERE id IN(SELECT id FROM service_snapshot_rows WHERE snapshot_id=? LIMIT 32)',
-    )
-    .bind(snapshotId)
-    .run()
-  if (rows.meta.changes) return false
-  await runGuardedBatch(
-    db,
-    { sql: "SELECT state='expiring' FROM service_snapshots WHERE id=?", bindings: [snapshotId] },
-    [
-      db.prepare('DELETE FROM service_snapshot_pins WHERE snapshot_id=?').bind(snapshotId),
-      db
-        .prepare(
-          "UPDATE quota_counters SET reserved_metadata=reserved_metadata-(SELECT MAX(0,reserve-8192) FROM service_snapshots WHERE id=?) WHERE scope='global'",
-        )
-        .bind(snapshotId),
-      db.prepare("UPDATE service_snapshots SET state='expired',reserve=MIN(reserve,8192) WHERE id=?").bind(snapshotId),
-    ],
-  )
-  return true
 }

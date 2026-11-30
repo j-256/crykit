@@ -149,7 +149,7 @@ export async function fenceRecoveryObject(id: string, context: ServiceContext): 
   const db = context.env.DB!,
     row = await recoveryObject(id, context)
   if (!row || row.state === 'unsafe') return false
-  if (row.state === 'closed') return true
+  if (row.state === 'closed') return row.released === 1
   if (row.state !== 'closing') throw new ApiFailure('INTEGRITY_FAILED')
   const bucket = bucketFor(row, context)
   context.checkpoint('backup.marker.before')
@@ -161,17 +161,27 @@ export async function fenceRecoveryObject(id: string, context: ServiceContext): 
     (await digest(new Uint8Array(await object.arrayBuffer()))) !== (await digest(decode(row.marker))) ||
     object.etag === row.seed_etag
   ) {
-    await db.prepare("UPDATE service_backup_objects SET state='unsafe' WHERE id=?").bind(id).run()
-    return false
+    // A stale failed marker read cannot regress another caller's verified close
+    const failed = await db.prepare("UPDATE service_backup_objects SET state='unsafe' WHERE id=? AND state='closing' RETURNING id").bind(id).first()
+    if (failed) return false
+    const current = await recoveryObject(id, context)
+    return current?.state === 'closed' && current.released === 1
   }
   context.checkpoint('backup.marker.verified')
-  await runGuardedBatch(db, { sql: "SELECT state='closing' FROM service_backup_objects WHERE id=?", bindings: [id] }, [
-    db
-      .prepare(
-        "UPDATE quota_counters SET payload_bytes=payload_bytes-? WHERE scope='global' AND EXISTS(SELECT 1 FROM service_backup_objects WHERE id=? AND released=0)",
-      )
-      .bind(row.size + controlBodyBytes, id),
-    db.prepare("UPDATE service_backup_objects SET state='closed',released=1,account_id=NULL WHERE id=?").bind(id),
-  ])
+  try {
+    await runGuardedBatch(db, { sql: "SELECT state='closing' FROM service_backup_objects WHERE id=?", bindings: [id] }, [
+      db
+        .prepare(
+          "UPDATE quota_counters SET payload_bytes=payload_bytes-? WHERE scope='global' AND EXISTS(SELECT 1 FROM service_backup_objects WHERE id=? AND released=0)",
+        )
+        .bind(row.size + controlBodyBytes, id),
+      db.prepare("UPDATE service_backup_objects SET state='closed',released=1,account_id=NULL WHERE id=?").bind(id),
+    ])
+  } catch (error) {
+    if (!String(error).includes('transaction_guard_passed')) throw error
+    // Simultaneous calls assign the same marker, but only the first verified close can release its charge
+    const current = await recoveryObject(id, context)
+    if (current?.state !== 'closed' || current.released !== 1) throw error
+  }
   return true
 }

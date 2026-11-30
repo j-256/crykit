@@ -12,7 +12,10 @@ import { ApiFailure } from '../http'
 import { decode, digest, encoder } from '../sync/storage'
 
 export const recoveryFormat = 1
+export type RecoveryFormat = 1 | 2
+export const recoveryIndexGroupSize = 16
 export const recoveryFragmentBytes = 32 * 1024
+export const serviceBackupRetentionMs = 30 * 24 * 60 * 60 * 1000
 // Leave room below D1's per-row limit for fragment/import row framing
 // Larger source tuples pause snapshot admission without restricting customer storage
 export const recoveryMaximumRowBytes = 1_900_000
@@ -104,7 +107,7 @@ export const cipherObjectReferenceSchema = objectReferenceSchema.extend({
 })
 export type ObjectReference = z.infer<typeof objectReferenceSchema>
 export const manifestSchema = z.strictObject({
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   snapshotId: z.string(),
   sourceGeneration: z.string().min(1).max(64),
   createdAt: z.number().int(),
