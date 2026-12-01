@@ -203,6 +203,7 @@ interface Registration {
   readonly sources: (budget: Budget) => InheritedSnapshotSources
 }
 const registered = new WeakMap<AccountInheritedEvidence, Registration>()
+const admittedLegacySourceSets = new WeakMap<InheritedSnapshotSources, Registration>()
 function registration(handle: AccountInheritedEvidence): Registration {
   const value = registered.get(handle)
   if (!value) throw new Error('A registered account evidence handle is required')
@@ -516,7 +517,17 @@ export async function accountInheritedSources(handle: AccountInheritedEvidence):
   await owned.lifetime.check()
   const sources = owned.sources(new Budget())
   await owned.lifetime.check()
+  if (handle.origin === 'evidence-v1') admittedLegacySourceSets.set(sources, owned)
   return sources
+}
+
+// A member ID hashes the exact framed bytes whose workspace and ordered body subset were validated
+// Only the frozen source set issued by the live account reader can reuse that conclusion
+export async function admittedLegacyAccountMembers(sources: InheritedSnapshotSources): Promise<ReadonlySet<string> | undefined> {
+  const owned = admittedLegacySourceSets.get(sources)
+  if (!owned) return undefined
+  await owned.lifetime.check()
+  return new Set(owned.streams.map(member => member.id))
 }
 
 interface CapturedAddition {

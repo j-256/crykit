@@ -83,7 +83,7 @@ export async function captureAccountSnapshot(workspace: OpenAccountWorkspace, fe
   let joined: WorkspaceSnapshot | undefined
   try {
     inherited = borrowed ?? await openAccountInheritedEvidence(source.database, source.token, workspace.inheritedEvidence)
-    joined = await joinWorkspaceSnapshotEvidence(current, await accountInheritedSources(inherited))
+    joined = await joinWorkspaceSnapshotEvidence(current, await accountInheritedSources(inherited), borrowed ? { reuseAdmittedLegacyAccountHistory: true } : undefined)
     await assertOwnedWorkspaceSnapshot(current); await inherited.check()
     return joined
   } catch (error) { await disposeWorkspaceSnapshot(joined ?? current); throw error }

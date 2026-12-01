@@ -21,6 +21,7 @@ export interface SigninMergeDiagnostic {
   readonly metadata?: Readonly<Partial<Record<BackupJsonByteCounter, number>> & { traversalBytes: number }>
 }
 type SyncSpanLabel = 'sync-iteration' | 'capture-local' | 'map-request' | 'baseline-request' | 'remote-projection' | 'managed-projection'
+  | 'review-local-capture' | 'review-remote-projection' | 'review-snapshot' | 'review-validation'
 const MAX_SYNC_SPANS = 64
 type SyncSpan = { label: SyncSpanLabel; startMs: number; endMs?: number; outcome?: 'complete' | 'failed' }
 type Event = Omit<SigninMergeDiagnostic, 'operationId' | 'metadata' | 'workerMetadata' | 'ciphertextObservations' | 'workerAccounting' | 'errorCode' | 'resourceFailure'> & { readonly errorCode?: string }

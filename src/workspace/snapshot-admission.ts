@@ -13,7 +13,7 @@ export interface WorkspaceMetadataFacts {
   readonly identity: { readonly revisionVector: Readonly<Record<string, string>>; readonly metadataDigest: string }
   readonly retentionEdges: readonly (readonly [string, readonly WorkspaceBlobRef[]])[]
 }
-interface AdmissionOwner { readonly snapshot: WorkspaceSnapshot; readonly scope: MergeOperationScope; readonly facts: WorkspaceMetadataFacts; readonly bodies: readonly { readonly content: WorkspaceSnapshot['state']['blobs'][number]['content']; readonly open: WorkspaceSnapshot['state']['blobs'][number]['content']['open']; readonly byteLength: number }[] }
+interface AdmissionOwner { readonly snapshot: WorkspaceSnapshot; readonly scope: MergeOperationScope; readonly retentionEdges: WorkspaceMetadataFacts['retentionEdges']; facts?: Promise<WorkspaceMetadataFacts>; readonly bodies: readonly { readonly content: WorkspaceSnapshot['state']['blobs'][number]['content']; readonly open: WorkspaceSnapshot['state']['blobs'][number]['content']['open']; readonly byteLength: number }[] }
 const scopes = new WeakMap<MergeOperationScope, ScopeOwner>()
 const admissions = new WeakMap<WorkspaceMetadataAdmission, AdmissionOwner>()
 
@@ -65,15 +65,9 @@ export async function admitWorkspaceMetadata(snapshot: WorkspaceSnapshot, scope:
   let edges: WorkspaceRetentionEdges | undefined
   await validateWorkspaceSnapshot(snapshot, validated => { edges = validated })
   if (!edges) throw new Error('Workspace graph admission did not complete')
-  const metadata: Record<string, unknown> = { ...snapshotMetadata(snapshot) }
-  // Only the capture envelope is transient; nested originals, ordering and provenance remain identity
-  delete metadata.snapshotId; delete metadata.capturedAt
-  const facts: WorkspaceMetadataFacts = Object.freeze({
-    identity: Object.freeze({ revisionVector: Object.freeze(Object.fromEntries(Object.entries(snapshot.revisionVector).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))), metadataDigest: await backupMetadataDigest(metadata) }),
-    retentionEdges: Object.freeze([...edges].map(([key, refs]) => Object.freeze([key, Object.freeze(refs.map(ref => Object.freeze({ ...ref })))] as const))),
-  })
+  const retentionEdges = Object.freeze([...edges].map(([key, refs]) => Object.freeze([key, Object.freeze(refs.map(ref => Object.freeze({ ...ref })))] as const)))
   const admission = Object.freeze({}) as WorkspaceMetadataAdmission
-  admissions.set(admission, { snapshot, scope, facts, bodies })
+  admissions.set(admission, { snapshot, scope, retentionEdges, bodies })
   await assertMetadataAdmission(admission, snapshot, scope)
   owner.admissions.set(snapshot, admission)
   return admission
@@ -81,5 +75,19 @@ export async function admitWorkspaceMetadata(snapshot: WorkspaceSnapshot, scope:
 // Frozen tuple collections prevent callers from mutating a cached Map through a readonly cast
 export async function metadataAdmissionFacts(admission: WorkspaceMetadataAdmission, snapshot: WorkspaceSnapshot, scope: MergeOperationScope): Promise<WorkspaceMetadataFacts> {
   await assertMetadataAdmission(admission, snapshot, scope)
-  return admissions.get(admission)!.facts
+  const owner = admissions.get(admission)!
+  // Account review rechecks the admitted body readers without needing portable metadata identity
+  // Compute the digest once for callers that use it, and recheck ownership before returning it
+  if (!owner.facts) {
+    const metadata: Record<string, unknown> = { ...snapshotMetadata(snapshot) }
+    // Only the capture envelope is transient; nested originals, ordering and provenance remain identity
+    delete metadata.snapshotId; delete metadata.capturedAt
+    owner.facts = backupMetadataDigest(metadata).then(metadataDigest => Object.freeze({
+      identity: Object.freeze({ revisionVector: Object.freeze(Object.fromEntries(Object.entries(snapshot.revisionVector).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))), metadataDigest }),
+      retentionEdges: owner.retentionEdges,
+    })).catch(error => { owner.facts = undefined; throw error })
+  }
+  const facts = await owner.facts
+  await assertMetadataAdmission(admission, snapshot, scope)
+  return facts
 }

@@ -33,6 +33,31 @@ it('reuses exact graph facts without repeating admission and still rereads physi
   vi.spyOn(body, 'open').mockImplementation(async function* () { throw new Error('reader rejected') })
   await expect(validateSnapshotBodies(first)).rejects.toThrow()
 })
+it('only hashes portable metadata when an action requests its identity', async () => {
+  const { snapshot, scope } = await fixture()
+  const digest = vi.spyOn(snapshots, 'backupMetadataDigest')
+  const admission = await admitWorkspaceMetadata(snapshot, scope)
+  await validateSnapshotBodies(admission)
+  expect(digest).not.toHaveBeenCalled()
+  const [first, second] = await Promise.all([
+    metadataAdmissionFacts(admission, snapshot, scope),
+    metadataAdmissionFacts(admission, snapshot, scope),
+  ])
+  expect(digest).toHaveBeenCalledTimes(1)
+  expect(second).toBe(first)
+  expect(first.identity.metadataDigest).toMatch(/^[a-f0-9]{64}$/)
+})
+it('withholds a computed identity if its owner retires during hashing', async () => {
+  const { snapshot, scope } = await fixture()
+  const admission = await admitWorkspaceMetadata(snapshot, scope)
+  const originalDigest = snapshots.backupMetadataDigest
+  vi.spyOn(snapshots, 'backupMetadataDigest').mockImplementation(async value => {
+    const digest = await originalDigest(value)
+    scope.dispose()
+    return digest
+  })
+  await expect(metadataAdmissionFacts(admission, snapshot, scope)).rejects.toThrow('Merge operation was released')
+})
 it.each(['forged', 'snapshot', 'scope', 'disposed-scope', 'disposed-owner', 'head', 'profile', 'aborted'] as const)('rejects %s authority even with identical public metadata', async mode => {
   const { token, snapshot, scope, current } = await fixture()
   let admission = await admitWorkspaceMetadata(snapshot, scope), expected = snapshot, owner = scope

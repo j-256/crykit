@@ -1,4 +1,5 @@
 import { admitWorkspaceMetadata, createMergeOperationScope, metadataAdmissionFacts, validateSnapshotBodies, type MergeOperationScope, type WorkspaceMetadataAdmission } from './snapshot-admission'
+import { observeSigninSyncWork } from './signin-merge-diagnostics'
 import { z } from 'zod'
 import { assertActiveProfile, profileSignal, type ProfileToken } from '../account/profile'
 import { CommitRequestSchema, OpaqueIdSchema, type ChangePage, type CommitRequest } from '../account/protocol'
@@ -258,7 +259,7 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
   async function discoverAccount(observePage?: (cursor: string | null, page: ChangePage) => void) {
     const fence = await database.profileMeta.get('active')
     if (!fence) throw new SyncError('LOCAL_INTEGRITY_FAILED')
-    const captured = await captureAccountReviewWorkspace(database, token, fence, signal)
+    const captured = await observeSigninSyncWork('review-local-capture', () => captureAccountReviewWorkspace(database, token, fence, signal))
     try {
       // A completed unactivated scan is a snapshot, not evidence that the account stayed unchanged
       // Restart discovery from the last selected remote floor and validate every complete group again
@@ -274,7 +275,7 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
       while (!candidate) {
         await check(fence)
         candidate = await stagePull(database, token, new SyncClient(token, signal), async heads => {
-          const next = await openRemoteProjection(database, token, heads, captured.workspace.head, captured.operativePlanner.localData.revision, captured.validatedEvidence)
+          const next = await observeSigninSyncWork('review-remote-projection', () => openRemoteProjection(database, token, heads, captured.workspace.head, captured.operativePlanner.localData.revision, captured.validatedEvidence))
           if (!projection) await assertProjectionAdvance(database, token, next, previousRemote?.value.effective)
           await assertProjectionSuccessor(database, token, next, projection)
           projection = next
@@ -291,7 +292,7 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
   }
   type Discovery = Awaited<ReturnType<typeof discoverAccount>>
   function captureDiscoverySnapshot({ fence, captured, validated }: Discovery) {
-    return captureAccountSnapshot(validated.workspace, { ...fence, head: validated.workspace.head }, () => check(fence), { database, token, validatedEvidence: captured.validatedEvidence })
+    return observeSigninSyncWork('review-snapshot', () => captureAccountSnapshot(validated.workspace, { ...fence, head: validated.workspace.head }, () => check(fence), { database, token, validatedEvidence: captured.validatedEvidence }))
   }
   async function unchangedAccountSelection(discovery: Discovery, fresh: { cursor: string | null; page: ChangePage } | null | undefined): Promise<AutomaticAccountSelection | undefined> {
     const { fence, captured, candidate, validated, previous, previousRemote } = discovery
@@ -348,10 +349,10 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
     let snapshot: WorkspaceSnapshot | undefined
     let scope: MergeOperationScope | undefined
     try {
-      snapshot = await captureDiscoverySnapshot(discovery)
-      scope = createMergeOperationScope(token, signal, () => check(fence))
-      const admission = await admitWorkspaceMetadata(snapshot, scope)
-      const review: Review = { database, token, fence, captured, candidate, projection: validated, snapshot, previous, scope, admission, pendingSources: new Set(), disposed: false, stale: false }
+      const reviewedSnapshot = snapshot = await captureDiscoverySnapshot(discovery)
+      const reviewScope = scope = createMergeOperationScope(token, signal, () => check(fence))
+      const admission = await observeSigninSyncWork('review-validation', () => admitWorkspaceMetadata(reviewedSnapshot, reviewScope))
+      const review: Review = { database, token, fence, captured, candidate, projection: validated, snapshot: reviewedSnapshot, previous, scope: reviewScope, admission, pendingSources: new Set(), disposed: false, stale: false }
       const releaseSnapshot = retryableRelease(() => disposeWorkspaceSnapshot(review.snapshot))
       const releaseCapture = retryableRelease(() => captured.dispose())
       const release = retryableRelease(async () => {
@@ -361,7 +362,7 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
           if (errors.length) throw new AggregateError(errors, 'Reviewed branch cleanup failed')
         } finally { try { await releaseSnapshot() } finally { await releaseCapture() } }
       })
-      const handle: ReviewedAccountData = Object.freeze({ epoch: candidate.state.publicationEpoch, heads: Object.freeze(refs(candidate.heads)), snapshot, dispose() {
+      const handle: ReviewedAccountData = Object.freeze({ epoch: candidate.state.publicationEpoch, heads: Object.freeze(refs(candidate.heads)), snapshot: reviewedSnapshot, dispose() {
         review.disposed = true; review.scope.dispose()
         return release()
       } })
@@ -397,7 +398,7 @@ export function createReviewedReplacementService(database: AccountDatabase, toke
         await current()
         // Captured backup frames can be materialized memory views, not live ciphertext readers
         // Reopen native evidence too: a retained evidence owner checks lifetime, not stored token pages
-        const physical = await openRemoteProjection(database, token, heads, review.captured.workspace.head, review.captured.operativePlanner.localData.revision)
+        const physical = await observeSigninSyncWork('review-remote-projection', () => openRemoteProjection(database, token, heads, review.captured.workspace.head, review.captured.operativePlanner.localData.revision))
         if (!physical) throw new SyncError('ACCOUNT_PROJECTION_UNAVAILABLE')
         await validateSnapshotBodies(review.admission)
         await current()
