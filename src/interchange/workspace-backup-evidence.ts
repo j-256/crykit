@@ -128,6 +128,7 @@ export async function equalMetadataStreams(a: BlobSource, b: BlobSource): Promis
 export interface JoinWorkspaceEvidenceOptions {
   readonly signal?: AbortSignal
   readonly captureValidatedHistoricalMembers?: true
+  readonly reuseAdmittedLegacyAccountHistory?: true
 }
 export type ValidatedHistoricalMember = Pick<InheritedSnapshotSources['members'][number], 'id' | 'format' | 'subset' | 'catalogSubset'>
 const joinedHistoricalMembers = new WeakMap<CapturedEvidence, readonly ValidatedHistoricalMember[]>()
@@ -200,6 +201,7 @@ export async function finishEvidenceSnapshot(current: BlobSource, documents: rea
 interface JoinedSubsets {
   readonly members: ReadonlyMap<string, readonly WorkspaceBlobRef[]>
   readonly bodies: ReadonlySet<string>
+  readonly admittedMembers?: ReadonlySet<string>
   readonly onValidatedHistoricalMember?: (member: ValidatedHistoricalMember) => void
 }
 async function constructEvidenceSnapshot(raw: SnapshotMetadataV2, current: BlobSource, documents: readonly BackupDocument[], staging: Staging, signal?: AbortSignal, retainedOwner?: SnapshotOwner, joinedSubsets?: JoinedSubsets): Promise<WorkspaceSnapshotV2> {
@@ -242,11 +244,24 @@ async function constructEvidenceSnapshot(raw: SnapshotMetadataV2, current: BlobS
       const identity = await historicalMetadataIdentity(content)
       streamDigests.set(id, identity.metadataStreamDigest)
       if (identity.id !== id) throw new Error('Historical metadata identity mismatch')
+      const subset = joinedSubsets?.members.get(id)
+      if (joinedSubsets?.admittedMembers?.has(id)) {
+        // The rehashed token bytes bind the same validated structure and ordered subset
+        // The staged body registry has its own physical reads and must still pass digest admission
+        if (!subset) throw new Error('Historical subset mismatch')
+        for (const ref of subset) {
+          const key = blobIdentity(ref), body = registry.get(key)
+          if (!joinedSubsets.bodies.has(key) || !body || !sameRef(ref, body.ref)) throw new Error('Historical subset body mismatch')
+          await bodyValidation.validate(body)
+          used.add(key); historicalUsed.add(key)
+        }
+        joinedSubsets.onValidatedHistoricalMember?.({ id, subset })
+        continue
+      }
       const value = await readBackupMetadata(content) as SnapshotMetadataV1
       // Join constraints share this serial decode with full admission, never retaining every historical catalog
       // They bind the source subset to the staged original before current-only bodies can hide an orphan
       if (joinedSubsets) {
-        const subset = joinedSubsets.members.get(id)
         if (!subset || value.version !== 1 || !value.state || !Array.isArray(value.state.blobs) || value.state.blobs.length !== subset.length || value.state.blobs.some((ref, index) => !sameRef(ref, subset[index]))) throw new Error('Historical subset mismatch')
         for (const ref of subset) {
           const key = blobIdentity(ref), body = registry.get(key)
@@ -352,6 +367,8 @@ export async function joinWorkspaceSnapshotEvidence(current: WorkspaceSnapshotV1
   // Borrow byte sources, but detach constraint identities before any await can expose caller mutations
   const sourceMembers = inherited.members.map(member => ({ ...member, subset: structuredClone([...member.subset]) }))
   const sourceBodies = inherited.bodies.map(body => ({ ...body, ref: structuredClone(body.ref) }))
+  const verifiedMembers = options.reuseAdmittedLegacyAccountHistory
+    ? await (await import('../workspace/account-evidence-snapshots')).admittedLegacyAccountMembers(inherited) : undefined
   await assertOwnedWorkspaceSnapshot(current)
   const staging = await createBackupStaging(options.signal)
   let ordinal = 0
@@ -368,7 +385,8 @@ export async function joinWorkspaceSnapshotEvidence(current: WorkspaceSnapshotV1
     const subsets = new Map<string, readonly WorkspaceBlobRef[]>()
     for (const member of sourceMembers) {
       const metadata = await stage(member.metadata)
-      if (await historicalEvidenceId(metadata) !== member.id) throw new Error('Historical metadata identity mismatch')
+      // Construction will hash these staged bytes before it can reuse any account admission
+      if (!verifiedMembers?.has(member.id) && await historicalEvidenceId(metadata) !== member.id) throw new Error('Historical metadata identity mismatch')
       for (const ref of member.subset) {
         const body = registry.get(blobIdentity(ref))
         if (!body || !sameRef(ref, body.ref)) throw new Error('Historical subset body mismatch')
@@ -393,7 +411,7 @@ export async function joinWorkspaceSnapshotEvidence(current: WorkspaceSnapshotV1
     const metadata = metadataSource(raw)
     const documents: BackupDocument[] = [...members.map(([id, content]) => ({ key: `historical:${id}`, encoding: 'deflate-json-tokens-v1' as const, content })), ...blobs.map(blob => ({ key: blobIdentity(blob.ref), encoding: 'bytes' as const, content: blob.content }))]
     await assertOwnedWorkspaceSnapshot(current)
-    const snapshot = await constructEvidenceSnapshot(raw, metadata, documents, staging, options.signal, { check: () => assertOwnedWorkspaceSnapshot(current), dispose: () => disposeWorkspaceSnapshot(current) }, { members: subsets, bodies: historicalBodies, onValidatedHistoricalMember })
+    const snapshot = await constructEvidenceSnapshot(raw, metadata, documents, staging, options.signal, { check: () => assertOwnedWorkspaceSnapshot(current), dispose: () => disposeWorkspaceSnapshot(current) }, { members: subsets, bodies: historicalBodies, admittedMembers: verifiedMembers, onValidatedHistoricalMember })
     admittedMembers?.attach(snapshot)
     return snapshot
   } catch (error) { await staging.dispose(); throw error }

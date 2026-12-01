@@ -8,10 +8,12 @@ import * as closure from '../workspace/closure'
 import * as documents from '../workspace/documents'
 import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
 import { inheritWorkspaceSnapshot } from '../interchange/workspace-backup'
+import { observeBackupJsonWork } from '../interchange/workspace-backup-json'
+import { joinWorkspaceSnapshotEvidence } from '../interchange/workspace-backup-evidence'
 import { AccountDatabase, activateLocalAccountCommit } from './account-database'
 import { accountLocalId } from '../workspace/account-cache'
 import { prepareAccountWorkspaceWithExistingEvidence } from '../workspace/account-graph'
-import { captureAccountSnapshot } from '../workspace/account-snapshot'
+import { captureAccountSnapshot, captureCurrentAccountSnapshot } from '../workspace/account-snapshot'
 import * as evidence from '../workspace/account-evidence-snapshots'
 import { disposeWorkspaceSnapshot, openHistoricalSnapshot, projectWorkspaceSnapshotV1, validateWorkspaceSnapshotV1 } from '../workspace/snapshot'
 import { editorClosureFixture } from '../workspace/test-helpers'
@@ -53,7 +55,10 @@ async function fixture(catalog = false) {
 it('borrows exact authenticated evidence without reopening and preserves caller ownership through snapshot disposal', async () => {
   const input = await fixture()
   const open = vi.spyOn(evidence, 'openAccountInheritedEvidence')
-  const captured = await input.capture()
+  let decodedBytes = 0
+  const stop = observeBackupJsonWork((counter, bytes) => { if (counter === 'decodedInputBytes') decodedBytes += bytes })
+  const captured = await input.capture().finally(stop)
+  expect(decodedBytes).toBe(0)
   expect(open).not.toHaveBeenCalled()
   expect(captured.version).toBe(2)
   if (captured.version !== 2) throw new Error('Missing inherited snapshot')
@@ -67,6 +72,18 @@ it('borrows exact authenticated evidence without reopening and preserves caller 
   } finally { await disposeWorkspaceSnapshot(original) }
   await disposeWorkspaceSnapshot(captured)
   await expect(input.handle.check()).resolves.toBeUndefined()
+})
+
+it('validates a copied history source as ordinary portable input', async () => {
+  const input = await fixture()
+  const current = await captureCurrentAccountSnapshot(input.current.opened, input.fence, input.check)
+  cleanup.push(() => disposeWorkspaceSnapshot(current))
+  const copied = { ...await evidence.accountInheritedSources(input.handle) }
+  let decodedBytes = 0
+  const stop = observeBackupJsonWork((counter, bytes) => { if (counter === 'decodedInputBytes') decodedBytes += bytes })
+  const joined = await joinWorkspaceSnapshotEvidence(current, copied, { reuseAdmittedLegacyAccountHistory: true }).finally(stop)
+  cleanup.push(() => disposeWorkspaceSnapshot(joined))
+  expect(decodedBytes).toBeGreaterThan(0)
 })
 
 it('opens fresh evidence for absent proof and a genuinely different complete root, disposing only the local handle', async () => {
