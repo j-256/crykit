@@ -52,7 +52,7 @@ export async function prepareManagedAccountProjection(database: AccountDatabase,
         const current = ownWorkspaceSnapshot({ dataGeneration: LAUNCH_DATA_GENERATION, version: 1, snapshotId: accountLocalId(), capturedAt: native.opened.state.planner.localData.updatedAt, revisionVector: { projection: JSON.stringify(native.head) }, state: native.opened.state }, { check, dispose: async () => {} })
         snapshot = current
         let evidence: CapturedGuestEvidence
-        if (native.validatedEvidence === inherited && inherited.origin === 'evidence-v2' && !intent && !requireSettledSync && !reviewedSelection && !reservation) {
+        if (native.validatedEvidence === inherited && !intent && !requireSettledSync && !reviewedSelection && !reservation) {
           // A settled incoming projection can transfer the exact live archive straight into managed rows
           // Restore, replacement and other preparations retain the portable join and its ownership
           evidence = await guestEvidenceFromAccountProjection(current, inherited, database, token)
