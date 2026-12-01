@@ -9,11 +9,14 @@ export function loadingScreen(page: Page): Locator {
 }
 
 export async function expectLoadingMotion(loading: Locator, reducedMotion: boolean): Promise<void> {
-  const distinctTransforms = await loading.locator('.spinner').evaluate(async (spinner, { frames, precision }) => {
+  const indicator = loading.getByRole('progressbar', { name: 'Opening saved workspace', exact: true })
+  const distinctTransforms = await indicator.or(loading.locator('.spinner')).evaluate(async (spinner, { frames, precision }) => {
+    // The React loader rotates the ring around a stationary crystal. The HTML fallback rotates its spinner element
+    const target = spinner.getAttribute('role') === 'progressbar' ? '::before' : null
     const transforms = []
     for (let index = 0; index < frames; index++) {
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-      const transform = getComputedStyle(spinner).transform
+      const transform = getComputedStyle(spinner, target).transform
       const matrix = new DOMMatrixReadOnly(transform === 'none' ? undefined : transform)
       // A completed full turn and no transform have the same visible orientation despite different CSS strings
       transforms.push([matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f].map(value => Math.round(value * precision)).join(':'))

@@ -1038,7 +1038,7 @@ export function WorkspaceProvider({ children }: { readonly children: ReactNode }
     const renderReconciliation = (previewDestination?: SigninPreviewDestination) => <SigninReconciliation embedded={initializing} previewDestination={previewDestination} accountName={reconciliationAccountName} sourceLabel={reconciliationSource} state={reconciliationState} actions={actions}/>
     return initializing ? <AccountStartupShell onDestination={destination => { accountStartupDestination.current = destination }}>{renderReconciliation}</AccountStartupShell> : <main className="panel workspace-entry">{renderReconciliation()}</main>
   }
-  if (selection.kind === 'opening') return <LoadingScreen detail="Opening saved workspace..."/>
+  if (selection.kind === 'opening') return <LoadingScreen workspaceOpening detail="Opening saved workspace..."/>
   if (selection.kind === 'locked') return <main className="panel workspace-entry"><h1>Account workspace locked</h1><p>Unlock your account to reopen its saved data.</p><AccountView beforeAuthentication={beforeAuthentication} onOpenWorkspace={authenticated} onContinueLocal={continueLocal} localCopy={localCopy}/></main>
   if (selection.kind === 'guest' && accountEntry) return <main className="panel workspace-entry"><AccountView beforeAuthentication={beforeAuthentication} onOpenWorkspace={authenticated} onContinueLocal={continueLocal} localCopy={localCopy}/></main>
   // The loaded planner shell owns these notices; startup failures must present one recovery decision

@@ -192,10 +192,18 @@ it('announces real preparation stages with indeterminate progress and keeps canc
   expect(controller.cancel).toHaveBeenCalledOnce()
 })
 
-it('shows elapsed waiting time without repeated live announcements and resets after review', async () => {
+it('rotates reassurance while announcing only the real stage and resets after review', async () => {
   vi.useFakeTimers()
+  const stage = 'Checking account records and retained history...'
   await act(async () => root.render(<SigninReconciliation state={{ ...state, phase: 'preparing', stage: 'checking-account' }} actions={actions()}/>))
-  await act(async () => vi.advanceTimersByTime(30_000))
+  const messageElement = () => container.querySelector('.workspace-activity__message')
+  expect(messageElement()?.textContent).toBe('Working on it.')
+  for (const message of ['Hang tight.', 'Still working on it.', 'Stick around.', 'Working on it.']) {
+    await act(async () => vi.advanceTimersByTime(3_000))
+    expect(messageElement()?.textContent).toBe(message)
+    expect([...container.querySelectorAll('[role="status"], [aria-live]')].map(element => element.textContent)).toEqual([stage])
+  }
+  await act(async () => vi.advanceTimersByTime(18_000))
   expect(container.textContent).toContain('30 seconds elapsed')
   expect(container.textContent).toContain('This is taking longer than expected')
   expect(container.querySelector('[role="status"]')?.textContent).not.toContain('seconds elapsed')
@@ -203,7 +211,9 @@ it('shows elapsed waiting time without repeated live announcements and resets af
   expect(container.textContent).toContain('30 seconds elapsed')
   await act(async () => root.render(<SigninReconciliation state={state} actions={actions()}/>))
   expect(container.querySelector('[role="progressbar"]')).toBeNull()
+  expect(vi.getTimerCount()).toBe(0)
   await act(async () => root.render(<SigninReconciliation state={{ ...state, phase: 'preparing', stage: 'checking-source' }} actions={actions()}/>))
+  expect(messageElement()?.textContent).toBe('Working on it.')
   expect(container.textContent).not.toContain('30 seconds elapsed')
   expect(container.textContent).not.toContain('This is taking longer than expected')
 })

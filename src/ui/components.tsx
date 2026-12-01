@@ -3,6 +3,7 @@ import { Dropdown } from './Dropdown'
 import { Icon, type IconName } from './icons'
 import { createPortal } from 'react-dom'
 import { useWorkspaceHeader } from './WorkspaceHeader'
+import { WorkspaceActivity } from './WorkspaceActivity'
 import { APP_TAGLINE } from '../branding'
 
 export function Button({ children, className = '', tone = 'primary', icon, ...props }: ComponentPropsWithRef<'button'> & { tone?: 'primary' | 'secondary' | 'quiet' | 'danger'; icon?: IconName }) {
@@ -110,13 +111,15 @@ export function Spinner({ label = 'Loading' }: { label?: string }) {
   return <span className="spinner" role="status"><span className="sr-only">{label}</span></span>
 }
 
-export function LoadingScreen({ detail }: { detail: string }) {
-  // Keep this markup aligned with the HTML fallback; both use its inline styles before app CSS arrives
+export function LoadingScreen({ detail, workspaceOpening = false }: { detail: string; workspaceOpening?: boolean }) {
+  // Keep the basic state aligned with the HTML fallback; both use its inline styles before app CSS arrives
   // The visible status carries progress even when reduced motion disables the decorative spinner
-  return <main aria-busy="true" className="loading-screen"><div className="loading-screen__content">
+  // Workspace activity announces stage changes while opening, so it must not inherit aria-busy
+  return <main aria-busy={workspaceOpening ? undefined : true} className="loading-screen"><div className="loading-screen__content">
     <span aria-hidden="true" className="loading-screen__crystal"><Icon name="crystal"/></span>
     <h1><span className="loading-screen__opening">Opening </span>Crystal Kit</h1>
     <p className="loading-screen__tagline">{APP_TAGLINE}</p>
-    <p className="loading-screen__status" role="status"><span aria-hidden="true" className="spinner"/>{detail}</p>
+    {workspaceOpening ? <WorkspaceActivity title="Opening saved workspace" detail={detail}/>
+      : <p className="loading-screen__status" role="status"><span aria-hidden="true" className="spinner"/>{detail}</p>}
   </div></main>
 }
