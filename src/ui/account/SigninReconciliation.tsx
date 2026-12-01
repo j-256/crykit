@@ -7,6 +7,7 @@ import type { InitialWorkspacePreview } from '../../account/sync/initial-preview
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '../components'
 import { Icon, type IconName } from '../icons'
+import { WorkspaceActivity } from '../WorkspaceActivity'
 import { progressSummaryFields } from './conflict-record-summary'
 import type { SigninAction, SigninDisplaySummary, SigninPreparationStage, SigninReconciliationState } from '../../workspace/signin-reconciliation'
 import './account.css'
@@ -60,8 +61,6 @@ function Summary({ title, summary, icon }: { title: string; summary?: SigninDisp
     </> : <p>Summary not available. This does not mean the workspace is empty.</p>}
   </section>
 }
-const PREPARATION_TICK_MS = 1_000
-const LONG_PREPARATION_SECONDS = 30
 const preparationLabels: Record<SigninPreparationStage, string> = {
   'waiting-for-sync': 'Finishing earlier account activity...',
   'reading-source': 'Reading saved source records...',
@@ -76,20 +75,8 @@ const preparationLabels: Record<SigninPreparationStage, string> = {
 }
 
 function PreparationFeedback({ state, title }: { state: SigninReconciliationState; title: string }) {
-  const [started] = useState(() => Date.now())
-  const [elapsed, setElapsed] = useState(0)
-  useEffect(() => {
-    const timer = window.setInterval(() => setElapsed(Math.max(0, Math.floor((Date.now() - started) / PREPARATION_TICK_MS))), PREPARATION_TICK_MS)
-    return () => window.clearInterval(timer)
-  }, [started])
   const label = state.stage ? preparationLabels[state.stage] : state.phase === 'inspecting' ? 'Inspecting saved work...' : state.phase === 'preparing' ? 'Preparing account data...' : state.phase === 'committing' ? 'Saving your reviewed choice...' : 'Opening account workspace...'
-  // Keep the clock outside the live region and avoid aria-busy ancestors that defer stage announcements
-  return <section className="signin-waiting" aria-label="Workspace activity">
-    <div className="signin-activity" role="progressbar" aria-label={title}><span/></div>
-    <p role="status" aria-atomic="true">{label}</p>
-    <p className="signin-elapsed">{elapsed} {elapsed === 1 ? 'second' : 'seconds'} elapsed</p>
-    {elapsed >= LONG_PREPARATION_SECONDS && <p className="signin-waiting-help">This is taking longer than expected. The current step is shown above.</p>}
-  </section>
+  return <WorkspaceActivity title={title} detail={label}/>
 }
 
 export type SigninPreviewDestination = 'builds' | 'progress'
