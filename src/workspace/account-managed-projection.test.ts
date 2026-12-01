@@ -16,7 +16,7 @@ import { stagePull, activatePulledState } from '../account/sync/pull'
 import { transferBudget } from '../account/sync/outbox'
 import type { SyncClient } from '../account/sync/client'
 import { createPersonalDefinition } from '../domain'
-import { ownWorkspaceSnapshot, disposeWorkspaceSnapshot, captureWorkspaceSnapshot, openHistoricalSnapshot, readCompactSnapshot, snapshotMetadata } from './snapshot'
+import { ownWorkspaceSnapshot, disposeWorkspaceSnapshot, captureWorkspaceSnapshot, openHistoricalSnapshot, readCompactSnapshot, snapshotMetadata, type WorkspaceSnapshot } from './snapshot'
 import { guestEvidenceFromFrozenCurrent } from './guest-evidence'
 import { prepareLocalEvidence } from './local-evidence'
 import { previewAccountWorkspaceRestore, stageAccountWorkspaceRestore, activateAccountWorkspaceRestore, releaseAccountWorkspaceRestoreStage } from './account-restore'
@@ -137,6 +137,62 @@ it.each(['immediate sync', 'save before sync'] as const)('opens and syncs previo
     } finally { await synced.dispose() }
   } finally {
     vi.unstubAllGlobals()
+    if (backup) await disposeWorkspaceSnapshot(backup)
+    await projection?.dispose()
+    await evidence.abandon()
+    await disposeWorkspaceSnapshot(archive)
+    await store.dispose()
+    database.close()
+    invalidateProfile()
+  }
+}, 30_000)
+
+it('installs authenticated legacy history without rebuilding a portable archive', async () => {
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)
+  const fixture = await editorClosureFixture(), store = createAccountLocalStore(database, token), operation = accountLocalId()
+  const evidence = createAccountInheritedEvidencePreparation(database, token)
+  const original = ownWorkspaceSnapshot({ dataGeneration: LAUNCH_DATA_GENERATION, version: 1, snapshotId: 'legacy-pull-history', capturedAt: fixture.state.planner.localData.updatedAt, revisionVector: {}, state: fixture.state }, { check: async () => {}, dispose: async () => {} })
+  const archive = await inheritWorkspaceSnapshot(original, [original])
+  let projection: Awaited<ReturnType<typeof prepareManagedAccountProjection>> | undefined
+  let backup: WorkspaceSnapshot | undefined
+  try {
+    const initial = await prepareLocalWorkspace(store.adapter, operation, fixture.state, store.lifetime)
+    const before = await activateLocalAccountCommit(database, token, await store.prepareActivation(operation, initial, undefined)); store.committed(operation)
+    const prepared = await evidence.prepare({ additions: [archive] })
+    const native = await prepareAccountWorkspaceWithEvidence(database, token, fixture.state, prepared)
+    expect(native.validatedEvidence?.origin).toBe('evidence-v1')
+    const portable = await import('../interchange/workspace-backup-evidence')
+    const join = vi.spyOn(portable, 'joinWorkspaceSnapshotEvidence')
+    try {
+      projection = await prepareManagedAccountProjection(database, token, before, native)
+      expect(join).not.toHaveBeenCalled()
+    } finally { join.mockRestore() }
+    const root = prepared.records.find(record => record.revisionId === prepared.root.revisionId)!
+    const chunkKey: [string, number] = [root.payloadId, 0]
+    const originalChunk = (await database.stagedCipherChunks.get(chunkKey))!
+    const damaged = originalChunk.bytes.slice(); damaged[0] ^= 1
+    await database.stagedCipherChunks.put({ ...originalChunk, bytes: damaged })
+    try {
+      await expect(activateLocalAccountCommit(database, token, projection.prepared)).rejects.toThrow('Account evidence ciphertext changed')
+      expect(await database.profileMeta.get('active')).toEqual(before)
+    } finally { await database.stagedCipherChunks.put(originalChunk) }
+    const after = await activateLocalAccountCommit(database, token, projection.prepared)
+    backup = await captureWorkspaceSnapshot(await openAccountManagedRepository(database, token, after))
+    if (backup.version !== 2 || archive.version !== 2) throw new Error('Legacy history is missing')
+    expect(backup.historicalEvidence).toEqual(archive.historicalEvidence)
+    const id = archive.historicalEvidence.snapshots[0]!.id
+    const metadata = capturedBackupEvidence(archive).historical.get(id)!
+    const restored = capturedBackupEvidence(backup).historical.get(id)!
+    expect(await readBlob(restored, metadata.byteLength)).toEqual(await readBlob(metadata, metadata.byteLength))
+    const historical = await openHistoricalSnapshot(backup, id)
+    try {
+      for (const body of fixture.state.blobs) {
+        const retained = historical.state.blobs.find(value => blobIdentity(value.ref) === blobIdentity(body.ref))!
+        expect(retained.ref).toEqual(body.ref)
+        expect(await readBlob(retained.content, body.ref.byteLength)).toEqual(await readBlob(body.content, body.ref.byteLength))
+      }
+    } finally { await disposeWorkspaceSnapshot(historical) }
+  } finally {
     if (backup) await disposeWorkspaceSnapshot(backup)
     await projection?.dispose()
     await evidence.abandon()

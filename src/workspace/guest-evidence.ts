@@ -444,12 +444,11 @@ export async function guestEvidenceFromSnapshot(snapshot: WorkspaceSnapshotV2 | 
   return evidence
 }
 
-// Only the exact live native account owner may supply direct compact projection sources
-// The managed writer still validates the archive and its activation rechecks the observed ciphertext
+// The exact live native owner already validated legacy members and their complete body registry
+// Stream those bytes into managed storage and recheck the observed ciphertext on activation
 export async function guestEvidenceFromAccountProjection(current: WorkspaceSnapshotV1, inherited: AccountInheritedEvidence, database: AccountDatabase, token: ProfileToken): Promise<CapturedGuestEvidence> {
   const { accountInheritedEvidenceCheck, accountInheritedSources, assertAccountInheritedEvidenceOwner } = await import('./account-evidence-snapshots')
   const { assertInlineAccountSnapshotCompatibility } = await import('./account-snapshot')
-  if (inherited.origin !== 'evidence-v2') throw new Error('A compact account evidence owner is required')
   const check = async () => {
     await assertOwnedWorkspaceSnapshot(current)
     await assertAccountInheritedEvidenceOwner(inherited, database, token)
@@ -468,21 +467,22 @@ export async function guestEvidenceFromAccountProjection(current: WorkspaceSnaps
   })
   const openSources = async () => {
     await check()
-    const sources = await accountInheritedSources(inherited) as CatalogInheritedSnapshotSources
-    if (sources.version !== 2 || new Set(sources.members.map(member => member.id)).size !== sources.members.length) throw new Error('Invalid compact account historical membership')
-    const bodies = (registry: CatalogInheritedSnapshotSources['bodies']) => registry.map(body => ({ ref: body.ref, content: guard(body.content) }))
+    const sources = await accountInheritedSources(inherited)
+    if ((sources.version === 2) !== (inherited.origin === 'evidence-v2') || new Set(sources.members.map(member => member.id)).size !== sources.members.length) throw new Error('Invalid account historical membership')
+    const bodies = (registry: InheritedSnapshotSources['bodies']) => registry.map(body => ({ ref: body.ref, content: guard(body.content) }))
     return freezeEvidence({
       ...sources, members: sources.members.map(member => ({ ...member, metadata: guard(member.metadata) })),
-      bodies: bodies(sources.bodies), catalogBodies: bodies(sources.catalogBodies),
+      bodies: bodies(sources.bodies), ...(sources.catalogBodies ? { catalogBodies: bodies(sources.catalogBodies) } : {}),
     })
   }
   const sources = await openSources(), planner = freezeEvidence(emptyPlannerEvidence())
   const evidence = Object.freeze({ setDigest: inherited.setDigest, planner, check })
-  captured.set(evidence, { sources, plannerStream: metadataSource(planner), async validateCatalog() {
+  const validateCatalog = sources.version === 2 ? async () => {
     // Validation and writing each get the same owner's independently bounded view
     // The physical write pass reads metadata twice and bodies once, within prior admission work
-    if (await validateCatalogEvidenceSources(await openSources(), check) !== inherited.setDigest) throw new Error('Account catalog set digest mismatch')
-  } })
+    if (await validateCatalogEvidenceSources(await openSources() as CatalogInheritedSnapshotSources, check) !== inherited.setDigest) throw new Error('Account catalog set digest mismatch')
+  } : undefined
+  captured.set(evidence, { sources, plannerStream: metadataSource(planner), validateCatalog })
   return evidence
 }
 
