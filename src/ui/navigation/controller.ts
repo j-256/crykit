@@ -5,6 +5,7 @@ import { type AppRoute, type Destination, BUILDS_ROUTE } from './types.ts'
 import { parseAppRoute, formatAppRoute, browserRouteHref, readBrowserRoute, isCurrentRouteHref } from './routes.ts'
 import { routeTitle, isRouteWithin, parentRoute, routeDestination } from './hierarchy.ts'
 import { navigationState, withNavigationState, NAVIGATION_EVENT, writeRouteHistory } from './history.ts'
+import { useDestinationScroll } from './destination-scroll.ts'
 
 export interface NavigationBlocker {
   readonly owner?: symbol
@@ -18,15 +19,17 @@ export interface NavigationBlocker {
 export interface NavigationController {
   readonly route: AppRoute
   readonly destination: Destination
-  readonly navigate: (route: AppRoute, options?: { readonly replace?: boolean }) => boolean
+  readonly navigate: (route: AppRoute, options?: { readonly replace?: boolean; readonly scrollToStart?: boolean }) => boolean
   readonly close: () => boolean
   readonly href: (route: AppRoute) => string
   readonly registerBlocker: (blocker: NavigationBlocker) => () => void
   readonly hasOpenDraft: (exceptOwner?: symbol) => boolean
+  readonly registerMainScroller: (element: HTMLElement) => () => void
 }
 
 export function useNavigationController(options: { readonly resolveEntityName?: EntityRouteNameResolver; readonly shouldBlock?: (from: AppRoute, to: AppRoute) => boolean; readonly onBlocked?: (to: AppRoute) => void } = {}): NavigationController {
   const [route, setRoute] = useState(() => typeof window === 'undefined' ? BUILDS_ROUTE : readBrowserRoute())
+  const { registerMainScroller, trackDestinationScroll } = useDestinationScroll(route)
   const acceptedRef = useRef(route)
   const acceptedIndexRef = useRef(0)
   const pendingReversalRef = useRef<{ readonly index: number; readonly hash: string } | undefined>(undefined)
@@ -97,7 +100,10 @@ export function useNavigationController(options: { readonly resolveEntityName?: 
         }
         return
       }
+      const previousIndex = acceptedIndexRef.current
+      const traversal = event.type === 'popstate' && state !== undefined
       if (!next.legacy && nextHash === href(acceptedRef.current)) {
+        if (state && state.index !== previousIndex) trackDestinationScroll(acceptedRef.current, next, previousIndex, state.index, traversal)
         if (!isCurrentRouteHref(browserRouteHref(next, optionsRef.current.resolveEntityName))) accept(next)
         if (state) acceptedIndexRef.current = state.index
         return
@@ -109,12 +115,13 @@ export function useNavigationController(options: { readonly resolveEntityName?: 
         window.history.go(delta || -1)
         return
       }
+      const nextIndex = state?.index ?? previousIndex + 1
+      trackDestinationScroll(acceptedRef.current, next, previousIndex, nextIndex, traversal)
       if (state) acceptedIndexRef.current = state.index
       else {
         // Manual hash writes have no app index, so mark the newly accepted entry before later reversal
-        const inferredIndex = acceptedIndexRef.current + 1
-        window.history.replaceState(withNavigationState(window.history.state, { index: inferredIndex }), '', window.location.href)
-        acceptedIndexRef.current = inferredIndex
+        window.history.replaceState(withNavigationState(window.history.state, { index: nextIndex }), '', window.location.href)
+        acceptedIndexRef.current = nextIndex
       }
       accept(next)
     }
@@ -126,15 +133,17 @@ export function useNavigationController(options: { readonly resolveEntityName?: 
       window.removeEventListener('hashchange', restore)
       window.removeEventListener(NAVIGATION_EVENT, restore)
     }
-  }, [accept, blocked, href])
+  }, [accept, blocked, href, trackDestinationScroll])
 
-  const navigate = useCallback((next: AppRoute, navigateOptions?: { readonly replace?: boolean }) => {
+  const navigate = useCallback<NavigationController['navigate']>((next, navigateOptions) => {
     if (blocked(acceptedRef.current, next)) return false
     const replace = navigateOptions?.replace === true
-    acceptedIndexRef.current = writeRouteHistory(next, replace, false, optionsRef.current.resolveEntityName)
+    const nextIndex = writeRouteHistory(next, replace, false, optionsRef.current.resolveEntityName)
+    trackDestinationScroll(acceptedRef.current, next, acceptedIndexRef.current, nextIndex, false, navigateOptions?.scrollToStart)
+    acceptedIndexRef.current = nextIndex
     accept(next)
     return true
-  }, [accept, blocked, href])
+  }, [accept, blocked, trackDestinationScroll])
 
   const close = useCallback(() => {
     const currentState = navigationState(window.history.state)
@@ -161,5 +170,5 @@ export function useNavigationController(options: { readonly resolveEntityName?: 
 
   const hasOpenDraft = useCallback((exceptOwner?: symbol) => [...blockersRef.current].some((blocker) => (!exceptOwner || blocker.owner !== exceptOwner) && blocker.blocked()), [])
 
-  return useMemo(() => ({ route, destination: routeDestination(route), navigate, close, href, registerBlocker, hasOpenDraft }), [close, navigate, registerBlocker, hasOpenDraft, href, options.resolveEntityName, route])
+  return useMemo(() => ({ route, destination: routeDestination(route), navigate, close, href, registerBlocker, hasOpenDraft, registerMainScroller }), [close, navigate, registerBlocker, hasOpenDraft, registerMainScroller, href, options.resolveEntityName, route])
 }

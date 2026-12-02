@@ -1,6 +1,6 @@
 import { skipInitialModSetup, waitForPlannerReady } from './local-data-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 test('home opens the build library and separates tracking on desktop and touch', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }, testInfo) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 740 })
@@ -94,4 +94,101 @@ test('direct settings return to Builds and saved build tracking requires an expl
   await expect(recording.getByRole('button', { name: 'Record as current', exact: true })).toBeDisabled()
   await recording.getByRole('button', { name: 'Close comparison', exact: true }).click()
   await expect(recording).not.toBeVisible()
+})
+
+async function workspaceScroll(page: Page) {
+  return page.locator('.main-shell').evaluate(async main => {
+    // Let native focus and history scrolling settle before checking the visible position
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    return { main: main.scrollTop, document: window.scrollY }
+  })
+}
+
+async function scrollWorkspace(page: Page, top: number) {
+  await page.locator('.main-shell').evaluate((main, position) => {
+    main.scrollTo({ top: position, behavior: 'instant' })
+    window.scrollTo({ top: position, behavior: 'instant' })
+  }, top)
+  const position = await workspaceScroll(page)
+  expect(position.main + position.document).toBeGreaterThan(100)
+  return position
+}
+
+test('primary destinations start at the heading from More and the bottom bar', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#/inventory')
+  await waitForPlannerReady(page)
+  await scrollWorkspace(page, 600)
+
+  const menu = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true })
+  if (isMobile) {
+    await menu.getByRole('button', { name: 'More destinations', exact: true }).tap()
+    const more = page.getByRole('dialog', { name: 'Navigate CryKit', exact: true })
+    await more.getByRole('button', { name: 'Progress', exact: true }).tap()
+    await expect(more).not.toBeVisible()
+  } else {
+    await menu.getByRole('button', { name: 'Progress', exact: true }).click()
+  }
+  await expect(page.getByRole('heading', { name: 'Progress', exact: true })).toBeInViewport()
+  await expect(page.getByRole('navigation', { name: 'Progress guides' })).toBeInViewport()
+  await expect.poll(() => workspaceScroll(page)).toEqual({ main: 0, document: 0 })
+
+  await scrollWorkspace(page, 600)
+  const reference = menu.getByRole('button', { name: 'Reference', exact: true })
+  if (isMobile) await reference.tap()
+  else await reference.click()
+  await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeInViewport()
+  await expect(page.getByRole('searchbox', { name: 'Search reference', exact: true })).toBeInViewport()
+  await expect.poll(() => workspaceScroll(page)).toEqual({ main: 0, document: 0 })
+})
+
+test('Back and Forward restore destination positions while tile saves and nested pickers preserve them', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#/inventory')
+  await waitForPlannerReady(page)
+  const historySection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Acquisition & loss history' }) })
+  const event = historySection.getByRole('button', { name: 'Record event', exact: true })
+  await event.scrollIntoViewIfNeeded()
+  await event.click()
+  const form = page.getByRole('dialog', { name: 'Record acquisition or loss', exact: true })
+  const beforePicker = await workspaceScroll(page)
+  await form.getByRole('button', { name: 'Choose Item reference', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Choose Item reference', exact: true })).toBeVisible()
+  await page.evaluate(() => history.back())
+  await expect(page.getByRole('dialog', { name: 'Choose Item reference', exact: true })).not.toBeVisible()
+  await expect.poll(() => workspaceScroll(page)).toEqual(beforePicker)
+  await page.keyboard.press('Escape')
+  await expect(form).not.toBeVisible()
+  const inventory = await workspaceScroll(page)
+  expect(inventory.main + inventory.document).toBeGreaterThan(100)
+
+  const menu = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true })
+  await menu.getByRole('button', { name: 'Progress', exact: true }).click()
+  const tile = page.locator('.class-seal-tile').nth(12)
+  const advance = tile.locator('.class-seal-tile__advance')
+  await advance.scrollIntoViewIfNeeded()
+  const progress = await workspaceScroll(page)
+  expect(progress.main + progress.document).toBeGreaterThan(100)
+  const priorStage = await tile.getAttribute('data-stage')
+  await advance.click()
+  await expect(tile).not.toHaveAttribute('data-stage', priorStage!)
+  await expect(tile).not.toHaveAttribute('aria-busy', 'true')
+  await expect.poll(() => workspaceScroll(page)).toEqual(progress)
+
+  await page.evaluate(() => history.back())
+  await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
+  await expect.poll(() => workspaceScroll(page)).toEqual(inventory)
+  await page.evaluate(() => history.forward())
+  await expect(page.getByRole('heading', { name: 'Progress', exact: true })).toBeVisible()
+  await expect.poll(() => workspaceScroll(page)).toEqual(progress)
+
+  const classLink = tile.locator('.class-seal-tile__links').getByRole('link').first()
+  const className = await classLink.textContent()
+  await classLink.scrollIntoViewIfNeeded()
+  const beforeInspection = await workspaceScroll(page)
+  await classLink.click()
+  await expect(page.getByRole('heading', { name: className!, exact: true, level: 2 })).toBeVisible()
+  await page.evaluate(() => history.back())
+  await expect(page.getByRole('heading', { name: 'Progress', exact: true })).toBeVisible()
+  await expect.poll(() => workspaceScroll(page)).toEqual(beforeInspection)
 })
