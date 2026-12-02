@@ -182,12 +182,14 @@ async function activateCredential(unlocked: UnlockResult, input: z.infer<typeof 
   pendingCredentials.set(input.transactionId, { input, accountId: unlocked.accountId, sessionId: unlocked.sessionId, expiresAt: Date.now() + pendingCredentialLifetimeMs, recoveryDisplay })
   await resumeCredentialChange(unlocked, input.transactionId, signal)
 }
-async function prepareCredential(unlocked: UnlockResult, secret: string, role: 'password' | 'recovery', transactionId: string, signal?: AbortSignal) {
+async function prepareCredential(unlocked: UnlockResult, secret: string, role: 'password' | 'recovery', transactionId: string, signal?: AbortSignal, reviewedRevision?: number) {
   OpaqueIdSchema.parse(transactionId)
   expirePendingCredentials()
   if (pendingCredentials.has(transactionId)) throw new Error('CREDENTIAL_CHANGE_PENDING')
   const metadata = await accountMetadata(unlocked, signal)
   const revision = role === 'password' ? metadata.credentials.passwordRevision : metadata.credentials.recoveryRevision ?? 0
+  // Keep the UI decision bound to the reviewed code. The commit also checks this revision after registration
+  if (reviewedRevision !== undefined && revision !== reviewedRevision) throw new Error('RECOVERY_CODE_CHANGED')
   const start = await opaque.startRegistration(secret)
   const response = await accountRequest('account/credentials/start', { transactionId, role, registrationRequest: start.request }, CredentialStartedSchema, unlocked.csrf, 'POST', signal)
   if (response.credentialId !== credentialIdForRole(unlocked.accountId, role)) throw new Error('AUTH_FAILED')
@@ -205,10 +207,10 @@ export async function changePassword(unlocked: UnlockResult, passwordValue: stri
     // A04/A05 may update the captured profile's offline envelope only after this confirmed return
   } finally { wrappingKey?.fill(0); registered.exportKey.fill(0) }
 }
-export async function replaceRecoveryCode(unlocked: UnlockResult, transactionId: string, signal?: AbortSignal): Promise<string> {
+export async function replaceRecoveryCode(unlocked: UnlockResult, transactionId: string, signal?: AbortSignal, reviewedRevision?: number | null): Promise<string> {
   const generation = credentialPreparationGeneration
   const code = await createRecoveryCode(unlocked.key, unlocked.accountId)
-  const { registered, revision } = await prepareCredential(unlocked, code.credentialSecret, 'recovery', transactionId, signal)
+  const { registered, revision } = await prepareCredential(unlocked, code.credentialSecret, 'recovery', transactionId, signal, reviewedRevision === null ? 0 : reviewedRevision)
   try {
     await activateCredential(unlocked, { transactionId, role: 'recovery', expectedCredentialRevision: revision, registrationRecord: registered.record, accountEnvelope: code.envelope }, generation, code.display, signal)
     return code.display

@@ -67,10 +67,10 @@ it('accountRouteRoundTripsWithoutCapabilities', () => {
 
 it('skippedRecoveryRemainsVisible', async () => {
   const { RecoveryPanel } = await import('./RecoveryPanel')
-  await act(async () => root.render(<RecoveryPanel token={{ accountId: 'synthetic', generation: 1 }} busy={false} onCreate={() => {}} onRecover={async () => {}}/>))
+  await act(async () => root.render(<RecoveryPanel token={{ accountId: 'synthetic', generation: 1 }} busy={false} recoveryRevision={null} onIssue={() => {}} onRecover={async () => {}}/>))
   await click('Skip for now')
   expect(container.textContent).toContain('Recovery setup skipped. You still need a recovery code.')
-  expect([...container.querySelectorAll('button')].some(button => button.textContent === 'Download recovery code')).toBe(true)
+  expect([...container.querySelectorAll('button')].some(button => button.textContent === 'Create recovery code')).toBe(true)
 })
 it('focusesValidationAndPreservesPasswordWhitespace', async () => {
   const { SignInForm } = await import('./SignInForm')
@@ -190,7 +190,7 @@ it('keeps one recovery panel through account settings changes and profile remoun
   const renderAccount = async () => { await act(async () => root.render(<AccountView repository={repository} onOpenWorkspace={async () => {}} onContinueLocal={async () => {}}/>)) }
   const expectSingleRecovery = () => {
     expect([...container.querySelectorAll('h2')].filter(heading => heading.textContent === 'Recovery code')).toHaveLength(1)
-    expect([...container.querySelectorAll('button')].filter(button => button.textContent === 'Download recovery code')).toHaveLength(1)
+    expect([...container.querySelectorAll('button')].filter(button => button.textContent === 'Create recovery code')).toHaveLength(1)
     expect(container.querySelectorAll('section[aria-label="Storage and recovery"]')).toHaveLength(1)
   }
   await renderAccount()
@@ -214,7 +214,7 @@ it('pendingPasswordSurvivesNavigationAndResumesOriginalTransaction', async () =>
   await leaveAccount(); await render()
   expect(container.textContent).toContain('Check pending change')
   expect([...container.querySelectorAll('button')].find(button => button.textContent === 'Change password')!.disabled).toBe(true)
-  expect([...container.querySelectorAll('button')].find(button => button.textContent === 'Download recovery code')!.disabled).toBe(true)
+  expect([...container.querySelectorAll('button')].find(button => button.textContent === 'Create recovery code')!.disabled).toBe(true)
   container.querySelector<HTMLInputElement>('input[aria-label="New password"]')!.value = 'different synthetic password'
   await click('Check pending change')
   expect(resume).toHaveBeenCalledWith(token, transaction)
@@ -241,7 +241,7 @@ it('recoveryPendingCompletionWhileAwaySurvivesRemount', async () => {
   let reject!: (error: Error) => void
   vi.spyOn(management, 'createProfileRecovery').mockImplementation((_token, id) => new Promise((_resolve, failure) => { reject = error => failure(Object.assign(error, { transactionId: id })) }))
   vi.spyOn(lifecycle, 'resumeProfileCredentialChange').mockResolvedValue({ role: 'recovery', display: 'synthetic recovery display' })
-  await render(); await click('Download recovery code')
+  await render(); await click('Create recovery code')
   await leaveAccount(); await render()
   expect([...container.querySelectorAll('button')].find(button => button.textContent === 'Change password')!.disabled).toBe(true)
   await leaveAccount()
@@ -291,7 +291,7 @@ it('oldCredentialCompletionCannotRepopulateSuccessorWorkflow', async () => {
   connectedProfile()
   let finish!: (display: string) => void
   vi.spyOn(management, 'createProfileRecovery').mockImplementation(() => new Promise(resolve => { finish = resolve }))
-  await render(); await click('Download recovery code'); await leaveAccount()
+  await render(); await click('Create recovery code'); await leaveAccount()
   profile.invalidateProfile(); connectedProfile()
   await act(async () => finish('obsolete recovery display'))
   await render()

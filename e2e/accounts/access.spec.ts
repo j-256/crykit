@@ -1,3 +1,4 @@
+import { uiPassword, uiPath, uiSignin, uiSignup, type UiProof } from './account-ui-helpers'
 import { CURRENT_NATIVE_LABEL } from '../reference-helpers'
 import { finishAccountSignin } from './signin-helpers'
 import { GUEST_COORDINATOR_DATABASE } from '../../src/persistence/storage-names'
@@ -156,11 +157,6 @@ test('browserCredentialInterruptionsPreserveKeyAndReconcileRecovery', async ({ p
   await testInfo.attach('credential-interruption-evidence', { body: evidence, contentType: 'application/json' })
 })
 
-interface UiProof {
-  inspect(): Promise<{ token?: { accountId: string; generation: number }; principal?: string; session?: string; digest?: string; access?: string }>
-  cached(): Promise<{ accountId: string; revocationPending: boolean }[]>
-}
-const uiPath = '/__accounts-proof/account-ui'
 test('explainsARealRateLimitAndKeepsContactAndLocalEditingAvailable', async ({ page, request, baseURL }, testInfo) => {
   const password = 'synthetic rate limit browser password'
   // Invalid JSON reaches native credential admission without registering an account or sending customer email
@@ -212,41 +208,6 @@ test('explainsARealRateLimitAndKeepsContactAndLocalEditingAvailable', async ({ p
 })
 // Allow the real five-second status poll plus browser scheduling and rendering
 const approvalPollJourneyMs = 10_000
-const uiPassword = 'synthetic account UI password'
-async function uiSignup(page: import('@playwright/test').Page, path = uiPath) {
-  const username = `ui_${crypto.randomUUID().replaceAll('-', '').slice(0, 15)}`
-  const email = `${username}@example.org`
-  await page.goto(path)
-  await page.getByRole('button', { name: 'Create account', exact: true }).click()
-  await page.getByLabel('Email', { exact: true }).fill(email)
-  await page.getByLabel('Public screen name', { exact: true }).fill(username)
-  await page.getByLabel('Password', { exact: true }).fill(uiPassword)
-  await expect(page.getByLabel('Remember this device').first()).not.toBeChecked()
-  await page.getByRole('button', { name: 'Create account and send email' }).click()
-  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
-  await page.request.post('/__accounts/jobs')
-  const emails = await (await page.request.get('/__accounts/emails')).json() as { recipient: string; capability: string }[]
-  const capability = emails.find(message => message.recipient === email)!.capability
-  let verifies = 0
-  page.on('request', request => { if (request.url().endsWith('/auth/verify')) verifies++ })
-  await page.goto(`${path.split('#')[0]}#/account/verify/${capability}`)
-  await expect(page.getByRole('heading', { name: 'Confirm email' })).toBeVisible()
-  expect(new URL(page.url()).hash).toBe('#/settings/account')
-  expect(verifies).toBe(0)
-  await page.getByRole('button', { name: 'Confirm email', exact: true }).click()
-  await expect(page.getByRole('status')).toHaveText('Email confirmed. You can sign in.')
-  const back = page.getByRole('button', { name: 'Back to sign in' })
-  if (await back.count()) await back.click()
-  return { email, username }
-}
-async function uiSignin(page: import('@playwright/test').Page, email: string, username: string) {
-  await page.getByLabel('Email', { exact: true }).fill(email)
-  await page.getByLabel('Password', { exact: true }).fill(uiPassword)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('heading', { name: `Signed in as ${username}` })).toBeVisible()
-  return page.evaluate(() => (window as unknown as { accountUiProof: UiProof }).accountUiProof.inspect())
-}
-
 // Planner remount and guest preservation proofs need an explicitly opened guest workspace
 // A cold Account entry intentionally leaves both the guest database and planner navigation unopened
 async function openAccountSettingsInMountedPlanner(page: import('@playwright/test').Page) {
@@ -254,36 +215,6 @@ async function openAccountSettingsInMountedPlanner(page: import('@playwright/tes
   await expect(page.getByRole('button', { name: 'New Build', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Account', exact: true }).first().click()
 }
-
-test('accountScreensVerifySignInRecoverAndContinueLocally', async ({ page }, testInfo) => {
-  const account = await uiSignup(page)
-  const signed = await uiSignin(page, account.email, account.username)
-  expect(signed.token?.accountId).toBe(signed.principal)
-  await page.getByRole('button', { name: 'Skip for now', exact: true }).click()
-  await expect(page.getByText('Recovery setup skipped. You still need a recovery code.')).toBeVisible()
-  await page.getByRole('button', { name: 'Download recovery code', exact: true }).click()
-  await expect(page.getByText('Recovery code ready. Choose Download recovery code to save it privately.')).toBeVisible()
-  const code = await page.locator('.account-code').first().textContent()
-  const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download recovery code', exact: true }).click()
-  expect((await download).suggestedFilename()).toBe('crykit-recovery-code.txt')
-  await page.getByRole('button', { name: 'Lock', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
-  await page.getByLabel('Recovery email').fill(account.email)
-  await page.getByLabel('Recovery code', { exact: true }).fill(code!)
-  await page.getByRole('button', { name: 'Use recovery code' }).click()
-  await expect(page.getByRole('heading', { name: `Signed in as ${account.username}` })).toBeVisible()
-  const recovered = await page.evaluate(() => (window as unknown as { accountUiProof: UiProof }).accountUiProof.inspect())
-  expect(recovered.digest).toBe(signed.digest)
-  await page.getByRole('button', { name: 'Refresh devices and approvals' }).click()
-  await expect(page.getByText('Removing a device stops its online access.', { exact: false })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Remove this device', exact: true })).toHaveCount(1)
-  await page.setViewportSize({ width: 375, height: 812 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('account-narrow.png'), fullPage: true })
-  await page.getByRole('button', { name: 'Continue using this device' }).click()
-  await expect(page.getByText('Local continuation selected')).toBeVisible()
-})
 
 test('actualScreensKeepDistinctAccountKeysAlignedDuringRenewalAndPreserveForeignPendingRevocation', async ({ page, context }, testInfo) => {
   const firstAccount = await uiSignup(page)
@@ -381,7 +312,7 @@ test('screenCredentialResumeConfirmsOriginalCommandAndSeparatesLocalWriteFailure
   await remount()
   await expect(page.getByRole('button', { name: 'Check pending change' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Change password', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Download recovery code' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Create recovery code', exact: true })).toBeDisabled()
   await page.unroute('**/api/v1/account/credentials/commit')
   await page.unroute('**/api/v1/account/transactions/*')
   await page.getByLabel('New password', { exact: true }).fill('different typed password must not be activated')

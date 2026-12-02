@@ -19,7 +19,7 @@ export function accountTransactionId(): string {
 export const renameProfile = (token: ProfileToken, name: string, revision: number) => managed(token, unlocked => changeUsername(unlocked, name, accountTransactionId(), revision, profileSignal(token)))
 export const changeProfileEmail = (token: ProfileToken, email: string, revision: number) => managed(token, unlocked => startEmailChange(unlocked, email, accountTransactionId(), revision, profileSignal(token)))
 export const confirmProfileEmail = (token: ProfileToken, capability: string) => managed(token, unlocked => confirmEmailChange(unlocked, capability, profileSignal(token)))
-export const createProfileRecovery = (token: ProfileToken, transactionId: string) => managed(token, unlocked => replaceRecoveryCode(unlocked, transactionId, profileSignal(token)))
+export const createProfileRecovery = (token: ProfileToken, transactionId: string, reviewedRevision: number | null) => managed(token, unlocked => replaceRecoveryCode(unlocked, transactionId, profileSignal(token), reviewedRevision))
 export const reauthenticateProfile = (token: ProfileToken, secret: string, role: 'password' | 'recovery' = 'password') => managed(token, unlocked => reauthenticateAccount(unlocked, { role, secret }, profileSignal(token)))
 export async function repairOfflinePassword(token: ProfileToken, password: string): Promise<void> {
   // Resume proves the original command only; fresh authentication proves this replacement input

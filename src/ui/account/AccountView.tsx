@@ -40,6 +40,7 @@ const messages: Record<string, string> = {
   INVALID_REQUEST: 'This request is invalid or expired. Check the details or request a fresh link or approval.',
   CREDENTIAL_CHANGE_UNCONFIRMED: 'The change is not confirmed. Check the pending change before starting another one.',
   CREDENTIAL_CHANGE_NOT_PENDING: 'The saved change expired or was cleared. Sign in again to establish which password works.',
+  RECOVERY_CODE_CHANGED: 'The recovery code changed. Review its status before trying again.',
   OFFLINE_PASSWORD_UPDATE_FAILED: 'Your online password changed. Local unlocking still needs repair. Verify your new password below.',
   AUTH_REQUEST_TIMEOUT: 'The response timed out. The server may have completed the change. Reconnect or check the pending change.',
   AUTH_ACQUISITION_TIMEOUT: 'Another tab is signing in. Wait for it to finish, then retry.',
@@ -161,6 +162,21 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
     else await openAuthenticated(next)
   }
   async function refresh() { if (token) setMetadata(await management.readAccountView(token)) }
+  async function refreshRecovery() {
+    // After a confirmed change or revision conflict, the previous metadata cannot authorize another action
+    setMetadata(undefined)
+    await refresh()
+  }
+  async function issueRecovery(profile: ProfileToken, reviewedRevision: number | null) {
+    try {
+      await credentials.createCredentialRecovery(profile, reviewedRevision)
+    } catch (reason) {
+      if (!(reason instanceof Error) || !['RECOVERY_CODE_CHANGED', 'HEAD_CONFLICT'].includes(reason.message)) throw reason
+      await refreshRecovery()
+      throw new Error('RECOVERY_CODE_CHANGED')
+    }
+    await refreshRecovery()
+  }
   const connected = online === 'connected'
   const accountError = error || (accountsAvailable && online === 'expired' ? messages.AUTH_REQUIRED : '')
   return <article className="account-view"><h1>Account</h1><p>Use CryKit on this device without an account. After signing in, review meaningful local work before choosing what to keep. Your original device workspace stays available.</p>
@@ -185,12 +201,21 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
     {repair && <p>Your online password changed. Local unlocking still needs repair. Verify your new password below.</p>}
     {accountsAvailable && token && connected && <section><h2>Account settings</h2><form onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); const input = event.currentTarget.elements.namedItem('secret') as HTMLInputElement; const secret = input.value; input.value = ''; run(async () => { await management.reauthenticateProfile(token, secret, data.get('role') === 'recovery' ? 'recovery' : 'password'); setStatus('Identity confirmed for 10 minutes.') }) }}><label>Confirm with<select name="role"><option value="password">Password</option><option value="recovery">Recovery code</option></select></label><label>Current password or recovery code<input aria-label="Current password or recovery code" name="secret" type="password" required autoComplete="current-password"/></label><button disabled={busy}>Confirm identity</button></form>
       <form onSubmit={event => { event.preventDefault(); const input = event.currentTarget.elements.namedItem('password') as HTMLInputElement; const password = input.value; input.value = ''; run(async () => { await credentials.changeCredentialPassword(token, password); setStatus('Password changed online and on this device.') }) }}><label>New password<input aria-label="New password" name="password" type="password" autoComplete="new-password" required/></label><button disabled={busy || !!pending || repair}>Change password</button></form>
-      {pending && <div><p>The exact submitted change is saved temporarily. Checking it cannot change the password to a newly typed value.</p><button disabled={busy} onClick={() => run(async () => { const receipt = await credentials.resumeCredentialWorkflow(token); if (receipt.role === 'recovery') { await refresh() } else { setStatus('Online password change confirmed. Verify your new password to repair local unlocking.') } })}>Check pending change</button><button disabled={busy} onClick={() => { credentials.clearCredentialRetry(token); setStatus('Saved retry cleared. This does not undo a server change. Sign in again to establish access.') }}>Clear saved retry</button></div>}
+      {pending && <div><p>The exact submitted change is saved temporarily. Checking it cannot change the password to a newly typed value.</p><button disabled={busy} onClick={() => run(async () => { const receipt = await credentials.resumeCredentialWorkflow(token); if (receipt.role === 'recovery') { await refreshRecovery() } else { setStatus('Online password change confirmed. Verify your new password to repair local unlocking.') } })}>Check pending change</button><button disabled={busy} onClick={() => { credentials.clearCredentialRetry(token); setStatus('Saved retry cleared. This does not undo a server change. Sign in again to establish access.') }}>Clear saved retry</button></div>}
       {repair && <form onSubmit={event => { event.preventDefault(); const input = event.currentTarget.elements.namedItem('password') as HTMLInputElement; const password = input.value; input.value = ''; run(async () => { await credentials.repairCredentialPassword(token, password); setStatus('New password verified. Local unlocking repaired.') }) }}><label>Verify new password<input aria-label="Verify new password" name="password" type="password" autoComplete="current-password" required/></label><button disabled={busy}>Repair local unlocking</button></form>}
       {metadata && <><form onSubmit={event => { event.preventDefault(); const name = String(new FormData(event.currentTarget).get('username')); run(async () => { await management.renameProfile(token, name, metadata.revision); await refresh(); setStatus('Public screen name changed.') }) }}><label>Public screen name<input aria-label="Public screen name" name="username" defaultValue={metadata.username} pattern="[a-z0-9_]{3,24}" required/></label><button disabled={busy}>Change screen name</button></form><form onSubmit={event => { event.preventDefault(); const email = String(new FormData(event.currentTarget).get('email')); run(async () => { await management.changeProfileEmail(token, email, metadata.revision); setStatus('Check your new email address. Your existing address stays in use until you confirm.') }) }}><label>New email<input aria-label="New email" name="email" type="email" required autoComplete="email"/></label><button disabled={busy}>Send email confirmation</button></form></>}
     </section>}
     {/* A generated code replaces its predecessor, so its local download must survive service outages */}
-    {(accountsAvailable || (token && code)) && <RecoveryPanel key={`recovery-${token?.generation ?? 'guest'}`} token={connected || code ? token : undefined} missing={metadata?.recoveryRevision == null} code={code} busy={busy || !!pending || repair} onDismiss={() => { if (token) credentials.dismissCredentialDisplay(token) }} onCreate={() => { if (token && accountsAvailable) run(async () => { await credentials.createCredentialRecovery(token); await refresh(); setStatus('Recovery code ready. Choose Download recovery code to save it privately.') }) }} onRecover={(email, code, remember) => execute(async () => authenticate(() => lifecycle.recoverProfile(email, code, remember), true), true)}/>}
+    {(accountsAvailable || (token && code)) && <RecoveryPanel
+      key={`recovery-${token?.generation ?? 'guest'}`}
+      token={connected || code ? token : undefined}
+      recoveryRevision={metadata?.recoveryRevision}
+      code={code}
+      busy={busy || !!pending || repair}
+      onDismiss={() => { if (token) credentials.dismissCredentialDisplay(token) }}
+      onIssue={token && accountsAvailable && connected ? revision => run(() => issueRecovery(token, revision)) : undefined}
+      onRecover={(email, code, remember) => execute(async () => authenticate(() => lifecycle.recoverProfile(email, code, remember), true), true)}
+    />}
     {accountsAvailable && <DeviceApprovalPanel key={`devices-${token?.generation ?? 'guest'}`} token={connected ? token : undefined} busy={busy} run={work => run(work, !token)} beforeAuthentication={beforeAuthentication} onAccess={next => accessed(next, true)}/>}
     {accountsAvailable && <DeletionPanel token={connected ? token : undefined} busy={busy}/>}
     {!storage && onBackup && <button disabled={busy} onClick={() => void execute(onBackup, false, true)}>Account backup</button>}
