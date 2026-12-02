@@ -1,3 +1,4 @@
+import { SHARED_VANILLA_ASSET_DIRECTORY } from '../src/catalog/shared-vanilla-archive.ts'
 import { HOSTED_SHARE_SHELL } from './hosted-share-plugin.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -51,7 +52,10 @@ export function offlinePlugin(options: { readonly publicAssets?: readonly string
       }
       const startupAsset = { type: 'asset' as const, fileName: startupFile, source: startupSource, originalFileNames: [] as string[] }
       this.emitFile(startupAsset)
-      const bundleNames = [...new Set([...Object.keys(bundle), startupFile])].sort()
+      // Current vanilla is already in the shell; archived revisions load by exact pin when needed
+      const bundleNames = [...new Set([...Object.keys(bundle), startupFile])]
+        .filter(name => !name.startsWith(`${SHARED_VANILLA_ASSET_DIRECTORY}/`))
+        .sort()
       const bundled = (name: string) => name === startupFile ? startupAsset : bundle[name]
       const assets = [...bundleNames.map(name => name === options.indexSource ? 'index.html' : name), ...publicAssets, OFFLINE_CONTENT_MANIFEST].sort()
       const groups: Record<OfflineContentId, number[]> = { core: [], artwork: [], maps: [], screenshots: [] }

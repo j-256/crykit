@@ -163,6 +163,7 @@ function createLocalStore(database: AccountDatabase, token: ProfileToken, reserv
     return { record, chunks }
   }
   const adapter: LocalStoreAdapter = {
+    sharedVanillaCatalogs: true,
     async stage(operationId, source, dependencies, previous) {
       check()
       const own = pending.get(operationId) ?? []

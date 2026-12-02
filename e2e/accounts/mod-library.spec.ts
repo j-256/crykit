@@ -1,6 +1,53 @@
 import { finishAccountSignin } from './signin-helpers'
 import { SYNTHETIC_LIBRARY_ROOTS } from '../mod-library-fixtures'
 import { expect, test, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { readCompleteBackup } from '../workspace-backup'
+import vanilla from '../../src/catalog/vanilla-current.json' with { type: 'json' }
+
+const qualifySharedVanilla = process.env.CRYKIT_SHARED_VANILLA_CATALOG_WRITES === '1'
+const MAX_CATALOG_REFERENCE_CIPHER_BYTES = 1024
+type CatalogStorage = Awaited<ReturnType<typeof import('../../worker/testing/shared-vanilla-catalog-proof').sharedVanillaCatalogStorage>>
+
+async function waitForAccountSync(page: Page) {
+  await expect(page.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Synced', { timeout: 90_000 })
+}
+
+async function readCatalogStorage(page: Page): Promise<CatalogStorage> {
+  return page.evaluate(() => (window as unknown as { accountBootstrapProof: { sharedVanillaCatalogStorage(): Promise<CatalogStorage> } }).accountBootstrapProof.sharedVanillaCatalogStorage())
+}
+
+function expectCatalogReference(record: CatalogStorage['local'] | null) {
+  expect(record).toMatchObject({ dependencies: 0, chunks: 1 })
+  expect(record?.value).toEqual({ kind: 'shared-vanilla-catalog-reference', version: 1, catalogId: vanilla.id, catalogRevisionId: vanilla.revisionId, checksum: vanilla.checksum })
+  expect(record!.cipherBytes).toBeLessThan(MAX_CATALOG_REFERENCE_CIPHER_BYTES)
+}
+
+function observeVanillaCatalogRequests(page: Page) {
+  const requests: string[] = []
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith('/catalogs/vanilla/')) requests.push(path)
+  })
+  return requests
+}
+
+async function expectOfflineCompleteBackup(page: Page, original: Buffer) {
+  const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
+  await settings.getByRole('button', { name: 'Import & Backup', exact: true }).click()
+  await page.context().setOffline(true)
+  try {
+    const download = page.waitForEvent('download', { timeout: 90_000 })
+    await settings.getByRole('button', { name: 'Export backup', exact: true }).click()
+    const exported = await readCompleteBackup(await readFile((await (await download).path())!))
+    const catalog = exported.planner.catalogs.find(value => value.id === vanilla.id && value.revisionId === vanilla.revisionId)
+    expect(catalog?.checksum).toBe(vanilla.checksum)
+    expect(Object.keys(catalog!.entities).length).toBeGreaterThan(0)
+    const digest = createHash('sha256').update(original).digest('hex')
+    expect(exported.planner.sources).toEqual(expect.arrayContaining([expect.objectContaining({ filename: 'account-owned.json', digest, original: expect.objectContaining({ sha256: digest, byteLength: original.byteLength }) })]))
+  } finally { await page.context().setOffline(false) }
+}
 
 async function downloadOriginal(page: Page): Promise<Buffer> {
   const downloadPromise = page.waitForEvent('download')
@@ -17,6 +64,7 @@ test('account mod source reopens locally and reaches a second device with its ch
   const email = `${username}@example.org`
   const password = 'synthetic account mod browser password'
   const source = Buffer.from('{"ID":"browser-account-owned","Title":"Browser account mod","Version":"1","EditorVersion":34,"Items":[{"ID":9,"Name":"Owned item"}]}\r\n')
+  const firstCatalogRequests = qualifySharedVanilla ? observeVanillaCatalogRequests(page) : undefined
   await page.goto('/__accounts-proof/')
   await expect(page.locator('#status')).toHaveText('Browser worker and offline cache ready')
   await page.evaluate(input => (window as unknown as { accountAuth: typeof import('../../src/account/auth-client') }).accountAuth.registerAccount(input), { email, username, password, remember: false })
@@ -31,6 +79,13 @@ test('account mod source reopens locally and reaches a second device with its ch
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await finishAccountSignin(page)
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
+  await waitForAccountSync(page)
+  if (qualifySharedVanilla) {
+    const baseline = await readCatalogStorage(page)
+    expectCatalogReference(baseline.local)
+    if (baseline.remote) expectCatalogReference(baseline.remote)
+    else expect(baseline.publicationEpoch).toBe(0)
+  }
   await page.evaluate(() => { window.location.hash = '#/mods' })
   await expect(page.getByRole('heading', { name: 'Mods', exact: true })).toBeVisible()
   const previewStarted = Date.now()
@@ -47,7 +102,14 @@ test('account mod source reopens locally and reaches a second device with its ch
   console.log(`Account mod browser import: preview ${previewMs}ms, save to visible card ${saveMs}ms`)
   await expect(page.getByText('New Game Setups will use this version.')).toBeVisible()
   await publication
-  await expect(page.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Synced', { timeout: 90_000 })
+  await waitForAccountSync(page)
+  const published = qualifySharedVanilla ? await readCatalogStorage(page) : undefined
+  if (published) {
+    expectCatalogReference(published.local)
+    expectCatalogReference(published.remote)
+    console.log(`Account vanilla reference ciphertext: ${published.local.cipherBytes} bytes on device, ${published.remote!.cipherBytes} bytes in sync`)
+    expect(firstCatalogRequests).toEqual([])
+  }
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Mods', exact: true })).toBeVisible({ timeout: 60_000 })
@@ -61,6 +123,12 @@ test('account mod source reopens locally and reaches a second device with its ch
   const secondContext = await browser.newContext({ baseURL })
   try {
     const second = await secondContext.newPage()
+    const secondCatalogRequests = qualifySharedVanilla ? observeVanillaCatalogRequests(second) : undefined
+    if (qualifySharedVanilla) {
+      await second.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }) })
+      await second.goto('/__accounts-proof/')
+      await expect(second.locator('#status')).toHaveText('Browser worker and offline cache ready')
+    }
     await second.goto('/__accounts-proof/account-workspace.html#/settings/account')
     await second.getByLabel('Email', { exact: true }).fill(email)
     await second.getByLabel('Password', { exact: true }).fill(password)
@@ -69,11 +137,16 @@ test('account mod source reopens locally and reaches a second device with its ch
     await finishAccountSignin(second)
     await expect(second.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
     await second.evaluate(() => { window.location.hash = '#/mods' })
-    await expect(second.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Synced', { timeout: 90_000 })
+    await waitForAccountSync(second)
     await expect(second.getByText('Updated data is ready')).toHaveCount(0)
     const secondCard = second.getByRole('region', { name: 'Browser account mod' })
     await expect(secondCard).toContainText('In Reference', { timeout: 90_000 })
     await expect(second.getByText('Updated data is ready')).toHaveCount(0)
+    if (published) {
+      const received = await readCatalogStorage(second)
+      expectCatalogReference(received.local)
+      expect(received.remote).toEqual(published.remote)
+    }
     await secondCard.getByRole('button', { name: 'Edit mod JSON' }).click()
     await expect(second.getByRole('button', { name: 'Download original', exact: true })).toBeVisible({ timeout: 60_000 })
     expect(await downloadOriginal(second)).toEqual(source)
@@ -82,6 +155,10 @@ test('account mod source reopens locally and reaches a second device with its ch
     await second.getByRole('textbox', { name: 'New blank Playthrough' }).fill('Second device defaults')
     await second.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(second.getByText('Enabled: Browser account mod')).toBeVisible()
+    if (qualifySharedVanilla) {
+      await expectOfflineCompleteBackup(second, source)
+      expect(secondCatalogRequests).toEqual([])
+    }
   } finally { await secondContext.close() }
 })
 
@@ -162,7 +239,7 @@ test('account picker import preserves the unsaved Build through Save and cancel'
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await finishAccountSignin(page)
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
-  await expect(page.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Synced', { timeout: 90_000 })
+  await waitForAccountSync(page)
   await continueBuildImport(page, true)
   await continueBuildImport(page, false)
 })

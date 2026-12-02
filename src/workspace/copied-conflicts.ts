@@ -3,10 +3,10 @@ import { jsonEqual } from '../persistence/local-data'
 import { SigninProgressMappingSchema, projectSigninProgress, type SigninProgressMapping } from './signin-progress'
 import { blobIdentity, hashBlob, verifiedBlob } from './blobs'
 import { equalMetadataStreams } from '../interchange/workspace-backup-evidence'
-import { workspaceDocumentSource } from './document-codec'
+import { matchesWorkspaceDocumentDigest, sameSharedVanillaCatalog, workspaceDocumentSource } from './document-codec'
 import { reconstructCopiedMapping } from './copied-mapping'
 import { inspectWorkspaceClosure } from './closure'
-import { splitWorkspace, type WorkspaceBlobRef, type WorkspaceState } from './documents'
+import { captureWorkspaceDocument, privateRecordKey, splitWorkspace, type WorkspaceBlobRef, type WorkspaceState } from './documents'
 import { resolvedDomainClosureKeys } from './domain-closure'
 import { assertOwnedWorkspaceSnapshot, type WorkspaceSnapshot } from './snapshot'
 import { historicalSourceIdentity, type HistoricalMemberFormat } from '../interchange/workspace-backup-catalog'
@@ -179,7 +179,7 @@ async function readRegistrations(database: AccountDatabase, token: ProfileToken,
             const native = (kind: string) => !['workspace-identity', 'workspace-preferences', 'blob', 'blob-reference', 'tombstone'].includes(kind)
             const documents = splitWorkspace(expected).filter(document => native(document.kind))
             if (projected.entries.filter(value => native(value.kind)).length !== documents.length) throw new Error('Copied branch projection differs from its original')
-            for (const document of documents) if (projected.entries.find(value => value.key === document.key)?.digest !== await hashBlob(workspaceDocumentSource(document))) throw new Error('Copied branch projection differs from its original')
+            for (const document of documents) if (!await matchesWorkspaceDocumentDigest(document, projected.entries.find(value => value.key === document.key)?.digest)) throw new Error('Copied branch projection differs from its original')
           }
         }
       } finally { await evidence.dispose() }
@@ -349,13 +349,18 @@ function compatibleCopiedBase(imported: OpenAccountWorkspace, destination: OpenA
   if (lineage && JSON.stringify(lineage) !== JSON.stringify(other)) return false
   const roots = lineage ? lineage.map(definition => JSON.stringify(['personal-definition', definition.id])) : [key]
   const documents = new Map(splitWorkspace(imported.state).map(document => [document.key, document]))
+  const destinationCatalogs = new Map(destination.state.planner.catalogs.map(catalog => [privateRecordKey('catalog', catalog.id, catalog.revisionId), catalog]))
   const visited = new Set<string>()
   const visit = (privateKey: string): boolean => {
     if (visited.has(privateKey)) return true
     visited.add(privateKey)
     const expected = imported.entries.find(value => value.key === privateKey), actual = destination.entries.find(value => value.key === privateKey)
-    if (!expected || !actual || expected.kind !== actual.kind || expected.digest !== actual.digest) return false
+    if (!expected || !actual || expected.kind !== actual.kind) return false
     const document = documents.get(privateKey)
+    if (expected.digest !== actual.digest) {
+      const catalog = destinationCatalogs.get(privateKey)
+      if (!catalog || !document || !sameSharedVanillaCatalog(document, captureWorkspaceDocument('catalog', privateKey, catalog))) return false
+    }
     return !document || resolvedDomainClosureKeys(document, documents).every(visit)
   }
   return roots.every(visit)

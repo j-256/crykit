@@ -4,6 +4,7 @@ import { cipherRef } from '../../workspace/account-cache'
 import { openAccountWorkspace, prepareAccountWorkspace, type OpenAccountWorkspace, type AccountWorkspaceEntry } from '../../workspace/account-graph'
 import { mappedChanges, type MappedWorkspaceChange } from '../../workspace/account-intents'
 import { assembleWorkspace, splitWorkspace, type WorkspaceDocument } from '../../workspace/documents'
+import { sameSharedVanillaCatalog } from '../../workspace/document-codec'
 import { publicationDocuments } from '../../workspace/closure'
 import { mergeDocument } from '../../workspace/merge'
 import { createWorkspaceConflict } from '../../workspace/conflicts'
@@ -43,6 +44,8 @@ export async function prepareConvergence(database: AccountDatabase, token: Profi
     if (other && other.ref.documentId !== mine.ref.documentId) { foreignAllocations.add(change.key); collisions.add(change.key); continue }
     if (!other || other.ref.revisionId === change.before?.revisionId) { selected.set(change.key, mine); continue }
     if (other.digest === mine.digest) continue
+    // A shared baseline may have two frame encodings; dependency allocation still has to match
+    if (change.kind === 'catalog' && sameSharedVanillaCatalog((await target.readCaptured(mine.ref)).document, (await remote.workspace.readCaptured(other.ref)).document)) continue
     const ancestor = originals.get(change.key)
     if (!ancestor) { collisions.add(change.key); continue }
     const mineDocument = (await target.readCaptured(mine.ref)).document

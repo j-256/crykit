@@ -13,8 +13,7 @@ import { validateWorkspaceClosure, inspectWorkspaceClosure } from './closure'
 import { compactModCatalog } from '../domain/mod-layers'
 import { immutableCatalogSnapshot, isImmutableCatalogSnapshot, immutableExpandedModCatalogs } from '../interchange/native'
 import { NativeHistorySchema, NativeLocalDataSchema } from '../interchange/native-schema'
-import { capturedWorkspaceBody, decodeWorkspaceDocument, workspaceDocumentSource } from './document-codec'
-import { decodeCatalogPayload } from './catalog-codec'
+import { capturedWorkspaceBody, decodeWorkspaceDocument, hydrateStoredWorkspaceDocument, sameSharedVanillaCatalog, storedWorkspaceDocumentSource, workspaceDocumentSource } from './document-codec'
 import { blobIdentity, hashBlob, memoryBlob, readBlob, verifiedBlob } from './blobs'
 import { parseBoundedJson, NATIVE_BACKUP_JSON_LIMITS } from '../interchange/json'
 import { maxDocumentBytes } from '../account/protocol'
@@ -23,6 +22,7 @@ import { prepareLocalHistory, type LocalHistory } from './local-history'
 
 export type LocalRecordRef = CipherRef
 export interface LocalStoreAdapter {
+  readonly sharedVanillaCatalogs?: true
   read(ref: LocalRecordRef): Promise<BlobSource>
   stage(operationId: string, source: BlobSource, dependencies: readonly LocalRecordRef[], previous?: LocalRecordRef): Promise<LocalRecordRef>
 }
@@ -200,15 +200,17 @@ export async function prepareLocalWorkspace(adapter: LocalStoreAdapter, operatio
   else for (const content of state.retainedContent) if (!previous.state.retainedContent.includes(content)) {
     for (const closure of content.kind === 'file-history' ? [content.content] : [...(content.base.kind === 'present' ? [content.base.closure] : []), content.target]) await inspectWorkspaceClosure(state, closure)
   }
-  // Catalog storage retains complete compressed source bodies and compact effective changes
-  // Captured views and portable archives stay expanded; older full frames remain readable
+  // Account frames can reference the public baseline; guest frames keep their own source bodies
+  // An already admitted historical catalog frame keeps its exact bytes when the writer changes
   const documents = capture(state, prior?.documents), oldEntries = new Map(previous?.entries.map(entry => [entry.key, entry]))
   const entries: LocalWorkspaceEntry[] = []
   for (const [key, value] of documents) {
     const old = oldEntries.get(key)
-    if (old && prior?.documents.get(key) === value) { entries.push(old); continue }
+    const previousValue = prior?.documents.get(key)
+    if (old && (previousValue === value || adapter.sharedVanillaCatalogs && sameSharedVanillaCatalog(previousValue?.document, value.document))) { entries.push(old); continue }
     const document = value.document
-    const source = workspaceDocumentSource(document), digest = await hashBlob(source)
+    const source = adapter.sharedVanillaCatalogs && document.kind === 'catalog' ? storedWorkspaceDocumentSource(document) : workspaceDocumentSource(document)
+    const digest = await hashBlob(source)
     const ref = old?.digest === digest ? old.ref : await adapter.stage(operationId, source, [], old?.ref)
     lifetime.check()
     entries.push({ key, kind: value.document.kind, ref, digest })
@@ -289,8 +291,7 @@ export async function admitLocalRoot(adapter: LocalStoreAdapter, head: LocalReco
       const stored = await decodeWorkspaceDocument(verifiedBlob(source, entry.digest), progress && (() => progress(WORKSPACE_STARTUP_PHASE.rootDocumentVerified)))
       progress?.(WORKSPACE_STARTUP_PHASE.rootDocumentParsed)
       if (stored.key !== entry.key || stored.kind !== entry.kind) throw new Error('Local frame key mismatch')
-      // Decode the retained body; package availability never determines whether this saved source exists
-      const document = stored.kind === 'catalog' ? { ...stored, value: decodeCatalogPayload(stored.value) as WorkspaceDocument['value'] } : stored
+      const document = stored.kind === 'catalog' ? await hydrateStoredWorkspaceDocument(stored, () => lifetime.check()) : stored
       lifetime.check(); return document
     })()
     documentReads.set(identity, { claim, value }); return value

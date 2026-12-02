@@ -1,3 +1,4 @@
+import { STARTER_CATALOG_ID } from '../catalog/catalog-ids'
 import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
 import { readIncrementalMappedRoot } from './account-mapping-origin'
 // Proof consumers must share their issuer's private registry through a static module edge
@@ -19,12 +20,11 @@ import { assertActiveProfile, type ProfileToken } from '../account/profile'
 import type { AccountDatabase, CipherRecord, CipherRef } from '../persistence/account-database'
 import { CipherRefSchema, accountLocalId, cipherRef, openAccountJson, stageAccountJson } from './account-cache'
 import { captureWorkspaceDocuments, captureWorkspaceDocument, privateRecordKey, assembleWorkspace, WORKSPACE_DOCUMENT_KINDS, type WorkspaceState, type WorkspaceDocument, type BlobSource } from './documents'
-import { decodeWorkspaceDocument, workspaceDocumentSource } from './document-codec'
+import { decodeWorkspaceDocument, hydrateStoredWorkspaceDocument, sameSharedVanillaCatalog, storedWorkspaceDocumentSource, workspaceDocumentSource } from './document-codec'
 import { openAccountSource, stageAccountSource } from './account-streams'
 import { resolvedDomainClosureKeys } from './domain-closure'
 import { blobIdentity, hashBlob, verifiedBlob } from './blobs'
 import { buildIndexPages, INDEX_PAGE_ENTRIES, INDEX_PAGE_BYTES } from './directory'
-import { decodeCatalogPayload } from './catalog-codec'
 import { archiveTypedReferences, validatedWorkspaceRetentionEdges, validatedLegacyLocalWorkspaceRetentionEdges } from './closure'
 
 const entrySchema = z.object({ key: z.string(), kind: z.enum(WORKSPACE_DOCUMENT_KINDS), ref: CipherRefSchema, digest: z.string().regex(/^[a-f0-9]{64}$/), retainingIndex: CipherRefSchema.optional(), sourceBookkeeping: SourceBookkeepingSchema.optional(), semanticDigest: z.string().regex(/^[a-f0-9]{64}$/).optional() }).strict()
@@ -236,7 +236,7 @@ async function openWorkspace(database: AccountDatabase, token: ProfileToken, hea
     // share one ciphertext pass without trusting cached plaintext or skipping later durable reads
     const document = await decodeWorkspaceDocument(verifiedBlob(source, entry.digest))
     if (document.key !== entry.key || document.kind !== entry.kind) throw new Error('Workspace frame key mismatch')
-    const decoded = document.kind === 'catalog' ? { ...document, value: decodeCatalogPayload(document.value) as WorkspaceDocument['value'] } : document
+    const decoded = document.kind === 'catalog' ? await hydrateStoredWorkspaceDocument(document, () => reader ? reader.check() : assertActiveProfile(token)) : document
     if (entry.semanticDigest !== undefined && entry.semanticDigest !== await playthroughSemanticDigest(decoded)) throw new Error('Workspace semantic digest mismatch')
     capturedDocuments.set(entry.key, decoded)
     if (decoded.kind !== 'tombstone') documents.push(decoded)
@@ -424,8 +424,15 @@ async function prepareWorkspace(database: AccountDatabase, token: ProfileToken, 
   for (const original of ordered) {
     const document = original.kind === 'workspace-identity' ? { ...original, value: { ...original.value as object, localData: Object.fromEntries(Object.entries((original.value as unknown as { localData: object }).localData).filter(([key]) => key !== 'updatedAt')) } as WorkspaceDocument['value'] } : original
     const retainedHistory = history.entries.get(document.key)
-    let source = retainedHistory?.source ?? workspaceDocumentSource(document), digest = retainedHistory?.entry.digest ?? await hashBlob(source)
     const old = retainedHistory?.entry ?? prior.get(document.key), semanticDigest = await playthroughSemanticDigest(original)
+    // A writer rollout must not synthesize a catalog edit or change a rebound body's authenticated bytes
+    const priorCatalog = old?.kind === 'catalog' && document.kind === 'catalog' && (document.value as { id?: string }).id === STARTER_CATALOG_ID
+      ? await previous!.readCaptured(old.ref)
+      : undefined
+    const unchangedVanilla = sameSharedVanillaCatalog(priorCatalog?.document, document) ? priorCatalog : undefined
+    const encode = document.kind === 'catalog' ? storedWorkspaceDocumentSource : workspaceDocumentSource
+    let source = retainedHistory?.source ?? unchangedVanilla?.source ?? encode(document)
+    let digest = retainedHistory?.entry.digest ?? unchangedVanilla?.digest ?? await hashBlob(source)
     const oldSemanticDigest = old && semanticDigest !== undefined ? old.semanticDigest ?? await playthroughSemanticDigest((await previous!.readCaptured(old.ref)).document) : undefined
     // Inert archived bytes can acquire live typed edges when a copied comparison is activated
     // Equal bytes cannot reuse an envelope that lacks those expanded retention dependencies
