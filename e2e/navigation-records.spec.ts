@@ -80,14 +80,22 @@ test('inventory edit routes hydrate exact records and reject missing identities'
   const alpha = Object.values(selectedPlaythrough(initial).inventory).find((entry) => entry.observedName === 'Synthetic inventory alpha')!
   const beta = Object.values(selectedPlaythrough(initial).inventory).find((entry) => entry.observedName === 'Synthetic inventory beta')!
 
-  await setHash(page, `#/inventory/items/${encodeURIComponent(alpha.id)}/edit`)
+  const alphaHash = `#/inventory/items/${encodeURIComponent(alpha.id)}/edit`
+  const betaHash = `#/inventory/items/${encodeURIComponent(beta.id)}/edit`
+  await setHash(page, alphaHash)
   const editor = page.getByRole('dialog', { name: 'Edit inventory observation', exact: true })
   await expect(editor.getByRole('button', { name: 'Choose Item definition', exact: true })).toContainText('Synthetic inventory alpha')
   await editor.getByRole('button', { name: 'Customize display name', exact: true }).click()
   await expect(editor.getByRole('textbox', { name: 'Display name', exact: true })).toHaveValue('Synthetic inventory alpha')
   await editor.getByRole('textbox', { name: 'Display name', exact: true }).fill('Unsaved alpha draft')
 
-  await setHash(page, `#/inventory/items/${encodeURIComponent(beta.id)}/edit`)
+  await page.evaluate(hash => { window.location.hash = hash }, betaHash)
+  await expect(editor.getByText('Unsaved inventory observation', { exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(alphaHash)
+  await expect(editor.getByRole('textbox', { name: 'Display name', exact: true })).toHaveValue('Unsaved alpha draft')
+  await editor.getByRole('button', { name: 'Discard draft', exact: true }).click()
+  await expect(editor).not.toBeVisible()
+  await setHash(page, betaHash)
   await expect(editor.getByRole('button', { name: 'Choose Item definition', exact: true })).toContainText('Synthetic inventory beta')
   await expect(editor.getByRole('textbox', { name: 'Display name', exact: true })).not.toBeVisible()
   await editor.getByRole('button', { name: 'Customize display name', exact: true }).click()
