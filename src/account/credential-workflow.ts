@@ -50,9 +50,9 @@ export function changeCredentialPassword(token: ProfileToken, password: string):
   requireNewChange(token)
   return perform(token, 'password', () => lifecycle.changeProfilePassword(token, password, management.accountTransactionId()), () => empty)
 }
-export function createCredentialRecovery(token: ProfileToken): Promise<string> {
+export function createCredentialRecovery(token: ProfileToken, reviewedRevision: number | null): Promise<string> {
   requireNewChange(token)
-  return perform(token, 'recovery', () => management.createProfileRecovery(token, management.accountTransactionId()), display => ({ ...empty, recoveryDisplay: display }))
+  return perform(token, 'recovery', () => management.createProfileRecovery(token, management.accountTransactionId(), reviewedRevision), display => ({ ...empty, recoveryDisplay: display }))
 }
 export function resumeCredentialWorkflow(token: ProfileToken) {
   capture(token)
