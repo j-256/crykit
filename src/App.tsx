@@ -328,7 +328,7 @@ export default function App() {
   // The repository replays its latest remote hint on subscribe; loading that hint must not resubscribe
   }, [localDataReady, subscribeLocalData])
 
-  const commitLocalData = useCallback((transform: (localData: LocalData) => LocalData, options: { rollbackOnFailure?: boolean; showSavingState?: boolean; deferUntilPaint?: boolean; validateOnCommitOnly?: boolean } = {}) => {
+  const commitLocalData = useCallback((transform: (localData: LocalData) => LocalData, options: { rollbackOnFailure?: boolean; onRetainedFailure?: () => void; showSavingState?: boolean; deferUntilPaint?: boolean; validateOnCommitOnly?: boolean } = {}) => {
     if (workspace.fileCommandPending() || !workspace.isCurrent()) return Promise.reject(new Error('Finish saving the open file before changing planner records.'))
     pendingCommitCountRef.current += 1
     // Tile queues suppress saving chrome, but cannot claim durability until every local intent settles
@@ -374,6 +374,7 @@ export default function App() {
           dirtyRef.current = false
           setDirty(false)
         }
+        if (optimistic && !options.rollbackOnFailure) options.onRetainedFailure?.()
         setSaveState(optimistic && !options.rollbackOnFailure ? 'error' : 'saved')
         throw error
       }
@@ -419,7 +420,7 @@ export default function App() {
     return queued
   }, [])
 
-  const addInventory = useCallback(async (draft: InventoryDraft) => commitLocalData((localData) => {
+  const addInventory = useCallback(async (draft: InventoryDraft, onRetainedFailure: () => void) => commitLocalData((localData) => {
     let next = localData
     let ref = draft.ref
     if (!ref) {
@@ -428,9 +429,9 @@ export default function App() {
       ref = created.ref
     }
     return observeInventory(next, { ref, observedName: draft.name, possession: draft.possession, quantity: draft.quantity, favorite: draft.favorite, protectedQuantity: draft.protectedQuantity, wishlist: draft.wishlist, note: draft.note, observedAt: nullableTimestamp(draft.observedAt), expectedRevision: next.revision })
-  }), [commitLocalData])
+  }, { onRetainedFailure }), [commitLocalData])
 
-  const updateInventory = useCallback(async (positionId: string, draft: InventoryDraft) => commitLocalData((localData) => {
+  const updateInventory = useCallback(async (positionId: string, draft: InventoryDraft, onRetainedFailure: () => void) => commitLocalData((localData) => {
     const current = requirePlaythrough(localData).inventory[positionId]
     if (!current) throw new Error('This inventory entry no longer exists.')
     let next = localData
@@ -442,12 +443,12 @@ export default function App() {
     }
     if (entityDefinitionKey(current.ref) !== entityDefinitionKey(ref)) next = linkInventoryPosition(next, { positionId: current.id, ref, expectedRevision: next.revision })
     return observeInventory(next, { positionId: current.id, ref, observedName: draft.name, possession: draft.possession, quantity: draft.quantity, favorite: draft.favorite, protectedQuantity: draft.protectedQuantity, wishlist: draft.wishlist, note: draft.note ?? '', observedAt: nullableTimestamp(draft.observedAt), expectedRevision: next.revision })
-  }), [commitLocalData])
+  }, { onRetainedFailure }), [commitLocalData])
 
-  const addInventoryEvent = useCallback(async (draft: InventoryEventDraft) => commitLocalData((localData) => {
+  const addInventoryEvent = useCallback(async (draft: InventoryEventDraft, onRetainedFailure: () => void) => commitLocalData((localData) => {
     const created = draft.ref ? { localData, ref: draft.ref } : addPersonalRef(localData, draft.name, 'item')
     return recordInventoryEvent(created.localData, { ref: created.ref, observedName: draft.name, kind: draft.kind, quantity: draft.quantity, observedAt: currentTimestamp(draft.observedAt), note: draft.note, expectedRevision: created.localData.revision })
-  }), [commitLocalData])
+  }, { onRetainedFailure }), [commitLocalData])
 
   const addCharacter = useCallback(async (draft: CharacterDraft) => commitLocalData((localData) => createCharacter(localData, { name: draft.name, appearanceLabel: draft.appearanceLabel, expectedRevision: localData.revision })), [commitLocalData])
 
@@ -994,7 +995,7 @@ export default function App() {
   const content = hostedPage ? <HostedSharedView shareId={hostedPage.shareId} onSave={savePublicShare} key={hostedPage.shareId}/> : sharedPage ? <PublicSharedView encoded={sharedPage.encoded} onSave={savePublicShare}/> : unresolvedPage
     ? <section className="panel"><div className="panel__body stack"><p className="eyebrow">Page unavailable</p><h1>This link could not be opened</h1><InlineNotice title="No record was selected" tone="warning">This address is invalid or unrecognized.</InlineNotice><Button onClick={() => navigation.navigate(routeForDestination(unresolvedPage.recovery), { replace: true })}>Return to {unresolvedPage.recovery}</Button></div></section>
     : !selectedPlaythrough(localData) && ['inventory', 'characters', 'progress'].includes(destination) ? <InlineNotice title="Choose a Playthrough">Create or select a Playthrough to track characters, inventory, and progress.<Button onClick={() => navigation.navigate({ page: { page: 'settings', section: 'playthrough' }, overlays: [], query: { create: ['true'] } })}>Create or select Playthrough</Button></InlineNotice>
-    : destination === 'save-editor' ? <Suspense fallback={<p role="status">Opening Save Editor...</p>}><SaveEditorView onDraftChange={setFormDraftDirty}/></Suspense> : destination === 'map' ? <Suspense fallback={<p role="status">Opening world map...</p>}><WorldMapView localData={localData} catalogs={loadedData.catalogs}/></Suspense> : destination === 'mods' ? <Suspense fallback={<p role="status">Opening Mods...</p>}><ModsView onDraftChange={setFormDraftDirty} onSaveToLibrary={saveModDraft} onConfirmFolder={saveFolderSource} onSetReference={setReferenceMembership} onChooseMods={() => setModSelectorOpen(true)}/></Suspense> : destination === 'teams' ? <BuildInputProvider scope={JSON.stringify(navigation.route.page)}><TeamsView onEditCopiedCheckpoint={saveCopiedCheckpoint} onSaveAsBuild={savePlanningTeamSlotAsBuild} onDraftChange={setFormDraftDirty} localData={localData} catalogs={loadedData.catalogs} onSave={savePlanningTeam} onSaveMember={savePlanningTeamMember} onAdopt={adoptPlanningTeam} onDelete={deletePlanningTeam}/></BuildInputProvider> : destination === 'inventory' ? <InventoryView catalogs={loadedData.catalogs} onAdd={addInventory} onOpenData={openData} onRecordEvent={addInventoryEvent} onUpdate={updateInventory} localData={localData}/> : destination === 'characters' ? <CharactersView hasPendingSave={dirty} onDraftChange={setFormDraftDirty} onRetrySave={retrySave} onImportScreenshots={importCharacterScreenshots} catalogs={loadedData.catalogs} onAdd={addCharacter} onCapture={captureSnapshot} onUpsertClass={upsertCharacterClass} onUpsertLearned={upsertCharacterLearning} localData={localData}/> : destination === 'builds' ? null : destination === 'progress' && navigation.route.page.page === 'progress' && navigation.route.page.view === 'quintar' ? <QuintarBreedingView catalogs={loadedData.catalogs} key={localData.selectedPlaythroughId} localData={localData} onToggle={toggleQuintarProgress}/> : destination === 'progress' ? <ProgressView catalogs={loadedData.catalogs} key={localData.selectedPlaythroughId} localData={localData} onAdd={addProgress} onAdvance={advanceProgress} onToggleSummon={toggleSummon} onSetAcquired={setAcquiredProgress} saveBlocked={dirty && saveState !== 'saved'} onSetStage={setProgressStage} onUpdate={updateProgressRecord}/> : navigation.route.query['library-mod']?.[0] ? <Suspense fallback={<p role="status">Opening mod catalog...</p>}><ModCatalogReference key={navigation.route.query['library-mod'][0]} scopeId={navigation.route.query['library-mod'][0]} catalogs={loadedData.catalogs} onOpenData={openData} onPromoteDefinitions={promoteDefinitions} localData={localData} onAddReference={saveModDraft} onSetReference={setReferenceMembership} onRouteCatalogsChange={setRouteCatalogs}/></Suspense> : <ReferenceView catalogs={loadedData.catalogs} onOpenData={openData} onPromoteDefinitions={promoteDefinitions} localData={localData}/>
+    : destination === 'save-editor' ? <Suspense fallback={<p role="status">Opening Save Editor...</p>}><SaveEditorView onDraftChange={setFormDraftDirty}/></Suspense> : destination === 'map' ? <Suspense fallback={<p role="status">Opening world map...</p>}><WorldMapView localData={localData} catalogs={loadedData.catalogs}/></Suspense> : destination === 'mods' ? <Suspense fallback={<p role="status">Opening Mods...</p>}><ModsView onDraftChange={setFormDraftDirty} onSaveToLibrary={saveModDraft} onConfirmFolder={saveFolderSource} onSetReference={setReferenceMembership} onChooseMods={() => setModSelectorOpen(true)}/></Suspense> : destination === 'teams' ? <BuildInputProvider scope={JSON.stringify(navigation.route.page)}><TeamsView onEditCopiedCheckpoint={saveCopiedCheckpoint} onSaveAsBuild={savePlanningTeamSlotAsBuild} onDraftChange={setFormDraftDirty} localData={localData} catalogs={loadedData.catalogs} onSave={savePlanningTeam} onSaveMember={savePlanningTeamMember} onAdopt={adoptPlanningTeam} onDelete={deletePlanningTeam}/></BuildInputProvider> : destination === 'inventory' ? <InventoryView catalogs={loadedData.catalogs} onAdd={addInventory} onOpenData={openData} onRecordEvent={addInventoryEvent} onRetrySave={retrySave} onUpdate={updateInventory} localData={localData}/> : destination === 'characters' ? <CharactersView hasPendingSave={dirty} onDraftChange={setFormDraftDirty} onRetrySave={retrySave} onImportScreenshots={importCharacterScreenshots} catalogs={loadedData.catalogs} onAdd={addCharacter} onCapture={captureSnapshot} onUpsertClass={upsertCharacterClass} onUpsertLearned={upsertCharacterLearning} localData={localData}/> : destination === 'builds' ? null : destination === 'progress' && navigation.route.page.page === 'progress' && navigation.route.page.view === 'quintar' ? <QuintarBreedingView catalogs={loadedData.catalogs} key={localData.selectedPlaythroughId} localData={localData} onToggle={toggleQuintarProgress}/> : destination === 'progress' ? <ProgressView catalogs={loadedData.catalogs} key={localData.selectedPlaythroughId} localData={localData} onAdd={addProgress} onAdvance={advanceProgress} onToggleSummon={toggleSummon} onSetAcquired={setAcquiredProgress} saveBlocked={dirty && saveState !== 'saved'} onSetStage={setProgressStage} onUpdate={updateProgressRecord}/> : navigation.route.query['library-mod']?.[0] ? <Suspense fallback={<p role="status">Opening mod catalog...</p>}><ModCatalogReference key={navigation.route.query['library-mod'][0]} scopeId={navigation.route.query['library-mod'][0]} catalogs={loadedData.catalogs} onOpenData={openData} onPromoteDefinitions={promoteDefinitions} localData={localData} onAddReference={saveModDraft} onSetReference={setReferenceMembership} onRouteCatalogsChange={setRouteCatalogs}/></Suspense> : <ReferenceView catalogs={loadedData.catalogs} onOpenData={openData} onPromoteDefinitions={promoteDefinitions} localData={localData}/>
 
   const appNavigation: NavigationController = { ...navigation, navigate: (to, options) => navigation.navigate(buildDraftRouteRef.current && to.page.page === 'builds' && to.page.view === 'library' ? buildDraftRouteRef.current : to, options) }
   const buildRoute = navigation.route.page.page === 'builds' ? navigation.route : buildDraftRouteRef.current

@@ -63,7 +63,7 @@ test('failed saves expose diagnostics on demand and export the retained transact
   await form.getByRole('button', { name: 'Add item', exact: true }).click()
   await expect(page.getByText('Local save failed', { exact: true })).toBeAttached()
   await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).toHaveValue('Synthetic direct recovery item')
-  await form.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await form.getByRole('button', { name: 'Close form', exact: true }).click()
   const alert = page.locator('.global-save-alert')
   const diagnostics = alert.locator('.error-details')
   await expect(diagnostics.locator('code')).not.toBeVisible()

@@ -256,7 +256,7 @@ test('nested definition creation preserves the observation and universal search 
   await expect(form).toBeVisible()
   await expect(form.getByRole('button', { name: 'Choose Item definition', exact: true })).toContainText('Synthetic glass lantern')
   await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).not.toBeVisible()
-  await form.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await form.getByRole('button', { name: 'Discard draft', exact: true }).click()
 
   const backup = await exportLocalData(page)
   expect(selectedPlaythrough(backup.localData).inventory).toEqual({})

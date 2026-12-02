@@ -1,3 +1,4 @@
+.inventory-draft-fields { min-inline-size: 0; margin: 0; padding: 0; border: 0 }
 .inventory-row .inventory-quantity > strong { color: var(--text); font-family: var(--font-menu); font-size: 1.25rem; white-space: nowrap }
 .inventory-policies { display: flex; flex-wrap: wrap; gap: .25rem .6rem }
 .inventory-policies small { display: inline-flex; align-items: center; gap: .3rem }
