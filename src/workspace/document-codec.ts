@@ -1,11 +1,13 @@
-import { encodeCatalogPayload } from './catalog-codec'
+import { decodeCatalogPayload, encodeCatalogPayload } from './catalog-codec'
+import { readSharedVanillaCatalog, sharedVanillaCatalogReference, sharedVanillaCatalogWritesEnabled } from './shared-vanilla-catalog'
+import type { CatalogSnapshot } from '../domain/types'
 import { z } from 'zod'
 import { parseBoundedJson, NATIVE_BACKUP_JSON_LIMITS } from '../interchange/json'
 import { maxDocumentBytes } from '../account/protocol'
 import { INDEX_PAGE_BYTES } from './directory'
 import { WORKSPACE_DOCUMENT_KINDS, isBlobSource, type WorkspaceDocument } from './documents'
 import type { BlobSource } from './file-types'
-import { memoryBlob } from './blobs'
+import { hashBlob, memoryBlob } from './blobs'
 
 const MAGIC = new TextEncoder().encode('CRYKIT-DOC/1\n')
 const metadataSchema = z.object({ version: z.literal(1), kind: z.enum(WORKSPACE_DOCUMENT_KINDS), key: z.string().min(1), encoding: z.enum(['json', 'bytes']), byteLength: z.number().int().nonnegative().max(maxDocumentBytes) }).strict()
@@ -60,8 +62,46 @@ async function* framedBody(source: BlobSource, expected?: Metadata, onMetadata?:
 }
 
 export function workspaceDocumentSource(document: WorkspaceDocument): BlobSource {
-  // Every framed catalog uses one physical representation, including digest reconstruction for retained evidence
-  const value = document.kind === 'catalog' ? encodeCatalogPayload(document.value as unknown as import('../domain/types').CatalogSnapshot) as WorkspaceDocument['value'] : document.value
+  // Portable evidence and exact legacy digest reconstruction keep the original self-contained encoding
+  const value = document.kind === 'catalog' ? encodeCatalogPayload(document.value as unknown as CatalogSnapshot) as WorkspaceDocument['value'] : document.value
+  return frameWorkspaceDocument(document, value)
+}
+
+export function storedWorkspaceDocumentSource(document: WorkspaceDocument): BlobSource {
+  return (sharedVanillaCatalogWritesEnabled() ? sharedCatalogFrame(document) : undefined) ?? workspaceDocumentSource(document)
+}
+
+function sharedCatalogFrame(document: WorkspaceDocument): BlobSource | undefined {
+  if (document.kind !== 'catalog') return undefined
+  const reference = sharedVanillaCatalogReference(document.value as unknown as CatalogSnapshot)
+  if (reference) return frameWorkspaceDocument(document, reference)
+}
+
+// Portable captures keep the catalog body even if the authenticated original used a public pin
+export async function matchesWorkspaceDocumentDigest(document: WorkspaceDocument, digest: string | undefined): Promise<boolean> {
+  if (!digest) return false
+  const reference = sharedCatalogFrame(document)
+  if (reference && await hashBlob(reference) === digest) return true
+  return await hashBlob(workspaceDocumentSource(document)) === digest
+}
+
+export async function hydrateStoredWorkspaceDocument(document: WorkspaceDocument, check?: () => void): Promise<WorkspaceDocument> {
+  if (document.kind !== 'catalog') return document
+  check?.()
+  const catalog = await readSharedVanillaCatalog(document.value, document.key) ?? decodeCatalogPayload(document.value)
+  check?.()
+  return { ...document, value: catalog as WorkspaceDocument['value'] }
+}
+
+// Alternate physical frames are equivalent only for an exact, independently authenticated public catalog
+export function sameSharedVanillaCatalog(left: WorkspaceDocument | undefined, right: WorkspaceDocument): boolean {
+  if (left?.kind !== 'catalog' || right.kind !== 'catalog' || left.key !== right.key) return false
+  const before = sharedVanillaCatalogReference(left.value as unknown as CatalogSnapshot)
+  const after = sharedVanillaCatalogReference(right.value as unknown as CatalogSnapshot)
+  return !!before && !!after && before.catalogRevisionId === after.catalogRevisionId && before.checksum === after.checksum
+}
+
+function frameWorkspaceDocument(document: WorkspaceDocument, value: WorkspaceDocument['value']): BlobSource {
   const binary = isBlobSource(value)
   const source = binary ? value as BlobSource : memoryBlob(utf8.encode(JSON.stringify(value)))
   const metadata = metadataSchema.parse({ version: document.version, kind: document.kind, key: document.key, encoding: binary ? 'bytes' : 'json', byteLength: source.byteLength })

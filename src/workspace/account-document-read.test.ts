@@ -1,9 +1,10 @@
 import 'fake-indexeddb/auto'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { AccountDatabase, activateLocalAccountCommit, type CipherChunk } from '../persistence/account-database'
 import { installProfile, invalidateProfile } from '../account/profile'
 import { createBlankLocalData } from '../domain/local-data'
+import { CURRENT_CATALOG } from '../catalog/bundled'
 import { accountLocalId, openAccountJson, CipherRefSchema } from './account-cache'
 import { openAccountWorkspace, prepareAccountWorkspace } from './account-graph'
 import type { WorkspaceState } from './documents'
@@ -11,15 +12,91 @@ import { privateRecordKey } from './documents'
 import { editorClosureFixture } from './test-helpers'
 import { editorBlob, encodeEditorText } from './editor-document'
 import { blobIdentity } from './blobs'
-import { workspaceDocumentSource } from './document-codec'
+import { decodeWorkspaceDocument, workspaceDocumentSource } from './document-codec'
 import { createAccountLocalStore } from './account-local-store'
-import { prepareLocalWorkspace } from './local-root'
+import { admitLocalRoot, prepareLocalWorkspace } from './local-root'
 import { openAccountManagedRepository } from './account-managed-repository'
 import { createPersonalDefinition } from '../domain'
 import { prepareIncrementalMapping } from './account-local-mapping'
+import { openAccountRepository } from './account-repository'
+import { captureCurrentAccountSnapshot } from './account-snapshot'
+import { disposeWorkspaceSnapshot } from './snapshot'
+import { capturedRecordReader } from './account-evidence'
+import { IncrementalMappingReceiptSchema } from './account-mapping-origin'
 
 // Staging check, final frame scan, full-body digest and the editor's three exact references
 const MAPPING_BODY_READ_PASSES = 6
+const sharedVanillaWrites = vi.hoisted(() => ({ enabled: true }))
+vi.mock('./shared-vanilla-catalog', async importOriginal => ({
+  ...await importOriginal<typeof import('./shared-vanilla-catalog')>(),
+  sharedVanillaCatalogWritesEnabled: () => sharedVanillaWrites.enabled,
+}))
+
+it('stores only a small exact vanilla reference in fresh local and native account graphs', async () => {
+  const token = installProfile(accountLocalId(), new Uint8Array(32)), database = new AccountDatabase(token.accountId)
+  const store = createAccountLocalStore(database, token)
+  try {
+    const repository = await openAccountRepository(token)
+    const fence = (await database.profileMeta.get('active'))!
+    const local = await admitLocalRoot(store.adapter, fence.head, store.lifetime)
+    const localCatalog = local.entries.find(entry => entry.kind === 'catalog')!
+    const localFrame = await store.adapter.read(localCatalog.ref)
+    expect(localFrame.byteLength).toBeLessThan(1024)
+    expect((await decodeWorkspaceDocument(localFrame)).value).toEqual({ kind: 'shared-vanilla-catalog-reference', version: 1, catalogId: CURRENT_CATALOG.id, catalogRevisionId: CURRENT_CATALOG.revisionId, checksum: CURRENT_CATALOG.checksum })
+    expect(local.state.planner.catalogs).toEqual([CURRENT_CATALOG])
+
+    const before = local.state.planner.localData
+    await repository.save(createPersonalDefinition(before, { kind: 'item', name: 'Small saved change' }), before.revision)
+    const intent = (await database.outbox.toArray())[0]!
+    const ticket = await prepareIncrementalMapping(database, token, intent)
+    const receipt = await openAccountJson(database, token, ticket.receipt, IncrementalMappingReceiptSchema)
+    const opened = await openAccountWorkspace(database, token, receipt.target)
+    const nativeCatalog = opened.entries.find(entry => entry.kind === 'catalog')!
+    expect((await database.encryptedRevisions.get(nativeCatalog.ref.revisionId))?.descriptor.plainBytes).toBeLessThan(1024)
+    expect(opened.state.planner.catalogs).toEqual([CURRENT_CATALOG])
+    const captured = await capturedRecordReader(database, token, new Map())(nativeCatalog.ref)
+    expect(captured.document.value).toBe(CURRENT_CATALOG)
+    expect(captured.digest).toBe(nativeCatalog.digest)
+
+    sharedVanillaWrites.enabled = false
+    const snapshot = await captureCurrentAccountSnapshot(opened, { ...fence, head: receipt.target }, async () => {})
+    try {
+      expect(snapshot.sourceEvidence?.units.find(unit => unit.key === nativeCatalog.key)?.source.digest).toBe(nativeCatalog.digest)
+      expect(snapshot.state.planner.catalogs).toEqual([CURRENT_CATALOG])
+    } finally { await disposeWorkspaceSnapshot(snapshot) }
+  } finally { sharedVanillaWrites.enabled = true; await store.dispose(); database.close(); invalidateProfile() }
+})
+
+it.each([false, true])('preserves an unchanged account catalog frame after the writer switches from %s', async initiallyEnabled => {
+  const token = installProfile(accountLocalId(), new Uint8Array(32)), database = new AccountDatabase(token.accountId)
+  const store = createAccountLocalStore(database, token)
+  try {
+    sharedVanillaWrites.enabled = initiallyEnabled
+    const repository = await openAccountRepository(token)
+    const fence = (await database.profileMeta.get('active'))!
+    const local = await admitLocalRoot(store.adapter, fence.head, store.lifetime)
+    const localCatalog = local.entries.find(entry => entry.kind === 'catalog')!
+    const initial = await prepareAccountWorkspace(database, token, local.state)
+    await database.encryptedRevisions.bulkAdd([...initial.records])
+    const previous = await openAccountWorkspace(database, token, initial.head)
+    const nativeCatalog = previous.entries.find(entry => entry.kind === 'catalog')!
+    const originalBytes = (await store.adapter.read(localCatalog.ref)).byteLength
+    expect(originalBytes < 1024).toBe(initiallyEnabled)
+
+    sharedVanillaWrites.enabled = !initiallyEnabled
+    const before = local.state.planner.localData
+    await repository.save(createPersonalDefinition(before, { kind: 'item', name: 'Unrelated saved change' }), before.revision)
+    const selected = (await database.profileMeta.get('active'))!
+    const next = await admitLocalRoot(store.adapter, selected.head, store.lifetime)
+    expect(next.entries.find(entry => entry.kind === 'catalog')).toEqual(localCatalog)
+    const native = await prepareAccountWorkspace(database, token, next.state, previous)
+    expect(native.entries.find(entry => entry.kind === 'catalog')).toEqual(nativeCatalog)
+    const rebound = await prepareAccountWorkspace(database, token, next.state, previous, undefined, undefined, new Set([nativeCatalog.key]))
+    const reboundCatalog = rebound.entries.find(entry => entry.kind === 'catalog')!
+    expect(reboundCatalog.ref.revisionId).not.toBe(nativeCatalog.ref.revisionId)
+    expect(reboundCatalog.digest).toBe(nativeCatalog.digest)
+  } finally { sharedVanillaWrites.enabled = true; await store.dispose(); database.close(); invalidateProfile() }
+})
 
 it('authenticates and decodes a native historical frame in one ciphertext pass', async () => {
   const token = installProfile(accountLocalId(), new Uint8Array(32)), database = new AccountDatabase(token.accountId)

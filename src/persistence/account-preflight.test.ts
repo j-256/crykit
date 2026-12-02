@@ -7,7 +7,6 @@ import { openAccountRepository } from '../workspace/account-repository'
 import { initializeAccountWorkspace } from '../workspace/account-initialization'
 import * as stores from '../workspace/account-local-store'
 import * as payload from '../domain/source-fulfillment'
-import * as codec from '../workspace/catalog-codec'
 import { workspace } from '../workspace/signin-merge.test-helpers'
 import { createBlankLocalData } from '../domain/local-data'
 
@@ -52,8 +51,8 @@ it.each(['preflight', 'staging'] as const)('retains a concurrent winner selected
     before = await dump()
   }
   if (phase === 'preflight') {
-    const prepare = codec.prepareCatalogPayload
-    vi.spyOn(codec, 'prepareCatalogPayload').mockImplementation(async (...args) => { await installWinner(); return prepare(...args) })
+    const prepare = payload.prepareSourcePayloadValidation
+    vi.spyOn(payload, 'prepareSourcePayloadValidation').mockImplementation(async (...args) => { await installWinner(); return prepare(...args) })
   } else {
     const create = stores.createAccountLocalStore
     vi.spyOn(stores, 'createAccountLocalStore').mockImplementation((...args) => {

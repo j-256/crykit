@@ -125,6 +125,14 @@ function workerFixture(scope = SCOPE, options = {}) {
   }
 }
 
+test('immutable vanilla archives do not duplicate the catalog in the offline shell', async () => {
+  const archive = `catalogs/vanilla/v3/${'a'.repeat(64)}.json`
+  const fixture = workerFixture(SCOPE, { bundle: { [archive]: { type: 'asset', source: 'synthetic catalog' } } })
+  await fixture.install()
+  assert.equal(fixture.downloads.flat().includes(new URL(archive, SCOPE).href), false)
+  assert.equal(fixture.fetch(new Request(new URL(archive, SCOPE))), false)
+})
+
 test('entry recovery loads before the module graph and remains in the versioned offline core', async () => {
   const fixture = workerFixture(SCOPE, { bundle: { 'index.html': { type: 'asset', source: '<head><script type="module" src="/assets/app.js"></script></head><body><div id="root"></div></body>' } } })
   const recovery = [...fixture.emitted.keys()].find(name => /^assets\/startup-recovery-[a-f0-9]+\.js$/.test(name))

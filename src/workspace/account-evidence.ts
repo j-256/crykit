@@ -4,8 +4,7 @@ import { recordedPartyFloor, validateSourceCheckpoints, type SourceBookkeeping }
 import { assertActiveProfile, type ProfileToken } from '../account/profile'
 import type { AccountDatabase, CipherRef } from '../persistence/account-database'
 import { openAccountSource } from './account-streams'
-import { decodeWorkspaceDocument } from './document-codec'
-import { decodeCatalogPayload } from './catalog-codec'
+import { decodeWorkspaceDocument, hydrateStoredWorkspaceDocument } from './document-codec'
 import { readAccountRetainingEdges, sameCipherRefs } from './account-retaining'
 import { archiveTypedReferences } from './closure'
 import { resolvedDomainClosureKeys } from './domain-closure'
@@ -34,7 +33,7 @@ export function capturedRecordReader(database: AccountDatabase, token: ProfileTo
     const record = reader ? await reader.record(ref) : await resolveAccountRecord(database, token, ref, owner)
     const source = reader ? await reader.source(ref) : await openAccountSource(database, token, ref, owner, record)
     const framed = await decodeWorkspaceDocument(source)
-    const document = framed.kind === 'catalog' ? { ...framed, value: decodeCatalogPayload(framed.value) as WorkspaceDocument['value'] } : framed
+    const document = framed.kind === 'catalog' ? await hydrateStoredWorkspaceDocument(framed, () => { assertActiveProfile(token); owner?.check(); reader?.check() }) : framed
     let dependencies = record.descriptor.dependencies, retainingIndex: CipherRef | undefined
     if (dependencies.length === 1) {
       const child = reader ? await reader.source(dependencies[0]) : await openAccountSource(database, token, dependencies[0], owner)

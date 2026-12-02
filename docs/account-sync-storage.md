@@ -2,6 +2,12 @@
 
 The account Worker accepts opaque encrypted revision descriptors and authenticated ciphertext. It has no private workspace categories, decryption keys, source filenames or plaintext content hashes. Sync routes require a live customer session; mutations additionally require the session CSRF token, exact Origin and active write access. Private responses use `Cache-Control: no-store`. The account service remains separately gated from guest delivery.
 
+## Shared vanilla catalog
+
+A new account catalog record can use the version 1 shared vanilla reference. The encrypted workspace frame names the official catalog ID, revision, and checksum. The current catalog resolves from the application bundle without a catalog request. An older pin resolves by exact revision and checksum from the immutable release assets, or from the browser cache if the asset is available there. The reader validates the complete resolved body before admitting it. An unavailable or mismatched revision stops the open so the user can retry with the exact data.
+
+The account stores and syncs the reference frame and normal encryption overhead. Imported sources, saved configurations, and mod choices remain in private account storage. Portable exports embed the full catalog needed for offline restore. Already-admitted full frames retain their original digests and remain readable during normal edits, sync, and reader-capable rollback.
+
 ## Publication and continuation
 
 `startUpload`, `putUploadChunk` and `finishUpload` reserve and verify immutable ciphertext before `commitRevisions` can publish it. The original upload request, including its metadata reservation, remains immutable. A commit registers revisions separately from its explicit head changes. Expected heads cover exactly the published documents; an optional publication epoch provides bulk replacement protection. Exact successful mutation replay returns the stored receipt before later head or epoch checks. Unchanged head guards do not add head history or advance the epoch.

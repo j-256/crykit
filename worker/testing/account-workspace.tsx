@@ -66,6 +66,7 @@ const accountBootstrapProof = {
     const { managedComparisonWritesEnabled } = await import('../../src/workspace/managed-copy-comparisons')
     return { catalog: compactCatalogWritersEnabled(), comparison: managedComparisonWritesEnabled() }
   },
+  async sharedVanillaCatalogStorage() { return (await import('./shared-vanilla-catalog-proof')).sharedVanillaCatalogStorage() },
   readLiveSigninSyncDiagnostics,
   enableSigninMergeDiagnostics,
   signinMergeDiagnostics: readSigninMergeDiagnostics,

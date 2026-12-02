@@ -1,5 +1,6 @@
 import type { OpenAccountWorkspace, AccountWorkspaceEntry } from '../../workspace/account-graph'
 import { assembleWorkspace, splitWorkspace } from '../../workspace/documents'
+import { sameSharedVanillaCatalog } from '../../workspace/document-codec'
 import { blobIdentity } from '../../workspace/blobs'
 import type { OriginalPublication } from '../../workspace/conflict-authority'
 import { sourceBookkeepingRefs } from '../../workspace/source-bookkeeping'
@@ -38,7 +39,10 @@ export async function selectCapturedBranch(local: OpenAccountWorkspace, source: 
     if (!existing) {
       documents.set(record.document.key, record.document)
       entries.set(record.document.key, { key: record.document.key, kind: record.document.kind, ref, digest: record.digest, ...(record.sourceBookkeeping ? { sourceBookkeeping: record.sourceBookkeeping } : {}), ...(record.retainingIndex ? { retainingIndex: record.retainingIndex } : {}) })
-    } else if (['build-checkpoint', 'personal-definition', 'setup', 'catalog', 'source'].includes(record.document.kind) && existing.digest !== record.digest) throw new SyncError('CONFLICT_DEPENDENCY_IN_USE')
+    } else if (['build-checkpoint', 'personal-definition', 'setup', 'catalog', 'source'].includes(record.document.kind) && existing.digest !== record.digest) {
+      // The retained dependency must still belong to the same allocation across frame encodings
+      if (existing.ref.documentId !== ref.documentId || !sameSharedVanillaCatalog(documents.get(record.document.key), record.document)) throw new SyncError('CONFLICT_DEPENDENCY_IN_USE')
+    }
     pending.push(...record.dependencies, ...(record.sourceBookkeeping ? sourceBookkeepingRefs(record.sourceBookkeeping) : []))
   }
   const entry: AccountWorkspaceEntry = { key: original.document.key, kind: original.document.kind, ref: original.ref, digest: original.digest, ...(original.sourceBookkeeping ? { sourceBookkeeping: original.sourceBookkeeping } : {}), ...(original.retainingIndex ? { retainingIndex: original.retainingIndex } : {}) }

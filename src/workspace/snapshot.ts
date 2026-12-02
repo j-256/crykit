@@ -262,14 +262,14 @@ export async function validateWorkspaceSnapshotV1(snapshot: WorkspaceSnapshotV1,
     if (!sameCatalog && !jsonEqual(semantic(inspected.value), semantic(projected.value))) throw new Error('Current-unit evidence differs from its projected logical record')
     const root = inspected.root.ref
     if (root.revisionId !== unit.source.revisionId || root.documentId !== unit.source.documentId && root.documentId !== `materialized-catalog:${unit.source.documentId}`) throw new Error('Current-unit evidence body mismatch')
-    // Original packaged frames keep a separate identity; ordinary structural values retain exact decoded evidence
+    // A portable snapshot pairs complete catalog contents with the authenticated stored frame's identity
     const original = declared.get(blobIdentity(unit.source))
     if (original && inspected.refs.has(blobIdentity(original.ref)) && original.ref.encoding === 'bytes') {
       if (original.ref.sha256 !== unit.source.digest) throw new Error('Current-unit original frame mismatch')
     } else {
-      const { workspaceDocumentSource } = await import('./document-codec')
-      const framed = workspaceDocumentSource({ version: 1, kind: inspected.root.kind, key: unit.key, value: inspected.value as import('../domain/types').JsonValue })
-      if (await hashBlob(framed) !== unit.source.digest) throw new Error('Current-unit original digest mismatch')
+      const { matchesWorkspaceDocumentDigest } = await import('./document-codec')
+      const document = { version: 1 as const, kind: inspected.root.kind, key: unit.key, value: inspected.value as import('../domain/types').JsonValue }
+      if (!await matchesWorkspaceDocumentDigest(document, unit.source.digest)) throw new Error('Current-unit original digest mismatch')
     }
     for (const id of inspected.refs) used.add(id)
   }

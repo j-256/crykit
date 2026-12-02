@@ -4,7 +4,7 @@ import { MappingRelationSchema, MappingFrameRelationSchema, mappingRoots, inspec
 import { PersonalLineageRelationSchema, validatePersonalLineage, type PersonalLineageRelation } from './lineage-closure'
 import { BuildCopyRelationSchema, buildCopyRoots, validateBuildCopy, assertBuildCopyOriginals, type BuildCopyInspection } from './build-copy'
 import { OriginalPublicationSchema, ConflictSuccessorEvidenceSchema, type ConflictSuccessorEvidence, type OriginalPublication } from './conflict-authority'
-import { workspaceDocumentSource } from './document-codec'
+import { matchesWorkspaceDocumentDigest, workspaceDocumentSource } from './document-codec'
 import { z } from 'zod'
 import { TEAM_SIZE } from '../domain/scenarios'
 import { SourceBookkeepingSchema, validateSourceBookkeeping, validateSourceCheckpoints } from './source-bookkeeping'
@@ -225,7 +225,7 @@ async function inspectClosure(state: WorkspaceState, closure: WorkspaceConflictC
         if (!sameRefs(index.roots, [relation.body]) || relation.conflictId === relation.priorId || relation.prior.privateKey !== JSON.stringify(['conflict', relation.priorId]) || relation.prior.valueKind !== 'conflict' || entryFor(relation.body).key !== relation.unit.privateKey) throw new Error('Invalid conflict successor evidence')
       } else if (relation.kind === 'publication-source') {
         const associated = metadataByRef.get(blobIdentity(relation.body)), publication = relation.publication
-        if (!associated || !sameRefs(index.roots, [relation.body]) || associated.key !== publication.privateKey || associated.kind !== publication.valueKind || relation.body.documentId !== publication.body.documentId || relation.body.revisionId !== publication.body.revisionId || await hashBlob(workspaceDocumentSource(associated)) !== publication.digest) throw new Error('Original publication association mismatch')
+        if (!associated || !sameRefs(index.roots, [relation.body]) || associated.key !== publication.privateKey || associated.kind !== publication.valueKind || relation.body.documentId !== publication.body.documentId || relation.body.revisionId !== publication.body.revisionId || !await matchesWorkspaceDocumentDigest(associated, publication.digest)) throw new Error('Original publication association mismatch')
         const context = sourceContexts.get(publication.privateKey)
         const compactRef = (ref: WorkspaceBlobRef) => ({ documentId: ref.documentId, revisionId: ref.revisionId })
         const originalContext = context ? { ...context, version: 1 as const, scenario: compactRef(context.scenario), owner: compactRef(context.owner), baselineCheckpoints: context.baselineCheckpoints.map(value => ({ key: value.key, ref: compactRef(value.ref) })) } : undefined

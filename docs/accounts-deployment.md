@@ -6,6 +6,8 @@ Read the [preview acceptance record](accounts-preview.md), [capacity policy](acc
 
 For a separately authorized isolated qualification environment, use the [closed qualification tooling](qualification-tooling.md). Its publisher validates independent resource identities and the real service entry while rejecting active account, signup, email, confirmation, backup and maintenance capabilities. Its controller budget records bounded reservations; it does not replace hosted Access acceptance, email send guards or capacity measurements.
 
+The [shared vanilla catalog reader](account-sync-storage.md#shared-vanilla-catalog) and immutable archive assets must be deployed before enabling shared vanilla reference writes. Verify that the release serves the exact packed asset and that a reader-capable rollback can still open the references written by the new build. The production writer gate is compiled into the app. Qualify the enabled writer with the isolated account browser fixture using `CRYKIT_SHARED_VANILLA_CATALOG_WRITES=1 npm run test:e2e:accounts -- mod-library.spec.ts --project=desktop -g 'account mod source reopens locally'`. Keep the reader and released catalog archive available if writes are later disabled.
+
 ## Public terms and complaint readiness
 
 The public `/privacy/` page is generated from [the terms Markdown](accounts-privacy.md) during the application build. Edit that source rather than maintaining a separate HTML copy. The static page is readable without JavaScript, signing in, or a working account service. Credits and account screens link to it in a new tab so readers keep their workspace and form state. Its HTML and stylesheet belong to the offline core; a terms change produces a new offline build version.
