@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import crystalCricketUrl from '../assets/crystal-cricket.svg'
 import { APP_TAGLINE } from '../branding'
 import type { CatalogSnapshot, LocalData, PlaythroughId, ScenarioId } from '../domain/types'
@@ -107,6 +107,7 @@ interface LoadedShellProps {
 
 export function Shell({ children, ...props }: { children: ReactNode } & (LoadedShellProps | { accountPending: true })) {
   const navigation = useNavigation()
+  const { registerMainScroller } = navigation
   const loaded = props.accountPending ? undefined : props
   const workspace = loaded?.workspace
   const destination = loaded?.destination ?? navigation.destination
@@ -120,6 +121,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const mainRef = useRef<HTMLElement>(null)
   const bottomNavRef = useRef<HTMLDivElement>(null)
   const railRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => { if (mainRef.current) return registerMainScroller(mainRef.current) }, [registerMainScroller])
   const partyPage = navigation.route.page.page === 'builds' && ['teams', 'scenario', 'scenario-new'].includes(navigation.route.page.view)
   const tracking = (navigation.route.page.page === 'teams' && navigation.route.page.view === 'adopt') || partyPage || TRACKING_DESTINATIONS.some(item => item.id === destination)
   const headerSlots = useMemo(() => props.accountPending || tracking ? null : { active: true, target: headerTarget, primaryTarget, setPrimaryTarget, titleTarget, setTitleTarget, setUnsavedObject }, [props.accountPending, tracking, headerTarget, primaryTarget, titleTarget])
@@ -128,7 +130,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const page = navigation.route.page
   const accountPage = page.page === 'settings' && page.section === 'account'
   const openAccount = () => {
-    navigation.navigate({ page: { page: 'settings', section: 'account' }, overlays: [], query: {} })
+    navigation.navigate({ page: { page: 'settings', section: 'account' }, overlays: [], query: {} }, { scrollToStart: true })
     setMobileNavigationOpen(false)
   }
   const onOpenData = loaded?.onOpenData ?? (() => navigation.navigate({ page: { page: 'settings', section: 'data' }, overlays: [], query: {} }))
@@ -138,7 +140,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const saveExplanation = sharedSnapshot ? 'Choose Save a copy to keep this snapshot in your browser.' : newPlan && loaded?.saveState === 'saved' ? 'Save this plan to keep it in your browser.' : saveLabel
   const statusState = sharedSnapshot || (newPlan && loaded?.saveState === 'saved') ? 'unsaved' : loaded?.saveState
   const navigate = (next: Destination) => {
-    navigation.navigate(routeForDestination(next))
+    navigation.navigate(routeForDestination(next), { scrollToStart: true })
     // Close even when a draft guard keeps the page so its recovery choices remain visible
     setMobileNavigationOpen(false)
   }
