@@ -31,14 +31,16 @@ a:hover { color: #f1f4f5; }
 .brand__tagline { display: block; color: #a0b1bb; font-size: .63rem; line-height: 1.5; }
 .privacy-return { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .9rem; border: 1px solid #53636d; border-radius: 3px; color: #c1ced4; text-decoration: none; }
 .privacy-return:hover { color: #f1f4f5; background: #252e34; }
-main { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 72ch); align-items: start; justify-content: center; gap: 3rem; width: min(100% - 2.5rem, 70rem); margin: 3rem auto; }
-article { min-width: 0; overflow-wrap: anywhere; }
+main { width: min(100% - 2.5rem, 70rem); margin: 3rem auto; }
+article { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 72ch); align-items: start; justify-content: center; column-gap: 3rem; overflow-wrap: anywhere; }
+.privacy-intro, .privacy-sections { grid-column: 2; }
+.privacy-intro > :last-child { margin-bottom: 0; }
 h1, h2 { font-family: "Pixel Operator", ui-monospace, monospace; font-weight: 400; font-variant-ligatures: none; }
 h1, h2, h3 { line-height: 1.3; scroll-margin-top: 1.5rem; }
 h1 { margin: 0 0 1.5rem; font-size: clamp(2.5rem, 5vw, 3.25rem); }
-article h2 { margin: 2.5rem 0 1rem; padding-top: 1.5rem; border-top: 1px solid #53636d; font-size: 2rem; }
+.privacy-intro h2, .privacy-sections h2 { margin: 2.5rem 0 1rem; padding-top: 1.5rem; border-top: 1px solid #53636d; font-size: 2rem; }
 p { margin: 0 0 1.25rem; }
-.privacy-toc { padding: 1.25rem; border: 1px solid #53636d; border-radius: 3px; background: #252e34; }
+.privacy-toc { grid-column: 1; grid-row: 1 / span 2; padding: 1.25rem; border: 1px solid #53636d; border-radius: 3px; background: #252e34; }
 .privacy-toc h2 { margin: 0 0 .75rem; font-size: 1.5rem; }
 .privacy-toc ul { margin: 0; padding-left: 1.1rem; }
 .privacy-toc li + li { margin-top: .6rem; }
@@ -49,12 +51,16 @@ code { font-size: .95em; }
 table { border-collapse: collapse; width: 100%; }
 th, td { border: 1px solid #53636d; padding: .5rem; text-align: left; }
 @media (max-width: 760px) {
-  main { grid-template-columns: minmax(0, 1fr); gap: 2rem; margin-top: 1.5rem; }
+  main { margin-top: 1.5rem; }
+  article { display: block; }
+  .privacy-toc { margin-top: 1.5rem; padding: 1rem; }
+  .privacy-toc li + li { margin-top: .25rem; }
   .privacy-header { padding: 1rem 1.25rem; }
 }
 @media print {
   :root { color-scheme: light; background: white; color: black; }
-  main { display: block; width: auto; margin: 0; }
+  main { width: auto; margin: 0; }
+  article { display: block; }
   .privacy-header, .privacy-toc, .skip-link, footer { display: none; }
   a { color: inherit; }
 }
