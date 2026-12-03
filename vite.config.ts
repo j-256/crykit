@@ -3,6 +3,7 @@ import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { selectNativeTestSequencer } from './scripts/native-test-sequencer.ts'
 import { offlinePlugin } from './scripts/offline-plugin.ts'
+import { SHARED_VANILLA_CATALOG_WRITES } from './src/catalog/shared-vanilla-archive.ts'
 import { sharedVanillaCatalogPlugin } from './scripts/shared-vanilla-catalog-plugin.ts'
 import { ocrAssets } from './scripts/ocr-assets.ts'
 import { softwareLicenses } from './scripts/software-licenses.ts'
@@ -74,8 +75,7 @@ export default defineConfig({
   define: {
     __CRYKIT_COMPACT_CATALOG_QUALIFICATION__: false,
     __CRYKIT_MANAGED_COMPARISON_QUALIFICATION__: false,
-    // Deploy the reader before any account can publish a reference that requires it
-    __CRYKIT_SHARED_VANILLA_CATALOG_WRITES__: false,
+    __CRYKIT_SHARED_VANILLA_CATALOG_WRITES__: SHARED_VANILLA_CATALOG_WRITES,
   },
   // Account module workers share dynamically loaded recovery and activation code
   worker: { format: 'es' },

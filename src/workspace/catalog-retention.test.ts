@@ -22,7 +22,13 @@ vi.mock('../catalog/bundled', async importOriginal => {
   return { ...actual, BUNDLED_CATALOGS: [...actual.BUNDLED_CATALOGS] }
 })
 
-it('reconstructs encrypted sources, checkpoints, and originals on a separate device after package removal', async () => {
+// A legacy full frame must remain self-contained after the packaged revision is retired
+vi.mock('./shared-vanilla-catalog', async importOriginal => ({
+  ...await importOriginal<typeof import('./shared-vanilla-catalog')>(),
+  sharedVanillaCatalogWritesEnabled: () => false,
+}))
+
+it('reconstructs legacy encrypted sources, checkpoints, and originals on a separate device after package removal', async () => {
   const packageBodies = [...BUNDLED_CATALOGS], mutablePackage = BUNDLED_CATALOGS as typeof CURRENT_CATALOG[]
   const originalFactory = Dexie.dependencies.indexedDB
   const accountId = accountLocalId(), key = crypto.getRandomValues(new Uint8Array(32))

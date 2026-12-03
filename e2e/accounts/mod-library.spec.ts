@@ -5,8 +5,10 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { readCompleteBackup } from '../workspace-backup'
 import vanilla from '../../src/catalog/vanilla-current.json' with { type: 'json' }
+import { SHARED_VANILLA_CATALOG_WRITES } from '../../src/catalog/shared-vanilla-archive'
 
-const qualifySharedVanilla = process.env.CRYKIT_SHARED_VANILLA_CATALOG_WRITES === '1'
+const sharedVanillaOverride = process.env.CRYKIT_SHARED_VANILLA_CATALOG_WRITES
+const qualifySharedVanilla = sharedVanillaOverride === undefined ? SHARED_VANILLA_CATALOG_WRITES : sharedVanillaOverride === '1'
 const MAX_CATALOG_REFERENCE_CIPHER_BYTES = 1024
 type CatalogStorage = Awaited<ReturnType<typeof import('../../worker/testing/shared-vanilla-catalog-proof').sharedVanillaCatalogStorage>>
 
