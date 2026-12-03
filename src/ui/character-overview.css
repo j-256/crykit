@@ -85,8 +85,9 @@
 
 @media (max-width: 600px) {
   .content:has(.roster-heading) { padding-top: 12px; }
-  .roster-heading { align-items: center; margin-bottom: 10px; }
-  .roster-heading h1 { font-size: 2rem; }
+  .roster-heading { align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .roster-heading > div { min-width: 0; }
+  .roster-heading h1 { font-size: 2rem; overflow-wrap: anywhere; }
   .roster-heading p { display: none; }
   .roster-heading .button { min-height: 38px; padding: 7px 9px; font-size: .8rem; }
   .character-overview { grid-template-columns: minmax(0, 1fr); gap: 9px; }

@@ -9,6 +9,58 @@ import { blockGuestSavePublication } from './save-write-failure'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { BUNDLED_MOD_LIBRARY } from '../src/catalog/mod-library-metadata'
 
+for (const { width, textSize } of [{ width: 320, textSize: '100%' }, { width: 390, textSize: '100%' }, { width: 390, textSize: '200%' }]) {
+  test(`tracking controls fit at ${width}px with ${textSize} text`, { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    for (const { path, heading, action } of [
+      { path: '/#/characters', heading: 'Characters', action: 'Add character' },
+      { path: '/#/inventory', heading: 'Inventory', action: 'Record event' },
+    ]) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+      await page.evaluate(async size => {
+        document.documentElement.style.fontSize = size
+        await document.fonts.ready
+      }, textSize)
+
+      const main = page.getByRole('main')
+      const primary = main.getByRole('button', { name: action, exact: true }).first()
+      await expect(primary).toBeInViewport({ ratio: 1 })
+      await expect(page.locator('.bottom-nav [aria-current="page"] > span')).toBeInViewport({ ratio: 1 })
+      await expect.poll(() => main.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+      const bounds = await page.evaluate(() => {
+        const header = document.querySelector<HTMLElement>('.mobile-header')!
+        const navigation = document.querySelector<HTMLElement>('.bottom-nav')!
+        const headerBounds = header.getBoundingClientRect()
+        const brand = header.querySelector('.brand__name')!.getBoundingClientRect()
+        const clippedLabels = [...navigation.querySelectorAll('button > span')].filter(label => {
+          const labelBounds = label.getBoundingClientRect()
+          const buttonBounds = label.parentElement!.getBoundingClientRect()
+          return labelBounds.left < buttonBounds.left - 1 || labelBounds.right > buttonBounds.right + 1 ||
+            labelBounds.top < buttonBounds.top - 1 || labelBounds.bottom > buttonBounds.bottom + 1
+        })
+        return {
+          documentOverflow: document.documentElement.scrollWidth - innerWidth,
+          headerOverflow: header.scrollHeight - header.clientHeight,
+          brandOverflow: Math.max(headerBounds.top - brand.top, brand.bottom - headerBounds.bottom),
+          navigationOverflow: navigation.scrollWidth - navigation.clientWidth,
+          clippedLabels: clippedLabels.map(label => label.textContent),
+        }
+      })
+      expect(bounds.documentOverflow).toBeLessThanOrEqual(1)
+      expect(bounds.headerOverflow).toBeLessThanOrEqual(1)
+      expect(bounds.brandOverflow).toBeLessThanOrEqual(1)
+      expect(bounds.navigationOverflow).toBeLessThanOrEqual(1)
+      expect(bounds.clippedLabels).toEqual([])
+
+      await page.keyboard.press('Tab')
+      await primary.focus()
+      await expect(primary).toBeFocused()
+      await expect(primary).toBeInViewport({ ratio: 1 })
+      expect(await primary.evaluate(element => element.matches(':focus-visible'))).toBe(true)
+    }
+  })
+}
 test('base-game onboarding and mobile navigation reach the primary planning controls', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
   await page.goto('/')
   const onboarding = page.getByRole('dialog', { name: 'Choose your mods', exact: true })

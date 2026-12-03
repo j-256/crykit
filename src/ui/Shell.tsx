@@ -117,6 +117,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const [primaryTarget, setPrimaryTarget] = useState<HTMLElement | null>(null)
   const [titleTarget, setTitleTarget] = useState<HTMLElement | null>(null)
   const contextRef = useRef<HTMLElement>(null)
+  const mobileHeaderRef = useRef<HTMLElement>(null)
   const mainRef = useRef<HTMLElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const pendingDestinationFocus = useRef<Element | null | undefined>(undefined)
@@ -186,24 +187,40 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   })
   useEffect(() => {
     const context = contextRef.current
+    const header = mobileHeaderRef.current
     const main = mainRef.current
-    if (!context || !main) return
-    const measure = () => main.style.setProperty('--mobile-context-region-height', `${context.getBoundingClientRect().height}px`)
+    if (!context || !header || !main) return
+    const measure = () => {
+      // Sticky offsets follow the rendered height when enlarged text grows either header
+      const headerHeight = header.getBoundingClientRect().height
+      if (headerHeight) main.style.setProperty('--mobile-header-height', `${headerHeight}px`)
+      else main.style.removeProperty('--mobile-header-height')
+      main.style.setProperty('--mobile-context-region-height', `${context.getBoundingClientRect().height}px`)
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(context)
+    observer.observe(header)
     return () => observer.disconnect()
   }, [props.accountPending])
 
   useEffect(() => {
     const nav = bottomNavRef.current
     const selected = nav?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (!nav || !selected?.getClientRects().length) return
-    const viewport = nav.getBoundingClientRect()
-    const bounds = selected.getBoundingClientRect()
-    // Scrolling the button into view would also move the browser's starting point for Tab
-    if (bounds.left < viewport.left) nav.scrollBy({ left: bounds.left - viewport.left })
-    else if (bounds.right > viewport.right) nav.scrollBy({ left: bounds.right - viewport.right })
+    if (!nav || !selected) return
+    const reveal = () => {
+      if (!selected.getClientRects().length) return
+      const viewport = nav.getBoundingClientRect()
+      const bounds = selected.getBoundingClientRect()
+      // scrollIntoView also moves the browser's starting point for Tab
+      if (bounds.left < viewport.left) nav.scrollBy({ left: bounds.left - viewport.left })
+      else if (bounds.right > viewport.right) nav.scrollBy({ left: bounds.right - viewport.right })
+    }
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(nav)
+    observer.observe(selected)
+    return () => observer.disconnect()
   }, [activeDestination])
 
   useEffect(() => {
@@ -236,7 +253,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
       </div>
     </aside>
     <main className="main-shell" ref={mainRef}>
-      <header className="mobile-header"><Brand/><div className="mobile-header__actions">{loaded && <IconButton icon="search" label="Search CryKit" onClick={event => openSearch(event.currentTarget)}/>}<IconButton icon="settings" label="Open data and settings" onClick={onOpenData}/></div></header>
+      <header className="mobile-header" ref={mobileHeaderRef}><Brand/><div className="mobile-header__actions">{loaded && <IconButton icon="search" label="Search CryKit" onClick={event => openSearch(event.currentTarget)}/>}<IconButton icon="settings" label="Open data and settings" onClick={onOpenData}/></div></header>
       <header className={`context-bar${tracking ? '' : ' context-bar--planning'}${destination === 'map' ? ' context-bar--map' : ''}`} ref={contextRef}>
         {loaded ? tracking ? <ContextSelectors busy={loaded.contextBusy} onSelectPlaythrough={loaded.onSelectPlaythrough} onSelectScenario={loaded.onSelectScenario} localData={loaded.localData}/> : <div className="context-bar__page" ref={setHeaderTarget}/> : <span className="context-status">Account workspace</span>}
         {loaded && <div className="context-bar__meta">

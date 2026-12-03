@@ -18,7 +18,7 @@ export function Badge({ children, tone = 'neutral', icon }: PropsWithChildren<{ 
   return <span className={`badge badge--${tone}`}>{icon && <Icon name={icon} />}{children}</span>
 }
 
-export function ScreenHeader({ eyebrow, title, titleSources, description, actions, breadcrumb, context, unsavedObject = false }: { eyebrow?: string; title: string; titleSources?: ReactNode; description: string; actions?: ReactNode; breadcrumb?: ReactNode; context?: ReactNode; unsavedObject?: boolean }) {
+export function ScreenHeader({ eyebrow, title, titleSources, description, actions, breadcrumb, context, unsavedObject = false, className }: { eyebrow?: string; title: string; titleSources?: ReactNode; description: string; actions?: ReactNode; breadcrumb?: ReactNode; context?: ReactNode; unsavedObject?: boolean; className?: string }) {
   const workspace = useWorkspaceHeader()
   const setUnsavedObject = workspace?.setUnsavedObject
   const active = workspace?.active
@@ -27,7 +27,7 @@ export function ScreenHeader({ eyebrow, title, titleSources, description, action
     setUnsavedObject(unsavedObject)
     return () => setUnsavedObject(false)
   }, [active, setUnsavedObject, unsavedObject])
-  const header = <header className={`screen-header${workspace ? ' workspace-header' : ''}`} hidden={workspace ? !workspace.active : undefined}>
+  const header = <header className={`screen-header${workspace ? ' workspace-header' : ''}${className ? ` ${className}` : ''}`} hidden={workspace ? !workspace.active : undefined}>
     <div className="workspace-header__identity"><p className="eyebrow">{eyebrow}</p><div className="workspace-header__title">{breadcrumb}<div className="workspace-header__heading" ref={workspace?.setTitleTarget}><h1 title={title}>{title}</h1></div>{titleSources}</div>{context}<p className="screen-header__description">{description}</p></div>
     {(workspace || actions) && <div className="screen-header__actions">{workspace && <span className="workspace-header__primary" ref={workspace.setPrimaryTarget}/>} {actions}</div>}
   </header>
