@@ -121,7 +121,7 @@ describe('inspector exact edits and navigation', () => {
     expect(container.textContent).toContain('JSON explorer')
     expect(container.querySelector<HTMLDetailsElement>('.inspector-format')!.open).toBe(false)
     expect([...container.querySelectorAll('button')].find(button => button.textContent === 'Review export')?.classList.contains('button--primary')).toBe(true)
-    expect([...container.querySelectorAll('button')].find(button => button.textContent === 'Download original text')?.classList.contains('button--quiet')).toBe(true)
+    expect([...container.querySelectorAll('button')].find(button => button.textContent === 'Download baseline text')?.classList.contains('button--quiet')).toBe(true)
     expect(container.querySelector('button[aria-label="Sources for inspector labels"]')).toBeNull()
     await selectField('Count')
     expect(container.querySelector('textarea')?.value).toBe('1')

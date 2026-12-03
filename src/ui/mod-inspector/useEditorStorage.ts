@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import { createEditorRepository, type EditorInitialTab } from '../../workspace/editor-repository'
+import { createEditorRepository, type EditorImportInput } from '../../workspace/editor-repository'
+import { editorDraftOrigin } from '../../workspace/editor-document'
 import { useWorkspace } from '../WorkspaceProvider'
 import type { InspectorDraft } from '../../mod-inspector/types'
 import type { OpenEditorDocument } from '../editor-session'
@@ -8,7 +9,7 @@ import { inspectorInputFileInfo } from '../../mod-inspector/file-info'
 
 export function inspectorDraft(opened: OpenEditorDocument): InspectorDraft {
   const { file, content } = opened
-  return { schemaVersion: 1, id: file.id, filename: file.filename, referenceId: file.referenceId, createdAt: file.createdAt, updatedAt: file.updatedAt, revision: file.revision, fileInfo: inspectorInputFileInfo(file.unfinished.fieldState), originalText: content.originalText, originalBytes: file.originalByteIdentity === 'exact' ? content.originalBytes : undefined, draftText: content.lastAppliedText, unfinished: { text: content.unfinishedText, editedPath: file.unfinished.editedPath, fieldState: file.unfinished.fieldState, validation: file.unfinished.validation } }
+  return { schemaVersion: 1, id: file.id, filename: file.filename, referenceId: file.referenceId, createdAt: file.createdAt, updatedAt: file.updatedAt, revision: file.revision, fileInfo: inspectorInputFileInfo(file.unfinished.fieldState), originalText: content.originalText, originalBytes: file.originalByteIdentity === 'exact' ? content.originalBytes : undefined, origin: editorDraftOrigin(file), draftText: content.lastAppliedText, unfinished: { text: content.unfinishedText, editedPath: file.unfinished.editedPath, fieldState: file.unfinished.fieldState, validation: file.unfinished.validation } }
 }
 export function useEditorStorage() {
   const workspace = useWorkspace(), { repository, editorSession: session } = workspace
@@ -48,8 +49,8 @@ export function useEditorStorage() {
         const row = inspectorDraft(value); openedRows.set(row, value); return row
       },
       remember: (row: InspectorDraft) => { const opened = openedRows.get(row); if (opened) session.document = opened },
-      import: async (filename: string, text: string, referenceId: string, bytes?: Uint8Array, initialTab?: EditorInitialTab) => {
-        await write(() => editor.importFile({ filename, text, referenceId, bytes, initialTab }))
+      import: async (input: EditorImportInput) => {
+        await write(() => editor.importFile(input))
         return inspectorDraft(session.document!)
       },
       save: async (id: string, revision: number) => {

@@ -131,7 +131,7 @@ function identifierPreview(node: JsonNode | undefined): string {
   if (node.kind === 'object' || node.kind === 'array') return node.kind
   return node.raw.length > IDENTIFIER_PREVIEW_LIMIT ? `${node.raw.slice(0, IDENTIFIER_PREVIEW_LIMIT)}... (${node.kind})` : node.raw
 }
-const VERSION_EDIT_DETAIL = `The JSON editor keeps the imported original unchanged. Planning interprets supported legacy fields using ${GAME_SCOPE} loader conversions. Changing this integer does not convert data and can suppress version migrations.`
+const VERSION_EDIT_DETAIL = `The JSON editor keeps the baseline unchanged. Planning interprets supported legacy fields using ${GAME_SCOPE} loader conversions. Changing this integer does not convert data and can suppress version migrations.`
 function editorVersionInfo(document: ParsedDocument): EditorVersionInfo {
   const node = objectProperty(document.root, 'EditorVersion')
   const value = code(node)
