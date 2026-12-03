@@ -16,6 +16,10 @@ export async function finishAccountSignin(page: Page) {
   await expect(ready).toBeVisible({ timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
 }
 
+export async function waitForAccountSync(page: Page) {
+  await expect(page.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Synced', { timeout: 90_000 })
+}
+
 // These synthetic fixture paths need an authenticated key before initial account admission
 // They preserve remember-device choice and mount the actual provider only after exact fixture creation
 export async function beginSeededAccount(page: Page, app: string, email: string, password: string, remember = false) {
