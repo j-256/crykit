@@ -4,12 +4,13 @@ import { expect, type Page, type TestInfo } from './test-fixture'
 // Native storage, backup downloads and device removal remain real browser assertions
 // Compose them after an already verified cloud drain instead of preparing the workspace again
 export async function assertAccountStorageRecovery(page: Page, testInfo: TestInfo): Promise<void> {
-  // Workspace replacement rechecks readiness; a refresh during that check intentionally stays local
-  await expect(page.getByRole('region', { name: 'Online account availability' }).getByText('Online accounts are available.', { exact: true })).toBeVisible()
   const storage = page.getByRole('region', { name: 'Storage and recovery' })
+  // Both cloud refresh and cleanup wait for readiness; the refresh button itself is also available offline
+  const findUnused = storage.getByRole('button', { name: 'Find unused sync data', exact: true })
+  await expect(findUnused).toBeEnabled()
   await storage.getByRole('button', { name: 'Refresh storage', exact: true }).focus()
   await page.keyboard.press('Enter')
-  await storage.getByRole('button', { name: 'Find unused sync data', exact: true }).click()
+  await findUnused.click()
   await expect(storage.getByText(/^Cloud usage:/)).toBeVisible()
   await expect(storage.getByText(/^Local content:/)).toBeVisible()
   await expect(storage.getByText('No verified recovery point is known. Download a private backup.')).toBeVisible()
