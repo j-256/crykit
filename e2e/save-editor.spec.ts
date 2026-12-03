@@ -22,7 +22,15 @@ async function openSave(page: Page, save = createSaveEditorFixture(), filename =
   return bytes
 }
 
+const saveDetailsToggle = (page: Page) => page.getByRole('button', { name: 'Save details and file actions', exact: true })
+
+async function revealSaveDetails(page: Page) {
+  const toggle = saveDetailsToggle(page)
+  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+}
+
 async function downloadSave(page: Page, name: string) {
+  if (name === 'Download original') await revealSaveDetails(page)
   const event = page.waitForEvent('download')
   await page.getByRole('button', { name, exact: true }).first().click()
   const download = await event
@@ -35,6 +43,36 @@ function expectPreserved(original: CrystalSave, edited: CrystalSave) {
   expect(edited.header.playTime).toEqual(original.header.playTime)
   expect(edited.header.homePointName).toBe(original.header.homePointName)
 }
+
+test('loaded phone saves show editing sections above file details', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(ROUTE)
+  const navigation = page.getByRole('navigation', { name: 'Save Editor sections', exact: true })
+  await expect(page.getByRole('button', { name: 'Open save', exact: true })).toBeVisible()
+  await expect(navigation).toHaveCount(0)
+  const original = await openSave(page)
+  const firstSection = navigation.getByRole('button').first()
+  await expect(firstSection).toBeInViewport({ ratio: 1 })
+  const firstSectionBounds = await firstSection.boundingBox()
+  const bottomBar = await page.locator('.bottom-nav').boundingBox()
+  expect(firstSectionBounds!.y + firstSectionBounds!.height).toBeLessThan(bottomBar!.y)
+  await expect(page.getByText('Your original stays unchanged.', { exact: true })).toBeVisible()
+
+  const details = saveDetailsToggle(page)
+  await expect(details).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('button', { name: 'Download original', exact: true })).not.toBeVisible()
+  await details.click()
+  expect((await downloadSave(page, 'Download original')).bytes).toEqual(original)
+  await expect(page.getByRole('button', { name: 'Reset to original', exact: true })).toBeDisabled()
+  await details.click()
+  await navigation.getByRole('button', { name: 'Money', exact: true }).click()
+  await page.getByLabel('Copper', { exact: true }).fill('654')
+  await expect(page.getByText('Unapplied input stays in the workspace.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Export edited save', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Apply currency', exact: true }).click()
+  await expect(page.getByText('Export a separate copy to use the applied changes in the game.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Unapplied input stays in the workspace.', { exact: true })).toHaveCount(0)
+})
 
 test('loadout pickers grant missing prerequisites and highlight them before applying and exporting', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(ROUTE)
@@ -73,6 +111,7 @@ for (const version of [3, 12, 27]) test(`edits legacy format ${version} and expo
   const fixture = createSaveEditorFixture(version)
   fixture.header.invertedVersion = version === 3
   const original = decodeCrystalSave(await openSave(page, fixture))
+  await revealSaveDetails(page)
   await expect(page.getByText('Not stored in this format', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Review overpowered preset', exact: true }).click()
   await page.getByRole('button', { name: 'Apply reviewed changes', exact: true }).click()
@@ -88,6 +127,7 @@ for (const version of [3, 12, 27]) test(`edits legacy format ${version} and expo
 for (const [patchMode, name] of [[1, 'Vanilla'], [2, 'Chaos']] as const) test(`edits a nonrandomized ${name} mode save`, { tag: patchMode === 2 ? MOBILE_TEST_TAG : [] }, async ({ page }) => {
   await page.goto(ROUTE)
   await openSave(page, setSaveEditorFixtureMode(createSaveEditorFixture(), patchMode))
+  await revealSaveDetails(page)
   await expect(page.getByRole('definition').filter({ hasText: name })).toBeVisible()
   await expect(page.getByText('Read-only save', { exact: true })).toHaveCount(0)
   await page.getByLabel('Copper', { exact: true }).fill('456')
@@ -124,6 +164,7 @@ test('opens, edits, and downloads a separate save with exact original recovery',
   await expect(page.getByRole('heading', { name: 'Save Editor', exact: true })).toBeVisible()
   const originalBytes = await openSave(page)
   const original = decodeCrystalSave(originalBytes)
+  await revealSaveDetails(page)
   const facts = page.getByRole('region', { name: 'Open save details', exact: true })
   for (const label of ['Saved date', 'Play time', 'Game mode', 'Randomizer', 'Party', 'Level cap', 'Original size', 'Save format', 'Editing rules']) await expect(facts.getByRole('term').filter({ hasText: label })).toBeVisible()
   await expect(facts.getByRole('button', { name: 'Download original', exact: true })).toBeVisible()

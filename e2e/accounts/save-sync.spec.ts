@@ -131,6 +131,7 @@ test('guest Save reopens offline on mobile with invalid input and exact original
     await expect(page.getByLabel('Copper', { exact: true })).toHaveValue('offline invalid value')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.emulateMedia({ colorScheme: 'light' })
+    await page.getByRole('button', { name: 'Save details and file actions', exact: true }).click()
     const pending = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Download original', exact: true }).click()
     expect(await downloadBytes(await pending)).toEqual(original)
