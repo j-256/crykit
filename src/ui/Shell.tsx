@@ -240,7 +240,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   return <div className={`app-shell${sidebarExpanded ? '' : ' app-shell--sidebar-collapsed'}`}>
     <a className="skip-to-content" href="#workspace-content" onClick={event => { event.preventDefault(); focusPage(false) }}>Skip to main content</a>
     <header className="desktop-brand-header"><Brand/></header>
-    <aside className="rail" ref={railRef} onFocusCapture={event => positionSidebarLabels(event.currentTarget)} onPointerOver={event => positionSidebarLabels(event.currentTarget)} onScrollCapture={event => positionSidebarLabels(event.currentTarget)}>
+    <aside aria-label="CryKit sidebar" className="rail" ref={railRef} onFocusCapture={event => positionSidebarLabels(event.currentTarget)} onPointerOver={event => positionSidebarLabels(event.currentTarget)} onScrollCapture={event => positionSidebarLabels(event.currentTarget)}>
       <SidebarNavigation>
         <p className="nav-section__label">Toolkit</p>
         <ul aria-label="Toolkit" className="nav-list">{MAIN_DESTINATIONS.map((item) => <li key={item.id}>{destinationButton(item)}{item.id === 'mods' && <ModWorkspaceLinks/>}</li>)}</ul>
