@@ -310,6 +310,8 @@ it('a settled Editor remount honors the requested route while owned New map hydr
   await wait(() => expect(container.querySelector('select')).not.toBeNull())
   await click('New map mod')
   await wait(() => expect(container.querySelector('[data-testid="route"]')?.textContent).toBe('map'))
+  expect(container.textContent).toContain('This map draft started in CryKit.')
+  expect(container.querySelector('[role="tabpanel"]:not([hidden])')?.textContent).toContain('Download starting JSON')
   await wait(() => expect(workspace.editorSession.hydration).toBeUndefined())
   const selected = workspace.editorSession.document!
   expect(selected.file.unfinished.fieldState).toMatchObject({ tab: 'map' })
@@ -318,6 +320,8 @@ it('a settled Editor remount honors the requested route while owned New map hydr
   await click('JSON fixture')
   await wait(() => expect(container.querySelector('.inspector-tree')).not.toBeNull())
   expect(container.querySelector('[data-testid="route"]')?.textContent).toBe('document')
+  expect(container.textContent).toContain('This map draft started in CryKit.')
+  expect(container.querySelector('[role="tabpanel"]:not([hidden])')?.textContent).toContain('Browser draft')
   expect(workspace.editorSession.document).toBe(selected)
   expect(workspace.editorSession.controller.snapshot().dirty).toBe(false)
   expect(workspace.fileCommandPending()).toBe(false)
@@ -540,13 +544,15 @@ it('cleans up an Editor URL immediately when download initiation throws', async 
   expect(revoke).toHaveBeenCalledWith(exported[0].url)
   expect(container.textContent).toContain('Synthetic anchor failure')
 })
-it('identifies legacy original text and downloads every saved UTF-16 code unit', async () => {
+it.each(['imported', undefined] as const)('describes text provenance (%s) and downloads every saved UTF-16 code unit', async origin => {
   const text = '{"raw":"\ud800","pair":"😀","replacement":"�"}'
-  saved = await storage.import('legacy.json', text, 'synthetic')
+  // The historical filename alone cannot distinguish an import from a previously authored map
+  const file = await createEditorRepository(createGuestRepository(db)).importFile({ filename: 'map-placements.json', text, referenceId: 'synthetic', origin })
+  saved = (await storage.get(file.id))!
   await open(); const { exported } = downloads()
-  expect(container.textContent).toContain('Original bytes were not retained')
-  await click('Download original text')
-  expect(exported[0].filename).toBe('original-legacy.json.utf16le')
+  expect(container.textContent).toContain(origin ? 'Download original text preserves the imported text as UTF-16LE' : 'The source of this older draft is unknown.')
+  await click(origin ? 'Download original text' : 'Download baseline text')
+  expect(exported[0].filename).toBe(`${origin ? 'original' : 'baseline'}-map-placements.json.utf16le`)
   expect(Array.from(new Uint16Array((await blobBytes(exported[0].blob)).buffer))).toEqual(Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)))
 })
 it.each(['\ud800', '\udfff'])('rejects lossy reviewed JSON download and retains exact applied text for recovery (%#)', async raw => {

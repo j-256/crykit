@@ -3,8 +3,29 @@ import { EditorWorkspaceDocumentSchema } from './file-schemas'
 import { blobIdentity, hashBlob, memoryBlob, readBlob, verifiedBlob } from './blobs'
 import { DOCUMENT_LIMITS } from '../mod-inspector/document'
 import { MAX_MOD_SOURCE_BYTES } from '../domain/mod-library'
+import type { JsonValue } from '../domain/types'
+import { isJsonObject } from '../interchange/json'
+import type { InspectorDraftOrigin } from '../mod-inspector/types'
 
 const EDITOR_TEXT_CHUNK_UNITS = 8192
+export const EDITOR_DRAFT_ORIGIN_VERSION = 1
+
+export function editorDraftOrigin(file: EditorWorkspaceDocument): InspectorDraftOrigin | undefined {
+  const fields = file.unfinished.fieldState
+  const origin = isJsonObject(fields) ? fields.draftOrigin : undefined
+  if (origin !== undefined && isJsonObject(origin) && origin.version === EDITOR_DRAFT_ORIGIN_VERSION && (origin.kind === 'authored' || origin.kind === 'imported')) return origin.kind
+}
+
+export function preserveEditorDraftOrigin(file: EditorWorkspaceDocument, fields: JsonValue): JsonValue {
+  if (fields !== null && !isJsonObject(fields)) return fields
+  const previous = file.unfinished.fieldState
+  const origin = isJsonObject(previous) ? previous.draftOrigin : undefined
+  // Origin belongs to the admitted revision. Form edits can neither replace it nor assign a source to an older draft
+  if (origin !== undefined) return { ...fields, draftOrigin: origin }
+  if (fields?.draftOrigin === undefined) return fields
+  const { draftOrigin: _draftOrigin, ...remaining } = fields
+  return remaining
+}
 
 export function validateEditorContainer(value: unknown): EditorWorkspaceDocument {
   // Unfinished text is an opaque blob; parsing it here would make invalid saved work unreopenable

@@ -214,6 +214,7 @@ for (const failure of ['integer', 'dimensions', 'bounds'] as const) test(`encryp
     const files = second.getByRole('combobox', { name: 'Files opened in this tool', exact: true }), option = files.locator('option').filter({ hasText: 'map-placements.json' })
     await expect(option).toHaveCount(1, { timeout: remaining() })
     await files.selectOption((await option.getAttribute('value'))!)
+    await expect(second.getByRole('button', { name: failure === 'integer' ? 'Download starting JSON' : 'Download original', exact: true })).toBeVisible({ timeout: remaining() })
     await expect(second.getByRole('textbox', { name: 'Placement X', exact: true })).toHaveValue(x, { timeout: remaining() })
     await expect(second.getByRole('textbox', { name: 'Placement X', exact: true })).toBeEnabled({ timeout: remaining() })
     await expect(second.getByRole('button', { name: 'Voxel platform', exact: true })).toHaveAttribute('aria-pressed', 'true', { timeout: remaining() })

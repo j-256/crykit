@@ -96,12 +96,15 @@ export interface InspectorFileInfo {
   readonly edited: boolean
 }
 
+export type InspectorDraftOrigin = 'authored' | 'imported'
+
 export interface InspectorDraft {
   readonly schemaVersion: 1
   readonly id: string
   readonly filename: string
   readonly fileInfo?: InspectorFileInfo
   readonly originalBytes?: Uint8Array
+  readonly origin?: InspectorDraftOrigin
   readonly unfinished?: import('../workspace/editor-repository').UnfinishedEditorInput
   readonly originalText: string
   readonly draftText: string

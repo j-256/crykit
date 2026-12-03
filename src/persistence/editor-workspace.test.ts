@@ -6,7 +6,7 @@ import { seedBlankManagedGuest, managedGuestBinding, corruptManagedRecord } from
 import { privateRecordKey } from '../workspace/documents'
 import { CryKitDatabase } from './database'
 import { createEditorRepository } from '../workspace/editor-repository'
-import { readEditorContent, validateEditorContainer } from '../workspace/editor-document'
+import { editorDraftOrigin, readEditorContent, validateEditorContainer } from '../workspace/editor-document'
 import { resolveOwnedFileReceipt, verifyOwnedFileReceipt, type OwnedFileOutcome } from '../workspace/owned-file-command'
 import type { WorkspaceRepository } from '../workspace/repository'
 import { inspectWorkspaceClosure } from '../workspace/closure'
@@ -81,7 +81,7 @@ it('account commands keep invalid text encrypted and apply only explicitly', asy
     let repository = await openAccountRepository(token)
     let outcome: OwnedFileOutcome | undefined
     const editor = () => createEditorRepository(repository, { onOutcome: value => { outcome = value } })
-    const row = await editor().importFile({ filename: 'private-marker.json', text: '{"secret-marker":"original"}', referenceId: 'native' })
+    const row = await editor().importFile({ filename: 'private-marker.json', text: '{"secret-marker":"original"}', referenceId: 'native', initialTab: 'map', origin: 'authored' })
     expect(outcome?.status).toBe('saved')
     repository = (await resolveOwnedFileReceipt(outcome!.receipt!)).repository
     const saved = await editor().saveUnfinished(row.id, { text: '{"secret-marker":"draft"}', editedPath: [], fieldState: { secret: 'not applied' }, validation: 'valid' }, row.revision)
@@ -89,7 +89,12 @@ it('account commands keep invalid text encrypted and apply only explicitly', asy
     expect((await readEditorContent(await repository.readWorkspace(), saved)).lastAppliedText).toContain('original')
     const applied = await editor().applyDraft(saved.id, saved.revision)
     repository = (await resolveOwnedFileReceipt(outcome!.receipt!)).repository
-    expect((await readEditorContent(await repository.readWorkspace(), applied)).lastAppliedText).toContain('draft')
+    const reopened = await repository.readWorkspace()
+    expect((await readEditorContent(reopened, applied)).lastAppliedText).toContain('draft')
+    expect(editorDraftOrigin(reopened.editorDocuments[0])).toBe('authored')
+    const history = reopened.retainedContent.filter(item => item.kind === 'file-history')
+    expect(history).toHaveLength(2)
+    for (const item of history) expect(editorDraftOrigin(validateEditorContainer((await inspectWorkspaceClosure(reopened, item.content)).value))).toBe('authored')
     for (const table of database.tables) await table.each(value => {
       const encoded = table.name === 'stagedCipherChunks' ? new TextDecoder().decode(value.bytes) : JSON.stringify(value)
       expect(encoded).not.toContain('secret-marker')
