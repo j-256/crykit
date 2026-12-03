@@ -6,6 +6,7 @@ import { AccountView } from './AccountView'
 import { SignInForm } from './SignInForm'
 import * as device from '../../account/device-store'
 import * as lifecycle from '../../account/lifecycle'
+import * as management from '../../account/management'
 import * as profile from '../../account/profile'
 import * as credentials from '../../account/credential-workflow'
 import * as storage from '../../account/storage'
@@ -33,6 +34,41 @@ afterEach(async () => {
 })
 const render = async () => { await act(async () => root.render(<AccountView onOpenWorkspace={async () => {}} onContinueLocal={async () => {}}/>)) }
 const button = (name: string) => [...container.querySelectorAll('button')].find(button => button.textContent === name)
+
+it.each(['connected', 'offline', 'service closed'] as const)('leads an open %s account with its workspace status before switching', async state => {
+  const accountId = 'AAAAAAAAAAAAAAAAAAAAAA'
+  const connected = state !== 'offline'
+  const accountsAvailable = state === 'connected'
+  profile.installProfile(accountId, new Uint8Array(32), connected ? { accountId, username: 'synthetic', sessionId: 'session', deviceId: 'device', csrf: 'synthetic', authenticatedAt: 1 } : undefined)
+  vi.mocked(fetch).mockResolvedValue(readiness(accountsAvailable))
+  vi.spyOn(management, 'readAccountView').mockResolvedValue({ username: 'synthetic', email: 'synthetic@example.org', revision: 1, recoveryRevision: null, expiresAt: 10000, access: 'active' })
+  const storageService: storage.StorageService = {
+    local: async () => ({ observedAt: 1, pendingWork: false, categories: [], contentBytes: 0 }),
+    remote: vi.fn(),
+    recovery: vi.fn(),
+    backup: vi.fn(),
+    prepareRemoval: vi.fn(),
+    scanCleanup: vi.fn(),
+  }
+  vi.spyOn(storage, 'createStorageService').mockReturnValue(storageService)
+  const switchWorkspace = vi.fn(async () => {})
+  await act(async () => root.render(<AccountView repository={{ kind: 'account' } as WorkspaceRepository} onOpenWorkspace={async () => {}} onContinueLocal={switchWorkspace}/>))
+
+  const status = container.querySelector('[aria-label="Current account workspace"]')!
+  const switchButton = button('Switch to device workspace')!
+  expect(status.textContent).toContain(accountsAvailable ? 'Signed in as synthetic' : 'Account unlocked on this device')
+  expect(status.textContent).toContain('This account workspace is open on this device.')
+  const availability = container.querySelector('[aria-label="Online account availability"]')
+  if (accountsAvailable) expect(status.textContent).toContain('Online access connected.')
+  else if (connected) expect(availability?.textContent).toContain('Online accounts are unavailable.')
+  else expect(status.textContent).toContain('Online access disconnected.')
+  expect(status.compareDocumentPosition(switchButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(button('Continue using this device')).toBeUndefined()
+  expect(button('Check account availability') === undefined).toBe(accountsAvailable)
+  await act(async () => switchButton.click())
+  expect(switchWorkspace).toHaveBeenCalledOnce()
+  expect(profile.currentProfileToken()).toBeUndefined()
+})
 
 it('hides online account forms when accounts are closed while preserving local continuation and terms', async () => {
   await render()

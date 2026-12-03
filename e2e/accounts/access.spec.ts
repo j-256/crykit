@@ -295,7 +295,15 @@ test('screenCredentialResumeConfirmsOriginalCommandAndSeparatesLocalWriteFailure
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await finishAccountSignin(page)
   await page.getByRole('button', { name: 'Account', exact: true }).first().click()
-  await expect(page.getByRole('heading', { name: `Signed in as ${account.username}` })).toBeVisible()
+  const originalViewport = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  const currentWorkspace = page.getByRole('region', { name: 'Current account workspace', exact: true })
+  await expect(currentWorkspace.getByRole('heading', { name: `Signed in as ${account.username}` })).toBeInViewport()
+  await expect(currentWorkspace.getByText('Online access connected.', { exact: true })).toBeInViewport()
+  await expect(page.getByRole('complementary', { name: 'Account sync', exact: true }).getByText('Saved on this device', { exact: true })).toBeInViewport()
+  await expect(page.getByRole('button', { name: 'Switch to device workspace', exact: true })).toBeAttached()
+  await expect(page.getByRole('button', { name: 'Continue using this device', exact: true })).toHaveCount(0)
+  await page.setViewportSize(originalViewport)
   const remount = async () => {
     await page.getByRole('button', { name: 'Builds', exact: true }).first().click()
     await expect(page.getByRole('heading', { name: 'Account', exact: true })).toHaveCount(0)
@@ -339,6 +347,12 @@ test('screenCredentialResumeConfirmsOriginalCommandAndSeparatesLocalWriteFailure
   await page.getByLabel('Verify new password').fill(finalPassword)
   await page.getByRole('button', { name: 'Repair local unlocking' }).click()
   await expect(page.getByText('New password verified. Local unlocking repaired.')).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Switch to device workspace', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).hash).toBe(formatAppRoute(BUILDS_ROUTE))
+  await expect(page.getByRole('button', { name: 'New Build', exact: true })).toBeEnabled()
+  await expect(currentWorkspace).toHaveCount(0)
 })
 
 test('actualDeviceScreensRequireComparisonBeforeApproval', async ({ page, browser, baseURL }) => {

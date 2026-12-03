@@ -145,7 +145,7 @@ export function SigninReconciliation({ state, actions, sourceLabel = 'This devic
       <p className="signin-intro">Your original device workspace stays on this device. Account changes sync to your other signed-in devices.</p>
       <div className="signin-summaries"><Summary title={sourceLabel} summary={state.local} icon={recovery ? 'history' : 'layout-page'}/><Summary title={accountName ? `Account: ${accountName}` : 'Account'} summary={state.account} icon="user"/></div>
       {accountConfirmation ? <section className="signin-review">
-        <p>This device will show account data instead of {sourceLabel.toLowerCase()} records. Those records are not merged or uploaded. {recovery ? 'The recovery point remains available in Account settings.' : 'The original device workspace remains available through Continue using this device.'}</p>
+        <p>This device will show account data instead of {sourceLabel.toLowerCase()} records. Those records are not merged or uploaded. {recovery ? 'The recovery point remains available in Account settings.' : 'To return to your device records, choose Switch to device workspace in Account settings.'}</p>
         <div className="signin-confirm"><Button icon="check" onClick={() => void run(() => actions.choose('account'))}>Confirm use account data</Button><Button tone="quiet" icon="arrow-left" onClick={() => setAccountConfirmation(false)}>Back to choices</Button></div>
       </section>
       : state.phase === 'confirming' ? <section className="signin-review">

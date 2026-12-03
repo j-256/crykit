@@ -10,9 +10,10 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel('Remember this device', { exact: true }).first().check()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
-async function guestProgress(page: Page, label: string) {
+async function guestProgress(page: Page, label: string, from: 'entry' | 'account' = 'entry') {
   await page.goto(`${app}#/settings/account`)
-  await page.getByRole('button', { name: 'Continue using this device', exact: true }).click()
+  const name = from === 'account' ? 'Switch to device workspace' : 'Continue using this device'
+  await page.getByRole('button', { name, exact: true }).click()
   await page.waitForFunction(() => !!(window as any).workspaceProof)
   await page.evaluate(label => (window as any).workspaceProof.seedGuestProgress(label), label)
   await page.reload()
@@ -257,7 +258,7 @@ test('device replacement survives reload and reviews displaced account data for 
   const sync = page.getByRole('complementary', { name: 'Account sync' })
   await expect(sync.getByRole('status')).toHaveText('Synced', { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
   await expect.poll(() => page.evaluate(async () => (await (window as any).accountBootstrapProof.accountStorage()).pending.length), { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toBe(0)
-  await guestProgress(page, replacement)
+  await guestProgress(page, replacement, 'account')
   await signIn(page, email)
   await expect(page.getByRole('heading', { name: 'Choose what to keep', exact: true })).toBeVisible({ timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
   await expect(page.getByText(displaced, { exact: false })).toBeVisible()
