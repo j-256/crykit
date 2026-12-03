@@ -114,6 +114,7 @@ test.describe.serial('whole binary Save conflicts across browser profiles', () =
     await c.getByLabel('Open Crystal Project save', { exact: true }).setInputFiles({ name: 'future-account.sav', mimeType: 'application/octet-stream', buffer: unsupported })
     await expect(c.getByText('Read-only save', { exact: true })).toBeVisible()
     await expect(c.getByLabel('Copper', { exact: true })).toHaveCount(0)
+    await c.getByRole('button', { name: 'Save details and file actions', exact: true }).click()
     expect(await downloaded(c, c.getByRole('button', { name: 'Download original', exact: true }))).toEqual(unsupported)
     const files = c.getByRole('combobox', { name: 'Saved game saves', exact: true })
     await expect(files.locator('option')).toHaveCount(3)
