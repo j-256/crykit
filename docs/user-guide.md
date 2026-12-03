@@ -138,6 +138,8 @@ Other ability names require a reviewed position mapping for each class and Game 
 
 ## Track inventory and progress
 
+On phones, use **Search inventory** above the list or open **Filters** for inventory state, linked categories, and sources. The Filters button shows the number of active selections while closed. Editing an inventory observation keeps those selections.
+
 The inventory form starts with focus on the item picker and uses the selected item's name. Choose "Enter an unlisted item" to record something outside the list, or "Customize display name" to give a selected item a different inventory label. Clearing the optional display name or choosing "Use item name" restores the selected item's name without changing its definition.
 
 If you try to close an edited stock observation or historical event, the form keeps your entries and shows the save and discard actions. Back from the item picker returns to the draft. If a storage failure interrupts a save, use **Retry save** in the form or **Close form** to reach the planner's recovery options.
