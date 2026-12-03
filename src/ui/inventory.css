@@ -3,6 +3,14 @@
 .inventory-policies { display: flex; flex-wrap: wrap; gap: .25rem .6rem }
 .inventory-policies small { display: inline-flex; align-items: center; gap: .3rem }
 .inventory-policies svg { width: 15px; height: 15px; color: var(--amber) }
+.inventory-toolbar .inventory-filter-toggle { display: none }
+@media (max-width: 820px) {
+  .inventory-toolbar { gap: .5rem; padding: .6rem .75rem; margin-bottom: 0 }
+  .inventory-toolbar > .search-field { flex: 1 1 8rem; min-width: 0 }
+  .inventory-toolbar .inventory-filter-toggle { display: inline-flex; padding-inline: .65rem }
+  .inventory-toolbar .inventory-match-count { flex: 1 0 100% }
+  .inventory-facets:not(.is-open) { display: none }
+}
 @media (max-width: 600px) {
   .inventory-row .list-row__primary { grid-column: 1 / -1 }
   .inventory-row .inventory-quantity { min-width: 0 }
