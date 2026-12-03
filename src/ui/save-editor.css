@@ -15,6 +15,8 @@
 .save-editor__file-input { display: none; }
 .save-editor__file-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .save-editor__file-heading h2 { margin: 0; font-size: 1.3rem; overflow-wrap: anywhere; }
+.save-editor__current-file > p { margin: .5rem 0 0; }
+.save-editor .save-editor__file-details-toggle { display: none; }
 .save-editor__state { color: var(--cyan-300); font-size: .78rem; }
 .save-editor__facts--format { padding-top: .75rem; border-top: 1px solid var(--line); }
 .save-editor__original-actions { margin-top: 1rem; }
@@ -118,6 +120,8 @@
   .save-editor__fields > .field { grid-row: span 3; grid-template-rows: subgrid; }
 }
 @media (max-width: 760px) {
+  .save-editor .save-editor__file-details-toggle { display: inline-flex; }
+  .save-editor__file-details:not(.is-open) { display: none; }
   .save-editor__intro, .save-editor__members, .save-editor__bulk { grid-template-columns: 1fr; }
   .save-editor__scope { padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--line); }
   .save-editor__inventory-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
