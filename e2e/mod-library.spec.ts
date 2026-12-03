@@ -48,6 +48,35 @@ function currentBloodmageHeading(page: Page) {
 const MOD_ID = 'synthetic-editor-library'
 const SOURCE = JSON.stringify({ ID: MOD_ID, Title: 'Synthetic calculation mod', Version: '1', EditorVersion: 34, System: { BattleConfig: { ...NATIVE_DATA.battleConfig, TwoHandedPAtkFlat: 80, StrWhileUnarmedBonusFlat: 60 } }, Passives: [{ ID: 9000, Name: 'Synthetic unarmed', PP: 1, IsInnate: false, IsLearnable: true, StatMods: [{ Tag: 474, Value1: 0, Value2: 0 }] }] })
 
+test.describe('fresh Mod Library', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+
+  test('offers a first import and restores the list after an unmatched search', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+    await page.goto('/#/mods')
+    await waitForPlannerReady(page)
+    await expect(page.getByRole('heading', { name: 'No mods in your library yet', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Import mod', exact: true })).toBeVisible()
+    await expect(page.getByRole('searchbox', { name: 'Search mods', exact: true })).toHaveCount(0)
+    await expect(page.getByText('Enabled mods appear first.', { exact: true })).toHaveCount(0)
+
+    await page.getByLabel('Import mod JSON', { exact: true }).setInputFiles({ name: 'synthetic-first-mod.json', mimeType: 'application/json', buffer: Buffer.from(SOURCE) })
+    await expect(page.getByRole('checkbox', { name: 'Add this mod to Reference', exact: true })).not.toBeChecked()
+    await expect(page.getByRole('checkbox', { name: 'Enable this version for new Game Setups', exact: true })).not.toBeChecked()
+    await page.getByRole('button', { name: 'Add mod JSON', exact: true }).click()
+
+    const mod = page.getByRole('region', { name: 'Synthetic calculation mod', exact: true })
+    const search = page.getByRole('searchbox', { name: 'Search mods', exact: true })
+    await expect(mod).toBeVisible()
+    await search.fill('no such mod')
+    await expect(page.getByText('No mods match this search.', { exact: true })).toBeVisible()
+    await expect(mod).toHaveCount(0)
+    await page.getByRole('button', { name: 'Clear search', exact: true }).click()
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue('')
+    await expect(mod).toBeVisible()
+  })
+})
+
 test('mod cards separate Reference browsing from Game Setup state and secondary editing', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto('/#/mods')
   const card = page.getByRole('region', { name: 'Synthetic Equipment', exact: true })

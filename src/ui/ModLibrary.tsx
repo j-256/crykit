@@ -101,6 +101,7 @@ export function ModLibrary({ onOpenEditor, onEdit, onEditBundled, onImport, onCo
   const input = useRef<HTMLInputElement>(null)
   const filesInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
   useEffect(() => { folderInput.current?.setAttribute('webkitdirectory', '') }, [])
   const [pending, setPending] = useState<string>()
   const [error, setError] = useState<string>()
@@ -187,21 +188,43 @@ export function ModLibrary({ onOpenEditor, onEdit, onEditBundled, onImport, onCo
   const setup = library.localData.planningGameSetupRevisionId ? library.localData.gameSetups[library.localData.planningGameSetupRevisionId] : undefined
   const cardPriority = (card: ModLibraryCard) => modListPriority(card.project ? projectModAvailability(card.project.id, card.title, setup) : { requiredMod: card.title, state: modState(setup, card.catalogNames[0] ?? card.title) })
   const visible = cards.filter(card => [card.title, card.id, ...card.catalogNames].some(value => value.toLocaleLowerCase().includes(search))).sort((a, b) => cardPriority(a) - cardPriority(b))
+  const hasMods = cards.length > 0
+  const importButton = <Button disabled={busy} onClick={() => input.current?.click()} icon="upload" tone={hasMods ? 'secondary' : 'primary'}>Import mod</Button>
+  const artworkImportButtons = <>
+    {directorySupported && <Button disabled={busy} onClick={() => folderInput.current?.click()} icon="upload" tone="secondary">Choose folder</Button>}
+    <Button disabled={busy} onClick={() => filesInput.current?.click()} icon="upload" tone="secondary">Choose files</Button>
+  </>
   return <div className="stack mod-library">
     <h2 className="sr-only">Mod library</h2>
-    <div className="mod-library__toolbar"><Field label="Search mods"><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Mod name or project ID"/></Field><div className="cluster mod-library__tools"><Button disabled={busy} onClick={() => input.current?.click()} icon="upload" tone="secondary">Import mod</Button>{directorySupported && <Button disabled={busy} onClick={() => folderInput.current?.click()} icon="upload" tone="secondary">Choose folder</Button>}<Button disabled={busy} onClick={() => filesInput.current?.click()} icon="upload" tone="secondary">Choose files</Button><Button disabled={busy} onClick={onOpenEditor} tone="secondary">Open mod editor</Button><Button disabled={busy} onClick={() => navigation.navigate({ page: { page: 'settings', section: 'game-setup' }, overlays: [], query: {} })} tone="secondary">Game Setups</Button></div></div>
+    {!hasMods && <section className="panel"><div className="panel__body stack">
+      <h3>No mods in your library yet</h3>
+      <p>Import a Crystal Edit mod JSON to save it in this workspace.</p>
+      <div className="cluster">{importButton}</div>
+      <details><summary>Import JSON with artwork</summary><div className="cluster">{artworkImportButtons}</div></details>
+    </div></section>}
+    <div className={hasMods ? 'mod-library__toolbar' : undefined}>
+      {hasMods && <Field label="Search mods"><input ref={searchInput} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Mod name or project ID"/></Field>}
+      <div className="cluster mod-library__tools">
+        {hasMods && <>{importButton}{artworkImportButtons}</>}
+        <Button disabled={busy} onClick={onOpenEditor} tone="secondary">Open mod editor</Button>
+        <Button disabled={busy} onClick={() => navigation.navigate({ page: { page: 'settings', section: 'game-setup' }, overlays: [], query: {} })} tone="secondary">Game Setups</Button>
+      </div>
+    </div>
     <input ref={input} type="file" accept=".json,application/json" className="sr-only" aria-label="Import mod JSON" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) selectImport(file) }}/>
     <input ref={folderInput} type="file" multiple className="sr-only" aria-label="Import mod folder" disabled={busy} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void selectFolderFiles(files) }}/>
     <input ref={filesInput} type="file" multiple accept=".json,.png,.jpg,.jpeg,.webp" className="sr-only" aria-label="Import mod files" disabled={busy} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void selectFolderFiles(files) }}/>
     {folderPreview && <FolderImportPreview preview={folderPreview} busy={busy} onConfirm={selection => void confirmFolder(selection)} onCancel={() => setFolderPreview(undefined)}/>}
     {selectedImport && <section aria-label="Import mod choices" className="panel"><div className="panel__body stack"><h3>Add {selectedImport.file.name}</h3><p>The JSON is saved privately in this workspace. Existing Builds and Teams keep their saved mod versions.</p><label className="check-row"><input checked={includeInReference} disabled={busy} onChange={event => setIncludeInReference(event.target.checked)} type="checkbox"/><span>Add this mod to Reference</span></label><label className="check-row"><input checked={futureDefault} disabled={busy} onChange={event => setFutureDefault(event.target.checked)} type="checkbox"/><span>Enable this version for new Game Setups</span></label><div className="cluster"><Button disabled={busy} onClick={() => void importFile()} icon="upload">{pending ? 'Adding...' : 'Add mod JSON'}</Button><Button disabled={busy} onClick={cancelImport} tone="quiet">Cancel</Button></div></div></section>}
     <p className="field__hint mod-library__help">Add to Reference makes a mod browsable. Choose mods changes your Game Setup. Neither changes your game or saved Builds.</p>
-    <div className="mod-library__links"><a href={CRYSTAL_PROJECT_WORKSHOP_URL} target="_blank" rel="noopener noreferrer" aria-label="Browse Crystal Project's Steam Workshop">Find mods on Steam Workshop</a><span>Enabled mods appear first.</span></div>
+    <div className="mod-library__links"><a href={CRYSTAL_PROJECT_WORKSHOP_URL} target="_blank" rel="noopener noreferrer" aria-label="Browse Crystal Project's Steam Workshop">Find mods on Steam Workshop</a>{visible.length > 0 && <span>Enabled mods appear first.</span>}</div>
     {pending && <p role="status">{pending}</p>}
     {error && <InlineNotice title="Mod operation failed" tone="danger">{error}</InlineNotice>}
     {folderResult && <InlineNotice title="Mod source saved" tone="positive">{folderResult}</InlineNotice>}
     {result && <InlineNotice title={result.saved.unchanged ? 'This mod revision is already saved' : 'Mod revision saved to CryKit'} tone="positive"><p>{result.saved.title}. {result.futureDefault ? 'New Game Setups will use this version.' : 'Select this version in a Game Setup to use it.'}</p>{result.saved.warnings.length > 0 && <details><summary>Import notes</summary><ul>{result.saved.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}</InlineNotice>}
     {visible.map(card => <ModCard key={card.id} card={card} busy={busy} referenceFeedback={referenceFeedback?.cardId === card.id ? referenceFeedback : undefined} onBrowse={() => navigation.navigate({ page: { page: 'reference', view: 'list' }, overlays: [], query: { 'library-mod': [card.id], audience: ['alternatives'] } })} onToggleReference={included => void toggleReference(card, included)} onEdit={revision => void edit(() => onEdit(revision))} onEditBundled={source => void edit(() => onEditBundled(source))} onImport={selectImport}/>)}
-    {!visible.length && <p>No mods match this search.</p>}
+    {hasMods && !visible.length && <div className="cluster">
+      <p role="status">No mods match this search.</p>
+      <Button tone="secondary" onClick={() => { setQuery(''); searchInput.current?.focus() }}>Clear search</Button>
+    </div>}
   </div>
 }
