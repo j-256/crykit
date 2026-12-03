@@ -13,7 +13,14 @@ import { blobIdentity, readBlob } from '../workspace/blobs'
 import { decodeWorkspaceDocument } from '../workspace/document-codec'
 import * as codec from '../workspace/catalog-codec'
 
-it('keeps complete catalog bodies inspectable without expanding package-only pins', async () => {
+const writer = vi.hoisted(() => ({ enabled: false }))
+vi.mock('../workspace/shared-vanilla-catalog', async importOriginal => ({
+  ...await importOriginal<typeof import('../workspace/shared-vanilla-catalog')>(),
+  sharedVanillaCatalogWritesEnabled: () => writer.enabled,
+}))
+
+it.each([false, true])('keeps complete catalog bodies inspectable with shared vanilla writes set to %s', async enabled => {
+  writer.enabled = enabled
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
   const database = new AccountDatabase(token.accountId)
   try {
@@ -26,8 +33,15 @@ it('keeps complete catalog bodies inspectable without expanding package-only pin
     const output = new Map<string, WorkspaceState['blobs'][number]>()
     const started = performance.now(), closure = await archiveWorkspaceUnit(opened, key, output)
     const evidence = output.get(blobIdentity(original.ref))!
-    const originalBytes = new TextEncoder().encode(JSON.stringify((await decodeWorkspaceDocument(opened.payloads.get(key)!)).value))
-    expect(await readBlob(evidence.content, evidence.ref.byteLength)).toEqual(originalBytes)
+    const storedSource = opened.payloads.get(key)!
+    const storedValue = (await decodeWorkspaceDocument(storedSource)).value
+    if (enabled) {
+      expect(storedValue).toEqual({ version: 1, kind: 'shared-vanilla-catalog-reference', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, checksum: catalog.checksum })
+      expect(storedSource.byteLength).toBeLessThan(1024)
+    }
+    const catalogValue = enabled ? codec.encodeCatalogPayload(catalog) : storedValue
+    const completeBytes = new TextEncoder().encode(JSON.stringify(catalogValue))
+    expect(await readBlob(evidence.content, evidence.ref.byteLength)).toEqual(completeBytes)
     const portable: WorkspaceState = { ...state, planner: { ...state.planner, catalogs: [] }, blobs: [...output.values()] }
     const decoder = vi.spyOn(codec, 'decodeCatalogPayload')
     const inspected = await inspectWorkspaceClosure(portable, closure)
@@ -38,7 +52,7 @@ it('keeps complete catalog bodies inspectable without expanding package-only pin
     expect(decoder).toHaveBeenCalled()
     const full = output.get(blobIdentity(inspected.root.ref))!
     expect(full).toBe(evidence)
-    const encoded = JSON.parse(new TextDecoder().decode(originalBytes))
+    const encoded = JSON.parse(new TextDecoder().decode(completeBytes))
     expect(encoded.kind).toBe('compressed-catalog-snapshot')
     expect(encoded.pages.length).toBeGreaterThan(0)
     const count = output.size
@@ -56,7 +70,7 @@ it('keeps complete catalog bodies inspectable without expanding package-only pin
     expect(dependentResult.refs.has(blobIdentity(full.ref))).toBe(true)
     const contradictory = new Map(output).set(blobIdentity(full.ref), { ...full, ref: { ...full.ref, sha256: '0'.repeat(64) } })
     await expect(archiveWorkspaceUnit(opened, key, contradictory)).rejects.toThrow('Contradictory archived body identity')
-    console.info(JSON.stringify({ proof: 'complete-catalog-portability', originalFrameBytes: evidence.ref.byteLength, fullCatalogBytes: full.ref.byteLength, elapsedMs: Math.round(performance.now() - started) }))
+    console.info(JSON.stringify({ proof: 'complete-catalog-portability', storedFrameBytes: storedSource.byteLength, fullCatalogBytes: full.ref.byteLength, elapsedMs: Math.round(performance.now() - started) }))
   } finally { vi.restoreAllMocks(); invalidateProfile(); await database.delete() }
 })
 
