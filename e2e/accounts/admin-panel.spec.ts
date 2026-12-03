@@ -17,7 +17,7 @@ const keyedHash = async (secret: string, purpose: string, value: string): Promis
   return Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(JSON.stringify([1, purpose, value])))).toString('base64url')
 }
 const snapshot = { version: 6, dataGeneration: 'catalog-sources-1', kind: 'build', title: 'Intentional public snapshot', setup: { catalogLock: {}, baseline: null, layers: [], mode: { state: 'unknown' }, ppCostsNonNegative: { state: 'unknown' }, slots: [] }, slots: [{ primaryClass: null, secondaryClass: null, equipment: [], equipmentGroups: [], passives: [] }], receipts: [] }
-test('adminPanelUsesRealSignedServiceAndKeepsCustomerAndPublicGuards', async ({ page, browser }) => {
+test('adminPanelUsesRealSignedServiceAndKeepsCustomerAndPublicGuards', async ({ page, browser, browserName }) => {
   const directory = await mkdtemp(join(tmpdir(), 'crykit-c04-browser-'))
   let service: ServiceFixture | undefined
   let server: Server | undefined
@@ -71,6 +71,52 @@ test('adminPanelUsesRealSignedServiceAndKeepsCustomerAndPublicGuards', async ({ 
     await service.db.prepare("INSERT INTO service_jobs(id,type,phase,account_id,expected_revision,next_at,request_id,created_at) VALUES (?,'cleanup','review',?,1,?,'synthetic-service',?)").bind(serviceJobId, accountId, now + 60_000, now).run()
     const publicBefore = await page.request.get(`${base}/api/public/v1/shares/${shareId}`)
     expect(publicBefore.status()).toBe(200)
+    for (const width of [320, 390]) {
+      await test.step(`Narrow administration navigation at ${width}px`, async () => {
+        const narrow = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width, height: 844 } })
+        try {
+          const navigation = narrow.getByRole('navigation', { name: 'Administration' })
+          const access = navigation.getByRole('link', { name: 'Audit and access' })
+          const overview = navigation.getByRole('link', { name: 'Overview' })
+          await narrow.goto(`${base}/admin/#access`)
+          await expect(access).toHaveAttribute('aria-current', 'page')
+          await expect(access).toBeInViewport({ ratio: 1 })
+          await narrow.reload()
+          await expect(access).toBeInViewport({ ratio: 1 })
+
+          await narrow.getByRole('link', { name: 'Crystal Kit administration home' }).focus()
+          // WebKit uses Option+Tab for link navigation, and Firefox can focus the scroll container
+          const nextLink = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
+          for (const link of await navigation.getByRole('link').all()) {
+            await narrow.keyboard.press(nextLink)
+            if (await navigation.evaluate(element => element === document.activeElement)) await narrow.keyboard.press(nextLink)
+            await expect(link).toBeFocused()
+            await expect(link).toBeInViewport({ ratio: 1 })
+          }
+          await expect(access).toBeFocused()
+          await overview.click()
+          await expect(overview).toHaveAttribute('aria-current', 'page')
+          await narrow.goBack()
+          await expect(access).toHaveAttribute('aria-current', 'page')
+          await expect(access).toBeInViewport({ ratio: 1 })
+          await narrow.goForward()
+          await expect(overview).toHaveAttribute('aria-current', 'page')
+          await expect(overview).toBeInViewport({ ratio: 1 })
+
+          const main = narrow.getByRole('main')
+          const pageOffset = await main.evaluate(element => {
+            element.focus({ preventScroll: true })
+            window.scrollTo(0, 100)
+            return window.scrollY
+          })
+          expect(pageOffset).toBeGreaterThan(0)
+          await narrow.evaluate(() => { window.location.hash = '#access' })
+          await expect(access).toHaveAttribute('aria-current', 'page')
+          await expect(main).toBeFocused()
+          expect(await narrow.evaluate(() => window.scrollY)).toBe(pageOffset)
+        } finally { await narrow.close() }
+      })
+    }
     await page.goto(`${base}/admin/`)
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Storage composition' })).toBeVisible()
