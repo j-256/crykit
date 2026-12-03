@@ -114,6 +114,59 @@ async function scrollWorkspace(page: Page, top: number) {
   return position
 }
 
+test('skip to main and primary navigation put the keyboard in the selected page', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile, browserName }) => {
+  if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#/builds')
+  await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
+  // WebKit's default Tab preference skips links. Option+Tab includes them
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
+  const skip = page.getByRole('link', { name: 'Skip to main content', exact: true })
+  await expect(skip).toBeFocused()
+  await expect(skip).toBeInViewport()
+  const buildsUrl = page.url()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeFocused()
+  await expect(page).toHaveURL(buildsUrl)
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Game Setups', exact: true })).toBeFocused()
+
+  const menu = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true })
+  if (isMobile) {
+    const more = menu.getByRole('button', { name: 'More destinations', exact: true })
+    await more.tap()
+    const dialog = page.getByRole('dialog', { name: 'Navigate CryKit', exact: true })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
+    await more.press('Enter')
+    await dialog.getByRole('button', { name: 'Characters', exact: true }).press('Enter')
+    await expect(dialog).not.toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.locator('main :focus')).toHaveCount(1)
+  } else {
+    await menu.getByRole('button', { name: 'Reference', exact: true }).press('Enter')
+    await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.locator('main :focus')).toHaveCount(1)
+    const filter = page.getByRole('searchbox', { name: 'Search reference', exact: true })
+    await filter.fill('Warrior')
+    await expect(filter).toBeFocused()
+    await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).press('Enter')
+    await menu.getByRole('button', { name: 'Characters', exact: true }).press('Enter')
+    await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.locator('main :focus')).toHaveCount(1)
+  }
+  const search = page.getByRole('button', { name: /^(Search|Search CryKit)$/ }).filter({ visible: true })
+  await search.press('Enter')
+  const searchDialog = page.getByRole('dialog', { name: 'Search CryKit', exact: true })
+  await expect(searchDialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(searchDialog).not.toBeVisible()
+  await expect(search).toBeFocused()
+})
+
 test('primary destinations start at the heading from More and the bottom bar', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#/inventory')
@@ -170,9 +223,10 @@ test('Back and Forward restore destination positions while tile saves and nested
   const progress = await workspaceScroll(page)
   expect(progress.main + progress.document).toBeGreaterThan(100)
   const priorStage = await tile.getAttribute('data-stage')
-  await advance.click()
+  await advance.press('Enter')
   await expect(tile).not.toHaveAttribute('data-stage', priorStage!)
   await expect(tile).not.toHaveAttribute('aria-busy', 'true')
+  await expect(advance).toBeFocused()
   await expect.poll(() => workspaceScroll(page)).toEqual(progress)
 
   await page.evaluate(() => history.back())

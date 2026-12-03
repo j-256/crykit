@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import crystalCricketUrl from '../assets/crystal-cricket.svg'
 import { APP_TAGLINE } from '../branding'
 import type { CatalogSnapshot, LocalData, PlaythroughId, ScenarioId } from '../domain/types'
@@ -15,7 +15,7 @@ import { SyncStatus } from './account/SyncStatus'
 import { CloudServiceNotice } from './CloudServiceNotice'
 import { PreviewNotice } from './PreviewNotice'
 import { WorkspaceHeaderContext } from './WorkspaceHeader'
-import { parseAppRoute, routeDestination, routeForDestination, routeWithOverlay, useNavigation, type Destination } from './navigation'
+import { parseAppRoute, routeDestination, routeForDestination, routeWithOverlay, useNavigation, type AppRoute, type Destination } from './navigation'
 
 export type { Destination } from './navigation'
 
@@ -101,7 +101,6 @@ interface LoadedShellProps {
   onDevelopmentRefresh: () => void
   onSelectPlaythrough: (id: PlaythroughId) => Promise<void>
   onSelectScenario: (id: ScenarioId | null) => Promise<void>
-  onOpenData: () => void
   workspace: Pick<ReturnType<typeof useWorkspace>, 'notices' | 'token' | 'syncState' | 'retrySync'>
 }
 
@@ -119,6 +118,8 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const [titleTarget, setTitleTarget] = useState<HTMLElement | null>(null)
   const contextRef = useRef<HTMLElement>(null)
   const mainRef = useRef<HTMLElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const pendingDestinationFocus = useRef<Element | null | undefined>(undefined)
   const bottomNavRef = useRef<HTMLDivElement>(null)
   const railRef = useRef<HTMLElement>(null)
   useLayoutEffect(() => { if (mainRef.current) return registerMainScroller(mainRef.current) }, [registerMainScroller])
@@ -129,26 +130,48 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const searchOpen = navigation.route.overlays.some((overlay) => overlay.kind === 'search')
   const page = navigation.route.page
   const accountPage = page.page === 'settings' && page.section === 'account'
-  const openAccount = () => {
-    navigation.navigate({ page: { page: 'settings', section: 'account' }, overlays: [], query: {} }, { scrollToStart: true })
+  const focusPage = useCallback((preventScroll: boolean) => {
+    const heading = Array.from(mainRef.current?.querySelectorAll<HTMLElement>('h1') ?? []).find(element => element.getClientRects().length > 0)
+    const target = heading ?? contentRef.current
+    if (!target) return
+    target.tabIndex = -1
+    target.focus({ preventScroll })
+  }, [])
+  useEffect(() => {
+    if (pendingDestinationFocus.current === undefined) return
+    // More must release native dialog focus before the destination can take it
+    const frame = window.requestAnimationFrame(() => {
+      const previousFocus = pendingDestinationFocus.current
+      pendingDestinationFocus.current = undefined
+      const active = document.activeElement
+      // A destination control can receive focus before the scheduled handoff
+      if (active !== previousFocus && mainRef.current?.contains(active)) return
+      focusPage(true)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [focusPage, navigation.route])
+  const chooseDestination = (next: AppRoute) => {
+    const changesDestination = page.page !== next.page.page ||
+      (page.page === 'settings' && next.page.page === 'settings' && page.section !== next.page.section)
+    const previousFocus = document.activeElement
+    if (navigation.navigate(next, { scrollToStart: true }) && changesDestination) pendingDestinationFocus.current = previousFocus
+    // Close even when a draft guard keeps the page so its recovery choices remain visible
     setMobileNavigationOpen(false)
   }
-  const onOpenData = loaded?.onOpenData ?? (() => navigation.navigate({ page: { page: 'settings', section: 'data' }, overlays: [], query: {} }))
+  const openAccount = () => chooseDestination({ page: { page: 'settings', section: 'account' }, overlays: [], query: {} })
+  const onOpenData = () => chooseDestination({ page: { page: 'settings', section: 'data' }, overlays: [], query: {} })
   const sharedSnapshot = page.page === 'share' || page.page === 'hosted-share'
   const newPlan = unsavedObject || (page.page === 'builds' && page.view === 'build-new') || (page.page === 'teams' && page.view === 'new')
   const saveLabel = sharedSnapshot ? 'Read-only snapshot' : loaded?.saveState === 'saved' ? newPlan ? 'Not yet saved' : 'Saved locally' : loaded?.saveState === 'saving' ? 'Saving locally' : loaded?.saveState === 'error' ? 'Save failed' : 'Unsaved changes'
   const saveExplanation = sharedSnapshot ? 'Choose Save a copy to keep this snapshot in your browser.' : newPlan && loaded?.saveState === 'saved' ? 'Save this plan to keep it in your browser.' : saveLabel
   const statusState = sharedSnapshot || (newPlan && loaded?.saveState === 'saved') ? 'unsaved' : loaded?.saveState
-  const navigate = (next: Destination) => {
-    navigation.navigate(routeForDestination(next), { scrollToStart: true })
-    // Close even when a draft guard keeps the page so its recovery choices remain visible
-    setMobileNavigationOpen(false)
-  }
-  const destinationButton = (item: MenuDestination) => <button aria-current={activeDestination === item.id ? 'page' : undefined} className="nav-link" key={item.id} onClick={() => navigate(item.id)} title={item.label} type="button"><Icon name={item.icon}/><span>{item.label}</span></button>
-  const openSearch = () => {
+  const destinationButton = (item: MenuDestination) => <button aria-current={activeDestination === item.id ? 'page' : undefined} className="nav-link" key={item.id} onClick={() => chooseDestination(routeForDestination(item.id))} title={item.label} type="button"><Icon name={item.icon}/><span>{item.label}</span></button>
+  const openSearch = (invoker?: HTMLElement) => {
     // Navigation has no draft to preserve when the search shortcut replaces its menu
     setMobileNavigationOpen(false)
     if (searchOpen) return
+    // Pointer activation may leave focus elsewhere, but the Sheet needs its actual invoker
+    invoker?.focus({ preventScroll: true })
     navigation.navigate(routeWithOverlay(navigation.route, { kind: 'search', query: '' }))
   }
   useEffect(() => {
@@ -173,8 +196,14 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   }, [props.accountPending])
 
   useEffect(() => {
-    const selected = bottomNavRef.current?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (selected?.getClientRects().length) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const nav = bottomNavRef.current
+    const selected = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!nav || !selected?.getClientRects().length) return
+    const viewport = nav.getBoundingClientRect()
+    const bounds = selected.getBoundingClientRect()
+    // Scrolling the button into view would also move the browser's starting point for Tab
+    if (bounds.left < viewport.left) nav.scrollBy({ left: bounds.left - viewport.left })
+    else if (bounds.right > viewport.right) nav.scrollBy({ left: bounds.right - viewport.right })
   }, [activeDestination])
 
   useEffect(() => {
@@ -192,6 +221,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   }
 
   return <div className={`app-shell${sidebarExpanded ? '' : ' app-shell--sidebar-collapsed'}`}>
+    <a className="skip-to-content" href="#workspace-content" onClick={event => { event.preventDefault(); focusPage(false) }}>Skip to main content</a>
     <header className="desktop-brand-header"><Brand/></header>
     <aside className="rail" ref={railRef} onFocusCapture={event => positionSidebarLabels(event.currentTarget)} onPointerOver={event => positionSidebarLabels(event.currentTarget)} onScrollCapture={event => positionSidebarLabels(event.currentTarget)}>
       <SidebarNavigation>
@@ -200,13 +230,13 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
         <div aria-label="Tracking" className="nav-tracking" role="group"><p className="nav-section__label">Tracking</p><ul className="nav-list">{TRACKING_DESTINATIONS.map((item) => <li key={item.id}>{destinationButton(item)}{item.id === 'progress' && <ProgressBoards sidebar/>}</li>)}</ul></div>
       </SidebarNavigation>
       <div className="rail__footer">
-        {loaded && <button className="nav-link rail__search" onClick={openSearch} type="button"><Icon name="search"/><span>Search</span><kbd aria-hidden="true">⌘/Ctrl K</kbd></button>}
+        {loaded && <button className="nav-link rail__search" onClick={event => openSearch(event.currentTarget)} type="button"><Icon name="search"/><span>Search</span><kbd aria-hidden="true">⌘/Ctrl K</kbd></button>}
         <button aria-current={navigation.route.page.page === 'settings' && !accountPage ? 'page' : undefined} className="nav-link rail__data" onClick={onOpenData} type="button"><Icon name="settings"/><span>Data & Settings</span></button><button aria-current={accountPage ? 'page' : undefined} className="nav-link rail__account" onClick={openAccount} type="button"><Icon name="user"/><span>Account</span></button>
         <button aria-expanded={sidebarExpanded} aria-label={sidebarToggleLabel} className="nav-link rail__toggle" onClick={toggleSidebar} title={sidebarToggleLabel} type="button"><Icon name="arrow-left"/></button>
       </div>
     </aside>
     <main className="main-shell" ref={mainRef}>
-      <header className="mobile-header"><Brand/><div className="mobile-header__actions">{loaded && <IconButton icon="search" label="Search CryKit" onClick={openSearch}/>}<IconButton icon="settings" label="Open data and settings" onClick={onOpenData}/></div></header>
+      <header className="mobile-header"><Brand/><div className="mobile-header__actions">{loaded && <IconButton icon="search" label="Search CryKit" onClick={event => openSearch(event.currentTarget)}/>}<IconButton icon="settings" label="Open data and settings" onClick={onOpenData}/></div></header>
       <header className={`context-bar${tracking ? '' : ' context-bar--planning'}${destination === 'map' ? ' context-bar--map' : ''}`} ref={contextRef}>
         {loaded ? tracking ? <ContextSelectors busy={loaded.contextBusy} onSelectPlaythrough={loaded.onSelectPlaythrough} onSelectScenario={loaded.onSelectScenario} localData={loaded.localData}/> : <div className="context-bar__page" ref={setHeaderTarget}/> : <span className="context-status">Account workspace</span>}
         {loaded && <div className="context-bar__meta">
@@ -214,10 +244,10 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
           <DevelopmentRefresh blocked={loaded.developmentRefreshBlocked} onRefresh={loaded.onDevelopmentRefresh}/>
         </div>}
       </header>
-      <WorkspaceHeaderContext value={headerSlots}><div className="content">{workspace?.notices}<PreviewNotice/>{loaded && !accountPage && <CloudServiceNotice/>}{loaded?.workspace.token && !sharedSnapshot && <SyncStatus localSaveState={(newPlan || loaded.pendingLocalChanges) && loaded.saveState === 'saved' ? 'unsaved' : loaded.saveState} syncState={loaded.workspace.syncState} onRetry={loaded.workspace.retrySync} onReview={openAccount}/>}{children}</div></WorkspaceHeaderContext>
+      <WorkspaceHeaderContext value={headerSlots}><div className="content" id="workspace-content" ref={contentRef} tabIndex={-1}>{workspace?.notices}<PreviewNotice/>{loaded && !accountPage && <CloudServiceNotice/>}{loaded?.workspace.token && !sharedSnapshot && <SyncStatus localSaveState={(newPlan || loaded.pendingLocalChanges) && loaded.saveState === 'saved' ? 'unsaved' : loaded.saveState} syncState={loaded.workspace.syncState} onRetry={loaded.workspace.retrySync} onReview={openAccount}/>}{children}</div></WorkspaceHeaderContext>
     </main>
-    <nav aria-label="Primary navigation" className="bottom-nav"><div className="bottom-nav__scroll" ref={bottomNavRef}><div aria-label="Toolkit" className="bottom-nav__main" role="group">{MAIN_DESTINATIONS.map(destinationButton)}</div><div aria-label="Tracking" className="bottom-nav__tracking" role="group">{TRACKING_DESTINATIONS.map(destinationButton)}</div></div><button aria-label="More destinations" aria-expanded={mobileNavigationOpen} aria-haspopup="dialog" className="bottom-nav__more" onClick={() => setMobileNavigationOpen(true)} type="button"><Icon name="menu"/><span>More</span></button></nav>
-    <Sheet description="Choose a tool or track your Playthrough." onClose={() => setMobileNavigationOpen(false)} open={mobileNavigationOpen} title="Navigate CryKit"><nav aria-label="All destinations" className="mobile-destinations"><section><h3>Toolkit</h3>{MAIN_DESTINATIONS.map(destinationButton)}</section><section><h3>Tracking</h3>{TRACKING_DESTINATIONS.map(destinationButton)}</section><button className="nav-link" onClick={() => { setMobileNavigationOpen(false); onOpenData() }} type="button"><Icon name="settings"/><span>Data & Settings</span></button><button aria-current={accountPage ? 'page' : undefined} className="nav-link" onClick={openAccount} type="button"><Icon name="user"/><span>Account</span></button></nav></Sheet>
+    <nav aria-label="Primary navigation" className="bottom-nav"><div className="bottom-nav__scroll" ref={bottomNavRef}><div aria-label="Toolkit" className="bottom-nav__main" role="group">{MAIN_DESTINATIONS.map(destinationButton)}</div><div aria-label="Tracking" className="bottom-nav__tracking" role="group">{TRACKING_DESTINATIONS.map(destinationButton)}</div></div><button aria-label="More destinations" aria-expanded={mobileNavigationOpen} aria-haspopup="dialog" className="bottom-nav__more" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setMobileNavigationOpen(true) }} type="button"><Icon name="menu"/><span>More</span></button></nav>
+    <Sheet description="Choose a tool or track your Playthrough." onClose={() => setMobileNavigationOpen(false)} open={mobileNavigationOpen} title="Navigate CryKit"><nav aria-label="All destinations" className="mobile-destinations"><section><h3>Toolkit</h3>{MAIN_DESTINATIONS.map(destinationButton)}</section><section><h3>Tracking</h3>{TRACKING_DESTINATIONS.map(destinationButton)}</section><button className="nav-link" onClick={onOpenData} type="button"><Icon name="settings"/><span>Data & Settings</span></button><button aria-current={accountPage ? 'page' : undefined} className="nav-link" onClick={openAccount} type="button"><Icon name="user"/><span>Account</span></button></nav></Sheet>
     {loaded && <UniversalSearch catalogs={loaded.catalogs} open={searchOpen}/>}
   </div>
 }
