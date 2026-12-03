@@ -2,6 +2,7 @@
 .inventory-row .inventory-quantity > strong { color: var(--text); font-family: var(--font-menu); font-size: 1.25rem; white-space: nowrap }
 .inventory-policies { display: flex; flex-wrap: wrap; gap: .25rem .6rem }
 .inventory-policies small { display: inline-flex; align-items: center; gap: .3rem }
+.inventory-row :is(.list-row__primary, .inventory-policies) small { font-size: var(--label-size) }
 .inventory-policies svg { width: 15px; height: 15px; color: var(--amber) }
 .inventory-toolbar .inventory-filter-toggle { display: none }
 @media (max-width: 820px) {

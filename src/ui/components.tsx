@@ -91,7 +91,7 @@ export function FacetDropdown({ label, allLabel, groupLabel, searchLabel, option
   const summary = selectedOptions.length === 0 ? allLabel : selectedOptions.length === 1 ? (formatOption?.(selectedOptions[0]!.value).label ?? selectedOptions[0]!.label ?? selectedOptions[0]!.value) : `${selectedOptions.length} selected`
   const close = () => setOpen(false)
   return <div className="facet-dropdown-field">
-    <h3>{label}</h3>
+    <p className="facet-dropdown-field__label">{label}</p>
     <button aria-controls={open ? dropdownId : undefined} aria-expanded={open} aria-haspopup="dialog" aria-label={`${label}: ${summary}`} className="facet-dropdown-trigger" onClick={() => setOpen((value) => !value)} onKeyDown={(event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true) } }} ref={anchorRef} type="button"><span><strong>{summary}</strong><small>{options.length} {options.length === 1 ? 'option' : 'options'}</small></span><Icon name="chevron-down"/></button>
     <Dropdown anchorRef={anchorRef} id={dropdownId} initialFocusRef={searchRef} onClose={close} onDismiss={close} open={open} title={`Filter by ${label.toLocaleLowerCase()}`}>
       <div className="facet-dropdown__content"><BoundedFacetOptions alwaysSearch formatOption={formatOption} groupLabel={groupLabel} onClear={onClear} onToggle={onToggle} options={options} searchInputRef={searchRef} searchLabel={searchLabel} selected={selected}/></div>

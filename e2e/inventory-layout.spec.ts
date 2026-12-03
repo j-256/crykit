@@ -70,7 +70,7 @@ test('inventory filters stay compact and item artwork aligns with its label', { 
   await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
   await revealInventoryFilters(page)
 
-  const stateFilters = page.getByRole('group', { name: 'Inventory filters', exact: true })
+  const stateFilters = page.getByRole('group', { name: 'Inventory state', exact: true })
   expect(await stateFilters.evaluate((group) => {
     const bounds = group.getBoundingClientRect()
     return [...group.querySelectorAll('button')].every((button) => {
