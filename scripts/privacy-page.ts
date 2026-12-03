@@ -38,12 +38,6 @@ function policyHtml(source: string, home: string): string {
   const used = new Set<string>(['content'])
   const markdown = new Marked({
     async: false,
-    walkTokens(token) {
-      // This renderer accepts repository Markdown, never imported or account-provided content
-      // Reject executable HTML and resource embeds rather than silently publishing a partial policy
-      if (token.type === 'html') throw new Error('Privacy page does not allow raw HTML')
-      if (token.type === 'image') throw new Error('Privacy page does not allow image embeds')
-    },
     renderer: {
       heading({ tokens, depth }) {
         const label = this.parser.parseInline(tokens, this.parser.textRenderer)
@@ -59,7 +53,15 @@ function policyHtml(source: string, home: string): string {
       },
     },
   })
-  const body = markdown.parse(source) as string
+  // Lex and validate the whole document so reference links and validation span both rendered parts
+  const tokens = markdown.lexer(source)
+  markdown.walkTokens(tokens, token => {
+    if (token.type === 'html') throw new Error('Privacy page does not allow raw HTML')
+    if (token.type === 'image') throw new Error('Privacy page does not allow image embeds')
+  })
+  const firstSection = tokens.findIndex(token => token.type === 'heading' && token.depth === 2)
+  const intro = markdown.parser(firstSection === -1 ? tokens : tokens.slice(0, firstSection))
+  const body = firstSection === -1 ? '' : markdown.parser(tokens.slice(firstSection))
   const titles = headings.filter(heading => heading.depth === 1)
   if (titles.length !== 1) throw new Error('Privacy page requires exactly one top-level heading')
   const toc = headings.filter(heading => heading.depth === 2)
@@ -82,8 +84,11 @@ function policyHtml(source: string, home: string): string {
 <a class="privacy-return" href="${escape(home)}">Return to CryKit</a>
 </header>
 <main id="content" tabindex="-1">
+<article>
+<header class="privacy-intro">${intro}</header>
 ${toc.length ? `<nav class="privacy-toc" aria-label="On this page"><h2>On this page</h2><ul>${toc.map(heading => `<li><a href="#${heading.id}">${escape(heading.label)}</a></li>`).join('')}</ul></nav>` : ''}
-<article>${body}</article>
+${body ? `<div class="privacy-sections">${body}</div>` : ''}
+</article>
 </main>
 <footer><a href="${escape(home)}">Return to CryKit</a></footer>
 </body>
