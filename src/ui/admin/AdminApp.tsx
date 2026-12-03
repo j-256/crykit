@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AdminCommand, AdminReceipt } from '../../account/admin-protocol'
 import { AdminClient, adminErrorMessage } from './admin-client'
 import { Icon, type IconName } from '../icons'
@@ -29,6 +29,16 @@ const sectionIcons: Record<Section, IconName> = {
   settings: 'settings',
   access: 'shield',
 }
+
+function revealNavigationLink(nav: HTMLElement, link: HTMLElement) {
+  if (nav.scrollWidth <= nav.clientWidth) return
+  const viewport = nav.getBoundingClientRect()
+  const bounds = link.getBoundingClientRect()
+  // Scroll only the strip so route changes preserve page position and keyboard focus
+  if (bounds.left < viewport.left) nav.scrollLeft += Math.floor(bounds.left - viewport.left)
+  else if (bounds.right > viewport.right) nav.scrollLeft += Math.ceil(bounds.right - viewport.right)
+}
+
 export function newAdminId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   return btoa(String.fromCharCode(...bytes))
@@ -55,6 +65,7 @@ export default function AdminApp({
   const [unresolved, setUnresolved] = useState<Record<string, string>>({})
   const sessionSequence = useRef(0)
   const actionTrigger = useRef<HTMLElement | null>(null)
+  const navigationRef = useRef<HTMLElement>(null)
   useEffect(() => {
     let active = true
     const request = client.session()
@@ -91,6 +102,11 @@ export default function AdminApp({
   useEffect(() => {
     if (role === 'administrator' && section === 'settings')
       window.location.hash = routeHash('overview')
+  }, [role, section])
+  useLayoutEffect(() => {
+    const nav = navigationRef.current
+    const selected = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (nav && selected) revealNavigationLink(nav, selected)
   }, [role, section])
   const openAction: ActionOpener = (trigger, target, expectedRevision, payload, reason, caseId) => {
     // Pointer clicks need not focus buttons in WebKit, so retain the actual invoker
@@ -186,7 +202,7 @@ export default function AdminApp({
       </header>
       <div className={`admin-workspace${role ? '' : ' admin-workspace--no-nav'}`}>
         {role && (
-          <nav className="admin-nav" aria-label="Administration">
+          <nav className="admin-nav" aria-label="Administration" ref={navigationRef}>
             <span className="admin-nav__eyebrow">Workspace</span>
             {sections
               .filter((item) => role === 'owner' || item !== 'settings')
@@ -197,6 +213,10 @@ export default function AdminApp({
                   title={sectionNames[item]}
                   aria-current={section === item ? 'page' : undefined}
                   onClick={() => navigate(item)}
+                  onFocus={({ currentTarget }) => {
+                    const nav = navigationRef.current
+                    if (nav && currentTarget.matches(':focus-visible')) revealNavigationLink(nav, currentTarget)
+                  }}
                 >
                   <Icon name={sectionIcons[item]} />
                   <span>{sectionNames[item]}</span>

@@ -171,6 +171,7 @@ input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var
   .admin-nav { flex-direction: row; gap: 4px; overflow-x: auto; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--line-strong); box-shadow: 0 2px 0 #111b22; scrollbar-width: thin; }
   .admin-nav__eyebrow { display: none; }
   .admin-nav a { flex: 0 0 auto; min-height: 40px; padding: 7px 10px; font-size: 1.15rem; }
+  .admin-nav a:focus-visible { outline-offset: -4px; }
   .admin-main { padding-top: 24px; }
 }
 @media (max-width: 580px) {
