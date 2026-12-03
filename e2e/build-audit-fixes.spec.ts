@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { readLocalData, replacePlannerFixture } from './local-data-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 
 async function choose(page: Page, label: string, name: string) {
@@ -36,4 +37,34 @@ test('starts fresh with explicit rules and draft feedback while retaining sample
   await expect(page.locator('.build-card')).toContainText('Fresh Wizard')
   await page.getByRole('checkbox', { name: 'Show sample Builds', exact: true }).check()
   await expect(page.locator('.build-card').filter({ hasText: 'sample' })).not.toHaveCount(0)
+})
+
+test('Build Library distinguishes search results, active filters, and an empty library', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto('/#/builds/library')
+  const builds = page.getByRole('region', { name: 'Build Library', exact: true })
+  const search = page.getByRole('searchbox', { name: 'Search Build Library', exact: true })
+  const clear = page.getByRole('button', { name: 'Clear filters', exact: true })
+  const sample = builds.locator('.build-card').filter({ hasText: 'Rowan: sample Warrior' })
+  await expect(sample).toBeVisible()
+
+  await search.fill('unmatched synthetic Build')
+  await expect(page.getByRole('heading', { name: 'No Builds match this search', exact: true })).toBeVisible()
+  await expect(page.getByText('Try a different title, tag, or Game Setup, or clear filters.', { exact: true })).toBeVisible()
+  await clear.click()
+  await expect(search).toHaveValue('')
+  await expect(sample).toBeVisible()
+
+  await page.getByRole('checkbox', { name: 'Show sample Builds', exact: true }).uncheck()
+  await expect(page.getByRole('heading', { name: 'No Builds match these filters', exact: true })).toBeVisible()
+  await expect(page.getByText('Sample Builds are hidden. Show them again to see the saved Builds.', { exact: true })).toBeVisible()
+  await clear.click()
+  await expect(sample).toBeVisible()
+
+  const data = await readLocalData(page)
+  const archived = Object.fromEntries(Object.entries(data.builds).map(([id, build]) => [id, { ...build, archived: true }]))
+  await replacePlannerFixture(page, { ...data, builds: archived })
+  await expect(page.getByRole('heading', { name: 'Plan your next Build', exact: true })).toBeVisible()
+  await expect(page.getByText('Choose classes, equipment, and passives.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Create a Build', exact: true })).toBeVisible()
+  await expect(clear).toHaveCount(0)
 })
