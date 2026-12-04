@@ -14,7 +14,12 @@ async function guestProgress(page: Page, label: string, from: 'entry' | 'account
   await page.goto(`${app}#/settings/account`)
   const name = from === 'account' ? 'Switch to device workspace' : 'Continue using this device'
   await page.getByRole('button', { name, exact: true }).click()
-  await page.waitForFunction(() => !!(window as any).workspaceProof)
+  // A proof hook can still belong to the account while the device workspace is opening
+  await page.waitForFunction(() => {
+    const proof = (window as unknown as { workspaceProof?: { saveDiagnostics(): { kind: string; current: boolean } } }).workspaceProof
+    const owner = proof?.saveDiagnostics()
+    return owner?.kind === 'guest' && owner.current
+  })
   await page.evaluate(label => (window as any).workspaceProof.seedGuestProgress(label), label)
   await page.reload()
   await page.getByRole('button', { name: 'Account', exact: true }).first().click()
