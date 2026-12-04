@@ -31,12 +31,12 @@ async function configuredProjects({ cwd, configFile }) {
   return loaded?.config.test?.projects?.map(project => project?.test?.name) ?? []
 }
 
-async function runVitest(args, { cwd, env, label, report }) {
+async function runVitest(args, { cwd, env, label, report, stdio }) {
   const started = performance.now()
   report(`[vitest] ${label} started`)
   try {
     await new Promise((resolveRun, reject) => {
-      const child = spawn(process.execPath, [VITEST_CLI, ...args], { cwd, env, stdio: 'inherit' })
+      const child = spawn(process.execPath, [VITEST_CLI, ...args], { cwd, env, stdio })
       child.once('error', error => reject(new VerificationError(`Unable to start Vitest ${label}: ${error.code ?? 'spawn failed'}`, error.code === 'ENOENT' ? 3 : 1)))
       child.once('close', (code, signal) => code === 0 ? resolveRun() : reject(new VerificationError(`Vitest ${label} failed${signal ? ` (${signal})` : ''}`, code || 1)))
     })
@@ -47,7 +47,7 @@ async function runVitest(args, { cwd, env, label, report }) {
   report(`[vitest] ${label} passed in ${((performance.now() - started) / 1000).toFixed(3)}s`)
 }
 
-export async function verifyVitest({ cwd = process.cwd(), env = process.env, run = runVitest, readProjects = configuredProjects, report = message => process.stderr.write(message + '\n') } = {}) {
+export async function verifyVitest({ cwd = process.cwd(), env = process.env, stdio = 'inherit', run = runVitest, readProjects = configuredProjects, report = message => process.stderr.write(message + '\n') } = {}) {
   const nativeConcurrency = nativeTestConcurrency(env)
   if (!existsSync(VITEST_CLI)) throw new VerificationError('Vitest is required; run npm ci first', 3)
   const output = resolve(cwd, '.account-tests'), configFile = resolve(cwd, 'vite.config.ts')
@@ -58,7 +58,7 @@ export async function verifyVitest({ cwd = process.cwd(), env = process.env, run
   report(env.CI ? '[vitest] Hosted scheduling' : `[vitest] Local native concurrency=${nativeConcurrency}; shards=${NATIVE_SHARDS}; workers per shard=1`)
   // Preserve diagnostics from preceding attempts, but never leave an old successful report at the live path
   if (existsSync(resultFile)) renameSync(resultFile, join(attempt, 'previous-results.json'))
-  const execute = (args, label, runEnv = env) => run(args, { cwd, env: runEnv, label, report })
+  const execute = (args, label, runEnv = env) => run(args, { cwd, env: runEnv, label, report, stdio })
   if (env.CI) {
     // Hosted runners retain their established single-process scheduling and configured worker limits
     await execute(['run', `--config=${configFile}`, '--reporter=default', '--reporter=json', `--outputFile=${resultFile}`], 'hosted suite', { ...env, CRYKIT_NATIVE_TEST_LOOPBACK: '' })

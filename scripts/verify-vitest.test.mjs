@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -245,10 +245,26 @@ test('exclusive backend ${name}', async () => { lock = openSync('backend.lock', 
   assert.deepEqual(readFileSync(join(f.cwd, 'lifecycle.txt'), 'utf8').trim().split('\n'), ['start', 'end', 'start', 'end', 'start', 'end', 'start', 'end'])
 })
 
-test('a native failure finishes asynchronous transaction cleanup before stopping later cases', async t => {
-  const f = realFixture(t, {
-    node: `test('node case', () => expect(1).toBe(1))`,
-    native: `import { DatabaseSync } from 'node:sqlite'; import { writeFileSync } from 'node:fs';
+function testExpectedVitestFailure(name, bodies, check) {
+  test(name, async t => {
+    const f = realFixture(t, bodies)
+    // Both the shard and the merged report print the deliberate failure before the parent checks cleanup
+    const log = join(f.cwd, 'vitest-output.log')
+    const fd = openSync(log, 'w')
+    try {
+      await check({ ...f, stdio: ['ignore', fd, fd] })
+    } catch (error) {
+      t.diagnostic(readFileSync(log, 'utf8'))
+      throw error
+    } finally {
+      closeSync(fd)
+    }
+  })
+}
+
+testExpectedVitestFailure('a native failure finishes asynchronous transaction cleanup before stopping later cases', {
+  node: `test('node case', () => expect(1).toBe(1))`,
+  native: `import { DatabaseSync } from 'node:sqlite'; import { writeFileSync } from 'node:fs';
 const db = new DatabaseSync('retained.sqlite'); db.exec('CREATE TABLE records (value TEXT)');
 afterEach(async () => {
   await new Promise(resolve => setImmediate(resolve));
@@ -258,7 +274,7 @@ test('fails inside its transaction', () => {
   db.exec('BEGIN'); db.exec("INSERT INTO records VALUES ('kept')"); expect('actual').toBe('expected');
 });
 test('later native case must not start', () => { writeFileSync('unexpected', 'yes') });`,
-  })
+}, async f => {
   const sqliteFlags = process.allowedNodeEnvironmentFlags.has('--experimental-sqlite') ? ['--experimental-sqlite'] : []
   f.env.NODE_OPTIONS = [f.env.NODE_OPTIONS, ...sqliteFlags].filter(Boolean).join(' ')
   await assert.rejects(verifyVitest({ ...f, report: () => {} }), /native-\d+ lane failed/)
@@ -271,11 +287,10 @@ test('later native case must not start', () => { writeFileSync('unexpected', 'ye
   assert.equal(report.numPassedTests, 1)
 })
 
-test('a real failed native shard waits for its peer transaction commit and cleanup', async t => {
-  const f = realFixture(t, {
-    node: `test('node case', () => expect(1).toBe(1))`,
-    native: `import { existsSync } from 'node:fs'; test('fails after the sibling enters its transaction', async () => { while (!existsSync('entered')) await new Promise(resolve => setTimeout(resolve, 2)); expect('actual').toBe('expected') })`,
-    'native-peer': `import { DatabaseSync } from 'node:sqlite'; import { existsSync, writeFileSync } from 'node:fs';
+testExpectedVitestFailure('a real failed native shard waits for its peer transaction commit and cleanup', {
+  node: `test('node case', () => expect(1).toBe(1))`,
+  native: `import { existsSync } from 'node:fs'; test('fails after the sibling enters its transaction', async () => { while (!existsSync('entered')) await new Promise(resolve => setTimeout(resolve, 2)); expect('actual').toBe('expected') })`,
+  'native-peer': `import { DatabaseSync } from 'node:sqlite'; import { existsSync, writeFileSync } from 'node:fs';
 const db = new DatabaseSync('retained.sqlite'); db.exec('CREATE TABLE records (value TEXT)');
 afterEach(() => { db.close(); writeFileSync('cleaned', String(existsSync('committed'))) });
 test('commits the active database transaction before cleanup', async () => {
@@ -283,7 +298,7 @@ test('commits the active database transaction before cleanup', async () => {
   while (!existsSync('release')) await new Promise(resolve => setTimeout(resolve, 2));
   db.exec('COMMIT'); writeFileSync('committed', 'yes');
 })`,
-  })
+}, async f => {
   // Enable the native SQLite fixture only through a flag explicitly supported by this Node runtime
   const sqliteFlags = process.allowedNodeEnvironmentFlags.has('--experimental-sqlite') ? ['--experimental-sqlite'] : []
   f.env.NODE_OPTIONS = [f.env.NODE_OPTIONS, ...sqliteFlags].filter(Boolean).join(' ')
