@@ -1,4 +1,5 @@
 import { uploadBatchPath } from '../../src/account/upload-batch-protocol'
+import { prepareAccountProofCache } from './network-fixture'
 import { holdSigninInstallationReply, holdSigninWorkerReply, readSigninInstallation } from './signin-merge-faults'
 import { ACCOUNT_PREPARATION_TIMEOUT_MS, beginSeededAccount, finishAccountSignin, mountSeededAccount } from './signin-helpers'
 import { expect, test, type Page } from './test-fixture'
@@ -10,9 +11,11 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel('Remember this device', { exact: true }).first().check()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
-async function guestProgress(page: Page, label: string, from: 'entry' | 'account' = 'entry') {
+async function guestProgress(page: Page, label: string, accountEmail?: string) {
   await page.goto(`${app}#/settings/account`)
-  const name = from === 'account' ? 'Switch to device workspace' : 'Continue using this device'
+  // Account metadata adds a row above the switch and can move it during a pointer click
+  if (accountEmail) await expect(page.getByRole('heading', { name: `Signed in as ${accountEmail.split('@')[0]}`, exact: true })).toBeVisible()
+  const name = accountEmail ? 'Switch to device workspace' : 'Continue using this device'
   await page.getByRole('button', { name, exact: true }).click()
   // A proof hook can still belong to the account while the device workspace is opening
   await page.waitForFunction(() => {
@@ -26,6 +29,7 @@ async function guestProgress(page: Page, label: string, from: 'entry' | 'account
 }
 async function register(page: Page) {
   await page.goto('/__accounts-proof/')
+  await prepareAccountProofCache(page)
   await expect(page.locator('#status')).toHaveText('Browser worker and offline cache ready')
   const username = `entry_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`, email = `${username}@example.org`
   await page.evaluate(input => (window as any).accountAuth.registerAccount(input), { email, username, password, remember: false })
@@ -263,7 +267,7 @@ test('device replacement survives reload and reviews displaced account data for 
   const sync = page.getByRole('complementary', { name: 'Account sync' })
   await expect(sync.getByRole('status')).toHaveText('Synced', { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
   await expect.poll(() => page.evaluate(async () => (await (window as any).accountBootstrapProof.accountStorage()).pending.length), { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toBe(0)
-  await guestProgress(page, replacement, 'account')
+  await guestProgress(page, replacement, email)
   await signIn(page, email)
   await expect(page.getByRole('heading', { name: 'Choose what to keep', exact: true })).toBeVisible({ timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
   await expect(page.getByText(displaced, { exact: false })).toBeVisible()
