@@ -27,7 +27,11 @@ const render = async () => { await act(async () => root.render(<AccountView onOp
 const click = async (name: string) => { const button = [...container.querySelectorAll('button')].find(button => button.textContent === name)!; expect(button).toBeDefined(); await act(async () => button.click()) }
 it('labelsPublicNameAndRecoveryLimitsPlainly', async () => {
   await render(); await click('Create account')
-  expect(container.querySelector('input[aria-label="Public screen name"]')).not.toBeNull()
+  const screenName = container.querySelector<HTMLInputElement>('input[aria-label="Public screen name"]')!
+  screenName.value = 'test-player'
+  expect(screenName.validity.valid).toBe(true)
+  screenName.value = 'test.player'
+  expect(screenName.validity.patternMismatch).toBe(true)
   expect(container.querySelector<HTMLInputElement>('input[name="remember"]')!.checked).toBe(false)
   expect(container.textContent).toContain('Your email cannot unlock your saved data.')
 })

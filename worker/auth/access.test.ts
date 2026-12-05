@@ -292,7 +292,7 @@ it('coalescesConcurrentSignupFinishAndRejectsChangedTransactionContent', async (
 it('rejectsPasswordFieldsReservedNamesOversizeBodiesAndExpiredAttempts', async () => {
   const f = await fixture()
   const registrationRequest = (await opaque.startRegistration(password)).request
-  for (const username of ['admin', 'administrator', 'crykit', 'crystal_kit', 'support', 'system', 'api', 'account', 'accounts', 'login', 'logout', 'signup', 'settings', 'mods', 'teams', 'builds', 'share', 'staff', 'owner', 'MixedCase', 'ab', 'a'.repeat(25)]) {
+  for (const username of ['admin', 'administrator', 'crykit', 'crystal_kit', 'crystal-kit', 'support', 'system', 'api', 'account', 'accounts', 'login', 'logout', 'signup', 'settings', 'mods', 'teams', 'builds', 'share', 'staff', 'owner', 'MixedCase', 'ab', 'a'.repeat(25)]) {
     expect((await post(f, 'auth/signup/start', { email: 'person@example.org', username, registrationRequest })).status).toBe(400)
   }
   expect((await post(f, 'auth/signup/start', { email: 'person@example.org', username: 'person', registrationRequest, password })).status).toBe(400)

@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { validatePassword } from '../../account/password-policy'
-import { EmailSchema, UsernameSchema } from '../../account/protocol'
+import { EmailSchema, UsernameSchema, usernamePattern } from '../../account/protocol'
 import { PrivacyTermsLink } from '../PrivacyTermsLink'
+
+const screenNameHint = 'Use 3 to 24 lowercase letters, numbers, underscores, or hyphens for your screen name.'
 
 export interface AccessInput { email: string; password: string; username: string; remember: boolean }
 export function SignInForm({ busy, signupAvailable, onSubmit }: { busy: boolean; signupAvailable: boolean; onSubmit: (input: AccessInput, signup: boolean) => Promise<void> }) {
@@ -13,7 +15,7 @@ export function SignInForm({ busy, signupAvailable, onSubmit }: { busy: boolean;
     event.preventDefault()
     const form = event.currentTarget, data = new FormData(form)
     const input = { email: String(data.get('email')), password: String(data.get('password')), username: String(data.get('username') ?? ''), remember: data.get('remember') === 'on' }
-    const message = !EmailSchema.safeParse(input.email).success ? 'Enter a valid email address.' : !validatePassword(input.password).valid ? 'Use at least 15 characters and at most 1024 UTF-8 bytes for your password.' : signup && !UsernameSchema.safeParse(input.username).success ? 'Use 3 to 24 lowercase letters, numbers or underscores for your public screen name.' : ''
+    const message = !EmailSchema.safeParse(input.email).success ? 'Enter a valid email address.' : !validatePassword(input.password).valid ? 'Use at least 15 characters and at most 1024 UTF-8 bytes for your password.' : signup && !UsernameSchema.safeParse(input.username).success ? screenNameHint : ''
     setError(message)
     if (message) { requestAnimationFrame(() => form.querySelector<HTMLElement>('[role="alert"]')?.focus()); return }
     // Uncontrolled password inputs are read once and cleared before asynchronous work
@@ -24,7 +26,7 @@ export function SignInForm({ busy, signupAvailable, onSubmit }: { busy: boolean;
   return <section><h2>{signup ? 'Create account' : 'Sign in'}</h2><form onSubmit={event => void submit(event)} noValidate>
     {error && <div role="alert" tabIndex={-1}>{error}</div>}
     <label>Email<input aria-label="Email" autoComplete="email" name="email" type="email" required/></label><p>Your email stays private.</p>
-    {signup && <label>Public screen name<input aria-label="Public screen name" autoComplete="username" name="username" pattern="[a-z0-9_]{3,24}" required/><small>3 to 24 lowercase letters, numbers or underscores. This name is public.</small></label>}
+    {signup && <label>Public screen name<input aria-label="Public screen name" autoComplete="username" name="username" pattern={usernamePattern.source} required/><small>{screenNameHint} This name is public.</small></label>}
     <label>Password<input aria-label="Password" autoComplete={signup ? 'new-password' : 'current-password'} name="password" type="password" required/><small>At least 15 characters. Spaces and Unicode are welcome.</small></label>
     <label className="account-check"><input name="remember" type="checkbox"/>Remember this device</label><p>Only remember a device you trust.</p>
     {signup && <p>Before creating an account, read the <PrivacyTermsLink/>.</p>}

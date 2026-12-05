@@ -171,7 +171,9 @@ export interface SafeEvent extends LimitDiagnostic {
 export function credentialIdForRole(accountId: string, role: 'password' | 'recovery'): string {
   return CredentialIdSchema.parse(`crykit/${role}/${OpaqueIdSchema.parse(accountId)}`)
 }
-export const UsernameSchema = z.string().regex(/^[a-z0-9_]{3,24}$/)
+// HTML input patterns use Unicode sets and require a literal hyphen to be escaped
+export const usernamePattern = /^[a-z0-9_\-]{3,24}$/u
+export const UsernameSchema = z.string().regex(usernamePattern)
 export const EmailSchema = z.string().max(320).transform(value => value.trim()).pipe(z.email().max(254))
 export const SignupStartSchema = z.strictObject({ email: EmailSchema, username: UsernameSchema, registrationRequest: OpaqueFieldSchemas.registrationRequest })
 export const SignupFinishSchema = z.strictObject({ attemptId: OpaqueIdSchema, transactionId: OpaqueIdSchema, registrationRecord: OpaqueFieldSchemas.registrationRecord, accountEnvelope: KeyEnvelopeSchema, remember: z.boolean() })

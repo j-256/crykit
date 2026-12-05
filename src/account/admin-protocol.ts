@@ -1,6 +1,6 @@
 import { ShareIdSchema } from './share-identity'
 import { z } from 'zod'
-import { OpaqueIdSchema, base64urlSchema, digestBytes } from './protocol'
+import { OpaqueIdSchema, UsernameSchema, base64urlSchema, digestBytes } from './protocol'
 
 export const adminLimits = Object.freeze({
   defaultPage: 50,
@@ -172,10 +172,7 @@ export const AdminListQuerySchema = z
     cursor: z.string().max(512).optional(),
     order: z.enum(['asc', 'desc']).default('asc'),
     email: z.email().max(254).optional(),
-    username: z
-      .string()
-      .regex(/^[a-z0-9_]{3,24}$/)
-      .optional(),
+    username: UsernameSchema.optional(),
     accountId: OpaqueIdSchema.optional(),
     shareId: ShareIdSchema.optional(),
     jobId: OpaqueIdSchema.optional(),
