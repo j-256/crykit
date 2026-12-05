@@ -1,4 +1,5 @@
 import { beginSeededAccount, mountSeededAccount } from './signin-helpers'
+import { loadCurrentAccountWorkspace } from './workspace-updates'
 import { openTeamHistory } from '../share-view-helpers'
 import { expectOfflineReady } from '../offline-helpers'
 import { skipInitialModSetup } from '../local-data-helpers'
@@ -26,7 +27,7 @@ test('hosted owner, recipient and anonymous lifecycle keeps private drafts and c
   const storage = recipient.getByRole('region', { name: 'Data & Settings', exact: true })
   await storage.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
   await expectOfflineReady(storage)
-  const username = `host_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`, email = `${username}@example.org`, password = 'synthetic hosted publication password'
+  const username = `host-${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`, email = `${username}@example.org`, password = 'synthetic hosted publication password'
   await page.evaluate(input => (window as unknown as { accountAuth: typeof import('../../src/account/auth-client') }).accountAuth.registerAccount(input), { email, username, password, remember: false })
   await page.request.post('/__accounts/jobs')
   const emails = await (await page.request.get('/__accounts/emails')).json() as { recipient: string; capability: string }[]
@@ -34,6 +35,8 @@ test('hosted owner, recipient and anonymous lifecycle keeps private drafts and c
   await beginSeededAccount(page, app, email, password)
   await page.evaluate(values => (window as unknown as { accountBootstrapProof: Proof }).accountBootstrapProof.seedTeamFixture(true, values), privateValues)
   await mountSeededAccount(page)
+  // Compare private drafts after the initial seed has synced and the owner has loaded it
+  await loadCurrentAccountWorkspace(page)
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
   const before = await page.evaluate(() => (window as unknown as { workspaceProof: Proof }).workspaceProof.teamState())
   await page.getByRole('button', { name: 'Teams', exact: true }).click()
@@ -100,7 +103,7 @@ test('hosted owner, recipient and anonymous lifecycle keeps private drafts and c
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   const teamHash = new URL(page.url()).hash
   await page.goto(`${app}#/settings/account`)
-  const renamed = `ren_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`
+  const renamed = `ren-${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`
   await page.getByLabel('Public screen name', { exact: true }).fill(renamed)
   await page.getByRole('button', { name: 'Change screen name', exact: true }).click()
   await expect(page.getByText('Public screen name changed.', { exact: true })).toBeVisible()

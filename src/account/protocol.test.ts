@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MutationTransitionResponseSchema, MutationTransitionDocumentsSchema, maxMutationTransitionResponseBytes, ChangePageSchema, CommitRequestSchema, KeyEnvelopeSchema, OpaqueIdSchema, UploadStartSchema, maxChangedHeads } from './protocol'
+import { AdminListQuerySchema } from './admin-protocol'
+import { MutationTransitionResponseSchema, MutationTransitionDocumentsSchema, maxMutationTransitionResponseBytes, ChangePageSchema, CommitRequestSchema, KeyEnvelopeSchema, OpaqueIdSchema, UploadStartSchema, UsernameSchema, maxChangedHeads } from './protocol'
 
 const id = 'AAAAAAAAAAAAAAAAAAAAAA'
 const revisionId = 'AQEBAQEBAQEBAQEBAQEBAQ'
@@ -9,6 +10,16 @@ const upload = { version: 1, uploadId: id, documentId: id, revisionId, metadataB
 const revision = { format: 1, accountId: id, documentId: id, revisionId, parents: [], dependencies: [], protected: false, plainBytes: 1, keyEnvelope: envelope, streamHeader: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', uploadId: id, chunks: upload.chunks }
 
 describe('account wire boundaries', () => {
+  it('preserves ASCII hyphens in screen names and exact admin searches', () => {
+    for (const username of ['a-b', 'test-player', 'test_player', 'two--parts', '-test_player-', 'a'.repeat(24)]) {
+      expect(UsernameSchema.parse(username)).toBe(username)
+      expect(AdminListQuerySchema.parse({ username }).username).toBe(username)
+    }
+    for (const username of ['a-', 'a'.repeat(25), 'Test-player', 'test player', 'test.player', 'test\u2013player', 'test\u2014player']) {
+      expect(UsernameSchema.safeParse(username).success).toBe(false)
+      expect(AdminListQuerySchema.safeParse({ username }).success).toBe(false)
+    }
+  })
   it('acceptsCanonicalIdsAndRejectsAlternateEncodings', () => {
     expect(OpaqueIdSchema.safeParse(id).success).toBe(true)
     for (const value of [id + '=', 'AAAAAAAAAAAAAAAAAAAAAB', 'short', 'a'.repeat(1024)]) expect(OpaqueIdSchema.safeParse(value).success).toBe(false)

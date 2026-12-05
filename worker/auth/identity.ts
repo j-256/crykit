@@ -3,7 +3,7 @@ import type { ServiceContext } from '../context'
 import { runGuardedBatch, type SqlGuard } from '../db/guarded-batch'
 import { ApiFailure } from '../http'
 
-const reservedNames = new Set(['admin', 'administrator', 'crykit', 'crystal_kit', 'support', 'system', 'api', 'account', 'accounts', 'login', 'logout', 'signup', 'settings', 'mods', 'teams', 'builds', 'share', 'staff', 'owner'])
+const reservedNames = new Set(['admin', 'administrator', 'crykit', 'crystal_kit', 'crystal-kit', 'support', 'system', 'api', 'account', 'accounts', 'login', 'logout', 'signup', 'settings', 'mods', 'teams', 'builds', 'share', 'staff', 'owner'])
 export const pendingRegistrationMs = 24 * 60 * 60 * 1000
 export const verificationMs = 30 * 60 * 1000
 export const loginAttemptMs = 10 * 60 * 1000

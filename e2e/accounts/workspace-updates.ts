@@ -13,7 +13,7 @@ export async function loadAccountUpdate(page: Page) {
   await expect(load).toHaveCount(0)
 }
 
-async function loadCurrentAccountWorkspace(page: Page) {
+export async function loadCurrentAccountWorkspace(page: Page) {
   await loadAccountUpdate(page)
   // The button can disappear before the new repository's proof hooks are installed
   await page.waitForFunction(() => {
