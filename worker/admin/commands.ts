@@ -515,6 +515,9 @@ async function effect(
       const { revision: _revision, deploymentCapacity: _capacity, ...before } = old
       const { revision: _nextRevision, deploymentCapacity: _nextCapacity, ...after } = updated
       policies = { before, after }
+      // The revision, audit receipt and environment-local switch commit in the same confirmed action
+      if (command.patch.loginSyncPaused !== undefined)
+        statements.push(db.prepare('UPDATE customer_access_control SET login_sync_paused=? WHERE id=1').bind(Number(command.patch.loginSyncPaused)))
       if (
         updated.maxAccountBytes > old.deploymentCapacity ||
         updated.projectCapacityBytes > old.deploymentCapacity

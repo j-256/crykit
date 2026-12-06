@@ -8,7 +8,7 @@ export interface ShareRow { id: string; account_id: string; revision: number; st
 export interface JobRow { id: string; type: string; phase: string; account_id: string | null; revision: number; attempts: number; next_at: number; outcome: string; code: string | null; request_id: string; created_at: number }
 export interface OperatorRow { id: string; email: string; role: 'owner' | 'administrator'; state: string; revision: number; created_at: number }
 export interface AuditRow { id: string; actor_id: string; action: string; target_kind: string; target_id: string; action_id: string | null; reason: string | null; case_id: string | null; outcome: string; request_id: string; created_at: number }
-export interface Settings extends Observation { revision: number; registrationPaused: boolean; uploadsPaused: boolean; sharingPaused: boolean; emailPaused: boolean; maxAccountBytes: number; projectCapacityBytes: number; deploymentCapacity: number }
+export interface Settings extends Observation { revision: number; loginSyncPaused: boolean; registrationPaused: boolean; uploadsPaused: boolean; sharingPaused: boolean; emailPaused: boolean; maxAccountBytes: number; projectCapacityBytes: number; deploymentCapacity: number }
 export type ActionOpener = (trigger: HTMLElement | null, target: AdminCommand['target'], revision: number, command: AdminCommandPayload, reason: AdminCommand['reason'], caseId?: string) => void
 export const size = (value: number | null | undefined) => typeof value === 'number' ? `${value.toLocaleString()} bytes` : 'Unavailable'
 export const time = (value: number | null | undefined) => typeof value === 'number' && value > 0 ? new Date(value).toLocaleString() : 'Unavailable'

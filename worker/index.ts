@@ -36,7 +36,7 @@ export async function handleRequest(request: Request, env: ServiceEnv, _executio
     }
     if (url.pathname === '/api/v1/service' && request.method === 'GET') {
       let accountsAvailable = false
-      try { requireServiceBindings(env); await admitIngress(request, context); await admitCloudRequest(context); accountsAvailable = true } catch (error) {
+      try { requireServiceBindings(env); await admitIngress(request, context); await admitCloudRequest(context, true); accountsAvailable = true } catch (error) {
         if (error instanceof AdmissionDenied && error.code === 'RATE_LIMITED') throw error
         if (error instanceof AdmissionDenied) reportAdmissionDenied(error, context)
         // Cloud admission failure leaves guest startup available
@@ -46,7 +46,9 @@ export async function handleRequest(request: Request, env: ServiceEnv, _executio
     if (url.pathname.startsWith('/api/')) {
       requireServiceBindings(env)
       await admitIngress(request, context)
-      await admitCloudRequest(context)
+      // Preserve public share reads and allow a customer to end an existing session during a pause
+      const playerRequest = url.pathname.startsWith('/api/v1/') && url.pathname !== '/api/v1/auth/logout'
+      await admitCloudRequest(context, playerRequest)
       const response = await storageRoute(request, context) ?? await recoveryRoute(request, context) ?? await deletionRoute(request, context) ?? await sharesRoute(request, context) ?? await authRoute(request, context) ?? await syncRoute(request, context)
       if (response) return response
       // API access never falls back to assets or accepts synthetic identity

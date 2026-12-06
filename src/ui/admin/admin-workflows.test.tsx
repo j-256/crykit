@@ -51,6 +51,7 @@ function client(get: (path: string) => Promise<unknown>) {
 function settings() {
   return {
     revision: 7,
+    loginSyncPaused: false,
     registrationPaused: false,
     uploadsPaused: false,
     sharingPaused: false,
@@ -149,9 +150,15 @@ it('reviews a single service control without changing it or discarding a capacit
   expect(host.querySelector('.admin-byte-control .admin-help-trigger')?.textContent).toBe('Maximum account quota')
   await act(async () => type(quota, '0.000002.'))
   expect(quota.value).toBe('0.000002.')
+  await act(async () => click('Pause login and sync'))
+  expect(openAction).toHaveBeenCalledWith(
+    Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Pause login and sync'),
+    { kind: 'service', id: 'service' }, 7,
+    { type: 'service.settings', patch: { loginSyncPaused: true } }, 'maintenance',
+  )
   await act(async () => click('Pause registration'))
   expect(openAction).toHaveBeenCalledWith(
-    host.querySelector('.admin-switch button'),
+    Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Pause registration'),
     { kind: 'service', id: 'service' }, 7,
     { type: 'service.settings', patch: { registrationPaused: true } }, 'maintenance',
   )
@@ -167,7 +174,7 @@ it('reviews a single service control without changing it or discarding a capacit
   expect(host.querySelector('.admin-settings-review')?.textContent).toContain('Maximum account quota:')
   await act(async () => root.render(view(2)))
   expect(quota.value).toBe('0.000002.')
-  expect(host.querySelector('.admin-switch')?.textContent).toContain('Paused')
+  expect(Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Resume registration')?.closest('.admin-switch')?.textContent).toContain('Paused')
   expect(host.textContent).toContain('Observed revision 9')
   await act(async () => click('Reset draft'))
   expect(quota.value).not.toBe('0.000002.')

@@ -29,7 +29,7 @@ function fakeClient(role: 'owner' | 'administrator' = 'owner') {
     session: vi.fn().mockResolvedValue({ role, csrf: 'csrf', sessionId: 'session', expiresAt: Date.now() + 60_000, permissions: [] }),
     get: vi.fn(async (path: string) => path === 'overview'
       ? { accounts: 1, counters: { payload_bytes: 7, reserved_metadata: 2, metadata_bytes: 3, metadata_rows: 1 }, settings: { projectCapacityBytes: 10000 }, capacity: { usedBytes: 12, availableBytes: 9988, overCapacity: false }, email: { windowStart: 0, windowEnd: 1, states: [] }, recentFailures: [], oldestUnfinishedJob: null, estimate: true, ...observation }
-      : path === 'settings' ? { revision: 1, registrationPaused: false, uploadsPaused: false, sharingPaused: false, emailPaused: false, maxAccountBytes: 1000, projectCapacityBytes: 10000, deploymentCapacity: 10000, ...observation }
+      : path === 'settings' ? { revision: 1, loginSyncPaused: false, registrationPaused: false, uploadsPaused: false, sharingPaused: false, emailPaused: false, maxAccountBytes: 1000, projectCapacityBytes: 10000, deploymentCapacity: 10000, ...observation }
       : { items: [], next: null, limit: 50, ...observation }),
     preview: vi.fn(), execute: vi.fn(), lookup: vi.fn(), confirm: vi.fn(),
     onSessionLost: vi.fn(() => () => {}),

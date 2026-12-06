@@ -25,7 +25,7 @@ it('distinguishesAServiceUsagePauseWithoutGuessingAResetTime', async () => {
   serviceNoticeRequest('synthetic').failure(new Response('', { status: 503 }), 'SERVICE_PAUSED')
   await act(async () => root.render(<CloudServiceNotice/>))
   expect(container.textContent).toContain('Cloud service paused')
-  expect(container.textContent).toContain('service usage safeguard')
+  expect(container.textContent).toContain('Cloud operations are temporarily paused.')
   expect(container.querySelector('time')).toBeNull()
   expect(container.textContent).not.toContain('Wait a minute')
 })

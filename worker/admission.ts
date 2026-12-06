@@ -74,7 +74,7 @@ async function budgetWindows(context: ServiceContext, kind: 'request' | 'work', 
   ].map(async (window, index) => ({ kind, end: window.end, maximum: maxima[index], charge, limiter: `cloud-${kind}-${window.name}`, windowMs: window.end - window.start, id: await keyedHash(context.env.SESSION_SECRET, `cloud-${kind}-budget`, window.name) })))
 }
 
-async function claimBudget(context: ServiceContext, windows: readonly BudgetWindow[]): Promise<void> {
+async function claimBudget(context: ServiceContext, windows: readonly BudgetWindow[], checkPlayerAccess = false): Promise<void> {
   const now = context.now(), db = context.env.DB!
   const tooLarge = windows.filter(window => window.charge > window.maximum)
   const detail = (window: BudgetWindow, observedCount?: number): LimitDiagnostic => ({ limiter: window.limiter, scope: 'service', limit: window.maximum, windowMs: window.windowMs, counter: window.kind === 'work' ? 'work-units' : 'admitted', ...(observedCount === undefined ? {} : { observedCount }), retryAfterSeconds: Math.ceil((window.end - now) / 1000) })
@@ -84,7 +84,11 @@ async function claimBudget(context: ServiceContext, windows: readonly BudgetWind
   // Reserve before work and retain charges on failed or repeated attempts
   // Zero-charge windows only check saturation and never allocate a counter
   const cutoff = (window: BudgetWindow) => window.maximum - Math.max(0, window.charge - 1)
+  // Check the operator pause inside the same transaction that admits the request
+  // Requests already admitted can finish while later requests wait for the operator to resume
+  const playerOpen = "EXISTS (SELECT 1 FROM customer_access_control WHERE id=1 AND login_sync_paused=0)"
   const predicates = windows.map(() => 'NOT EXISTS (SELECT 1 FROM rate_counters WHERE id=? AND expires_at>? AND (attempts<0 OR attempts>=?))')
+  if (checkPlayerAccess) predicates.push(playerOpen)
   try {
     await runGuardedBatch(db, {
       sql: `SELECT (SELECT state='open' FROM recovery_control WHERE id=1) AND ${predicates.join(' AND ')}`,
@@ -95,6 +99,7 @@ async function claimBudget(context: ServiceContext, windows: readonly BudgetWind
     const control = await db.prepare('SELECT state FROM recovery_control WHERE id=1').first<{ state: string }>()
     if (!control) throw new ApiFailure('INTEGRITY_FAILED')
     if (control.state !== 'open') throw new ApiFailure('SERVICE_UNAVAILABLE')
+    if (checkPlayerAccess && !await db.prepare('SELECT ' + playerOpen + ' AS open').first<number>('open')) throw new ApiFailure('SERVICE_PAUSED', retrySeconds)
     const rows = await db.prepare(`SELECT id,attempts,expires_at FROM rate_counters WHERE id IN (${windows.map(() => '?').join(',')})`).bind(...windows.map(window => window.id)).all<{ id: string; attempts: number; expires_at: number }>()
     const blocked = rows.results.filter(row => row.expires_at > now && (row.attempts < 0 || row.attempts >= cutoff(windows.find(window => window.id === row.id)!)))
     if (!blocked.length) throw new ApiFailure('SERVICE_UNAVAILABLE')
@@ -103,9 +108,9 @@ async function claimBudget(context: ServiceContext, windows: readonly BudgetWind
   }
 }
 
-export async function admitCloudRequest(context: ServiceContext): Promise<void> {
+export async function admitCloudRequest(context: ServiceContext, checkPlayerAccess = false): Promise<void> {
   const [requests, work] = await Promise.all([budgetWindows(context, 'request', 1), budgetWindows(context, 'work', 0)])
-  await claimBudget(context, [...requests, ...work])
+  await claimBudget(context, [...requests, ...work], checkPlayerAccess)
 }
 
 export async function admitCloudWork(principal: CustomerPrincipal, units: number, context: ServiceContext): Promise<void> {
