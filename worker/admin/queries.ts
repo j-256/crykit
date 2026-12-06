@@ -21,6 +21,7 @@ export async function assertLiveOperator(actor: OperatorPrincipal, context: Serv
 }
 type SettingsRow = {
   revision: number
+  login_sync_paused: number
   registration_paused: number
   uploads_paused: number
   sharing_paused: number
@@ -31,7 +32,7 @@ type SettingsRow = {
 export async function adminSettings(context: ServiceContext) {
   const row = await context.env
     .DB!.prepare(
-      "SELECT revision,registration_paused,uploads_paused,sharing_paused,email_paused,max_account_bytes,project_capacity_bytes FROM service_settings WHERE id='service'",
+      "SELECT revision,login_sync_paused,registration_paused,uploads_paused,sharing_paused,email_paused,max_account_bytes,project_capacity_bytes FROM service_settings JOIN customer_access_control c ON c.id=1 WHERE service_settings.id='service'",
     )
     .first<SettingsRow>()
   if (!row) throw new ApiFailure('SERVICE_UNAVAILABLE')
@@ -40,6 +41,7 @@ export async function adminSettings(context: ServiceContext) {
 function projectedSettings(row: SettingsRow, deploymentCapacity: number) {
   return {
     revision: row.revision,
+    loginSyncPaused: !!row.login_sync_paused,
     registrationPaused: !!row.registration_paused,
     uploadsPaused: !!row.uploads_paused,
     sharingPaused: !!row.sharing_paused,
@@ -127,7 +129,7 @@ export async function adminQuery(
     // One singleton statement keeps effective limits and persisted accounting coherent
     const pair = await db
       .prepare(
-        "SELECT s.revision,s.registration_paused,s.uploads_paused,s.sharing_paused,s.email_paused,s.max_account_bytes,s.project_capacity_bytes,q.payload_bytes,q.reserved_metadata,q.metadata_bytes,q.metadata_rows FROM service_settings s LEFT JOIN quota_counters q ON q.scope='global' WHERE s.id='service'",
+        "SELECT s.revision,c.login_sync_paused,s.registration_paused,s.uploads_paused,s.sharing_paused,s.email_paused,s.max_account_bytes,s.project_capacity_bytes,q.payload_bytes,q.reserved_metadata,q.metadata_bytes,q.metadata_rows FROM service_settings s JOIN customer_access_control c ON c.id=1 LEFT JOIN quota_counters q ON q.scope='global' WHERE s.id='service'",
       )
       .first<SettingsRow & {
         payload_bytes: number | null

@@ -834,6 +834,37 @@ it.each(['legacy', 'short'])('adminStopUsesActualFrozenPendingJournalAndTrustedL
   ).toBe(frozen!.event)
   expect(await (await s.post('actions', input)).json()).toEqual(receipt)
 })
+it('pauses and resumes online player requests through confirmed settings while preserving the session', async () => {
+  const s = await setup()
+  const { customer, post } = await import('../sync/testing')
+  const player = await customer(s.f, 'pause_control')
+  const setting = (paused: boolean, revision: number) => ({
+    ...s.input, actionId: randomId(), expectedRevision: revision, target: { kind: 'service', id: 'service' },
+    command: { type: 'service.settings', patch: { loginSyncPaused: paused } },
+  })
+  const pause = setting(true, 1)
+  await confirm(s, pause)
+  expect((await s.post('actions', pause)).status).toBe(200)
+  expect(await (await s.f.request('/api/v1/service')).json()).toMatchObject({ accountsAvailable: false, signupAvailable: false })
+  for (const response of [
+    await post(s.f, 'auth/login/start', {}),
+    await post(s.f, 'auth/devices/complete', {}),
+    await post(s.f, 'sync/commits', {}, player.headers),
+    await s.f.request('/api/v1/account', { headers: player.headers }),
+  ]) {
+    expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({ error: { code: 'SERVICE_PAUSED' } })
+  }
+  expect(await (await s.f.request('/api/admin/v1/settings', { headers: s.headers })).json()).toMatchObject({ loginSyncPaused: true, registrationPaused: false })
+  const logout = await post(s.f, 'auth/logout', { sessionId: randomId() }, player.headers)
+  expect(await logout.json()).toEqual({ revoked: false })
+  expect((await s.f.request('/api/public/v1/shares/' + randomId())).status).toBe(404)
+  const resume = setting(false, 2)
+  await confirm(s, resume)
+  expect((await s.post('actions', resume)).status).toBe(200)
+  expect((await s.f.request('/api/v1/account', { headers: player.headers })).status).toBe(200)
+  expect(await (await s.f.request('/api/v1/service')).json()).toMatchObject({ accountsAvailable: true, signupAvailable: true })
+})
 it('actualSettingsPauseEmailAdmissionAndCustomerWritesWithoutHidingReads', async () => {
   const s = await setup(),
     { customer, prepared, post, command } = await import('../sync/testing')

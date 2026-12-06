@@ -34,7 +34,7 @@ const messages: Record<string, string> = {
   AUTH_COORDINATION_UNAVAILABLE: 'Online sign-in is unavailable in this browser. Retry in a secure, updated browser or continue on this device.',
   UNSUPPORTED_VERSION: 'Reload CryKit before using your account. This account client needs an update.',
   SERVICE_UNAVAILABLE: 'This service or email delivery is unavailable. Retry later, sign in with existing access, or continue on this device.',
-  SERVICE_PAUSED: 'Cloud operations are paused by a service usage safeguard. Continue editing on this device.',
+  SERVICE_PAUSED: 'Cloud operations are temporarily paused. Continue editing on this device.',
   RATE_LIMITED: 'Requests are temporarily limited to protect CryKit. See the service notice for retry and contact details.',
   STALE_CURSOR: 'This device list expired. Choose Refresh devices and approvals to restart.',
   INVALID_REQUEST: 'This request is invalid or expired. Check the details or request a fresh link or approval.',

@@ -15,6 +15,7 @@ const switches = [
     'Registration',
     'Pausing prevents new accounts; existing accounts keep access.',
   ],
+  ['loginSyncPaused', 'Login and sync', 'Pause online player access, including signup and sync. Players can keep editing locally.'],
   ['uploadsPaused', 'Uploads', 'Pausing stops server uploads; local edits remain on devices.'],
   [
     'sharingPaused',

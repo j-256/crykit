@@ -13,6 +13,7 @@ const revision = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 export const AdminSettingsPatchSchema = z
   .strictObject({
+    loginSyncPaused: z.boolean().optional(),
     registrationPaused: z.boolean().optional(),
     uploadsPaused: z.boolean().optional(),
     sharingPaused: z.boolean().optional(),
@@ -196,6 +197,7 @@ export const AdminAuditPolicySchema = z.strictObject({
   access: z.enum(['active', 'read-only', 'blocked', 'deleting']).optional(),
   quotaBytes: bytes.optional(),
   usernameWithheld: z.boolean().optional(),
+  loginSyncPaused: z.boolean().optional(),
   registrationPaused: z.boolean().optional(),
   uploadsPaused: z.boolean().optional(),
   sharingPaused: z.boolean().optional(),

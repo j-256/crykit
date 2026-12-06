@@ -2,6 +2,7 @@ import type { AdminCommand } from '../../account/admin-protocol'
 import { size } from './admin-view'
 
 const settingNames: Record<string, string> = {
+  loginSyncPaused: 'Login and sync',
   registrationPaused: 'Registration',
   uploadsPaused: 'Uploads',
   sharingPaused: 'New sharing',
@@ -10,6 +11,7 @@ const settingNames: Record<string, string> = {
   projectCapacityBytes: 'Project capacity',
 }
 const pauseConsequences: Record<string, string> = {
+  loginSyncPaused: 'New player requests pause. Local edits stay on devices and queued changes can sync after resuming.',
   registrationPaused: 'New account registration stops; existing accounts keep access.',
   uploadsPaused: 'Server uploads stop; local edits remain on devices.',
   sharingPaused: 'New hosted publication stops; existing hosted shares remain readable.',
