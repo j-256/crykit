@@ -200,6 +200,8 @@ Active selections remain visible above the results and can be removed individual
 
 Opening a definition uses the full content width. For native equipment, the summary groups the item type and effects with the artwork. Expand **Classes with this proficiency** to see which primary classes grant the displayed equipment permission. Short facts share columns, while tables and longer descriptions have their labels above them and span the page. On narrow screens, wide tables scroll within their own area. Select **Reference results** to reopen the list with the same search and filters. Catalog and personal definitions use the same layout. Gameplay facts and planning rules stay directly visible, including costs, slots, requirements, grants, and listed stat contributions. **Technical details** contains engine flags and raw modifier tables. **Sources** retains the exact evidence and provenance.
 
+Native **Ability details** shows targeting, use in battle or in the field, applicable weapon requirements, scaling stats, and resource costs. An ability with an assigned element shows its name. Expand **Technical details** for the underlying fields, including unset elements and raw modifiers.
+
 ### Find item acquisition routes
 
 Open an item or equipment entry and look under **How to obtain** for supported shops, chests, monster drops, steals, recipes, rewards and trades, starting inventory, and Lost & Found recovery. Follow a monster, recipe, ingredient, or required-item link to inspect its exact reference. **Game mode** selects Standard, Vanilla, or Chaos and stays in acquisition links and the address through reloads.

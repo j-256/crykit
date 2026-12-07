@@ -3,6 +3,21 @@ import { referencePath, referenceUrlPattern } from './reference-helpers'
 import { CONFLICTING_LOCATIONS, IMPORTED_DESCRIPTION, ORIGINAL_EFFECTS, REFERENCE_EVIDENCE_ENTITIES, REFERENCE_EVIDENCE_SOURCES, evidenceReferencePath, installReferenceEvidence } from './reference-evidence-fixtures'
 import { MOBILE_TEST_TAG } from './test-tags'
 
+test('Absorb explains its drain and scaling while preserving unset fields for inspection', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto(referencePath('base:ability:296'))
+  const detail = page.locator('.reference-detail')
+  const facts = detail.getByRole('region', { name: 'Ability details' })
+  await expect(detail).toContainText('Recover HP equal to 100% of the damage dealt')
+  await expect(facts.locator('.definition-row').filter({ hasText: 'Scales with' })).toContainText('Mind')
+  await expect(facts.locator('.definition-row').filter({ hasText: 'Cooldown' })).toContainText('2')
+  await expect(facts).not.toContainText('Element')
+  await expect(detail.getByRole('region', { name: 'Game details' })).toHaveCount(0)
+  await detail.locator('.reference-technical summary').press('Enter')
+  const raw = detail.getByRole('region', { name: 'Technical facts' })
+  await expect(raw.locator('.definition-row').filter({ hasText: 'Element' })).toContainText('Not set in source')
+  await expect(raw).toContainText('DamageReturnRateOverflow_100')
+})
+
 test('Eclipse explains Blind as an on-hit effect in its page and result card', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(referencePath('base:equipment:41'))
   const effect = 'On hit, inflict: Blind for 1 turn (10% chance). Blind effect: Always miss physical attacks.'

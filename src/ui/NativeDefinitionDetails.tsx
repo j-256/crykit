@@ -47,7 +47,10 @@ export function NativeDefinitionDetails({ catalog, entity, enemyMode, onOpenDefi
     <NativeEnemyBehavior catalog={catalog} entity={entity} nativeMode={enemyMode} onOpenDefinition={onOpenDefinition} describeConditions={value => describeCodes(value, enums)}/>
     <details className="enemy-technical"><summary>Technical details <span>Engine fields and related definitions</span></summary><div className="stack">{entity.aliases.length > 0 && <p>Aliases: {entity.aliases.join(', ')}</p>}{technicalDetails}{related}</div></details>
   </section>
-  const details = Object.entries(DETAILS).filter(([key]) => Object.hasOwn(record, key))
+  const details = Object.entries(DETAILS).filter(([key]) => {
+    const value = record[key]
+    return Object.hasOwn(record, key) && !(identity.database === 'ability' && Array.isArray(value) && value.length === 0)
+  })
   if (details.length === 0 && relationships.length === 0 && identity.mode === 'base') return null
   return <section aria-label="Game details" className="panel"><div className="panel__header"><h3>Game details</h3></div><div className="panel__body stack">
     {identity.mode !== 'base' && <p>Values for this game mode. Viewing them does not enable the mode or a mod.</p>}

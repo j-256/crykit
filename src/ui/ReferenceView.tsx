@@ -1,6 +1,7 @@
 import { MissingSourceNotice } from './MissingSourceNotice'
 import { starterEntitySourceLabel } from '../catalog/provenance'
 import { nativeDescription, referenceDescription } from '../catalog/native-description'
+import { nativeAbilitySummary } from '../catalog/native-ability-summary'
 import { nativeFieldFacts } from '../catalog/native-field-facts'
 import { nativeEquipmentSummary } from '../catalog/native-equipment-summary'
 import { nativeEquipmentFacts } from '../catalog/native-equipment-facts'
@@ -120,6 +121,7 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
   const generatedDescription = description !== undefined && (typeof record?.Description !== 'string' || !record.Description.trim())
   const nativeFacts = nativeFieldFacts(item.catalog, item.entity)
   const equipment = nativeEquipmentFacts(item.catalog, item.entity)
+  const ability = nativeAbilitySummary(item.catalog, item.entity)
   const summary = nativeEquipmentSummary(item.entity, equipment, nativeFacts)
   const visibleFacts = [...new Map([...visibleDefinitionFacts(item.entity).map(([field, value]) => [field, nativeFacts.find(fact => fact.field === field)?.value ?? value] as const), ...equipment?.facts.map(fact => [fact.field, fact.value] as const) ?? []])]
   const archivedFacts = visibleFacts.filter(([field, value]) => field === 'Description' && value.state === 'known' && typeof value.value === 'string' && (descriptionTextMatches(value.value, referenceDescription(item.entity)) || description?.complete && value.value === item.entity.rawDescription))
@@ -138,7 +140,8 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
       {summary && artwork}
       <div className="reference-title">{!summary && artwork}<h2>{nativeDisplayName(item.entity)}</h2></div>
       <div className="reference-card__meta"><Badge>{summary?.type ?? definitionKindLabel(item.entity.kind)}</Badge><span className="reference-source-label">{nativeLabel ?? sourceLabel ?? modCatalogTitle(item.catalog)}</span>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{!nativeLabel && !sourceLabel && <Badge tone={knowledgeTone(item.catalog.applicability)}>{item.catalog.applicability.state === 'known' ? item.catalog.applicability.value : 'Applicability unknown'}</Badge>}{sourcesDiffer && <Badge tone="warning">Sources differ</Badge>}{sourcePanel}</div>
-      <ReferenceDescription catalog={item.catalog} entity={item.entity} hideGeneratedSummary/>
+      {ability?.effects.map(effect => <p className="reference-ability-effect" key={effect}>{effect}</p>)}
+      <ReferenceDescription catalog={item.catalog} entity={item.entity} omitCostLine={ability?.costLine} hideGeneratedSummary/>
       {summary?.hasProficiency && <div className="equipment-proficiency">
         <p>Requires {summary.type.toLowerCase()} proficiency.</p>
         {summary.classes.length > 0 && <details><summary>Classes with this proficiency</summary><ul className="proficient-classes">{summary.classes.map(job => <li key={job.name}><GameIcon iconKey={job.iconKey} placeholderKind="class"/>{job.name}</li>)}</ul></details>}
@@ -149,7 +152,7 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
     {enemy && <NativeEnemyStats entity={item.entity} preview={settings.preview}/>}
     <NativeDefinitionDetails catalog={item.catalog} enemyMode={settings.nativeMode} entity={item.entity} onOpenDefinition={onOpenDefinition} technicalDetails={enemy ? <><DefinitionFactsPanel moneyFormat="integer" corroboration={{ catalog: item.catalog, entity: item.entity }} verifiedNativeFacts={nativeFacts} facts={facts}/><DefinitionPlanningPanel definition={item.entity} verifiedNativeFacts={nativeFacts}/></> : undefined}/>
     <ClassResearch catalog={item.catalog} definitionRef={target} entity={item.entity} key={referenceDefinitionKey(item)}/>
-    {!enemy && <ReferenceDefinitionFacts corroboration={{ catalog: item.catalog, entity: item.entity }} definition={item.entity} facts={summary ? facts.filter(([field]) => !summary.summaryFields.has(field)) : facts} requirementsInSummary={summary?.hasProficiency} planningFacts={nativeFacts} verifiedNativeFacts={verifiedNativeFacts}/>}
+    {!enemy && <ReferenceDefinitionFacts ability={ability} corroboration={{ catalog: item.catalog, entity: item.entity }} definition={item.entity} facts={summary ? facts.filter(([field]) => !summary.summaryFields.has(field)) : facts} requirementsInSummary={summary?.hasProficiency} planningFacts={nativeFacts} verifiedNativeFacts={verifiedNativeFacts}/>}
   </div>
 }
 

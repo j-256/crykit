@@ -16,7 +16,7 @@ export function descriptionTextMatches(left: string | undefined, right: string |
   return Boolean(left?.trim() && right?.trim() && left.replace(/\s+/g, ' ').trim() === right.replace(/\s+/g, ' ').trim())
 }
 
-export function ReferenceDescription({ entity, catalog, compact = false, fallback = 'No description supplied.', hideGeneratedSummary = false }: { entity: CatalogEntity; catalog?: CatalogSnapshot; compact?: boolean; fallback?: string; hideGeneratedSummary?: boolean }) {
+export function ReferenceDescription({ entity, catalog, compact = false, omitCostLine, fallback = 'No description supplied.', hideGeneratedSummary = false }: { entity: CatalogEntity; catalog?: CatalogSnapshot; compact?: boolean; omitCostLine?: string; fallback?: string; hideGeneratedSummary?: boolean }) {
   const record = nativeSourceRecord(entity)
   const native = nativeDescription(entity)
   const guidanceCatalog = catalog ?? CURRENT_CATALOG
@@ -31,10 +31,11 @@ export function ReferenceDescription({ entity, catalog, compact = false, fallbac
     if (matchesField && catalog && !bundledModIdentity(entity) && corroboratedFact({ catalog, entity }, 'Description', field)) return []
     return externalSources(matchesField && field.sources?.length ? field.sources : entity.sources)
   }
+  const displayed = omitCostLine && native?.lines.length ? native.lines.filter(line => line !== omitCostLine).join('\n') : description
   const sources = sourcesFor(description ?? '')
-  const text = <p style={{ whiteSpace: 'pre-line' }}><MoneyText>{description ?? fallback}</MoneyText></p>
+  const text = <p style={{ whiteSpace: 'pre-line' }}><MoneyText>{displayed ?? fallback}</MoneyText></p>
   return <div className="reference-description">
-    {(description || supplemental.length === 0) && (!compact && description && !native?.lines.length && !mechanic && sources.length ? <Sources anchor={text} label="Sources for Description"><SourceReferences sources={sources}/></Sources> : text)}
+    {displayed !== '' && (description || supplemental.length === 0) && (!compact && description && !native?.lines.length && !mechanic && sources.length ? <Sources anchor={text} label="Sources for Description"><SourceReferences sources={sources}/></Sources> : text)}
     {(!compact || !native?.lines.length) && <ReferenceGuidance catalog={guidanceCatalog} compact={compact} entity={entity} kind="description"/>}
     {!compact && <ReferenceGuidance catalog={guidanceCatalog} entity={entity} kind="master-directions"/>}
     {!compact && mechanic?.calculationLinks?.length ? <p>{mechanic.calculationLinks.map(link => <a key={link.href} href={link.href} rel="noreferrer" target="_blank">{link.label} </a>)}</p> : null}
