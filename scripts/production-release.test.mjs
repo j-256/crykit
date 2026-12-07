@@ -36,6 +36,7 @@ function version(config) {
         { name: 'LEDGER_BACKUPS', type: 'r2_bucket', bucket_name: 'crykit-production-backups' },
         { name: 'REVOCATION_LEDGER', type: 'r2_bucket', bucket_name: 'crykit-production-revocations' },
         { name: 'NATIVE_EMAIL', type: 'send_email', allowed_sender_addresses: ['production-sender@example.org'] },
+        ...(config.services ?? []).map(({ binding: name, service, entrypoint }) => ({ name, type: 'service', service, entrypoint })),
         ...SECRET_NAMES.map(name => ({ name, type: 'secret_text' })),
         ...Object.entries(config.vars).map(([name, text]) => ({ name, type: 'plain_text', text })),
         ...config.ratelimits.map(({ name, namespace_id, simple }) => ({ name, type: 'ratelimit', namespace_id, simple })),
@@ -83,6 +84,39 @@ test('missing, cross-environment and executable configuration cannot become a pr
   assert.throws(() => normalizeProductionConfig(undefined, ROOT))
 })
 
+test('active production requires the private capacity alert entrypoint in the same environment', async () => {
+  const input = await fixture()
+  input.vars.ACCOUNTS_ACTIVE = 'true'
+  const services = [{ binding: 'CAPACITY_ALERTS', service: 'crykit-alerts', entrypoint: 'CapacityAlerts' }]
+  assert.throws(() => normalizeProductionConfig({ ...input, services, triggers: { crons: [] } }, ROOT))
+  input.triggers.crons = ['*/5 * * * *']
+  assert.doesNotThrow(() => normalizeProductionConfig({ ...input, services }, ROOT))
+  for (const wrong of [undefined, [], [{ ...services[0], service: 'crykit-preview-alerts' }], [{ ...services[0], entrypoint: undefined }]]) {
+    assert.throws(() => normalizeProductionConfig({ ...input, services: wrong }, ROOT))
+  }
+})
+
+test('active capacity monitoring requires the reviewed schedule before upload and after switching traffic', async () => {
+  const input = await fixture()
+  input.vars.ACCOUNTS_ACTIVE = 'true'
+  input.triggers.crons = ['*/5 * * * *']
+  const config = normalizeProductionConfig(input, ROOT)
+  let schedule = []
+  const uploads = []
+  const operations = {
+    worker: async () => ({ ...workerState(), schedules: schedule }),
+    upload: async () => { uploads.push(VERSION); return JSON.stringify({ type: 'version-upload', version: 1, worker_name: 'crykit', version_id: VERSION }) },
+    version: async () => version(config),
+    deploy: async () => { schedule = [{ cron: '0 * * * *' }] },
+    serving: async () => [{ versions: [{ version_id: VERSION, percentage: 100 }] }],
+  }
+  await assert.rejects(releaseVersion(config, operations), /schedule/)
+  assert.deepEqual(uploads, [])
+  schedule = [{ cron: '*/5 * * * *' }]
+  await assert.rejects(releaseVersion(config, operations), /schedule/)
+  assert.deepEqual(uploads, [VERSION])
+})
+
 test('private configuration files require ownership, restrictive modes and no symlink', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'crykit-release-file-'))
   try {
@@ -117,6 +151,8 @@ test('uploaded metadata must retain secrets, resources, gates and protected rout
     v => { v.resources.bindings.find(b => b.name === 'ACCOUNTS_ACTIVE').text = 'true' },
     v => { v.resources.bindings.find(b => b.name === 'NATIVE_EMAIL').allowed_sender_addresses = ['foreign@example.org'] },
     v => { v.resources.bindings.push({ name: 'PRIVATE_EXTRA', type: 'plain_text', text: 'private-value' }) },
+    v => { v.resources.bindings.find(b => b.name === 'CAPACITY_ALERTS').entrypoint = 'default' },
+    v => { v.resources.bindings.find(b => b.name === 'CAPACITY_ALERTS').environment = 'preview' },
     v => { v.resources.script_runtime.assets.raw_run_worker_first = [] },
     v => { v.resources.script_runtime.limits.cpu_ms = 10 },
   ]) {

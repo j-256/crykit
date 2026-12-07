@@ -3,6 +3,8 @@ import { base64urlSchema, digestBytes, OpaqueFieldSchemas, type SafeEvent } from
 import type { SendEmail } from '@cloudflare/workers-types/experimental'
 import type { EmailTransport } from './email/types'
 import { requireAdmissionBindings } from './admission'
+import type { CapacitySample } from './capacity/measurement'
+import type { CapacityAlertReceipt } from './alerts/capacity'
 import { requestDiagnostic, safeLimitDiagnostic } from './diagnostics'
 export type { SafeEvent } from '../src/account/protocol'
 
@@ -14,6 +16,7 @@ export interface ServiceRuntime {
   emailTransport?: EmailTransport
 }
 export interface ServiceEnv {
+  CAPACITY_ALERTS?: { observe(sample: CapacitySample): Promise<CapacityAlertReceipt> }
   CLOUD_NETWORK_LIMITER?: RateLimit
   CLOUD_ACCOUNT_LIMITER?: RateLimit
   CLOUD_AUTH_LIMITER?: RateLimit

@@ -41,6 +41,7 @@
   "env": {
     "preview": {
       "name": "replace-crykit-preview",
+      "services": [{ "binding": "CAPACITY_ALERTS", "service": "crykit-preview-alerts", "entrypoint": "CapacityAlerts" }],
       "workers_dev": false,
       "preview_urls": false,
       "limits": { "cpu_ms": 1000 },
@@ -107,6 +108,7 @@
     },
     "production": {
       "name": "replace-crykit-production",
+      "services": [{ "binding": "CAPACITY_ALERTS", "service": "crykit-alerts", "entrypoint": "CapacityAlerts" }],
       "workers_dev": false,
       "preview_urls": false,
       "limits": { "cpu_ms": 1000 },
