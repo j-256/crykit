@@ -215,7 +215,10 @@ it('keeps account startup navigable and opens the selected destination only afte
     const progressButton = navigation!.querySelector<HTMLButtonElement>('button[title="Progress"]')!
     const retryLocation = window.location.href
     await act(async () => progressButton.click())
-    expect(progressButton.getAttribute('aria-current')).toBe('page')
+    expect(progressButton.getAttribute('aria-expanded')).toBe('true')
+    const seals = navigation!.querySelector<HTMLAnchorElement>('#sidebar-progress-pages a')!
+    await act(async () => seals.click())
+    expect(seals.getAttribute('aria-current')).toBe('page')
     expect(window.location.href).toBe(retryLocation)
     expect(container.textContent).not.toContain('guest:clean')
     expect(container.textContent).not.toContain('account:clean')

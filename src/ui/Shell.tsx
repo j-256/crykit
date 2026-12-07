@@ -9,6 +9,7 @@ import { IconButton } from './components'
 import { Sheet } from './Sheet'
 import { UniversalSearch } from './UniversalSearch'
 import { ProgressBoards } from './ProgressBoards'
+import { modEditorView } from './mod-workspace'
 import { ModWorkspaceLinks } from './ModWorkspaceLinks'
 import type { useWorkspace } from './WorkspaceProvider'
 import { SyncStatus } from './account/SyncStatus'
@@ -74,6 +75,25 @@ function SidebarNavigation({ children }: { children: ReactNode }) {
     {edges.above && <span aria-hidden="true" className="rail__scroll-cue rail__scroll-cue--above"><Icon name="arrow-up"/><span>More above</span></span>}
     {edges.below && <span aria-hidden="true" className="rail__scroll-cue rail__scroll-cue--below"><Icon name="arrow-down"/><span>More below</span></span>}
   </div>
+}
+
+function SidebarGroup({ item, activeSection, railExpanded, expandRail, children }: { item: MenuDestination; activeSection?: string; railExpanded: boolean; expandRail: () => void; children: ReactNode }) {
+  const [open, setOpen] = useState(Boolean(activeSection))
+  const [previousSection, setPreviousSection] = useState(activeSection)
+  if (activeSection !== previousSection) {
+    // Reveal the current link on direct navigation and history changes, preserving the focused DOM node
+    setPreviousSection(activeSection)
+    setOpen(Boolean(activeSection))
+  }
+  const expanded = railExpanded && open
+  const listId = `sidebar-${item.id}-pages`
+  return <li>
+    <button aria-controls={listId} aria-expanded={expanded} className="nav-link nav-group" onClick={() => {
+      if (!railExpanded) expandRail()
+      setOpen(!expanded)
+    }} title={item.label} type="button"><Icon name={item.icon}/><span>{item.label}</span><Icon className="nav-group__chevron" name="chevron-down"/></button>
+    <div hidden={!expanded} id={listId}>{children}</div>
+  </li>
 }
 
 function Brand() {
@@ -167,6 +187,15 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const saveExplanation = sharedSnapshot ? 'Choose Save a copy to keep this snapshot in your browser.' : newPlan && loaded?.saveState === 'saved' ? 'Save this plan to keep it in your browser.' : saveLabel
   const statusState = sharedSnapshot || (newPlan && loaded?.saveState === 'saved') ? 'unsaved' : loaded?.saveState
   const destinationButton = (item: MenuDestination) => <button aria-current={activeDestination === item.id ? 'page' : undefined} className="nav-link" key={item.id} onClick={() => chooseDestination(routeForDestination(item.id))} title={item.label} type="button"><Icon name={item.icon}/><span>{item.label}</span></button>
+  const sidebarItem = (item: MenuDestination) => {
+    if (item.id !== 'mods' && item.id !== 'progress') return <li key={item.id}>{destinationButton(item)}</li>
+    let section: string | undefined
+    if (item.id === 'mods' && page.page === 'mods') section = page.view === 'editor' ? modEditorView(navigation.route.query) : page.view
+    if (item.id === 'progress' && page.page === 'progress') section = page.view
+    return <SidebarGroup key={item.id} item={item} activeSection={section} railExpanded={sidebarExpanded} expandRail={() => setSidebarExpanded(true)}>
+      {item.id === 'mods' ? <ModWorkspaceLinks onNavigate={chooseDestination}/> : <ProgressBoards sidebar onNavigate={chooseDestination}/>}
+    </SidebarGroup>
+  }
   const openSearch = (invoker?: HTMLElement) => {
     // Navigation has no draft to preserve when the search shortcut replaces its menu
     setMobileNavigationOpen(false)
@@ -243,8 +272,8 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
     <aside aria-label="CryKit sidebar" className="rail" ref={railRef} onFocusCapture={event => positionSidebarLabels(event.currentTarget)} onPointerOver={event => positionSidebarLabels(event.currentTarget)} onScrollCapture={event => positionSidebarLabels(event.currentTarget)}>
       <SidebarNavigation>
         <p className="nav-section__label">Toolkit</p>
-        <ul aria-label="Toolkit" className="nav-list">{MAIN_DESTINATIONS.map((item) => <li key={item.id}>{destinationButton(item)}{item.id === 'mods' && <ModWorkspaceLinks/>}</li>)}</ul>
-        <div aria-label="Tracking" className="nav-tracking" role="group"><p className="nav-section__label">Tracking</p><ul className="nav-list">{TRACKING_DESTINATIONS.map((item) => <li key={item.id}>{destinationButton(item)}{item.id === 'progress' && <ProgressBoards sidebar/>}</li>)}</ul></div>
+        <ul aria-label="Toolkit" className="nav-list">{MAIN_DESTINATIONS.map(sidebarItem)}</ul>
+        <div aria-label="Tracking" className="nav-tracking" role="group"><p className="nav-section__label">Tracking</p><ul className="nav-list">{TRACKING_DESTINATIONS.map(sidebarItem)}</ul></div>
       </SidebarNavigation>
       <div className="rail__footer">
         {loaded && <button className="nav-link rail__search" onClick={event => openSearch(event.currentTarget)} type="button"><Icon name="search"/><span>Search</span><kbd aria-hidden="true">⌘/Ctrl K</kbd></button>}

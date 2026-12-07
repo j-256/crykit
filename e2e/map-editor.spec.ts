@@ -41,6 +41,7 @@ test('opens Map Editor directly from Mods menus and preserves view history and p
   await skipInitialModSetup(page)
   const menu = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true })
   await menu.getByRole('button', { name: 'Mods', exact: true }).click()
+  if (!isMobile) await menu.getByRole('link', { name: 'Mod Library', exact: true }).click()
   const workspace = page.getByRole('tablist', { name: 'Mods workspace', exact: true })
   const workspaceNames = ['Mod Library', 'Map Editor', 'JSON Editor', 'Enum Dictionary']
   await expect(workspace.getByRole('tab')).toHaveText(workspaceNames)
@@ -70,8 +71,8 @@ test('opens Map Editor directly from Mods menus and preserves view history and p
   await expectWorkspace()
   await expect(mapTab).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('heading', { name: 'Create or Open a Map Mod', exact: true })).toBeVisible()
-  await expect(menu.getByRole('button', { name: 'Mods', exact: true })).toHaveAttribute('aria-current', 'page')
-  if (!isMobile) await expect(mapLink).toHaveAttribute('aria-current', 'page')
+  if (isMobile) await expect(menu.getByRole('button', { name: 'Mods', exact: true })).toHaveAttribute('aria-current', 'page')
+  else await expect(mapLink).toHaveAttribute('aria-current', 'page')
   await page.getByLabel('Open mod JSON file', { exact: true }).setInputFiles({ name: FILENAME, mimeType: 'application/json', buffer: Buffer.from(SOURCE) })
   await expectMap(page)
   await page.locator('.map-editor-placement-list button').filter({ hasText: 'Treasure #1' }).click()
