@@ -230,6 +230,7 @@ export default function App() {
   const resolveEntityName = useMemo(() => createEntityRouteNameResolver([...BUNDLED_CATALOGS, ...(loadedData?.catalogs ?? []), ...routeCatalogs]), [loadedData?.catalogs, routeCatalogs])
   const navigation = useNavigationController({
     resolveEntityName,
+    resolvePersonalName: id => loadedData?.localData.personalDefinitions[id]?.name,
     shouldBlock: (from, to) => {
       if (!formDirtyRef.current) return false
       if (changesModDraftContext(from, to)) return true

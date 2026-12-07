@@ -4,11 +4,22 @@ import { equipmentFacts, isWeapon } from '../domain/mechanics-facts'
 import type { NativeFieldFact } from '../catalog/native-field-facts'
 import type { CatalogEntity, PersonalDefinition } from '../domain/types'
 import { DefinitionFactsPanel, DefinitionPlanningPanel } from './DefinitionDetailSections'
+import { abilityFactHelp, abilityFactValue } from './AbilityFactHelp'
+import { ABILITY_COSTS } from '../domain/ability-estimates'
 import { Icon } from './icons'
 
 const TECHNICAL_FIELDS = new Set(['Stat modifiers', 'Ability modifiers', 'Ability costs', 'Automatic equipment price disabled', 'Automatic equipment stats disabled', 'Automatic stat generation disabled', 'Prevent Auto Equip', 'Game platform', 'Game version', 'Mode data', 'Native category code', 'Hands', 'Max Capacity'])
 const TECHNICAL_FIELD_PATTERN = /^(?:Crystal Edit |Is |Uses player-style|Hide |Invert |Raw )|(?: inputs?| ID| IDs)$/
 const PLAYER_BOOLEAN_FIELDS = new Set(['Is Two Handed', 'Is One Only', 'Is Starting Job', 'Is Unselectable Job', 'Is Unselectable Sub Job', 'Is Not Crystal Job', 'Is Learnable', 'Is Innate', 'Is Sellable', 'Is Consumable'])
+
+const COST_ALIASES = new Set(['Cost', 'Learning cost', ...ABILITY_COSTS.map(cost => `${cost} cost`)])
+const ABILITY_GROUPS = ['Ability costs', 'Ability scaling inputs', 'Targeting and requirements', 'Ability modifiers', 'Game flags and metadata']
+const TARGET_FIELDS = new Set(['Target', 'Scope', 'Scope Locked', 'Element', 'Attribute', 'Enabled Weapon Types', 'Enabled Unarmed'])
+
+function abilityGroup(field: string) {
+  if (ABILITY_GROUPS.includes(field)) return field
+  return TARGET_FIELDS.has(field) ? 'Targeting and requirements' : 'Game flags and metadata'
+}
 
 export function isTechnicalReferenceFact(field: string): boolean {
   // Familiar restrictions stay beside gameplay facts; engine flags and codes stay inspectable
@@ -23,14 +34,21 @@ export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedN
     || (field === 'Is Two Handed' && equipmentType && !isWeapon(equipmentType) && value.state === 'known' && value.value === false)
   const decoded = ability?.rows.map(([field, value]) => [field, { state: 'known', value }] as const) ?? []
   const gameplay = [...decoded, ...facts.filter(fact => !technicalField(fact))]
-  const technical = facts.filter(technicalField)
+  const costs = definition.fields['Ability costs']
+  const groupedCosts = ability?.costLine && costs?.state === 'known'
+  // Only corroborated ability definitions can replace their generated cost aliases with the native group
+  const technical = facts.filter(fact => technicalField(fact) && !(groupedCosts && fact[1].state === 'known' && COST_ALIASES.has(fact[0])))
+  const groups = ability ? ABILITY_GROUPS.map(label => ({ label, members: technical.filter(([field]) => abilityGroup(field) === label) })).filter(group => group.members.length) : [{ label: '', members: technical }]
   return <div className="stack definition-detail-sections">
-    {gameplay.length > 0 && <DefinitionFactsPanel {...props} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
+    {gameplay.length > 0 && <DefinitionFactsPanel {...props} fieldHelp={ability ? abilityFactHelp : undefined} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
     {/* Selection costs and restrictions are gameplay information even when their values are unknown */}
     <DefinitionPlanningPanel requirementsInSummary={requirementsInSummary} definition={definition} verifiedNativeFacts={planningFacts}/>
     {technical.length > 0 && <details className="reference-technical">
       <summary><Icon name="chevron-down"/>Technical details</summary>
-      <DefinitionFactsPanel {...props} embedded facts={technical} label="Technical facts" verifiedNativeFacts={verifiedNativeFacts}/>
+      <section aria-label="Technical facts">{groups.map(({ label: group, members }) => <div key={group}>
+        {group && members[0]?.[0] !== group && <h4>{group}</h4>}
+        <DefinitionFactsPanel {...props} embedded facts={members} fieldHelp={ability ? abilityFactHelp : undefined} formatKnownValue={ability ? abilityFactValue : undefined} label={group || 'Source fields'} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>
+      </div>)}</section>
     </details>}
   </div>
 }

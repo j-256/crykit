@@ -117,12 +117,6 @@ input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var
 .admin-byte-input input { flex: 1; min-width: 0; }
 .admin-byte-input select { min-width: 5rem; }
 .admin-field-error { color: #ffd1c8; }
-.admin-help { display: inline; }
-.admin-help-trigger { display: inline-flex; align-items: center; min-height: 32px; padding: 3px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; text-align: inherit; cursor: help; }
-.admin-help-trigger-text { border-bottom: 1px dotted currentColor; }
-.admin-help-trigger:hover:not(:disabled) { background: transparent; }
-.admin-help-trigger:active:not(:disabled) { transform: none; }
-.admin-help-popup { position: fixed; z-index: 40; width: min(320px, calc(100vw - 32px)); padding: 12px 14px; border: 1px solid var(--cyan-300); border-radius: var(--radius); background: var(--ink-900); color: var(--text); box-shadow: 0 12px 32px #000a; font-size: .82rem; font-weight: 400; line-height: 1.45; }
 .admin-access-panel { container-type: inline-size; }
 .admin-access-form { display: grid; grid-template-columns: minmax(0, 24rem) max-content; align-items: end; gap: 10px; max-width: 52rem; margin: 18px 0; }
 .admin-access-form--cancel { grid-template-columns: minmax(0, 1fr) minmax(7rem, 9rem) max-content; }
@@ -133,7 +127,7 @@ input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var
 }
 .admin-status { display: inline-flex; align-items: center; min-height: 23px; padding: 2px 7px; border: 1px solid var(--line-strong); border-radius: var(--radius); color: var(--text-dim); background: var(--ink-800); font-size: .7rem; font-weight: 700; line-height: 1.2; }
 .admin-status--help { justify-self: start; padding: 0; }
-.admin-status--help .admin-help-trigger { padding: 2px 7px; }
+.admin-status--help .field-help-trigger { padding: 2px 7px; }
 .admin-status--good { border-color: var(--moss); color: #d8e9c3; }
 .admin-status--warning { border-color: var(--amber); color: #f5d5a0; }
 .admin-status--danger { border-color: var(--danger-border); color: #ffd1c8; background: var(--danger-surface); }

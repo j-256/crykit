@@ -153,7 +153,7 @@ it('reviews a single service control without changing it or discarding a capacit
   const quota = host.querySelector<HTMLInputElement>('.admin-byte-input input')!
   expect(quota.labels?.[0]?.textContent).toBe('Maximum account quota')
   expect(host.querySelector<HTMLSelectElement>('.admin-byte-input select')?.getAttribute('aria-label')).toBe('Maximum account quota unit')
-  expect(host.querySelector('.admin-byte-control .admin-help-trigger')?.textContent).toBe('Maximum account quota')
+  expect(host.querySelector('.admin-byte-control .field-help-trigger')?.textContent).toBe('Maximum account quota')
   await act(async () => type(quota, '0.000002.'))
   expect(quota.value).toBe('0.000002.')
   await act(async () => click('Pause login and sync'))
@@ -264,11 +264,11 @@ it('shows current detail failure and ignores a rejected stale detail request', a
   expect(host.querySelector('[aria-label="Account detail"]')?.textContent).toContain(
     'second@example.org',
   )
-  const reservedLabel = Array.from(host.querySelectorAll('.admin-detail .admin-help-trigger')).find(
+  const reservedLabel = Array.from(host.querySelectorAll('.admin-detail .field-help-trigger')).find(
     (item) => item.textContent === 'Reserved metadata',
   )
   expect(reservedLabel).toBeDefined()
-  await act(async () => reservedLabel!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+  await act(async () => reservedLabel!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })))
   expect(host.querySelector('[role="tooltip"]')?.textContent).toContain('already counts toward capacity')
   const quota = host.querySelector('.admin-detail .admin-capacity')!
   expect(quota.textContent?.match(/Account quota/g)).toHaveLength(1)

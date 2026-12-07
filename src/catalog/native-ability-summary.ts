@@ -1,7 +1,8 @@
 import { bundledCatalogForSnapshot } from './bundled'
 import { nativeDescription } from './native-description'
 import { NATIVE_GAME_DATA } from './native-game'
-import { nativeIdentity, nativeRecord, nativeSourceRecord } from '../domain/native-game'
+import { nativeIdentity, nativeRecord, nativeSourceRecord, type NativeIdentity } from '../domain/native-game'
+import { sameValue } from '../domain/definition-values'
 import type { CombatValue } from '../domain/combat-expression'
 import { calculateCombat } from '../domain/combat-calculations'
 import { ABILITY_COSTS } from '../domain/ability-estimates'
@@ -9,14 +10,33 @@ import { skillWeaponLabel, skillWeaponRule } from '../domain/skill-weapons'
 import type { CatalogEntity, CatalogSnapshot } from '../domain/types'
 import { sameCatalogLegacy } from '../interchange/native'
 
+const SCALING_EXAMPLE_POINTS = 10
+const PERCENT = 100
+
 const TARGETS: Readonly<Record<string, string>> = { Enemy: 'Enemy', Ally: 'Ally', SelfOnly: 'Self', OtherOnly: 'Another combatant', DeadAlly: 'Fallen ally', DeadOrAlive: 'Living or fallen target', DeadSelfOnly: 'Self while fallen' }
-const STATS = { StrRate: 'Strength', VitRate: 'Vitality', DexRate: 'Dexterity', AgiRate: 'Agility', MndRate: 'Mind', SpiRate: 'Spirit', SpdRate: 'Speed', LckRate: 'Luck' }
+export const ABILITY_STAT_RATES = { StrRate: 'Strength', VitRate: 'Vitality', DexRate: 'Dexterity', AgiRate: 'Agility', MndRate: 'Mind', SpiRate: 'Spirit', SpdRate: 'Speed', LckRate: 'Luck' }
+
+function monsterUsers(catalog: CatalogSnapshot, snapshot: CatalogSnapshot, identity: NativeIdentity) {
+  const monsters = new Map<number, CatalogEntity>()
+  // A mode-specific monster replaces its base action list, even when it drops the ability
+  for (const monster of Object.values(snapshot.entities)) {
+    const origin = nativeIdentity(monster)
+    if (origin?.database !== 'monster' || origin.mode !== 'base' && origin.mode !== identity.mode) continue
+    if (origin.mode === identity.mode || !monsters.has(origin.databaseId)) monsters.set(origin.databaseId, monster)
+  }
+  return [...monsters.values()].filter(monster => {
+    const actions = nativeSourceRecord(monster)?.Actions
+    return Array.isArray(actions) && actions.some(action => nativeRecord(action) && action.AbilityID === identity.databaseId)
+      && sameValue(monster, catalog.entities[monster.id])
+  }).sort((left, right) => left.name.localeCompare(right.name))
+}
 
 export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEntity) {
+  const identity = nativeIdentity(entity)
   const record = nativeSourceRecord(entity)
   const snapshot = bundledCatalogForSnapshot(catalog)
   // The description decoder verifies the complete definition and native record before we interpret flags
-  if (nativeIdentity(entity)?.database !== 'ability' || !record || !snapshot || !sameCatalogLegacy(catalog, snapshot) || !nativeDescription(entity)) return undefined
+  if (identity?.database !== 'ability' || !record || !snapshot || !sameCatalogLegacy(catalog, snapshot) || !nativeDescription(entity)) return undefined
   const rows: [string, string][] = []
   const technical = new Set(['Category', 'Scope Locked', 'PDef As PAtk'])
   if (entity.fields.Type?.state === 'known' && entity.fields.Type.value === 'Ability') technical.add('Type')
@@ -38,7 +58,7 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
   // An unset base element can still be affected by battle rules and equipment
   if (record.Element === null || element) technical.add('Element')
   if (typeof record.BattleDisabled === 'boolean' && typeof record.FieldEnabled === 'boolean') {
-    rows.push(['Where to use', record.BattleDisabled ? (record.FieldEnabled ? 'Outside battle' : 'Unavailable') : record.FieldEnabled ? 'In and out of battle' : 'In battle'])
+    if (record.BattleDisabled || record.FieldEnabled) rows.push(['Where to use', record.BattleDisabled ? (record.FieldEnabled ? 'Outside battle' : 'Unavailable') : 'In and out of battle'])
     technical.add('Battle Disabled')
     technical.add('Field Enabled')
   }
@@ -50,11 +70,19 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
   }
   // Null scaling terms inherit their base terms in the power formula
   const scalingAttack = record.ScalingPAtkRate ?? record.BasePAtkRate
-  const stats = Object.entries(STATS).filter(([rate]) => typeof record[rate] === 'number' && record[rate] !== 0).map(([, stat]) => stat)
+  const rates = Object.entries(ABILITY_STAT_RATES).filter(([rate]) => typeof record[rate] === 'number' && record[rate] !== 0)
+  const stats = rates.map(([, stat]) => stat)
   const scales = Boolean((record.ScalingPower ?? record.BasePower) || scalingAttack)
-  const inputs = scales ? stats : []
+  const inputs = scales ? [...stats] : []
   if (record.BasePAtkRate || stats.length && scalingAttack) inputs.unshift(record.PDefAsPAtk ? 'Defense' : 'Attack')
-  if (inputs.length) rows.push(['Scales with', inputs.join(', ')])
+  const scalingPower = record.ScalingPower ?? record.BasePower
+  const singleRate = rates.length === 1 ? rates[0] : undefined
+  if (record.HideDamageFromDescription === false && typeof record.BasePower === 'number' && record.BasePower > 0) rows.push(['Base power', String(record.BasePower)])
+  // With one full-weight stat and no attack term, ten points add exactly one tenth of scaling power
+  const extraPower = typeof scalingPower === 'number' ? SCALING_EXAMPLE_POINTS * scalingPower / PERCENT : 0
+  if (record.HideDamageFromDescription === false && singleRate && record[singleRate[0]] === PERCENT && record.BasePAtkRate === 0 && scalingAttack === 0 && extraPower > 0 && Number.isInteger(extraPower)) {
+    rows.push(['Stat scaling', `Every ${SCALING_EXAMPLE_POINTS} ${singleRate[1]} adds ${extraPower} power.`])
+  } else if (inputs.length) rows.push(['Scales with', inputs.join(', ')])
   // Replace only the matching generated cost line. Exceptional signed costs keep their original facts
   let costLine: string | undefined
   if (ABILITY_COSTS.every(cost => typeof record[`${cost}Cost`] === 'number' && Number(record[`${cost}Cost`]) >= 0)) {
@@ -64,12 +92,13 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
     const resources = positive.filter(cost => cost !== 'CT' && cost !== 'CD')
     if (resources.length) rows.push(['Cost', resources.map(amount).join(', ')])
     if (positive.includes('CT')) rows.push(['Charge time', amount('CT')])
-    if (positive.includes('CD')) rows.push(['Cooldown', String(record.CDCost)])
+    if (positive.includes('CD')) rows.push(['Cooldown', `${record.CDCost} ${record.CDCost === 1 ? 'turn' : 'turns'}`])
     technical.add('Cost')
     for (const cost of ABILITY_COSTS) technical.add(`${cost} cost`)
   }
   if (record.JP === 0) technical.add('Learning cost')
   const effects: string[] = []
+  let scopeLine: string | undefined
   if (record.HideModsFromDescription === false && Array.isArray(record.AbilityMods)) {
     for (const mod of record.AbilityMods.filter(nativeRecord)) {
       const tag = name('SangAbilityModTag', mod.Tag)
@@ -77,10 +106,15 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
       if (!resource || !['HP', 'MP', 'AP'].includes(resource) || typeof mod.Value2 !== 'number' || mod.Value2 >= 0) continue
       // damageReturn uses damage before the target's remaining resource cap only for the overflow tag
       if ((tag === 'DamageReturnRateOverflow_100' || tag === 'DamageReturnRateNoOverflow_100') && !calculateCombat('heals', [record as CombatValue])) {
+        if (resource === 'HP' && attribute === 'HP' && scope === 'Single' && !record.HideScopeFromDescription && !record.HideDamageFromDescription && mod.Value2 === -100 && tag === 'DamageReturnRateOverflow_100') {
+          effects.push("Damages one target and heals the user for the full damage dealt, even if it exceeds the target's remaining HP.")
+          scopeLine = 'Single target ability.'
+          continue
+        }
         const basis = tag === 'DamageReturnRateOverflow_100' ? 'damage dealt, including excess damage' : 'damage actually taken by the target'
         effects.push(`Recover ${resource} equal to ${Math.abs(mod.Value2)}% of the ${basis}.`)
       }
     }
   }
-  return { rows, effects, costLine, technical }
+  return { rows: rows.filter(([label]) => !scopeLine || label !== 'Affected resource'), effects, costLine, scopeLine, technical, monsters: monsterUsers(catalog, snapshot, identity) }
 }

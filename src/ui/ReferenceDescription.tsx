@@ -16,7 +16,7 @@ export function descriptionTextMatches(left: string | undefined, right: string |
   return Boolean(left?.trim() && right?.trim() && left.replace(/\s+/g, ' ').trim() === right.replace(/\s+/g, ' ').trim())
 }
 
-export function ReferenceDescription({ entity, catalog, compact = false, omitCostLine, fallback = 'No description supplied.', hideGeneratedSummary = false }: { entity: CatalogEntity; catalog?: CatalogSnapshot; compact?: boolean; omitCostLine?: string; fallback?: string; hideGeneratedSummary?: boolean }) {
+export function ReferenceDescription({ entity, catalog, compact = false, omitGeneratedLines, fallback = 'No description supplied.', hideGeneratedSummary = false }: { entity: CatalogEntity; catalog?: CatalogSnapshot; compact?: boolean; omitGeneratedLines?: readonly (string | undefined)[]; fallback?: string; hideGeneratedSummary?: boolean }) {
   const record = nativeSourceRecord(entity)
   const native = nativeDescription(entity)
   const guidanceCatalog = catalog ?? CURRENT_CATALOG
@@ -31,7 +31,7 @@ export function ReferenceDescription({ entity, catalog, compact = false, omitCos
     if (matchesField && catalog && !bundledModIdentity(entity) && corroboratedFact({ catalog, entity }, 'Description', field)) return []
     return externalSources(matchesField && field.sources?.length ? field.sources : entity.sources)
   }
-  const displayed = omitCostLine && native?.lines.length ? native.lines.filter(line => line !== omitCostLine).join('\n') : description
+  const displayed = omitGeneratedLines && native?.lines.length ? native.lines.filter(line => !omitGeneratedLines.includes(line) || line === record?.Description || line === record?.Flavor).join('\n') : description
   const sources = sourcesFor(description ?? '')
   const text = <p style={{ whiteSpace: 'pre-line' }}><MoneyText>{displayed ?? fallback}</MoneyText></p>
   return <div className="reference-description">
