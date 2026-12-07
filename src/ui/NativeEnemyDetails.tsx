@@ -1,3 +1,4 @@
+import { statColorStyle } from './stat-colors'
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { previewEnemyDifficulty, referenceEnemyDifficulties, referenceEnemyGameMode, referenceEnemyModes, type EnemyDifficultyPreview } from '../domain/enemy-difficulty'
 import { nativeDefinitionLabel, nativeIdentity, nativeRecord, nativeRelationships, nativeSourceRecord, type NativeRelationship } from '../domain/native-game'
@@ -42,7 +43,7 @@ export function isNativeEnemy(entity: CatalogEntity): boolean {
 function EnemyMetric({ entity, field, label, className = '', preview }: { entity: CatalogEntity; field: string; label: string; className?: string; preview?: Knowledge<JsonValue> }) {
   const value = preview ?? entity.fields[field] ?? UNKNOWN
   const numeric = value.state === 'known' && typeof value.value === 'number'
-  return <div className={`enemy-metric ${className}`} data-numeric={numeric || undefined}><dt>{label}</dt><dd><KnowledgeValue compact field={field} value={value}/></dd></div>
+  return <div className={`enemy-metric ${className}`} data-numeric={numeric || undefined}><dt style={statColorStyle(label)}>{label}</dt><dd style={statColorStyle(label)}><KnowledgeValue compact field={field} value={value}/></dd></div>
 }
 
 export function NativeEnemyHero({ catalog, entity, name, description, meta, preview, settingsControl }: { catalog: CatalogSnapshot; entity: CatalogEntity; name: ReactNode; description?: ReactNode; meta?: ReactNode; preview?: EnemyDifficultyPreview; settingsControl?: ReactNode }) {
@@ -65,7 +66,7 @@ function StatGrid({ entity, field, labels, preview }: { entity: CatalogEntity; f
   if (value.state !== 'known' || !nativeRecord(value.value)) return <KnowledgeValue field={field} value={value}/>
   const values = value.value
   const keys = [...Object.keys(labels).filter(key => Object.hasOwn(values, key)), ...Object.keys(values).filter(key => !Object.hasOwn(labels, key))]
-  return <dl className="enemy-stat-grid">{keys.map(key => { const number = values[key]!; return <div key={key}><dt>{labels[key] ?? key}</dt><dd><KnowledgeValue value={{ state: 'known', value: number }}/></dd></div> })}</dl>
+  return <dl className="enemy-stat-grid">{keys.map(key => { const number = values[key]!; return <div key={key}><dt style={statColorStyle(labels[key] ?? key)}>{labels[key] ?? key}</dt><dd><KnowledgeValue value={{ state: 'known', value: number }}/></dd></div> })}</dl>
 }
 
 export function NativeEnemyStats({ entity, preview }: { entity: CatalogEntity; preview?: EnemyDifficultyPreview }) {

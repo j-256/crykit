@@ -21,9 +21,6 @@
 .combat-preview .combat-cost-grid dd { text-align: left; }
 .combat-preview .combat-cost-grid .combat-value { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
 .combat-preview .combat-cost-grid [data-state="zero"] .combat-value { color: var(--text-faint); font-size: 1rem; font-weight: 400; }
-.combat-preview .combat-cost-grid [data-state="active"][data-resource="HP"] .combat-value { color: #f4a293; }
-.combat-preview .combat-cost-grid [data-state="active"][data-resource="MP"] .combat-value { color: var(--cyan-300); }
-.combat-preview .combat-cost-grid [data-state="active"][data-resource="AP"] .combat-value { color: var(--amber); }
 .combat-base-costs > p { margin-bottom: 10px; }
 .combat-outcome { display: grid; gap: 14px; }
 .combat-outcome-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 20px; }
@@ -112,3 +109,5 @@
   .combat-impact__flow { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; }
   .combat-impact__delta { grid-column: 3; justify-self: start; }
 }
+
+.combat-preview .combat-cost-grid [data-state="active"] .combat-value { color: inherit; }

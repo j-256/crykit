@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from './icons'
 import './field-help.css'
 
@@ -8,7 +8,7 @@ const POPUP_OFFSET = 8
 const HOVER_CLOSE_DELAY = 180
 const FIELD_HELP_OPENED = 'crykit:field-help-opened'
 
-export function FieldHelp({ label, text, iconOnly = false }: { label: string; text: string; iconOnly?: boolean }) {
+export function FieldHelp({ label, text, iconOnly = false }: { label: string; text: ReactNode; iconOnly?: boolean }) {
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState({ left: 0, top: 0 })
   const trigger = useRef<HTMLButtonElement>(null)

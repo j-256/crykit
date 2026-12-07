@@ -80,9 +80,22 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
   if (record.HideDamageFromDescription === false && typeof record.BasePower === 'number' && record.BasePower > 0) rows.push(['Base power', String(record.BasePower)])
   // With one full-weight stat and no attack term, ten points add exactly one tenth of scaling power
   const extraPower = typeof scalingPower === 'number' ? SCALING_EXAMPLE_POINTS * scalingPower / PERCENT : 0
-  if (record.HideDamageFromDescription === false && singleRate && record[singleRate[0]] === PERCENT && record.BasePAtkRate === 0 && scalingAttack === 0 && extraPower > 0 && Number.isInteger(extraPower)) {
-    rows.push(['Stat scaling', `Every ${SCALING_EXAMPLE_POINTS} ${singleRate[1]} adds ${extraPower} power.`])
-  } else if (inputs.length) rows.push(['Scales with', inputs.join(', ')])
+  let scalingHelp: string | undefined
+  if (inputs.length) {
+    rows.push(['Scales with', inputs.join(', ')])
+    if (record.HideDamageFromDescription === false && singleRate && record[singleRate[0]] === PERCENT && record.BasePAtkRate === 0 && scalingAttack === 0 && extraPower > 0 && Number.isInteger(extraPower)) {
+      scalingHelp = `Every ${SCALING_EXAMPLE_POINTS} ${singleRate[1]} adds ${extraPower} power before battle modifiers. Fractional power rounds toward zero.`
+    } else if (record.HideDamageFromDescription === false) {
+      const attack = record.PDefAsPAtk ? 'Defense' : 'Attack'
+      const terms: string[] = []
+      if (record.BasePAtkRate) terms.push(`Base power includes ${record.BasePAtkRate}% of ${attack}.`)
+      if (scales && rates.length) {
+        terms.push(`Scaling uses ${rates.map(([rate, stat]) => `${record[rate]}% of ${stat}`).join(', ')}.`)
+        if (typeof scalingPower === 'number') terms.push(`Multiply each weighted stat by ${scalingAttack ? `(${scalingPower} + ${scalingAttack}% of ${attack})` : scalingPower}, then divide by 100. Fractions round toward zero at each step.`)
+      }
+      scalingHelp = terms.join(' ')
+    }
+  }
   // Replace only the matching generated cost line. Exceptional signed costs keep their original facts
   let costLine: string | undefined
   if (ABILITY_COSTS.every(cost => typeof record[`${cost}Cost`] === 'number' && Number(record[`${cost}Cost`]) >= 0)) {
@@ -116,5 +129,5 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
       }
     }
   }
-  return { rows: rows.filter(([label]) => !scopeLine || label !== 'Affected resource'), effects, costLine, scopeLine, technical, monsters: monsterUsers(catalog, snapshot, identity) }
+  return { rows: rows.filter(([label]) => !scopeLine || label !== 'Affected resource'), effects, costLine, scopeLine, scalingHelp, technical, monsters: monsterUsers(catalog, snapshot, identity) }
 }

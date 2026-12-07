@@ -1,3 +1,4 @@
+import { statColorStyle } from './stat-colors'
 import { useId, type ReactNode } from 'react'
 import { entityDefinitionKey, requirePlaythrough } from '../domain/core'
 import { snapshotSlots, type SnapshotSlot } from '../domain/character-snapshots'
@@ -57,7 +58,7 @@ function StatValue({ label, stat }: { readonly label: string; readonly stat?: Ob
   const value = stat?.value ?? UNKNOWN
   const display = knowledgeLabel(value)
   const unit = value.state === 'known' && stat?.unit && stat.unit !== 'displayed' ? ` ${stat.unit}` : ''
-  return <div className={`roster-stat roster-stat--${vitalKind(label)?.toLowerCase() ?? 'other'}`} title={`${label}: ${display}${unit}`}><dt><Icon name={STAT_ICONS[label] ?? 'spark'}/>{label}</dt><dd><RecordedNumber unit={stat?.unit} value={value}/></dd></div>
+  return <div className={`roster-stat roster-stat--${vitalKind(label)?.toLowerCase() ?? 'other'}`} title={`${label}: ${display}${unit}`}><dt style={statColorStyle(label)}><Icon name={STAT_ICONS[label] ?? 'spark'}/>{label}</dt><dd><RecordedNumber unit={stat?.unit} value={value}/></dd></div>
 }
 
 function learnedSummary(nodes: readonly LearnedNode[]): string {

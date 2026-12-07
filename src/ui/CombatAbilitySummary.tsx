@@ -1,3 +1,4 @@
+import { StatText } from './StatText'
 import { useMemo } from 'react'
 import { NATIVE_GAME_DATA } from '../catalog/native-game'
 import { nativeDescription } from '../catalog/native-description'
@@ -78,8 +79,8 @@ export function CombatAbilitySummary({ abilityRef, localData, catalogs, gameSetu
       <div className="combat-ability-summary__identity">{definition ? <Sources anchor={<h4>{name}</h4>} label={`Ability sources for ${name}`}><SourceReferences includeGameExports sources={definition.sources}/></Sources> : <h4>{name}</h4>}<dl className="combat-ability-summary__facts">{facts.map(fact => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl></div>
     </div>
     {record ? <div className="combat-ability-summary__behavior">
-      {basePower !== undefined && basePower !== 0 && <p><strong>Base power: {basePower.toLocaleString()}{attribute && ['HP', 'MP', 'AP'].includes(attribute) ? ` ${attribute}` : ''}</strong><span>Before scaling and battle modifiers.</span></p>}
-      {effects.length > 0 && <div><span className="combat-ability-summary__label">Base effects</span><ul>{effects.map(line => <li key={line}>{line}</li>)}</ul></div>}
+      {basePower !== undefined && basePower !== 0 && <p><strong>Base power: {basePower.toLocaleString()}{attribute && ['HP', 'MP', 'AP'].includes(attribute) ? <> <StatText>{attribute}</StatText></> : ''}</strong><span>Before scaling and battle modifiers.</span></p>}
+      {effects.length > 0 && <div><span className="combat-ability-summary__label">Base effects</span><ul>{effects.map(line => <li key={line}><StatText>{line}</StatText></li>)}</ul></div>}
       {!effects.length && additionalEffects && <p className="combat-ability-summary__unknown">This ability has additional effects. Check the battle results; no description is available.</p>}
       {unknownEffects && <p className="combat-ability-summary__unknown">This source does not describe the additional effects.</p>}
     </div> : <p className="combat-ability-summary__unknown">{issues.join(' ') || 'Ability details are unavailable.'}</p>}

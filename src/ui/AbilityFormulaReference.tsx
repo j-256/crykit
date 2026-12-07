@@ -1,3 +1,4 @@
+import { statColorStyle } from './stat-colors'
 import type { AbilityEstimate } from '../domain/ability-estimates'
 import type { MechanicsDefinition } from '../domain/mechanics-facts'
 import { nativeInteger } from '../domain/native-number'
@@ -50,7 +51,7 @@ export function AbilityFormulaReference({ ability, abilityName, definition, nume
           <dl>
             <div><dt>Base power</dt><dd>{sourceNumber(numericRecord?.BasePower)}</dd></div>
             <div><dt>Attack rate</dt><dd>{sourceNumber(numericRecord?.BasePAtkRate, '%')}</dd></div>
-            <div><dt>Attack stat</dt><dd>{attackStat}</dd></div>
+            <div><dt>Attack stat</dt><dd style={statColorStyle(attackStat)}>{attackStat}</dd></div>
           </dl>
         </section>
         <section aria-label="Scaling term inputs">
@@ -63,7 +64,7 @@ export function AbilityFormulaReference({ ability, abilityName, definition, nume
         <section aria-label="Attribute rate inputs">
           <h5>Attribute rates</h5>
           <dl className="ability-formula__attributes">
-            {Object.entries(ATTRIBUTE_RATES).map(([label, key]) => <div data-state={numericRecord?.[key] === 0 ? 'zero' : 'active'} key={key}><dt>{label}</dt><dd>{sourceNumber(numericRecord?.[key], '%')}</dd></div>)}
+            {Object.entries(ATTRIBUTE_RATES).map(([label, key]) => <div data-state={numericRecord?.[key] === 0 ? 'zero' : 'active'} key={key}><dt style={statColorStyle(label)}>{label}</dt><dd>{sourceNumber(numericRecord?.[key], '%')}</dd></div>)}
           </dl>
         </section>
       </div>

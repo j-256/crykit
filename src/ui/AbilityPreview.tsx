@@ -1,3 +1,4 @@
+import { StatText } from './StatText'
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 const PREVIEW_WIDTH = 380
@@ -109,7 +110,7 @@ export function AbilityPreview({ name, icon, cost, lines }: { readonly name: str
       const offset = event.key === 'ArrowDown' ? PREVIEW_SCROLL_STEP : event.key === 'ArrowUp' ? -PREVIEW_SCROLL_STEP : event.key === 'PageDown' ? popup.clientHeight : event.key === 'PageUp' ? -popup.clientHeight : undefined
       if (offset !== undefined) { popup.scrollBy({ top: offset }); event.preventDefault() }
       else if (event.key === 'Home' || event.key === 'End') { popup.scrollTop = event.key === 'Home' ? 0 : popup.scrollHeight; event.preventDefault() }
-    }} ref={trigger} type="button">{icon}<span>{name}</span><small id={costId}>{cost}</small></button>
-    <div className="ability-preview__popup" id={id} popover="manual" ref={preview} role="tooltip"><strong>{name}</strong>{lines.length ? lines.map(line => <p key={line}>{line}</p>) : <p>Description not recorded.</p>}</div>
+    }} ref={trigger} type="button">{icon}<span>{name}</span><small id={costId}><StatText cost>{cost}</StatText></small></button>
+    <div className="ability-preview__popup" id={id} popover="manual" ref={preview} role="tooltip"><strong>{name}</strong>{lines.length ? lines.map(line => <p key={line}><StatText>{line}</StatText></p>) : <p>Description not recorded.</p>}</div>
   </span>
 }

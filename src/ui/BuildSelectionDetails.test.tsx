@@ -131,15 +131,17 @@ describe('selection inspector facts', () => {
   it('shows native stats consistently in facts and comparisons', () => {
     const shoes = options.find(option => option.name === 'Acrobat Shoes')!
     const markup = renderToStaticMarkup(<BuildSelectionFacts option={shoes}/>)
-    expect(markup).toContain('Dexterity: +14')
-    expect(markup).not.toMatch(/Dexterity: \+16|Dexterity \+6/)
+    const facts = markup.replace(/<[^>]+>/g, '')
+    expect(facts).toContain('Dexterity: +14')
+    expect(markup).toContain('<span style="color:rgb(192, 128, 255)">Dexterity</span>')
+    expect(facts).not.toMatch(/Dexterity: \+16|Dexterity \+6/)
     expect(markup).not.toContain('Source stat values differ')
     const inspector = renderToStaticMarkup(<BuildSelectionDetails option={shoes}/>)
     expect(inspector).not.toContain('Sources for Acrobat Shoes')
     expect(inspector).not.toContain('equipment 320')
     const comparison = renderToStaticMarkup(<BuildSelectionDetails comparedWith={options.find(option => option.name === 'Beads of Defense')} option={shoes}/>)
-    expect(comparison).toContain('Dexterity: +14')
-    expect(comparison).not.toMatch(/Dexterity: \+16|Dexterity \+6/)
+    expect(comparison.replace(/<[^>]+>/g, '')).toContain('Dexterity: +14')
+    expect(comparison.replace(/<[^>]+>/g, '')).not.toMatch(/Dexterity: \+16|Dexterity \+6/)
   })
 
   it('shows each passive cost once in its own comparison column', () => {

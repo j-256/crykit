@@ -1,11 +1,11 @@
 import { ABILITY_STAT_RATES } from '../catalog/native-ability-summary'
+import { StatText } from './StatText'
 import { nativeRecord } from '../domain/native-game'
 import { FieldHelp } from './FieldHelp'
 import { KnowledgeValue } from './KnowledgeValue'
 
 const HELP: Readonly<Record<string, string>> = {
   'Base power': 'The starting power of the ability. Stats, defenses, and battle effects determine the final result.',
-  'Stat scaling': 'How much the listed stat adds to base power before battle modifiers. Fractional power is rounded toward zero.',
   'Scales with': 'These stats contribute to the ability\'s power before battle modifiers.',
   Cooldown: 'How many of the user\'s turns the ability takes to recharge after use. Battle effects can change the cooldown.',
   'Charge time': 'The delay between starting the ability and its effect. Higher charge time means a longer wait.',
@@ -20,8 +20,9 @@ const HELP: Readonly<Record<string, string>> = {
   Element: 'The base element recorded on the ability. Equipment and battle effects can change its effective element.',
 }
 
-export function abilityFactHelp(field: string) {
-  return HELP[field] && <FieldHelp iconOnly label={field} text={HELP[field]}/>
+export function abilityFactHelp(field: string, scalingHelp?: string) {
+  const text = field === 'Scales with' ? scalingHelp || HELP[field] : HELP[field]
+  return text && <FieldHelp iconOnly label={field} text={<StatText>{text}</StatText>}/>
 }
 
 const INPUT_NAMES: Readonly<Record<string, string>> = {
@@ -48,7 +49,7 @@ function AbilityScalingInputs({ inputs }: { inputs: Readonly<Record<string, unkn
     if (percent && typeof value === 'number') display = `${value}%`
     if (value === null && field === 'Scaling PAtk Rate') display = 'Uses base attack rate'
     if (value === null && field === 'Scaling Power') display = 'Uses base power'
-    return <div key={field}><dt>{label}{explanation && <FieldHelp iconOnly label={label} text={`${explanation} Game field: ${field.replaceAll(' ', '')}.`}/>}</dt><dd><KnowledgeValue value={{ state: 'known', value: display }}/></dd></div>
+    return <div key={field}><dt><span><StatText>{label}</StatText></span>{explanation && <FieldHelp iconOnly label={label} text={<><StatText>{explanation}</StatText> Game field: {field.replaceAll(' ', '')}.</>}/>}</dt><dd><KnowledgeValue value={{ state: 'known', value: display }}/></dd></div>
   })}</dl>
 }
 

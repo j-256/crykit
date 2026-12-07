@@ -1,3 +1,4 @@
+import { statColorStyle } from './stat-colors'
 import type { Ref } from 'react'
 import { publicKnowledge } from '../domain/public-source-context'
 import type { PublicEnrichedEntry, PublicEnrichment } from '../interchange/public-share-enrichment'
@@ -14,7 +15,7 @@ export function PublicSelectionEvidence({ entry }: { readonly entry?: PublicEnri
   return <div className="stack">
     {entry.artwork && entry.artworkSource && <PrivateArtwork {...entry.artworkSource} detailed fallback={null}/>}
     {entry.definition.rawDescription && <p>{entry.definition.rawDescription}</p>}
-    <dl className="definition-list">{decisionFacts(entry.definition).map(({ label, value }) => <div className="definition-row" key={label}><dt>{label}</dt><dd><KnowledgeValue value={value}/></dd></div>)}</dl>
+    <dl className="definition-list">{decisionFacts(entry.definition).map(({ label, value }) => <div className="definition-row" key={label}><dt style={statColorStyle(label)}>{label}</dt><dd><KnowledgeValue value={value}/></dd></div>)}</dl>
   </div>
 }
 

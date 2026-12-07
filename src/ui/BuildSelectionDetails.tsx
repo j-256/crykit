@@ -69,14 +69,14 @@ function ClassSummaryFact({ label, value, interactiveHelp }: ReturnType<typeof d
 
 function SelectionSummary({ option, showPpCost = false }: { option: DefinitionOption; showPpCost?: boolean }) {
   const passive = ['passive', 'innate'].includes(option.kind)
-  return <>{showPpCost && passive && <p>{ppCostLabel(option)}</p>}<ul className="build-selection-details__summary">{selectionSummaryLines(option).filter(line => !passive || !/^(cost|pp):/i.test(line)).map(line => <li key={line}><MoneyText>{line}</MoneyText></li>)}</ul></>
+  return <>{showPpCost && passive && <p>{ppCostLabel(option)}</p>}<ul className="build-selection-details__summary">{selectionSummaryLines(option).filter(line => !passive || !/^(cost|pp):/i.test(line)).map(line => <li key={line}><MoneyText stats>{line}</MoneyText></li>)}</ul></>
 }
 
 export function BuildSelectionFacts({ option, interactiveHelp = true, showClassPermissions = true }: { option: DefinitionOption; interactiveHelp?: boolean; showClassPermissions?: boolean }) {
   const facts = selectionFacts(option, showClassPermissions).filter(({ label }) => !/^cost$/i.test(label))
   if (option.kind === 'class' && facts.length) return <span className="build-selection-facts build-class-facts">{[...facts].sort((left, right) => Number(!/^command$/i.test(left.label)) - Number(!/^command$/i.test(right.label))).slice(0, 4).map(fact => <ClassSummaryFact interactiveHelp={interactiveHelp} key={fact.label} {...fact}/>)}</span>
   const lines = selectionSummaryLines(option).filter(line => !/^(cost|pp):/i.test(line))
-  return <span className="build-selection-facts"><MoneyText>{lines.length ? lines.slice(0, 4).join(' · ') : 'Stats and effects not recorded'}</MoneyText></span>
+  return <span className="build-selection-facts"><MoneyText stats>{lines.length ? lines.slice(0, 4).join(' · ') : 'Stats and effects not recorded'}</MoneyText></span>
 }
 
 export function BuildSelectionDetails({ option, comparedWith, alternatives = [], catalogs = [], localData, gameSetup, heading, showClassPermissions = true }: { option: DefinitionOption; comparedWith?: DefinitionOption; alternatives?: readonly DefinitionOption[]; catalogs?: readonly CatalogSnapshot[]; localData?: LocalData; gameSetup?: GameSetupRevision; heading?: ReactNode; showClassPermissions?: boolean }) {

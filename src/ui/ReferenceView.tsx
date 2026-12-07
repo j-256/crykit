@@ -1,3 +1,4 @@
+import { StatText } from './StatText'
 import { MissingSourceNotice } from './MissingSourceNotice'
 import { starterEntitySourceLabel } from '../catalog/provenance'
 import { nativeDescription, referenceDescription } from '../catalog/native-description'
@@ -144,7 +145,7 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
       {summary && artwork}
       <div className="reference-title">{!summary && artwork}<h2>{nativeDisplayName(item.entity)}</h2></div>
       <div className="reference-card__meta"><Badge>{summary?.type ?? definitionKindLabel(item.entity.kind)}</Badge><span className="reference-source-label">{nativeLabel ?? sourceLabel ?? modCatalogTitle(item.catalog)}</span>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{!nativeLabel && !sourceLabel && <Badge tone={knowledgeTone(item.catalog.applicability)}>{item.catalog.applicability.state === 'known' ? item.catalog.applicability.value : 'Applicability unknown'}</Badge>}{sourcesDiffer && <Badge tone="warning">Sources differ</Badge>}{sourcePanel}</div>
-      {ability?.effects.map(effect => <p className="reference-ability-effect" key={effect}>{effect}</p>)}
+      {ability?.effects.map(effect => <p className="reference-ability-effect" key={effect}><StatText>{effect}</StatText></p>)}
       <ReferenceDescription catalog={item.catalog} entity={item.entity} omitGeneratedLines={ability && [ability.costLine, ability.scopeLine]} hideGeneratedSummary/>
       {summary?.hasProficiency && <div className="equipment-proficiency">
         <p>Requires {summary.type.toLowerCase()} proficiency. <FieldHelp iconOnly label="equipment proficiency" text="Proficiency lets a character equip this type of gear. The class list shows which primary classes grant it."/></p>

@@ -1,3 +1,4 @@
+import { statColorStyle } from './stat-colors'
 import { BuildLibraryImport } from './BuildLibraryImport'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { passiveRoles } from '../domain/passive-roles'
@@ -195,7 +196,7 @@ export function BuildDefinitionField({ label, allowedKinds, value, open, query, 
       <details className="build-picker-filters">
         <summary>Search filters{activeFilterCount > 0 && <small>{activeFilterCount} active</small>}</summary>
         <div className="build-picker-filters__controls">
-          {equipmentSlot && <div className="build-picker-filters__selects"><label>Equipment category<select data-draft-exempt onChange={event => setCategory(event.target.value)} value={category}><option value="">All categories</option>{categories.map(key => <option key={key} value={key}>{referenceCategoryLabel(key)}</option>)}</select></label><label>Sort results<select data-draft-exempt onChange={event => setSort(event.target.value)} value={sort}><option value="name">Name</option>{PICKER_STAT_FIELDS.map(stat => <option key={stat} value={stat}>Highest listed {stat}</option>)}</select></label></div>}
+          {equipmentSlot && <div className="build-picker-filters__selects"><label>Equipment category<select data-draft-exempt onChange={event => setCategory(event.target.value)} value={category}><option value="">All categories</option>{categories.map(key => <option key={key} value={key}>{referenceCategoryLabel(key)}</option>)}</select></label><label>Sort results<select data-draft-exempt onChange={event => setSort(event.target.value)} value={sort}><option value="name">Name</option>{PICKER_STAT_FIELDS.map(stat => <option key={stat} style={statColorStyle(stat)} value={stat}>Highest listed {stat}</option>)}</select></label></div>}
           {equipmentPermissions && <label className="check-row"><input checked={compatibleOnly} data-draft-exempt onChange={event => setCompatibleOnly(event.target.checked)} type="checkbox"/>Hide known equipment conflicts</label>}
           {equipmentPermissions && <small className="field__hint">Keeps unknown compatibility visible. Uncheck to see conflicting choices.</small>}
           {passiveIndex !== undefined && <><label className="check-row"><input checked={withinPp} data-draft-exempt disabled={remainingPp === undefined} onChange={event => setWithinPp(event.target.checked)} type="checkbox"/>Within remaining PP{remainingPp !== undefined ? ` (${remainingPp} PP for this selection)` : ' (budget unresolved)'}</label><small className="field__hint">Includes the PP freed by this replacement. Hides passives with unknown costs.</small></>}

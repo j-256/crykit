@@ -58,11 +58,24 @@
 .ability-users li a { display: inline-flex; align-items: center; gap: .4rem; }
 .reference-detail .definition-row dd { text-align: start; }
 .reference-detail .definition-row:not(.definition-row--wide, .definition-row--conflicting, :has(.stat-ratings)) { grid-template-columns: minmax(0, min(43%, 8.5rem)) minmax(0, 1fr); align-items: baseline; gap: .75rem; }
-.reference-detail .structured-value__record:not(.structured-value__record--ratings) > div { grid-template-columns: minmax(0, min(66%, 9rem)) minmax(0, 1fr); align-items: baseline; gap: .75rem; }
+.reference-detail .structured-value__record:not(.structured-value__record--ratings) > div { grid-template-columns: minmax(0, min(66%, 10rem)) minmax(0, 1fr); align-items: baseline; gap: .75rem; }
 .reference-detail .definition-row :is(dt, dd) { overflow-wrap: anywhere; }
 .reference-technical section > div > h4 { color: var(--text-dim); font-size: .85rem; margin: 1rem 0 .25rem; }
 .reference-technical .definition-facts { margin-block: .4rem; }
 @media (max-width: 420px) {
   .reference-entry-header nav { flex-wrap: wrap; gap: 0 .4rem; }
   .reference-current-name { max-width: 100%; }
+}
+
+.reference-detail .definition-row dt { font-size: .875rem; line-height: 1.4; }
+.reference-detail dt:has(> .field-help) { display: flex; align-items: baseline; }
+.reference-detail dt > .field-help { flex: none; }
+.reference-detail .field-help-trigger--icon { vertical-align: baseline; }
+.reference-detail .field-help-trigger--icon svg { width: .75rem; height: .75rem; transform: translateY(-.22em); }
+.reference-detail .definition-row .field-help-trigger--icon { min-height: 24px; }
+@media (pointer: coarse) {
+  .reference-detail .definition-row .field-help-trigger--icon { min-height: 36px; }
+}
+@media (max-width: 420px) {
+  .reference-detail [aria-label="Ability details"] .definition-row:not(.definition-row--wide, .definition-row--conflicting) { grid-template-columns: minmax(0, min(63%, 9rem)) minmax(0, 1fr); }
 }

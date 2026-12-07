@@ -33,7 +33,7 @@ export function ReferenceDescription({ entity, catalog, compact = false, omitGen
   }
   const displayed = omitGeneratedLines && native?.lines.length ? native.lines.filter(line => !omitGeneratedLines.includes(line) || line === record?.Description || line === record?.Flavor).join('\n') : description
   const sources = sourcesFor(description ?? '')
-  const text = <p style={{ whiteSpace: 'pre-line' }}><MoneyText>{displayed ?? fallback}</MoneyText></p>
+  const text = <p style={{ whiteSpace: 'pre-line' }}><MoneyText stats={Boolean(native)}>{displayed ?? fallback}</MoneyText></p>
   return <div className="reference-description">
     {displayed !== '' && (description || supplemental.length === 0) && (!compact && description && !native?.lines.length && !mechanic && sources.length ? <Sources anchor={text} label="Sources for Description"><SourceReferences sources={sources}/></Sources> : text)}
     {(!compact || !native?.lines.length) && <ReferenceGuidance catalog={guidanceCatalog} compact={compact} entity={entity} kind="description"/>}
