@@ -2,7 +2,7 @@ import { clickBuildAction } from './planning-header-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { readLocalData, replacePlannerFixture, waitForPlannerReady } from './local-data-helpers'
 
-const ORIGINAL_TITLE = 'Rowan: sample Warrior'
+const ORIGINAL_TITLE = 'Rowan'
 
 async function archiveBuildFixture(page: Page): Promise<readonly string[]> {
   const localData = await readLocalData(page)
@@ -23,7 +23,7 @@ test('saved and cloned Builds have no classification badges', async ({ page }) =
   await page.getByRole('button', { name: 'Back to Build Library', exact: true }).click()
   await expect(page.getByRole('button', { name: `${ORIGINAL_TITLE} (copy)`, exact: true })).toBeVisible()
   await expect(page.locator('.build-card__header > .badge')).toHaveCount(0)
-  await expect(page.locator('.build-card .badge').filter({ hasText: /^sample$/ }).first()).toBeVisible()
+  await expect(page.locator('.build-card .badge').filter({ hasText: /^Sample$/ }).first()).toBeVisible()
 })
 
 test('archived Builds stay hidden without lifecycle classifications', async ({ page }) => {

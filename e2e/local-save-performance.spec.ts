@@ -63,7 +63,7 @@ async function idle(page: Page, kind: 'save' | 'editor', savedLabel?: string, ca
 async function openOperation(page: Page, operation: Operation, observePreparation: (phase: string) => Promise<void>) {
   if (operation === 'Build notes') {
     await page.evaluate(() => { location.hash = '#/builds/library' })
-    await page.getByRole('button', { name: 'Rowan: sample Warrior', exact: true }).click()
+    await page.getByRole('button', { name: 'Rowan', exact: true }).click()
     await page.getByRole('button', { name: 'Checks & Notes', exact: true }).click()
   } else if (operation === 'progress tile') {
     await page.evaluate(() => { location.hash = '#/progress/summons' })

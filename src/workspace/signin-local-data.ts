@@ -1,6 +1,6 @@
 import { BUNDLED_CATALOGS } from '../catalog/bundled'
 import { BUNDLED_MOD_LIBRARY } from '../catalog/mod-library-metadata'
-import { createSampleLocalData } from '../domain/sample-data'
+import { createSampleLocalData, LEGACY_STARTER_SETUP_LABEL } from '../domain/sample-data'
 import type { CatalogSnapshot, LocalData } from '../domain/types'
 import { captureWorkspaceDocuments, privateRecordKey, type WorkspaceDocument, type WorkspaceDocumentKind, type WorkspaceRetainedContent, type WorkspaceState } from './documents'
 
@@ -75,11 +75,16 @@ function comparable(document: WorkspaceDocument, ids: ReadonlyMap<string, string
 function starterDocuments(state: WorkspaceState): ReadonlySet<string> {
   const candidates = new Set<string>()
   // Use the retained exact pin: packaged names or source revisions can change between app versions
-  const pins = Object.values(state.planner.localData.gameSetups).flatMap(setup => Object.entries(setup.catalogLock))
+  const local = state.planner.localData
+  const setups = Object.values(local.gameSetups)
+  // The original setup revision is immutable and retains the label format used at creation
+  // Compare one matching template so renaming a Build to its other default still counts as an edit
+  const legacyLabels = setups.some(setup => setup.createdAt === local.createdAt && setup.revision === 1 && setup.label === LEGACY_STARTER_SETUP_LABEL)
+  const pins = setups.flatMap(setup => Object.entries(setup.catalogLock))
   for (const catalog of state.planner.catalogs.filter(value => pins.some(([id, revision]) => value.id === id && value.revisionId === revision))) {
     try {
       // Reference construction allocates temporary IDs only; normalized tokens never persist or become user identity
-      const localData = createSampleLocalData(catalog, STARTER_REFERENCE_TIMESTAMP), recordings = starterConstructorRecordings(localData), ids = localIdentities(localData, recordings)
+      const localData = createSampleLocalData(catalog, STARTER_REFERENCE_TIMESTAMP, legacyLabels ? 'legacy' : 'current'), recordings = starterConstructorRecordings(localData), ids = localIdentities(localData, recordings)
       if (!ids) continue
       const starter: WorkspaceState = { planner: { localData, lineage: { rootLocalDataId: localData.id }, catalogs: [], sources: [], evidence: [], history: [] }, editorDocuments: [], saveDocuments: [], assets: [], conflicts: [], retainedContent: [], blobs: [], libraryDefaults: { version: 1, layers: [] } }
       for (const document of documents(starter)) candidates.add(comparable(document, ids, recordings))

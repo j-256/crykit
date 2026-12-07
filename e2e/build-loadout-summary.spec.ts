@@ -99,12 +99,12 @@ test('team and library summaries show every equipment slot and PP crystal', { ta
   await expect(rowan.locator('.passive-capacity__crystals svg.is-lit')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Build Library', exact: true }).click()
-  const card = page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card').filter({ hasText: 'Rowan: sample Warrior' })
+  const card = page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card').filter({ hasText: 'Rowan' })
   await expect(card.locator('.build-card__equipment .build-card__selection')).toHaveCount(6)
   await expect(card.locator('[data-tooltip^="Accessory 2: Empty"]')).toBeVisible()
   await expect(card.locator('[data-tooltip^="Accessory 2: Empty"] [data-empty-slot-icon="ring"]')).toBeVisible()
   await expect(card.locator('[data-tooltip^="Accessory 2: Empty"] [data-ring-gem="true"]')).toBeVisible()
-  const mira = page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card').filter({ hasText: 'Mira: sample Cleric' })
+  const mira = page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card').filter({ hasText: 'Mira' })
   const miraMainHand = mira.locator('[data-tooltip^="Main hand: Short Staff"]')
   const miraOffHand = mira.locator('[data-occupied-by-two-handed="Short Staff"]')
   await expect(miraMainHand).toHaveAttribute('data-tooltip', /Two-handed/)
@@ -113,7 +113,7 @@ test('team and library summaries show every equipment slot and PP crystal', { ta
   expect(await miraOffHand.locator('img').getAttribute('src')).toBe(await miraMainHand.locator('img').getAttribute('src'))
   await expect(miraOffHand.locator('.wiki-sprite, .game-icon, .artwork-placeholder')).toHaveCSS('filter', 'grayscale(1)')
   await expect(miraOffHand.locator('.wiki-sprite, .game-icon, .artwork-placeholder')).toHaveCSS('opacity', '0.46')
-  const sol = page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card').filter({ hasText: 'Sol: sample Wizard' })
+  const sol = page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card').filter({ hasText: 'Sol' })
   await expect(sol.locator('[data-tooltip^="Main hand: Oak Wand"]')).toHaveAttribute('data-tooltip', 'Main hand: Oak Wand\nOne-handed\nAttack: +42\nMax. MP: +4\nMind: +12\nCost: 60 copper')
 
   await page.getByRole('button', { name: 'Compare Revisions', exact: true }).click()
@@ -131,7 +131,7 @@ test('desktop character and build summaries share a compact card width', async (
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/#/builds/library')
 
-  const libraryCards = page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card').filter({ has: page.getByRole('button', { name: /: sample (Warrior|Cleric|Rogue|Wizard)$/ }) })
+  const libraryCards = page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card').filter({ has: page.getByRole('button', { name: /^(Rowan|Mira|Tavi|Sol)$/ }) })
   await expect(libraryCards).toHaveCount(4)
   const libraryBoxes = await libraryCards.evaluateAll(cards => cards.map(card => ({ y: card.getBoundingClientRect().y, width: card.getBoundingClientRect().width, height: card.getBoundingClientRect().height })))
   expect(new Set(libraryBoxes.map(box => box.y)).size).toBe(1)
@@ -161,7 +161,7 @@ test('desktop character and build summaries share a compact card width', async (
 test('selected builds open as loadouts and the desktop sidebar starts expanded and remains collapsible', async ({ page, isMobile }) => {
   test.skip(isMobile, 'The desktop sidebar is replaced by bottom navigation')
   await page.goto('/#/builds/library')
-  const rowan = page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card').filter({ hasText: 'Rowan: sample Warrior' })
+  const rowan = page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card').filter({ hasText: 'Rowan' })
   await rowan.getByRole('button', { name: 'Open Main hand: Short Sword', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Equipment', exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Build mechanics', exact: true })).not.toBeVisible()
@@ -181,7 +181,7 @@ test('selected builds open as loadouts and the desktop sidebar starts expanded a
 
   const scrollBeforeAccessory = await page.evaluate(() => window.scrollY)
   await page.locator('.build-library > summary').click()
-  const selectedRowan = page.locator('.build-library .build-card').filter({ hasText: 'Rowan: sample Warrior' })
+  const selectedRowan = page.locator('.build-library .build-card').filter({ hasText: 'Rowan' })
   await selectedRowan.getByRole('button', { name: 'Open Accessory 1: Empty', exact: true }).click()
   const accessory = page.getByRole('combobox', { name: 'Accessory 1', exact: true })
   const focusedAccessory = page.locator('.slot-entry').filter({ has: accessory })
@@ -376,7 +376,7 @@ test('invalid builds remain saveable and stay red in the library and team', asyn
   await expect(card).toHaveCSS('background-color', 'rgba(198, 111, 85, 0.16)')
 
   await page.goto('/#/teams/new')
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   const slot = page.getByRole('region', { name: 'Team slot 1 loadout', exact: true })
   await slot.getByRole('button', { name: 'Choose checkpoint for Team slot 1', exact: true }).click()
   await page.getByRole('dialog', { name: 'Choose checkpoint for Team slot 1', exact: true }).getByRole('button').filter({ hasText: 'Untitled build' }).click()

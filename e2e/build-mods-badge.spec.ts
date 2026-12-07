@@ -6,7 +6,7 @@ import { MOBILE_TEST_TAG } from './test-tags'
 
 async function loadFixture(page: Page): Promise<LocalData> {
   await page.goto('/#/builds/library')
-  await expect(page.getByRole('button', { name: 'Rowan: sample Warrior', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Rowan', exact: true })).toBeVisible()
   const fixture = modsBadgeFixture(await storedData(page))
   const committed = await replacePlannerFixture(page, fixture)
   expect(committed.builds).toEqual(fixture.builds)
@@ -41,7 +41,7 @@ test('Build Mods badges consolidate requirements without overflow or changing sa
   await expect(badge).toHaveText('Mods')
   await expect(card.locator('.build-loadout-summary .mod-badge')).toHaveCount(0)
   await expect(card.locator('.build-card__header .build-mods-badge')).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'Mods for Rowan: sample Warrior', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Mods for Rowan', exact: true })).toHaveCount(0)
   await expect(tooltip).not.toBeVisible()
   expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

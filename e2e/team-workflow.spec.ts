@@ -29,7 +29,7 @@ async function failNextSave(page: Page) {
 
 test('edits Team-owned content, retries atomically and leaves the pinned sibling and complete Build Library unchanged', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(`/${NEW_TEAM_ROUTE}`)
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic member workflow')
   const before = await storedData(page)
   const original = Object.values(before.buildRevisions).find(revision => before.builds[revision.buildId]?.title.includes('Warrior'))!
@@ -67,7 +67,7 @@ test('edits Team-owned content, retries atomically and leaves the pinned sibling
 
 test('canceling member edits or creation preserves the unsaved Team name and checkpoint selections', async ({ page }) => {
   await page.goto(`/${NEW_TEAM_ROUTE}`)
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic draft retained')
   const before = await storedData(page)
   const revision = Object.values(before.buildRevisions)[0]!
@@ -95,7 +95,7 @@ test('creates members under an explicitly chosen shared setup without adding sta
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic shared setup')
   await expect(page.getByRole('button', { name: 'Create member', exact: true }).first()).toBeDisabled()
   const before = await storedData(page)
-  const setup = Object.values(before.gameSetups).find(setup => setup.label === 'Sample starter Game Setup')!
+  const setup = Object.values(before.gameSetups).find(setup => setup.label === 'Starter Game Setup')!
   await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption(setup.id)
   await page.getByRole('region', { name: 'Team slot 1 loadout', exact: true }).getByRole('button', { name: 'Create member', exact: true }).click()
   await choose(page, 'Class', 'Cleric'); await choose(page, 'Main hand', 'Diamond Staff')
@@ -125,7 +125,7 @@ test('a Team member confirms its mod source and retains class and growth pins af
   const source = SYNTHETIC_LIBRARY_SOURCES[1]!
   const catalog = (await previewImport(new TextEncoder().encode(JSON.stringify(SYNTHETIC_LIBRARY_ROOTS[1])), 'synthetic-moonlight.json')).proposed.catalogs[0]!
   await page.goto(`/${NEW_TEAM_ROUTE}`)
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill(teamTitle)
   const before = await storedData(page)
   const first = page.getByRole('region', { name: 'Team slot 1 loadout', exact: true })
@@ -206,7 +206,7 @@ test('a Team member confirms its mod source and retains class and growth pins af
 
 test('the navigation guard saves the Team and its open member before continuing', async ({ page }) => {
   await page.goto(`/${NEW_TEAM_ROUTE}`)
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic guarded Team')
   await page.getByRole('region', { name: 'Team slot 1 loadout', exact: true }).getByRole('button', { name: 'Create member', exact: true }).click()
   await choose(page, 'Class', 'Cleric')
@@ -224,7 +224,7 @@ test('the navigation guard saves the Team and its open member before continuing'
 
 test('saves changed Team member content through the navigation guard without advancing its source', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(`/${NEW_TEAM_ROUTE}`)
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   const before = await storedData(page), source = Object.values(before.buildRevisions)[0]!
   await chooseTeamCheckpoint(page, 1, source.id)
   await page.getByRole('region', { name: 'Team slot 1 loadout', exact: true }).getByRole('button', { name: 'Edit member', exact: true }).click()
@@ -240,7 +240,7 @@ test('saves changed Team member content through the navigation guard without adv
 
 test('searches checkpoint context and hides samples without changing selected revisions', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(`/${NEW_TEAM_ROUTE}`)
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic searchable Team')
   const before = await storedData(page)
   const warrior = Object.values(before.builds).find(build => build.title.includes('Warrior'))!
@@ -269,7 +269,7 @@ test('searches checkpoint context and hides samples without changing selected re
 
 test('enters lower member edits at the top and bridges equipment details to the exact field', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(`/${NEW_TEAM_ROUTE}`)
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic scroll Team')
   const before = await storedData(page)
   const warrior = Object.values(before.builds).find(build => build.title.includes('Warrior'))!

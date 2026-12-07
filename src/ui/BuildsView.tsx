@@ -109,7 +109,7 @@ function BuildCard({ build, selected, onSelect, onSlotSelect, localData, catalog
     <span className="build-card__header"><button className="build-card__open" onClick={event => { event.stopPropagation(); onSelect() }} type="button"><strong>{build.title}</strong></button>{pinnedRevision && <BuildModsBadge buildTitle={build.title} requirements={buildModRequirements(pinnedRevision.content, localData, catalogs, gameSetup)}/>}</span>
     <small className="build-card__meta">{gameSetup?.label ?? 'Game Setup unavailable'} · {pinnedRevision ? `revision ${pinnedRevision.revision}` : build.latestRevisionId ? 'checkpoint unavailable' : 'no revision'}</small>
     {pinnedRevision ? <BuildLoadoutSummary catalogs={catalogs} content={pinnedRevision.content} onEquipmentSelect={onSlotSelect} localData={localData} gameSetup={gameSetup} showModLabels={false}/> : <span className="build-card__unavailable"><Icon name={build.latestRevisionId ? 'warning' : 'layers'}/>{build.latestRevisionId ? 'Saved checkpoint unavailable' : 'Save a checkpoint to summarize this build'}</span>}
-    {(build.tags.length > 0 || showShare && pinnedRevision) && <div className="build-card__actions">{build.tags.length > 0 && <span className="cluster">{build.tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}</span>}{showShare && pinnedRevision && <ShareButton disabled={shareBlocked} localData={localData} target={{ kind: 'build', revisionId: pinnedRevision.id }}/>}</div>}
+    {(build.tags.length > 0 || showShare && pinnedRevision) && <div className="build-card__actions">{build.tags.length > 0 && <span className="cluster">{build.tags.map((tag) => <Badge key={tag}>{tag === 'sample' ? 'Sample' : tag}</Badge>)}</span>}{showShare && pinnedRevision && <ShareButton disabled={shareBlocked} localData={localData} target={{ kind: 'build', revisionId: pinnedRevision.id }}/>}</div>}
   </article>
 }
 
@@ -582,7 +582,7 @@ export function BuildsView({ localData, catalogs, validations, shareBlocked = fa
   </EmptyState> : <EmptyState description="Choose classes, equipment, and passives. Assign the Build to a party plan when you want character and stock checks." icon="sword" title="Plan your next Build">
     <Button icon="plus" onClick={() => navigate({ page: 'builds', view: 'build-new' })}>Create a Build</Button>
   </EmptyState>
-  const sampleBuildFilter = allBuilds.some(build => build.tags.includes('sample')) ? <label className="check-row build-sample-filter"><input checked={showSampleBuilds} onChange={event => setShowSampleBuilds(event.target.checked)} type="checkbox"/><span>Show sample Builds</span></label> : null
+  const sampleBuildFilter = allBuilds.some(build => build.tags.includes('sample')) ? <label className="check-row build-sample-filter"><input checked={showSampleBuilds} onChange={event => setShowSampleBuilds(event.target.checked)} type="checkbox"/><span>Show sample builds</span></label> : null
   const selected = selectedId ? ownRecordValue(localData.builds, selectedId) : undefined
   const requestedRevisionId = page.view === 'revision' || page.view === 'revision-edit' || page.view === 'record-current' ? page.revisionId : undefined
   const requestedRevision = requestedRevisionId ? ownRecordValue(localData.buildRevisions, requestedRevisionId) : undefined

@@ -29,7 +29,7 @@ test('creates and equips four members from a Team and retains them after reload 
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/#/teams/new')
   await waitForPlannerReady(page)
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await openBuildGameSetup(page)
   await page.getByRole('combobox', { name: 'Copy Game Setup', exact: true }).selectOption('vanilla')
   await page.getByRole('combobox', { name: 'Game version', exact: true }).selectOption({ label: CURRENT_GAME_VERSION })

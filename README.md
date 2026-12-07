@@ -40,7 +40,7 @@ The bundled reference combines Crystal Project 1.7.0.1 game definitions and attr
 
 ## Track your own game when you are ready
 
-Choose **Data & settings > Import & backup > New blank Playthrough**, enter a name, and choose **Create**. You can also start from **Playthrough > New Playthrough**. Your new Playthrough starts without sample characters, inventory, or progress. Builds and Teams remain available independently; turn off **Show sample Builds** in the Build library to hide examples.
+Choose **Data & settings > Import & backup > New blank Playthrough**, enter a name, and choose **Create**. You can also start from **Playthrough > New Playthrough**. Your new Playthrough starts without sample characters, inventory, or progress. Builds and Teams remain available independently; turn off **Show sample builds** in the Build library to hide examples.
 
 Create or edit game version, difficulty, and mods under **Data & settings > Saved setups**. To use a saved revision for tracking, return to **Playthrough**, choose **Game Setup to apply**, and select **Apply to** followed by your Playthrough's name. Saving a setup alone does not apply it to a tracked game.
 

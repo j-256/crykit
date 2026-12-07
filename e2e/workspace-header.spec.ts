@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { closeBuildActions, openBuildActions } from './planning-header-helpers'
 
-const SAMPLE_BUILD = 'Rowan: sample Warrior'
+const SAMPLE_BUILD = 'Rowan'
 
 async function expectHeaderControls(page: Page) {
   const header = page.locator('.context-bar')
@@ -208,7 +208,7 @@ test('a new Build title in the header alone activates the navigation guard', { t
 
 test('Team member names live in the header and cancellation preserves the pending Team', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto('/#/teams/new')
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await expect(page.getByRole('textbox', { name: 'Team name', exact: true })).toBeVisible()
   const before = await storedData(page)
   const build = Object.values(before.builds).find(build => build.title === SAMPLE_BUILD)!
@@ -243,7 +243,7 @@ test('Team member names live in the header and cancellation preserves the pendin
 
 test('Team header saves use native validation and sharing leaves the saved Team unchanged', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto('/#/teams/new')
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   const header = page.locator('.context-bar')
   const save = header.getByRole('button', { name: 'Save Team', exact: true })
   await expect(save).toBeDisabled()

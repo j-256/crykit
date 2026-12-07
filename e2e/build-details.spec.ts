@@ -10,7 +10,7 @@ import { selectWithSeparateEvents } from './select-helpers'
 
 async function planNativeSample(page: Page) {
   await page.goto('/#/builds/library')
-  await page.getByRole('button', { name: 'Rowan: sample Warrior', exact: true }).click()
+  await page.getByRole('button', { name: 'Rowan', exact: true }).click()
   await expect(page.getByLabel('Calculation level', { exact: true })).toHaveValue('60')
   await page.locator('.build-behavior > summary').click()
   await page.getByRole('combobox', { name: 'Copy Game Setup', exact: true }).selectOption({ label: 'Unmodified game' })
@@ -24,7 +24,7 @@ async function planNativeSample(page: Page) {
 
 test('build details separate fixed class ratings from level stats and keep editing usable across viewport sizes', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
   await page.goto('/#/builds/library')
-  await page.getByRole('button', { name: 'Rowan: sample Warrior', exact: true }).click()
+  await page.getByRole('button', { name: 'Rowan', exact: true }).click()
   await openStatBreakdown(page)
   const stats = page.getByRole('region', { name: 'Class stats', exact: true })
   await expect(stats.getByRole('heading', { name: 'Warrior stats', exact: true })).toBeVisible()

@@ -24,12 +24,12 @@ async function checkLoadoutOrder(sheet: Locator) {
 test('build, character, and shared loadouts put controls before collapsible stats', { tag: MOBILE_TEST_TAG }, async ({ page, baseURL, isMobile }) => {
   await page.goto('/')
   await skipInitialModSetup(page)
-  await page.getByRole('button', { name: 'Rowan: sample Warrior', exact: true }).click()
+  await page.getByRole('button', { name: 'Rowan', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Class', exact: true })).toBeInViewport()
   await checkLoadoutOrder(page.locator('.loadout-sheet'))
   const before = await storedData(page)
-  const build = Object.values(before.builds).find(build => build.title === 'Rowan: sample Warrior')!
-  const wizard = Object.values(before.builds).find(build => build.title === 'Sol: sample Wizard')!
+  const build = Object.values(before.builds).find(build => build.title === 'Rowan')!
+  const wizard = Object.values(before.builds).find(build => build.title === 'Sol')!
   const wizardClass = before.buildRevisions[wizard.latestRevisionId!]!.content.primaryClass
   const revision = before.buildRevisions[build.latestRevisionId!]!
   const nativeRef = (ref: typeof wizardClass) => ref?.kind === 'catalog' ? { ...ref, catalogId: CURRENT_CATALOG.id, catalogRevisionId: CURRENT_CATALOG.revisionId } : ref
@@ -83,7 +83,7 @@ test('new and shared plans report their own persistence until explicitly saved',
   const saved = await storedData(page)
   expect(Object.keys(saved.builds)).toHaveLength(Object.keys(before.builds).length + 1)
   await page.goto('/#/teams/new')
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic saved draft Team')
   await page.getByRole('button', { name: 'Save Team', exact: true }).click()
   await expect(page.locator('.context-status')).toHaveText('Saved locally')
@@ -98,7 +98,7 @@ test('new and shared plans report their own persistence until explicitly saved',
 test('character sub-commands identify the source class without implying equipment permissions', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
   await page.goto('/')
   await skipInitialModSetup(page)
-  await expect(page.getByRole('button', { name: 'Rowan: sample Warrior', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Rowan', exact: true })).toBeVisible()
   const before = await storedData(page)
   const playthrough = before.playthroughs[before.selectedPlaythroughId!]!
   const character = Object.values(playthrough.characters).find(character => character.name === 'Rowan')!
@@ -125,12 +125,12 @@ test('character sub-commands identify the source class without implying equipmen
 test('team equipment names remain visible and keyboard activation opens exact details without changing a checkpoint', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto('/')
   await skipInitialModSetup(page)
-  await expect(page.getByRole('button', { name: 'Rowan: sample Warrior', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Rowan', exact: true })).toBeVisible()
   await page.goto('/#/teams/new')
   await expect(page.getByRole('textbox', { name: 'Team name', exact: true })).toBeVisible()
   const before = await storedData(page)
-  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Sample starter Game Setup · r1' })
-  const build = Object.values(before.builds).find(build => build.title === 'Rowan: sample Warrior')!
+  await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
+  const build = Object.values(before.builds).find(build => build.title === 'Rowan')!
   await chooseTeamCheckpoint(page, 1, build.latestRevisionId!)
   const slot = page.getByRole('region', { name: 'Team slot 1 loadout', exact: true })
   const sword = slot.getByRole('button', { name: 'Open Main hand: Short Sword', exact: true })

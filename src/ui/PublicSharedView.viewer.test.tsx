@@ -51,7 +51,7 @@ function nativeFixture() {
 
 it('opens a single native build directly to one loadout with secondary source details', async () => {
   const { snapshots } = nativeFixture()
-  const snapshot = snapshots.find(value => value.title === 'Tavi: sample Rogue')!
+  const snapshot = snapshots.find(value => value.title === 'Tavi')!
   await act(async () => root.render(<PublicSharedView encoded={encodePublicSnapshot(snapshot)}/>))
   const loadout = container.querySelector('[aria-label="Shared build loadout"]')!
   expect(loadout.querySelectorAll('button[aria-label="Inspect Main hand: Dirk"]')).toHaveLength(1)
@@ -67,8 +67,8 @@ it('opens a single native build directly to one loadout with secondary source de
 
 it('switches the focused Team member and clears the sheet for an empty position', async () => {
   const { snapshots } = nativeFixture()
-  const first = snapshots.find(value => value.title === 'Rowan: sample Warrior')!
-  const second = snapshots.find(value => value.title === 'Tavi: sample Rogue')!
+  const first = snapshots.find(value => value.title === 'Rowan')!
+  const second = snapshots.find(value => value.title === 'Tavi')!
   const snapshot = { ...first, kind: 'team' as const, title: 'Synthetic Team', slots: [{ ...first.slots[0]!, name: 'Rowan' }, null, { ...second.slots[0]!, name: 'Tavi' }, null], receipts: [...new Map([...first.receipts, ...second.receipts].map(receipt => [publicRefKey(receipt.ref), receipt])).values()] }
   await act(async () => root.render(<PublicSharedView encoded={encodePublicSnapshot(snapshot)}/>))
   expect(container.querySelectorAll('[aria-label^="Shared team slot "]')).toHaveLength(4)
@@ -84,8 +84,8 @@ it('switches the focused Team member and clears the sheet for an empty position'
 it('resets the selected member and inspection when opening a different shared snapshot', async () => {
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
   const { snapshots } = nativeFixture()
-  const first = snapshots.find(value => value.title === 'Rowan: sample Warrior')!
-  const second = snapshots.find(value => value.title === 'Tavi: sample Rogue')!
+  const first = snapshots.find(value => value.title === 'Rowan')!
+  const second = snapshots.find(value => value.title === 'Tavi')!
   const snapshot = { ...first, kind: 'team' as const, title: 'First Team', slots: [{ ...second.slots[0]!, name: 'Tavi' }, null, { ...first.slots[0]!, name: 'Rowan' }, null], receipts: [...new Map([...first.receipts, ...second.receipts].map(receipt => [publicRefKey(receipt.ref), receipt])).values()] }
   await act(async () => root.render(<PublicSharedView encoded={encodePublicSnapshot(snapshot)}/>))
   await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="View Rowan"]')!.click())
