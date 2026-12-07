@@ -12,7 +12,7 @@ import { useDefinitionLibrary } from './definitions'
 import { useNavigation } from './navigation'
 import type { SaveModToLibrary } from './ModInspectorView'
 import { readModFile } from './mod-inspector/import-file'
-import { buildModLibraryCards } from './mod-library-data'
+import { buildModLibraryCards, DEFAULT_IMPORT_IN_REFERENCE } from './mod-library-data'
 import { CRYSTAL_PROJECT_WORKSHOP_URL, steamWorkshopItemUrl } from '../domain/mod-workshop'
 import './mod-library.css'
 import { formatAppError } from './model'
@@ -113,7 +113,7 @@ export function ModLibrary({ onOpenEditor, onEdit, onEditBundled, onImport, onCo
   const [selectedImport, setSelectedImport] = useState<{ readonly file: File; readonly catalogId?: CatalogId }>()
   const [folderPreview, setFolderPreview] = useState<FolderPreview>()
   const [folderResult, setFolderResult] = useState<string>()
-  const [includeInReference, setIncludeInReference] = useState(false)
+  const [includeInReference, setIncludeInReference] = useState<boolean>(DEFAULT_IMPORT_IN_REFERENCE)
   const [futureDefault, setFutureDefault] = useState(false)
   const [query, setQuery] = useState('')
   const busy = Boolean(pending)
@@ -122,10 +122,10 @@ export function ModLibrary({ onOpenEditor, onEdit, onEditBundled, onImport, onCo
     workspace?.clearModLibraryResult()
     setFolderPreview(undefined)
     setSelectedImport({ file, catalogId })
-    setIncludeInReference(false)
+    setIncludeInReference(DEFAULT_IMPORT_IN_REFERENCE)
     setFutureDefault(false)
   }
-  const cancelImport = () => { setSelectedImport(undefined); setIncludeInReference(false); setFutureDefault(false) }
+  const cancelImport = () => setSelectedImport(undefined)
   const selectFolderFiles = async (files: readonly File[]) => {
     if (!files.length) return
     workspace?.clearModLibraryResult()
@@ -196,11 +196,16 @@ export function ModLibrary({ onOpenEditor, onEdit, onEditBundled, onImport, onCo
   </>
   return <div className="stack mod-library">
     <h2 className="sr-only">Mod library</h2>
-    {!hasMods && <section className="panel"><div className="panel__body stack">
-      <h3>No mods in your library yet</h3>
-      <p>Import a Crystal Edit mod JSON to save it in this workspace.</p>
+    {!hasMods && <section className="panel"><div className="panel__body mod-library__import">
+      <div>
+        <h3>No mods in your library yet</h3>
+        <p>Import a Crystal Edit mod JSON to save it in this workspace.</p>
+      </div>
       <div className="cluster">{importButton}</div>
-      <details><summary>Import JSON with artwork</summary><div className="cluster">{artworkImportButtons}</div></details>
+      <details className="mod-library__artwork-import">
+        <summary>Import JSON with artwork</summary>
+        <div className="cluster">{artworkImportButtons}</div>
+      </details>
     </div></section>}
     <div className={hasMods ? 'mod-library__toolbar' : undefined}>
       {hasMods && <Field label="Search mods"><input ref={searchInput} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Mod name or project ID"/></Field>}
@@ -214,7 +219,20 @@ export function ModLibrary({ onOpenEditor, onEdit, onEditBundled, onImport, onCo
     <input ref={folderInput} type="file" multiple className="sr-only" aria-label="Import mod folder" disabled={busy} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void selectFolderFiles(files) }}/>
     <input ref={filesInput} type="file" multiple accept=".json,.png,.jpg,.jpeg,.webp" className="sr-only" aria-label="Import mod files" disabled={busy} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void selectFolderFiles(files) }}/>
     {folderPreview && <FolderImportPreview preview={folderPreview} busy={busy} onConfirm={selection => void confirmFolder(selection)} onCancel={() => setFolderPreview(undefined)}/>}
-    {selectedImport && <section aria-label="Import mod choices" className="panel"><div className="panel__body stack"><h3>Add {selectedImport.file.name}</h3><p>The JSON is saved privately in this workspace. Existing Builds and Teams keep their saved mod versions.</p><label className="check-row"><input checked={includeInReference} disabled={busy} onChange={event => setIncludeInReference(event.target.checked)} type="checkbox"/><span>Add this mod to Reference</span></label><label className="check-row"><input checked={futureDefault} disabled={busy} onChange={event => setFutureDefault(event.target.checked)} type="checkbox"/><span>Enable this version for new Game Setups</span></label><div className="cluster"><Button disabled={busy} onClick={() => void importFile()} icon="upload">{pending ? 'Adding...' : 'Add mod JSON'}</Button><Button disabled={busy} onClick={cancelImport} tone="quiet">Cancel</Button></div></div></section>}
+    {selectedImport && <section aria-label="Import mod choices" className="panel"><div className="panel__body mod-library__import">
+      <div>
+        <h3>Add {selectedImport.file.name}</h3>
+        <p>The JSON is saved privately in this workspace. Existing Builds and Teams keep their saved mod versions.</p>
+      </div>
+      <div>
+        <label className="check-row"><input checked={includeInReference} disabled={busy} onChange={event => setIncludeInReference(event.target.checked)} type="checkbox"/><span>Add this mod to Reference</span></label>
+        <label className="check-row"><input checked={futureDefault} disabled={busy} onChange={event => setFutureDefault(event.target.checked)} type="checkbox"/><span>Enable this version for new Game Setups</span></label>
+      </div>
+      <div className="cluster">
+        <Button disabled={busy} onClick={() => void importFile()} icon="upload">{pending ? 'Adding...' : 'Add mod JSON'}</Button>
+        <Button disabled={busy} onClick={cancelImport} tone="quiet">Cancel</Button>
+      </div>
+    </div></section>}
     <p className="field__hint mod-library__help">Add to Reference makes a mod browsable. Choose mods changes your Game Setup. Neither changes your game or saved Builds.</p>
     <div className="mod-library__links"><a href={CRYSTAL_PROJECT_WORKSHOP_URL} target="_blank" rel="noopener noreferrer" aria-label="Browse Crystal Project's Steam Workshop">Find mods on Steam Workshop</a>{visible.length > 0 && <span>Enabled mods appear first.</span>}</div>
     {pending && <p role="status">{pending}</p>}

@@ -7,6 +7,8 @@ import type { CatalogId, CatalogSnapshot, LocalData } from '../domain/types'
 import type { DefinitionOption } from './definitions'
 import { isModSearchPreview } from '../domain/mod-search'
 
+export const DEFAULT_IMPORT_IN_REFERENCE = true
+
 export function modCatalogEntry(option: DefinitionOption, catalogs: readonly CatalogSnapshot[], data: LocalData): ModCatalogEntry {
   const name = option.record.fields['Source mod']
   const project = option.record.fields[MOD_PROJECT_FIELD]

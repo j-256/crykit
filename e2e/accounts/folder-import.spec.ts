@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import sharp from 'sharp'
 
-const source = (version: string) => Buffer.from(JSON.stringify({ ID: 'synthetic-folder-project', Title: 'Synthetic folder mod', Version: version, EditorVersion: 34, Items: [{ ID: 9, Name: `Synthetic item ${version}` }] }))
+const source = (version: string) => Buffer.from(JSON.stringify({ ID: 'synthetic-folder-project', Title: 'Synthetic folder mod', Version: version, EditorVersion: 34, Equipment: [{ ID: 9, Name: `Synthetic item ${version}` }] }))
 
 test('folder preview requires a revision choice and cancellation keeps the library unchanged', async ({ page }) => {
   test.setTimeout(120_000)
@@ -20,7 +20,14 @@ test('folder preview requires a revision choice and cancellation keeps the libra
     const preview = page.getByRole('region', { name: 'Folder import preview' })
     await expect(preview).toBeVisible()
     await expect(preview.getByRole('radio')).toHaveCount(2)
+    await expect(preview.getByRole('radio', { checked: true })).toHaveCount(0)
     await expect(preview.getByRole('button', { name: 'Save selected JSON' })).toBeDisabled()
+    const addToReference = preview.getByLabel('Add this mod to Reference')
+    await preview.getByRole('radio').first().check()
+    await expect(addToReference).toBeChecked()
+    await addToReference.uncheck()
+    await preview.getByRole('radio').last().check()
+    await expect(addToReference).toBeChecked()
     await preview.getByText('Excluded files (1)').click()
     await expect(preview.getByText(/private.txt: Not a supported/)).toBeVisible()
     await preview.getByRole('button', { name: 'Cancel folder import' }).click()
@@ -29,7 +36,7 @@ test('folder preview requires a revision choice and cancellation keeps the libra
   } finally { await rm(folder, { recursive: true, force: true }) }
 })
 
-test('mobile multi-file fallback requires reconfirmation after unmatched artwork', async ({ page }) => {
+test('mobile file import preselects a sole revision and requires reconfirmation after unmatched artwork', async ({ page }) => {
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/__accounts-proof/account-workspace.html#/mods')
@@ -42,17 +49,24 @@ test('mobile multi-file fallback requires reconfirmation after unmatched artwork
   const preview = page.getByRole('region', { name: 'Folder import preview' })
   await expect(preview).toContainText('Synthetic folder mod')
   await expect(preview).toContainText('icon.png')
-  await expect(preview.getByRole('radio')).not.toBeChecked()
-  await preview.getByRole('radio').check()
+  await expect(preview.getByRole('radio')).toBeChecked()
+  await expect(preview.getByRole('button', { name: 'Save selected JSON', exact: true })).toBeEnabled()
+  await expect(page.getByRole('region', { name: 'Synthetic folder mod' })).toHaveCount(0)
+  const addToReference = preview.getByLabel('Add this mod to Reference')
+  await expect(addToReference).toBeChecked()
+  await expect(preview.getByLabel('Enable this version for new Game Setups')).not.toBeChecked()
+  await addToReference.uncheck()
   await preview.getByRole('checkbox', { name: /icon.png/ }).check()
   await expect(preview.getByRole('button', { name: 'Save selected JSON and artwork' })).toBeDisabled()
   await preview.getByRole('combobox', { name: 'Associate icon.png with project revision' }).selectOption({ index: 1 })
   await preview.getByRole('button', { name: 'Save selected JSON and artwork' }).click()
   await expect(page.getByText(/Selected artwork could not be saved: icon.png/)).toBeVisible()
   await expect(page.getByRole('region', { name: 'Synthetic folder mod' })).toHaveCount(0)
+  await expect(addToReference).not.toBeChecked()
   await preview.getByRole('checkbox', { name: /icon.png/ }).uncheck()
   await preview.getByRole('button', { name: 'Save selected JSON' }).click()
-  await expect(page.getByRole('region', { name: 'Synthetic folder mod' })).toBeVisible({ timeout: 60_000 })
+  const mod = page.getByRole('region', { name: 'Synthetic folder mod' })
+  await expect(mod.getByRole('button', { name: 'Add to Reference', exact: true })).toBeEnabled({ timeout: 60_000 })
   await expect(preview).toHaveCount(0)
 })
 
