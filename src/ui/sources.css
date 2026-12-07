@@ -1,3 +1,5 @@
+.sources-text-trigger { min-height: 28px; padding: 0 .25rem; border: 0; background: transparent; color: var(--text-dim); font: inherit; font-size: .78rem; text-decoration: underline; text-underline-offset: .2em; }
+.sources-text-trigger:hover { color: var(--text); }
 .sources-trigger.icon-button { flex: 0 0 auto; position: relative; top: -.2em; width: 16px; height: 16px; min-height: 16px; padding: 0; color: var(--text-dim); border-color: transparent; background: transparent; vertical-align: super; }
 .sources-trigger.icon-button:hover, .sources-popup__header .icon-button:hover { color: var(--text); border-color: transparent; background: rgba(222, 236, 242, .05); }
 .sources-trigger svg { width: 12px; height: 12px; }

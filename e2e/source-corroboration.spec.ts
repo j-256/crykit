@@ -67,7 +67,7 @@ test('an edited personal mechanic keeps inherited native provenance inspectable'
   const identity = page.locator('.reference-card__meta')
   await expect(identity).toContainText('Custom definition')
   await expect(identity).not.toContainText(/verified|native/i)
-  const sources = page.locator('.reference-detail__toolbar').getByRole('button', { name: 'Sources for Synthetic edited mechanic', exact: true })
+  const sources = identity.getByRole('button', { name: 'Sources for Synthetic edited mechanic', exact: true })
   await expect(sources).toBeVisible()
   await sources.click()
   const evidence = page.getByRole('dialog', { name: 'Sources for Synthetic edited mechanic', exact: true })

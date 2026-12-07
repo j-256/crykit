@@ -53,7 +53,7 @@ export function DefinitionSourcesPanel({ sources, label = 'Sources', uncertain =
   const displayed = [...(uncertain || includeNativeSources ? sources : externalSources(sources))].sort((left, right) => Number(right.sourceId.startsWith(NATIVE_SOURCE_PREFIX)) - Number(left.sourceId.startsWith(NATIVE_SOURCE_PREFIX)))
   if (!displayed.length && !uncertain && !hasExternalContent) return <>{anchor}</>
   const content = <>{displayed.length ? displayed.map((source, index) => <div className="source-claim" key={`${source.sourceId}:${source.locator ?? ''}:${index}`}><span className="source-claim__line"/><SourceSummary source={source}/></div>) : sources.length === 0 && !hasExternalContent ? <p className="field__hint">No source recorded.</p> : null}{children}</>
-  return <Sources anchor={anchor} label={label}>{content}</Sources>
+  return <Sources anchor={anchor} label={label} triggerText={anchor === undefined ? 'Sources' : undefined}>{content}</Sources>
 }
 
 export function DefinitionClaimsPanel({ claims }: { claims: readonly CatalogClaim[] }) {

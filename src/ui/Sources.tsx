@@ -5,15 +5,18 @@ import './sources.css'
 
 const SourcesContext = createContext(false)
 // Supply the cited title or value as the anchor so wrapping cannot strand its marker on another row
-type SourcesProps = PropsWithChildren<{ label?: string; title?: string; anchor?: ReactNode }>
+type SourcesProps = PropsWithChildren<{ label?: string; title?: string; triggerText?: string; anchor?: ReactNode }>
 
-function SourcesPopup({ label = 'Sources', title = label, anchor, children }: SourcesProps) {
+function SourcesPopup({ label = 'Sources', title = label, triggerText, anchor, children }: SourcesProps) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const anchorRef = useRef<HTMLButtonElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const close = () => setOpen(false)
-  const trigger = <IconButton aria-controls={open ? id : undefined} aria-expanded={open} aria-haspopup="dialog" className="sources-trigger" icon="sources" label={label} onClick={() => setOpen(value => !value)} ref={anchorRef}/>
+  const triggerProps = { 'aria-controls': open ? id : undefined, 'aria-expanded': open, 'aria-haspopup': 'dialog' as const, onClick: () => setOpen(value => !value), ref: anchorRef }
+  const trigger = triggerText
+    ? <button {...triggerProps} aria-label={label} className="sources-text-trigger" title={label} type="button">{triggerText}</button>
+    : <IconButton {...triggerProps} className="sources-trigger" icon="sources" label={label}/>
   return <>
     {anchor !== undefined ? <div className="sources-attached"><div className="sources-anchor">{anchor}</div>{trigger}</div> : trigger}
     <Dropdown anchorRef={anchorRef} className="sources-popup" id={id} initialFocusRef={headingRef} onClose={close} onDismiss={close} open={open} size="compact" title={title}>
@@ -23,9 +26,9 @@ function SourcesPopup({ label = 'Sources', title = label, anchor, children }: So
   </>
 }
 
-export function Sources({ label = 'Sources', title, anchor, children }: SourcesProps) {
+export function Sources({ label = 'Sources', title, triggerText, anchor, children }: SourcesProps) {
   const nested = useContext(SourcesContext)
-  if (!nested) return <SourcesPopup anchor={anchor} label={label} title={title}>{children}</SourcesPopup>
+  if (!nested) return <SourcesPopup anchor={anchor} label={label} title={title} triggerText={triggerText}>{children}</SourcesPopup>
   const heading = title ?? (label === 'Sources' ? undefined : label)
   return <>{anchor}<div className="sources-inline">{heading && <h4>{heading}</h4>}{children}</div></>
 }
