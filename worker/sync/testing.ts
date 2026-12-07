@@ -7,7 +7,11 @@ const fixtures: ServiceFixture[] = []
 export const id = () => randomBytes(16).toString('base64url')
 const password = 'synthetic sync acceptance password'
 afterEach(async () => { await Promise.all(fixtures.splice(0).map(f => f.dispose())) })
-export async function fixture() { const f = await createServiceFixture({ now: 1_800_000_000_000 }); fixtures.push(f); return f }
+export async function fixture(storageCapBytes?: number) {
+  const f = await createServiceFixture({ now: 1_800_000_000_000, storageCapBytes })
+  fixtures.push(f)
+  return f
+}
 export function post(f: ServiceFixture, path: string, body: object, headers: Record<string, string> = {}) {
   return f.request(`/api/v1/${path}`, { method: 'POST', headers: { origin: 'http://127.0.0.1', 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
 }
@@ -49,7 +53,7 @@ export function command(revisions: readonly import('../../src/account/protocol')
 }
 export async function direct(f: ServiceFixture, signed: Awaited<ReturnType<typeof customer>>, now = 1_800_000_000_000) {
   const row = await f.db.prepare('SELECT id,device_id,authenticated_at,absolute_expires_at FROM customer_sessions WHERE account_id = ? ORDER BY authenticated_at DESC LIMIT 1').bind(signed.accountId).first<{id:string;device_id:string;authenticated_at:number;absolute_expires_at:number}>()
-  const context: import('../context').ServiceContext = { env: {DB:f.db,OBJECTS:f.objects as unknown as R2Bucket,STORAGE_CAP_BYTES:'2147483648'}, now:()=>now,requestId:id(),emit:()=>{},checkpoint:()=>{} }
+  const context: import('../context').ServiceContext = { env: {DB:f.db,OBJECTS:f.objects as unknown as R2Bucket,STORAGE_CAP_BYTES:f.env.STORAGE_CAP_BYTES}, now:()=>now,requestId:id(),emit:()=>{},checkpoint:()=>{} }
   const principal: import('../auth/session').CustomerPrincipal = {accountId:signed.accountId,sessionId:row!.id,deviceId:row!.device_id,authenticatedAt:row!.authenticated_at,absoluteExpiresAt:row!.absolute_expires_at,access:'active'}
   return {context,principal}
 }

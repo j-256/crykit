@@ -10,6 +10,13 @@ function reservation(cipherBytes: number) {
 
 const dayMs = 24 * 60 * 60 * 1000
 
+it('honors a smaller individual owner quota when verifying a player under the production deployment ceiling', async () => {
+  const f = await fixture(32 * 1024 ** 3), ownerMaximum = 96 * 1024 ** 2
+  await f.db.prepare("UPDATE service_settings SET max_account_bytes=? WHERE id='service'").bind(ownerMaximum).run()
+  const signed = await customer(f)
+  expect(await f.db.prepare('SELECT capacity_bytes,storage_tier FROM accounts WHERE id=?').bind(signed.accountId).first()).toEqual({ capacity_bytes: ownerMaximum, storage_tier: 'starter' })
+})
+
 it('admits a returning published player after sign-out even when other starter accounts filled the pool', async () => {
   const f = await fixture(), player = await customer(f), other = await customer(f, 'other')
   const item = await prepared(f, player)
@@ -18,7 +25,7 @@ it('admits a returning published player after sign-out even when other starter a
   expect((await f.request('/api/v1/account', { headers: player.headers })).status).toBe(401)
   await f.db.batch([
     f.db.prepare("UPDATE service_settings SET project_capacity_bytes=1000000 WHERE id='service'"),
-    f.db.prepare("UPDATE quota_counters SET reserved_metadata=reserved_metadata+250000 WHERE scope IN ('global',?)").bind(other.accountId),
+    f.db.prepare("UPDATE quota_counters SET reserved_metadata=reserved_metadata+500000 WHERE scope IN ('global',?)").bind(other.accountId),
   ])
   const returning = await loginCustomer(f)
   expect(returning.accountId).toBe(player.accountId)
@@ -40,7 +47,7 @@ it('qualifies a returning published account inside a fresh scan even when its st
     f.db.prepare("UPDATE service_settings SET project_capacity_bytes=1000000 WHERE id='service'"),
     f.db.prepare('UPDATE accounts SET capacity_bytes=110000 WHERE id=?').bind(owner.accountId),
     f.db.prepare('INSERT OR IGNORE INTO quota_counters(scope) VALUES (?)').bind(other.accountId),
-    f.db.prepare("UPDATE quota_counters SET reserved_metadata=reserved_metadata+250000 WHERE scope IN ('global',?)").bind(other.accountId),
+    f.db.prepare("UPDATE quota_counters SET reserved_metadata=reserved_metadata+500000 WHERE scope IN ('global',?)").bind(other.accountId),
   ])
   const otherBytes = await f.db.prepare('SELECT accounted_bytes FROM quota_counters WHERE scope=?').bind(other.accountId).first('accounted_bytes')
   f.advance(6 * dayMs)
@@ -99,10 +106,10 @@ it('qualifies only newly accepted changed heads a week apart and leaves blank sc
 })
 
 it('serializes concurrent reservations against one starter pool and releases it on promotion', async () => {
-  const f = await fixture()
+  const f = await fixture(32 * 1024 ** 3)
   const first = await customer(f), second = await customer(f, 'second')
   await f.db.prepare("UPDATE service_settings SET project_capacity_bytes=1000003 WHERE id='service'").run()
-  const signed = [first, second], uploads = [reservation(160_000), reservation(160_000)]
+  const signed = [first, second], uploads = [reservation(300_000), reservation(300_000)]
   const submit = (index: number) => post(f, 'sync/uploads', uploads[index], signed[index].headers)
   const results = await Promise.all([submit(0), submit(1)])
   expect(results.map(result => result.status).sort()).toEqual([200, 413])
@@ -113,7 +120,7 @@ it('serializes concurrent reservations against one starter pool and releases it 
   const pool = () => f.db.prepare('SELECT used_bytes FROM starter_storage_usage WHERE id=1').first<number>('used_bytes')
   const accountBytes = (accountId: string) => f.db.prepare('SELECT payload_bytes+reserved_metadata+metadata_bytes bytes FROM quota_counters WHERE scope=?').bind(accountId).first<number>('bytes')
   const retained = (await accountBytes(signed[accepted].accountId))!, refusedBaseline = (await accountBytes(signed[refused].accountId)) ?? 0
-  expect(retained).toBeGreaterThan(160_500)
+  expect(retained).toBeGreaterThan(300_500)
   expect(await pool()).toBe(retained + refusedBaseline)
   await f.db.prepare("UPDATE service_settings SET project_capacity_bytes=600000 WHERE id='service'").run()
   expect((await submit(accepted)).status).toBe(200)

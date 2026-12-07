@@ -1,5 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { Buffer } from 'node:buffer'
+import { readFile } from 'node:fs/promises'
+import { unstable_splitSqlQuery as splitSqlQuery } from 'wrangler'
 import { createServiceContext, type ServiceEnv } from '../context'
 import { measuredDatabase } from '../testing/measured-database'
 import { createServiceFixture, type ServiceFixture } from '../testing/service-fixture'
@@ -35,6 +37,40 @@ function accountRows(db: D1Database, id: string, bytes: number, at = start - min
   ]
 }
 
+it('observes the smaller stored production ceiling until the owner raises it independently of the account maximum', async () => {
+  const gib = 1024 ** 3, { db, sample } = await fixture(32 * gib)
+  await db.prepare("UPDATE service_settings SET project_capacity_bytes=?,max_account_bytes=? WHERE id='service'").bind(2 * gib, 2 * gib).run()
+  expect(await sample(start)).toMatchObject({ capacityBytes: 2 * gib, starterCapacityBytes: gib, publicWriteCapacityBytes: 1.5 * gib })
+  await db.prepare("UPDATE service_settings SET project_capacity_bytes=? WHERE id='service'").bind(32 * gib).run()
+  expect(await sample(start + 5 * minute)).toMatchObject({ capacityBytes: 32 * gib, starterCapacityBytes: 16 * gib, publicWriteCapacityBytes: 24 * gib })
+  expect(await db.prepare("SELECT max_account_bytes FROM service_settings WHERE id='service'").first('max_account_bytes')).toBe(2 * gib)
+})
+
+it.each([
+  { state: 'open', ownerCap: 512 * 1024 ** 2 },
+  { state: 'closed', ownerCap: 2 * 1024 ** 3 },
+  { state: 'verified', ownerCap: 2 * 1024 ** 3 },
+])('updates shared admission without rewriting $state recovery data or owner ceilings', async ({ state, ownerCap }) => {
+  const f = await createServiceFixture({ storageCapBytes: 32 * 1024 ** 3, migrationThrough: '0024-capacity-samples.sql' })
+  fixtures.push(f)
+  await f.db.batch([
+    ...accountRows(f.db, accountId(1), 4096),
+    f.db.prepare("UPDATE accounts SET storage_tier='starter',capacity_bytes=?").bind(256 * 1024 ** 2),
+    f.db.prepare("UPDATE service_settings SET revision=9,max_account_bytes=?,project_capacity_bytes=? WHERE id='service'").bind(2 * 1024 ** 3, ownerCap),
+    f.db.prepare('UPDATE recovery_control SET state=? WHERE id=1').bind(state),
+  ])
+  const saved = () => f.db.prepare(`SELECT c.state,s.revision,s.max_account_bytes,s.project_capacity_bytes,a.storage_tier,a.capacity_bytes,g.accounted_bytes,t.used_bytes
+    FROM recovery_control c,service_settings s,accounts a,quota_counters g,starter_storage_usage t WHERE c.id=1 AND s.id='service' AND a.id=? AND g.scope='global' AND t.id=1`).bind(accountId(1)).first()
+  const before = await saved()
+  expect(before).toMatchObject({ state, revision: 9, project_capacity_bytes: ownerCap, used_bytes: 4096 })
+  const policy = () => f.db.prepare('SELECT starter_pool_percent,minimum_free_percent FROM starter_storage_policy').first()
+  expect(await policy()).toEqual({ starter_pool_percent: 25, minimum_free_percent: 25 })
+  const migration = await readFile('worker/migrations/0025-launch-storage-policy.sql', 'utf8')
+  await f.db.batch(splitSqlQuery(migration).map(sql => f.db.prepare(sql)))
+  expect(await policy()).toEqual({ starter_pool_percent: 50, minimum_free_percent: 25 })
+  expect(await saved()).toEqual(before)
+})
+
 it('uses every authoritative charge, the lesser capacity and actual elapsed time before reporting project growth', async () => {
   const { db, sample } = await fixture()
   await db.batch([
@@ -44,7 +80,7 @@ it('uses every authoritative charge, the lesser capacity and actual elapsed time
   const firstAt = start + 2 * minute
   expect(await sample(firstAt)).toEqual({
     sampledAt: firstAt, capacityBytes: 2_000_000, usedBytes: 149, reservedBytes: 31,
-    starterCapacityBytes: 500_000, starterUsedBytes: 0, publicWriteCapacityBytes: 1_500_000,
+    starterCapacityBytes: 1_000_000, starterUsedBytes: 0, publicWriteCapacityBytes: 1_500_000,
     windowStart: null, growthBytes: null, contributors: [], comparedAccounts: 0, contributorsComplete: false,
   })
   await db.batch([
@@ -67,11 +103,11 @@ it('observes actual starter ownership and the integer policy ceiling when existi
     db.prepare('UPDATE quota_counters SET metadata_bytes=11,reserved_metadata=6 WHERE scope=?').bind(starter),
     db.prepare("UPDATE accounts SET storage_tier='starter' WHERE id=?").bind(starter),
   ])
-  expect(await sample(start)).toMatchObject({ capacityBytes: 1007, starterCapacityBytes: 251, starterUsedBytes: 117, publicWriteCapacityBytes: 755 })
+  expect(await sample(start)).toMatchObject({ capacityBytes: 1007, starterCapacityBytes: 503, starterUsedBytes: 117, publicWriteCapacityBytes: 755 })
   await db.prepare("UPDATE service_settings SET project_capacity_bytes=1003 WHERE id='service'").run()
-  expect(await sample(start + 5 * minute)).toMatchObject({ capacityBytes: 1003, starterCapacityBytes: 250, starterUsedBytes: 117, publicWriteCapacityBytes: 752 })
-  await db.prepare("UPDATE service_settings SET project_capacity_bytes=3 WHERE id='service'").run()
-  expect(await sample(start + 10 * minute)).toMatchObject({ capacityBytes: 3, starterCapacityBytes: 0, starterUsedBytes: 117, publicWriteCapacityBytes: 2 })
+  expect(await sample(start + 5 * minute)).toMatchObject({ capacityBytes: 1003, starterCapacityBytes: 501, starterUsedBytes: 117, publicWriteCapacityBytes: 752 })
+  await db.prepare("UPDATE service_settings SET project_capacity_bytes=1 WHERE id='service'").run()
+  expect(await sample(start + 10 * minute)).toMatchObject({ capacityBytes: 1, starterCapacityBytes: 0, starterUsedBytes: 117, publicWriteCapacityBytes: 0 })
   await db.prepare("UPDATE accounts SET storage_tier='established' WHERE id=?").bind(starter).run()
   expect(await sample(start + 15 * minute)).toMatchObject({ starterCapacityBytes: 0, starterUsedBytes: 0 })
   await db.batch([

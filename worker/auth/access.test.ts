@@ -73,7 +73,7 @@ it('activatesOnlyVerifiedAtomicRegistration', async () => {
   expect(pendingFinish.headers.get('set-cookie')).toBeNull()
   expect(await f.db.prepare('SELECT COUNT(*) AS n FROM customer_sessions').first('n')).toBe(0)
   const capability = await verify(f)
-  expect(await f.db.prepare('SELECT capacity_bytes FROM accounts WHERE id = ?').bind(registered.accountId).first('capacity_bytes')).toBe(256 * 1024 * 1024)
+  expect(await f.db.prepare('SELECT capacity_bytes FROM accounts WHERE id = ?').bind(registered.accountId).first('capacity_bytes')).toBe(128 * 1024 * 1024)
   expect(await f.db.prepare('SELECT storage_tier FROM accounts WHERE id = ?').bind(registered.accountId).first('storage_tier')).toBe('starter')
   expect((await post(f, 'auth/verify', { capability })).status).toBe(400)
   expect(await f.db.prepare('SELECT eligible FROM email_jobs').first('eligible')).toBe(0)

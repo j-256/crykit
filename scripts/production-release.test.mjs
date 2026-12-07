@@ -84,6 +84,18 @@ test('missing, cross-environment and executable configuration cannot become a pr
   assert.throws(() => normalizeProductionConfig(undefined, ROOT))
 })
 
+test('preserves a reviewed rollback ceiling and rejects a stale capacity binding on launch', async () => {
+  const input = await fixture()
+  input.vars.STORAGE_CAP_BYTES = '2147483648'
+  const rollback = normalizeProductionConfig(input, ROOT)
+  assert.doesNotThrow(() => verifyVersion(version(rollback), rollback, VERSION))
+  const rolledBackVersion = version(rollback)
+  input.vars.STORAGE_CAP_BYTES = '34359738368'
+  const launch = normalizeProductionConfig(input, ROOT)
+  assert.doesNotThrow(() => verifyVersion(version(launch), launch, VERSION))
+  assert.throws(() => verifyVersion(rolledBackVersion, launch, VERSION), /binding/)
+})
+
 test('active production requires the private capacity alert entrypoint in the same environment', async () => {
   const input = await fixture()
   input.vars.ACCOUNTS_ACTIVE = 'true'
