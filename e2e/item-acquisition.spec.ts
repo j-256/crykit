@@ -4,6 +4,25 @@ import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 import { CONFLICTING_LOCATIONS, REFERENCE_EVIDENCE_ENTITIES, REFERENCE_EVIDENCE_SOURCES, evidenceReferencePath, installReferenceEvidence } from './reference-evidence-fixtures'
 
+test('Hemp Robe groups the price and attributed shop directions with the mapped seller', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto(referencePath('base:equipment:19'))
+  const purchase = page.getByRole('region', { name: 'How to obtain' }).getByRole('listitem').filter({ hasText: "Old Nan's Knick-Knack Shop" })
+  await expect(purchase.getByRole('img', { name: '10 copper' })).toBeVisible()
+  await expect(purchase.getByRole('button', { name: 'Wiki directions' })).toBeVisible()
+  await purchase.getByRole('link', { name: 'Show Nan in Spawning Meadows on World Map' }).click()
+  await expect(page.locator('.world-map-sidebar').getByRole('heading', { name: 'Nan', exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Map layer' })).toHaveValue('0')
+  await page.goBack()
+  await expect(purchase).toBeVisible()
+})
+
+test('a shop below the overworld opens on its own map layer', async ({ page }) => {
+  await page.goto(referencePath('base:item:139'))
+  await page.getByRole('link', { name: 'Show Shrine Attendant in The New World on World Map' }).click()
+  await expect(page.locator('.world-map-sidebar').getByRole('heading', { name: 'Shrine Attendant', exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Map layer' })).toHaveValue('1')
+})
+
 test('an item leads to its shop and required item, with usable mobile layout', { tag: MOBILE_TEST_TAG }, async ({ page, context }) => {
   await page.goto(referencePath('base:item:203'))
   const section = page.getByRole('region', { name: 'How to obtain', exact: true })

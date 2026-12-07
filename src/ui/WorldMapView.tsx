@@ -118,12 +118,12 @@ export default function WorldMapView({ localData, catalogs }: { readonly localDa
     return () => { cancelled = true }
   }, [pins, catalogs, loadModLayer])
   const composed = useMemo(() => manifest ? composeWorldMap(manifest, layers) : undefined, [manifest, layers])
-  const layerParameter = Number(navigation.route.query.layer?.[0] ?? 0)
-  const validLayer = manifest?.layers.some(layer => layer.id === layerParameter)
-  const layerId = validLayer ? layerParameter : 0
   const selectedId = navigation.route.query.marker?.[0]
   const regionMarkers = useMemo(() => composed?.regions.map(regionMarker) ?? [], [composed?.regions])
   const selected = composed?.markers.find(marker => marker.id === selectedId) ?? regionMarkers.find(marker => marker.id === selectedId)
+  const layerParameter = Number(navigation.route.query.layer?.[0] ?? selected?.layer ?? 0)
+  const validLayer = manifest?.layers.some(layer => layer.id === layerParameter)
+  const layerId = validLayer ? layerParameter : 0
   const sources = useMemo(() => [...new Map((composed?.markers ?? []).map(marker => [marker.sourceId, marker.sourceName])).entries()], [composed?.markers])
   const filterSources = sources.filter(([id]) => !hiddenSources.includes(id)).map(([id]) => id)
   const filtered = useMemo(() => composed ? filterWorldMarkers(composed.markers, { layer: layerId, kinds, sourceIds: filterSources }) : [], [composed, layerId, kinds, JSON.stringify(filterSources)])
