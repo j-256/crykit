@@ -24,11 +24,11 @@ function nativePlanningContribution(field: string, contribution: Knowledge<Numer
   return contribution
 }
 
-export function DefinitionFactsPanel({ facts, corroboration, verifiedNativeFacts = [], renderValue, children, moneyFormat = 'coins', label = 'Definition facts', readableBooleans = false }: { facts: readonly (readonly [string, Knowledge<unknown>])[]; corroboration?: CorroborationTarget; verifiedNativeFacts?: readonly Pick<NativeFieldFact, 'field' | 'value'>[]; renderValue?: (field: string, value: Knowledge<unknown>, content: ReactNode) => ReactNode; children?: ReactNode; moneyFormat?: MoneyFormat; label?: string; readableBooleans?: boolean }) {
+export function DefinitionFactsPanel({ facts, corroboration, verifiedNativeFacts = [], renderValue, children, moneyFormat = 'coins', label = 'Definition facts', embedded = false, readableBooleans = false }: { facts: readonly (readonly [string, Knowledge<unknown>])[]; corroboration?: CorroborationTarget; verifiedNativeFacts?: readonly Pick<NativeFieldFact, 'field' | 'value'>[]; renderValue?: (field: string, value: Knowledge<unknown>, content: ReactNode) => ReactNode; children?: ReactNode; moneyFormat?: MoneyFormat; label?: string; embedded?: boolean; readableBooleans?: boolean }) {
   const fields = facts.map(([field]) => field)
   const orderedFacts = [...facts].sort(([left], [right]) => Number(/^cost$/i.test(left)) - Number(/^cost$/i.test(right)))
   const nativeCorroboration = corroboration && !bundledModIdentity(corroboration.entity) ? corroboration : undefined
-  return <section className="panel" aria-label={label}><div className="panel__header"><h3 className="icon-label"><Icon name="book"/>{label}</h3></div><div className="panel__body">{facts.length ? <dl className="definition-list definition-facts">{orderedFacts.map(([field, value]) => {
+  return <section className={embedded ? undefined : 'panel'} aria-label={label}>{!embedded && <div className="panel__header"><h3 className="icon-label"><Icon name="book"/>{label}</h3></div>}<div className={embedded ? undefined : 'panel__body'}>{facts.length ? <dl className="definition-list definition-facts">{orderedFacts.map(([field, value]) => {
     const verified = value.state === 'known' && (verifiedNativeFacts.some(fact => fact.field === field && sameValue(fact.value, value)) || corroboratedFact(nativeCorroboration, field, value))
     const external = value.state === 'known' && !verified ? externalSources(value.sources ?? []) : []
     const sources = value.state === 'unknown' ? value.sources ?? [] : value.state === 'known' && !verified ? external.length ? external : corroboration && value.sources?.some(isNativeGameSource) ? value.sources : [] : []
