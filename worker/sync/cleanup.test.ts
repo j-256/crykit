@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { starterAccountCapacityBytes } from '../../src/account/protocol'
 import { fixture, customer, prepared, command, post, direct, id } from './testing'
 import { previewCleanup, executeCleanup } from './cleanup'
 const DAY = 24 * 60 * 60 * 1000
@@ -101,7 +102,9 @@ it('routes require customer Origin/CSRF and return observed metadata without pri
   expect(denied.status).toBe(403)
   expect(await denied.json()).toMatchObject({ error: { code: 'CSRF_FAILED' } })
   const response = await f.request('/api/v1/account/storage', { headers: signed.headers })
-  expect(await response.json()).toEqual({ version: 1, source: 'application-database', observedAt: context.now(), capacityBytes: expect.any(Number), usedBytes: 0 })
+  const accountMetadata = await f.db.prepare('SELECT metadata_bytes FROM quota_counters WHERE scope=?').bind(signed.accountId).first<number>('metadata_bytes')
+  expect(accountMetadata).toBeGreaterThan(0)
+  expect(await response.json()).toEqual({ version: 1, source: 'application-database', observedAt: context.now(), capacityBytes: starterAccountCapacityBytes, usedBytes: accountMetadata })
 })
 
 it('snapshot retention and foreign identity block cleanup, while failed fencing retains liabilities', async () => {

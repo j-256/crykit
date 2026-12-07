@@ -9,6 +9,8 @@ export const adminLimits = Object.freeze({
   jsonBytes: 16 * 1024,
   retentionMs: 90 * 24 * 60 * 60 * 1000,
 })
+export const AccountStorageTierSchema = z.enum(['starter', 'standard', 'established'])
+export type AccountStorageTier = z.infer<typeof AccountStorageTierSchema>
 const revision = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 export const AdminSettingsPatchSchema = z
@@ -28,6 +30,7 @@ export const AdminCommandPayloadSchema = z.discriminatedUnion('type', [
     policy: z.enum(['active', 'read-only', 'blocked']),
   }),
   z.strictObject({ type: z.literal('accounts.quota'), quotaBytes: bytes }),
+  z.strictObject({ type: z.literal('accounts.promote'), quotaBytes: bytes }),
   z.strictObject({
     type: z.literal('accounts.sessions.revoke'),
     all: z.boolean(),
@@ -62,6 +65,7 @@ export type AdminCommandPayload = z.infer<typeof AdminCommandPayloadSchema>
 export const adminCommandPolicy = {
   'accounts.restrict': { target: 'account', owner: false, confirmation: false },
   'accounts.quota': { target: 'account', owner: false, confirmation: false },
+  'accounts.promote': { target: 'account', owner: false, confirmation: false },
   'accounts.sessions.revoke': {
     target: 'account',
     owner: false,
@@ -193,6 +197,7 @@ export type AdminListQuery = z.infer<typeof AdminListQuerySchema>
 export const AdminAuditPolicySchema = z.strictObject({
   access: z.enum(['active', 'read-only', 'blocked', 'deleting']).optional(),
   quotaBytes: bytes.optional(),
+  storageTier: AccountStorageTierSchema.optional(),
   usernameWithheld: z.boolean().optional(),
   loginSyncPaused: z.boolean().optional(),
   registrationPaused: z.boolean().optional(),

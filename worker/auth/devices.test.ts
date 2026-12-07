@@ -69,6 +69,37 @@ it('expiresAndConsumesCompletionExactlyOnce', async () => {
   h.f.advance(10 * 60 * 1000)
   expect((await h.post('auth/devices/complete', { requestId: next.requestId, requestCapability: next.requestCapability, completionSecret: opened.completionSecret, remember: false })).status).toBe(400)
 })
+it('preserves a delegated device grant on quota refusal and leaves the original device live after a later renewal', async () => {
+  const h = await fixture(), pending = await approved(h)
+  h.as('requester')
+  const status = await deviceApprovalStatus(pending)
+  if (status.state !== 'approved') throw new Error('Expected an approved device')
+  const opened = await openDeviceApproval(pending, status)
+  const command = { requestId: pending.requestId, requestCapability: pending.requestCapability, completionSecret: opened.completionSecret, remember: false }
+  await h.f.db.batch([
+    h.f.db.prepare("UPDATE service_settings SET project_capacity_bytes=1000000 WHERE id='service'"),
+    h.f.db.prepare("UPDATE quota_counters SET payload_bytes=750000-reserved_metadata-metadata_bytes WHERE scope='global'"),
+  ])
+  expect((await h.post('auth/devices/complete', command)).status).toBe(413)
+  expect(await h.f.db.prepare('SELECT state FROM device_approvals WHERE id=?').bind(pending.requestId).first('state')).toBe('approved')
+  expect(await h.f.db.prepare('SELECT COUNT(*) n FROM devices').first('n')).toBe(1)
+  await h.f.db.prepare("UPDATE quota_counters SET payload_bytes=0 WHERE scope='global'").run()
+  const requester = await completeDeviceApproval(pending, false)
+  const rotate = await h.transport('/api/v1/auth/renew', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': requester.csrf }, body: '{}' })
+  expect(rotate.status).toBe(200)
+  expect(await h.f.db.prepare('SELECT revoked_at FROM customer_sessions WHERE id=?').bind(h.unlocked.sessionId).first()).toEqual({ revoked_at: null })
+  h.as('approver')
+  expect((await h.transport('/api/v1/account')).status).toBe(200)
+})
+it('keeps a referenced approver session revoked when its token rotates', async () => {
+  const h = await fixture(), pending = await approved(h)
+  expect((await h.post('auth/renew', {})).status).toBe(200)
+  expect(await h.f.db.prepare('SELECT revoked_at FROM customer_sessions WHERE id=?').bind(h.unlocked.sessionId).first('revoked_at')).toEqual(expect.any(Number))
+  expect(await h.f.db.prepare('SELECT approver_session_id FROM device_approvals WHERE id=?').bind(pending.requestId).first('approver_session_id')).toBe(h.unlocked.sessionId)
+  h.as('requester')
+  await expect(completeDeviceApproval(pending, false)).rejects.toThrow()
+  expect(await h.f.db.prepare('SELECT COUNT(*) n FROM devices').first('n')).toBe(1)
+})
 it('removingDeviceCancelsItsSessionsAndPendingApprovals', async () => {
   const h = await fixture(), first = await approved(h)
   h.as('requester'); const requester = await completeDeviceApproval(first, false)

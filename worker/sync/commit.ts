@@ -5,6 +5,7 @@ import { randomId } from '../auth/identity'
 import { assertCustomerWrite, type CustomerPrincipal } from '../auth/session'
 import type { ServiceContext } from '../context'
 import { ApiFailure } from '../http'
+import { standardStorageQualificationMs } from '../db/storage-allocation'
 import { digest, encodedBytes, encoder, syncBatch } from './storage'
 import { reservation } from './uploads'
 import { borrowCertifiedMember, issueCertificate, workIdentityGuard, workIdentityBindings, type WorkIdentity } from './certificates'
@@ -277,11 +278,20 @@ export async function commitRevisions(principal: CustomerPrincipal, input: Commi
     const revision = input.revisions.find(r => r.revisionId === head.revisionId) ?? await revisionDescriptor(principal, head.revisionId, context)
     if (revision.documentId !== head.documentId) throw new ApiFailure('INTEGRITY_FAILED')
   }
-  const commandJson = JSON.stringify(input)
+  const commandJson = JSON.stringify(input), headsJson = JSON.stringify(input.heads)
   // JSON table inputs keep binding count bounded; each descriptor remains a separate D1 row
   const headMatch = `NOT EXISTS (SELECT 1 FROM json_each(?) e LEFT JOIN sync_documents d ON d.account_id = ? AND d.document_id = json_extract(e.value,'$.documentId') WHERE d.head IS NOT json_extract(e.value,'$.revisionId'))`
   const changed = `EXISTS (SELECT 1 FROM json_each(?) h LEFT JOIN sync_documents d ON d.account_id = ? AND d.document_id = json_extract(h.value,'$.documentId') WHERE d.head IS NOT json_extract(h.value,'$.revisionId'))`
-  const statements = [db.prepare('INSERT OR IGNORE INTO account_sequences(account_id) VALUES (?)').bind(accountId), db.prepare(`UPDATE account_sequences SET sequence = sequence + 1,publication_epoch = publication_epoch + (${changed}) WHERE account_id = ?`).bind(JSON.stringify(input.heads), accountId, accountId)]
+  const statements = [db.prepare('INSERT OR IGNORE INTO account_sequences(account_id) VALUES (?)').bind(accountId), db.prepare(`UPDATE account_sequences SET sequence = sequence + 1,publication_epoch = publication_epoch + (${changed}) WHERE account_id = ?`).bind(headsJson, accountId, accountId)]
+  if (input.heads.length) {
+    // Evaluate against the old heads inside the final CAS so staging, failed writes and unchanged heads cannot attest a return
+    const now = context.now()
+    statements.push(db.prepare(`UPDATE accounts SET first_published_at=COALESCE(first_published_at,?),
+      storage_tier=CASE WHEN first_published_at IS NULL THEN 'starter' ELSE 'standard' END,
+      revision=revision+(first_published_at IS NOT NULL)
+      WHERE id=? AND storage_tier='starter' AND (first_published_at IS NULL OR first_published_at<=?) AND ${changed}`)
+      .bind(now,accountId,now-standardStorageQualificationMs,headsJson,accountId))
+  }
   for (const revision of input.revisions) {
     const descriptor = JSON.stringify(revision)
     statements.push(db.prepare("UPDATE quota_counters SET reserved_metadata = reserved_metadata - COALESCE((SELECT descriptor_reserve FROM upload_reservations WHERE account_id = ? AND upload_id = ?),0) WHERE scope IN ('global',?) AND NOT EXISTS (SELECT 1 FROM sync_revisions WHERE account_id = ? AND revision_id = ?)").bind(accountId, revision.uploadId, accountId, accountId, revision.revisionId), db.prepare('INSERT OR IGNORE INTO sync_revisions(account_id,revision_id,document_id,upload_id,descriptor,protected) VALUES (?,?,?,?,?,?)').bind(accountId, revision.revisionId, revision.documentId, revision.uploadId, descriptor, Number(revision.protected)), db.prepare('UPDATE upload_reservations SET descriptor_reserve = 0 WHERE account_id = ? AND upload_id = ?').bind(accountId, revision.uploadId))
@@ -290,7 +300,7 @@ export async function commitRevisions(principal: CustomerPrincipal, input: Commi
   for (const head of input.heads) {
     statements.push(db.prepare('INSERT INTO head_history(account_id,document_id,sequence,revision_id) SELECT ?,?,sequence,? FROM account_sequences WHERE account_id = ? AND NOT EXISTS (SELECT 1 FROM sync_documents WHERE account_id = ? AND document_id = ? AND head = ?)').bind(accountId, head.documentId, head.revisionId, accountId, accountId, head.documentId, head.revisionId), db.prepare('INSERT INTO sync_documents(account_id,document_id,head,first_sequence) SELECT ?,?,?,sequence FROM account_sequences WHERE account_id = ? ON CONFLICT(account_id,document_id) DO UPDATE SET head = excluded.head').bind(accountId, head.documentId, head.revisionId, accountId))
   }
-  statements.push(db.prepare(`INSERT INTO mutation_receipts(account_id,mutation_id,digest,sequence,receipt,group_json) SELECT ?,?,?,sequence,json_object('version',1,'mutationId',?,'sequence',sequence,'publicationEpoch',publication_epoch,'heads',json(?)),json_object('sequence',sequence,'mutationId',?,'revisions',json_extract(?,'$.revisions'),'heads',json_extract(?,'$.heads')) FROM account_sequences WHERE account_id = ?`).bind(accountId, input.mutationId, requestDigest, input.mutationId, JSON.stringify(input.heads), input.mutationId, commandJson, commandJson, accountId), db.prepare('UPDATE publication_work SET state = ? WHERE account_id = ? AND mutation_id = ?').bind(input.heads.length ? 'accepted' : 'abandoned', accountId, input.mutationId))
+  statements.push(db.prepare(`INSERT INTO mutation_receipts(account_id,mutation_id,digest,sequence,receipt,group_json) SELECT ?,?,?,sequence,json_object('version',1,'mutationId',?,'sequence',sequence,'publicationEpoch',publication_epoch,'heads',json(?)),json_object('sequence',sequence,'mutationId',?,'revisions',json_extract(?,'$.revisions'),'heads',json_extract(?,'$.heads')) FROM account_sequences WHERE account_id = ?`).bind(accountId, input.mutationId, requestDigest, input.mutationId, headsJson, input.mutationId, commandJson, commandJson, accountId), db.prepare('UPDATE publication_work SET state = ? WHERE account_id = ? AND mutation_id = ?').bind(input.heads.length ? 'accepted' : 'abandoned', accountId, input.mutationId))
   if (input.recoveryOperationId) statements.push(db.prepare('UPDATE account_recoveries SET accepted_at=? WHERE account_id=? AND operation_id=? AND mutation_id=? AND accepted_at IS NULL').bind(context.now(), accountId, input.recoveryOperationId, input.mutationId))
   if (input.heads.length === 1) statements.push(issueCertificate(db, completedWork, input.heads[0]))
   // Pending work bars cleanup, so completed immutable closure pins stay ready until this

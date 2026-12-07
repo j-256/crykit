@@ -35,6 +35,10 @@ export function actionPresentation(command: AdminCommand): { title: string; chan
   switch (payload.type) {
     case 'accounts.restrict': return { title: 'Review account access', changes: [`New access: ${payload.policy}`], consequence: payload.policy === 'blocked' ? 'Blocking revokes server access. Cached local copies and downloaded keys remain on devices.' : 'This changes server access for the selected account.', danger: payload.policy === 'blocked' }
     case 'accounts.quota': return { title: 'Review account quota', changes: [`New quota: ${size(payload.quotaBytes)}`], consequence: 'Lower limits preserve data but can block new capacity increases.', danger: false }
+    case 'accounts.promote': return {
+      title: 'Review storage promotion', changes: ['Set the storage tier to Established', `Set the account quota to ${size(payload.quotaBytes)}`],
+      consequence: "This account can use reserved project space up to its individual quota.", danger: false,
+    }
     case 'accounts.delete': return { title: 'Review account deletion', changes: ['Delete the selected account'], consequence: 'Deletion removes account data from the service after the guarded workflow completes.', danger: true }
     case 'accounts.sessions.revoke': return { title: 'Review session revocation', changes: [payload.all ? 'Revoke all server sessions' : `Revoke ${payload.sessionIds?.length ?? 0} selected server sessions`, ...(payload.revokePendingApprovals ? ['Revoke pending device approvals'] : [])], consequence: 'Revoked sessions lose server access. Existing local copies remain on devices.', danger: true }
     case 'shares.revoke': return { title: 'Review share revocation', changes: ['Revoke hosted share'], consequence: 'The hosted share stops serving new reads. Previously downloaded copies remain outside this service.', danger: true }

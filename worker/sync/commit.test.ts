@@ -249,17 +249,35 @@ it('metadataCountersMatchIndependentEncodedRowsAfterRetryCleanupAndExpiredWork',
     }
   }
   // Recovery adds authoritative non-sync rows and permanent control/quota envelopes globally
-  let serviceBytes=0,serviceRows=0
+  let serviceBytes=0,serviceRows=0,ownedAuthBytes=0,ownedAuthRows=0
   for(const table of ['accounts','credentials','devices','account_security_notices','email_jobs','email_attempts','email_audit'])for(const row of (await f.db.prepare(`SELECT * FROM ${table}`).all()).results){
-    serviceBytes+=Buffer.byteLength(JSON.stringify(Object.entries(row).filter(([key])=>table!=='email_jobs'||key!=='admin_revision').map(([,value])=>value)));serviceRows++
+    const size=Buffer.byteLength(JSON.stringify(Object.entries(row).filter(([key])=>key!=='recovery_bytes'&&(table!=='email_jobs'||key!=='admin_revision')).map(([,value])=>value)))
+    if(table==='accounts')expect(row.recovery_bytes).toBe(size)
+    serviceBytes+=size;serviceRows++
+    if ((table==='devices'||table==='account_security_notices') && row.account_id===signed.accountId) {
+      ownedAuthBytes+=size;ownedAuthRows++
+    }
     if(table==='email_jobs'){
       expect(row.admin_revision).toEqual(expect.any(Number))
       serviceBytes+=Buffer.byteLength(JSON.stringify([row.admin_revision]))
     }
   }
+  for (const table of ['auth_transactions','customer_sessions','credential_registrations','pending_email_changes']) {
+    for (const row of (await f.db.prepare(`SELECT * FROM ${table}`).all()).results) {
+      const values = table==='customer_sessions'
+        ? [row.id,row.token_hash,row.account_id,row.device_id,Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER,row.remembered,Number.MAX_SAFE_INTEGER]
+        : Object.entries(row).filter(([key])=>key!=='auth_charge_bytes').map(([,value])=>value)
+      const size=Buffer.byteLength(JSON.stringify(values))
+      expect(row.auth_charge_bytes).toBe(size)
+      serviceBytes+=size;serviceRows++
+      if (row.account_id===signed.accountId && !(table==='auth_transactions'&&row.kind==='signup')) {
+        ownedAuthBytes+=size;ownedAuthRows++
+      }
+    }
+  }
   const quotaIdentities=await f.db.prepare('SELECT COUNT(*) n FROM quota_counters').first<number>('n')
   const fixedServiceReservation=16384,quotaIdentityReservation=256
-  for(const scope of ['global',signed.accountId])expect(await f.db.prepare('SELECT metadata_bytes,metadata_rows,edges,payload_bytes,reserved_metadata FROM quota_counters WHERE scope = ?').bind(scope).first()).toEqual({metadata_bytes:bytes+(scope==='global'?journalBytes+serviceBytes:0),metadata_rows:rows+(scope==='global'?journalRows+serviceRows:0),edges:0,payload_bytes:32,reserved_metadata:scope==='global'?fixedServiceReservation+quotaIdentities!*quotaIdentityReservation:0})
+  for(const scope of ['global',signed.accountId])expect(await f.db.prepare('SELECT metadata_bytes,metadata_rows,edges,payload_bytes,reserved_metadata FROM quota_counters WHERE scope = ?').bind(scope).first()).toEqual({metadata_bytes:bytes+(scope==='global'?journalBytes+serviceBytes:ownedAuthBytes),metadata_rows:rows+(scope==='global'?journalRows+serviceRows:ownedAuthRows),edges:0,payload_bytes:32,reserved_metadata:scope==='global'?fixedServiceReservation+quotaIdentities!*quotaIdentityReservation:0})
   expect(largest).toBeLessThan(2_000_000)
   await measurement('metadata',{bytes,rows,largest})
 })

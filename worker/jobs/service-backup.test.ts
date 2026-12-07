@@ -1146,3 +1146,35 @@ it('migratesExistingUploadQuotaAndAcceptsOnlyTheExactLegacyTupleWidth',async()=>
   expect(()=>normalizeRecoveryTuple('upload_reservations',legacy.slice(1))).toThrow('INTEGRITY_FAILED')
   expect(legacy).toHaveLength(8)
 })
+
+it('keeps legacy account quotas and backup authority intact across the tier migration', async () => {
+  const f = await createServiceFixture({ migrationThrough: '0021-login-sync-pause.sql' })
+  fixtures.push(f)
+  const insert = f.db.prepare("INSERT INTO accounts(id,normalized_email,delivery_email,username,verified_at,access,revision,capacity_bytes,created_at) VALUES (?1,?1,?1,?1,0,'read-only',9,?2,0)")
+  await f.db.batch([insert.bind('small', 128), insert.bind('large', 999_000_000)])
+  const { normalizeRecoveryTuple, recoveryProjection } = await import('./recovery-projection')
+  const legacy = ['small', 'small', 'small', 'small', 0, 'read-only', 9, 128, 0, 0, 0]
+  expect(normalizeRecoveryTuple('accounts', legacy)).toEqual([...legacy, 'established', null])
+  expect(normalizeRecoveryTuple('accounts', [...legacy, 'starter'])).toEqual([...legacy, 'starter', null])
+  expect(() => normalizeRecoveryTuple('accounts', [...legacy, 'standard', -1])).toThrow('INTEGRITY_FAILED')
+  expect(() => normalizeRecoveryTuple('accounts', [...legacy, 'unknown'])).toThrow('INTEGRITY_FAILED')
+  const { readFile } = await import('node:fs/promises'), { unstable_splitSqlQuery: split } = await import('wrangler')
+  const migration = await readFile('worker/migrations/0022-starter-storage.sql', 'utf8')
+  await f.db.prepare("UPDATE recovery_control SET state='closed' WHERE id=1").run()
+  await f.db.batch(split(migration).map(sql => f.db.prepare(sql)))
+  expect(await f.db.prepare('SELECT state FROM recovery_control WHERE id=1').first('state')).toBe('closed')
+  await expect(f.db.prepare("UPDATE quota_counters SET payload_bytes=1 WHERE scope='global'").run()).rejects.toThrow('service_closed')
+  await f.db.prepare("UPDATE recovery_control SET state='open' WHERE id=1").run()
+  expect((await f.db.prepare('SELECT id,capacity_bytes,storage_tier,access,revision FROM accounts ORDER BY id').all()).results).toEqual([
+    { id: 'large', capacity_bytes: 999_000_000, storage_tier: 'established', access: 'read-only', revision: 9 },
+    { id: 'small', capacity_bytes: 128, storage_tier: 'established', access: 'read-only', revision: 9 },
+  ])
+  const stats = () => f.db.prepare("SELECT bytes,max_row_bytes FROM recovery_source_stats WHERE name='accounts'").first<{ bytes: number; max_row_bytes: number }>()
+  const sourceBytes = () => f.db.prepare(`SELECT sum(n) bytes,max(n) largest FROM (SELECT length(CAST(json_array(${recoveryProjection.accounts.join(',')}) AS BLOB)) n FROM accounts)`).first<{ bytes: number; largest: number }>()
+  for (const tier of ['starter', 'established']) {
+    await f.db.prepare("UPDATE accounts SET storage_tier=?,username=username || 'X' WHERE id='large'").bind(tier).run()
+    const projected = await sourceBytes(), counted = await stats()
+    expect(counted!.bytes).toBe(projected!.bytes)
+    expect(counted!.max_row_bytes).toBeGreaterThanOrEqual(projected!.largest)
+  }
+})

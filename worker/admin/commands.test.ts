@@ -94,6 +94,31 @@ it('sameActionIdReturnsSameReceiptAndDifferentPayloadFails', async () => {
     ).status,
   ).toBe(409)
 })
+it.each(['starter', 'standard'])('promotes a verified %s through a separately reviewed and replayable quota change', async tier => {
+  const { f, input, post, accountId, headers } = await setup('administrator')
+  const change = { ...input, command: { type: 'accounts.promote', quotaBytes: 2_000_000 } }
+  const row = () => f.db.prepare('SELECT storage_tier,capacity_bytes,revision FROM accounts WHERE id=?').bind(accountId).first()
+  const detail = () => f.request('/api/admin/v1/accounts/' + accountId, { headers }).then(response => response.json())
+  expect((await post('actions/preview', change)).status).toBe(409)
+  await f.db.prepare('UPDATE accounts SET storage_tier=? WHERE id=?').bind(tier, accountId).run()
+  expect(await detail()).toMatchObject({ storage_tier: tier })
+  const ordinary = { ...input, actionId: randomId(), command: { type: 'accounts.quota', quotaBytes: 500_000 } }
+  expect((await post('actions/preview', ordinary)).status).toBe(200)
+  expect((await post('actions', ordinary)).status).toBe(200)
+  expect(await row()).toMatchObject({ storage_tier: tier, capacity_bytes: 500_000 })
+  change.expectedRevision++
+  const preview = await post('actions/preview', change)
+  expect(preview.status).toBe(200)
+  expect(await preview.json()).toMatchObject({ impact: expect.arrayContaining([expect.stringMatching(/starter/i)]) })
+  const accepted = await post('actions', change)
+  expect(accepted.status).toBe(200)
+  expect(await (await post('actions', change)).json()).toEqual(await accepted.json())
+  expect(await row()).toEqual({ storage_tier: 'established', capacity_bytes: 2_000_000, revision: change.expectedRevision + 1 })
+  expect(await detail()).toMatchObject({ storage_tier: 'established' })
+  const policies = await f.db.prepare('SELECT policy_before,policy_after FROM admin_audit WHERE action_id=? AND outcome=\'complete\'').bind(change.actionId).first<{ policy_before: string; policy_after: string }>()
+  expect(JSON.parse(policies!.policy_before)).toMatchObject({ storageTier: tier, quotaBytes: 500_000 })
+  expect(JSON.parse(policies!.policy_after)).toMatchObject({ storageTier: 'established', quotaBytes: 2_000_000 })
+})
 it('auditFailureRollsBackTargetAndJob', async () => {
   const { f, input, post, accountId } = await setup()
   expect((await post('actions/preview', input)).status).toBe(200)

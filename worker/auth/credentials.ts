@@ -6,7 +6,7 @@ import { ApiFailure, jsonResponse, readJson } from '../http'
 import { assertUsername, guarded, keyedHash, loginAttemptMs, normalizedEmail, randomId, randomToken, verificationMs } from './identity'
 import { finishServerLogin, registrationResponse, startServerLogin } from './opaque'
 import { limitAuth } from './rate-limits'
-import { liveSessionSql, recentAuthenticationMs, requireCustomer, requireRecent, type CustomerPrincipal } from './session'
+import { guardedAccountAllocation, liveSessionSql, recentAuthenticationMs, requireCustomer, requireRecent, type CustomerPrincipal } from './session'
 
 interface Registration { transaction_id: string; account_id: string; session_id: string; role: 'password' | 'recovery'; credential_revision: number; request_digest: string; response: string; expires_at: number }
 interface Transaction { account_id: string; kind: string; request_digest: string; receipt: string }
@@ -42,7 +42,7 @@ async function credentialStart(request: Request, principal: CustomerPrincipal, c
   try { response = await registrationResponse(context.env.OPAQUE_SERVER_SETUP!, credentialId, input.registrationRequest) }
   catch { throw new ApiFailure('INVALID_REQUEST') }
   const receipt = { credentialId, registrationResponse: response }, guard = authority(principal, context)
-  await guarded(context, { sql: `SELECT EXISTS (${guard.sql}) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?) AND COALESCE((SELECT revision FROM credentials WHERE account_id = ? AND role = ?), 0) = ?`, bindings: [...guard.bindings, input.transactionId, principal.accountId, input.role, revision] }, [
+  await guardedAccountAllocation(principal.accountId, context, { sql: `SELECT EXISTS (${guard.sql}) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?) AND COALESCE((SELECT revision FROM credentials WHERE account_id = ? AND role = ?), 0) = ?`, bindings: [...guard.bindings, input.transactionId, principal.accountId, input.role, revision] }, [
     db.prepare('INSERT INTO credential_registrations (transaction_id, account_id, session_id, role, credential_revision, request_digest, response, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(input.transactionId, principal.accountId, principal.sessionId, input.role, revision, hash, JSON.stringify(receipt), context.now() + loginAttemptMs),
   ], 'HEAD_CONFLICT')
   return jsonResponse(receipt)
@@ -57,7 +57,7 @@ async function credentialCommit(request: Request, principal: CustomerPrincipal, 
   context.checkpoint('auth.credentials.before-batch')
   const guard = authority(principal, context)
   try {
-    await guarded(context, { sql: `SELECT EXISTS (${guard.sql}) AND EXISTS (SELECT 1 FROM credential_registrations WHERE transaction_id = ? AND account_id = ? AND session_id = ? AND role = ? AND credential_revision = ? AND expires_at > ?) AND COALESCE((SELECT revision FROM credentials WHERE account_id = ? AND role = ?), 0) = ? AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?)`, bindings: [...guard.bindings, input.transactionId, principal.accountId, principal.sessionId, input.role, input.expectedCredentialRevision, context.now(), principal.accountId, input.role, input.expectedCredentialRevision, input.transactionId] }, [
+    await guardedAccountAllocation(principal.accountId, context, { sql: `SELECT EXISTS (${guard.sql}) AND EXISTS (SELECT 1 FROM credential_registrations WHERE transaction_id = ? AND account_id = ? AND session_id = ? AND role = ? AND credential_revision = ? AND expires_at > ?) AND COALESCE((SELECT revision FROM credentials WHERE account_id = ? AND role = ?), 0) = ? AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?)`, bindings: [...guard.bindings, input.transactionId, principal.accountId, principal.sessionId, input.role, input.expectedCredentialRevision, context.now(), principal.accountId, input.role, input.expectedCredentialRevision, input.transactionId] }, [
       db.prepare('INSERT INTO credentials (account_id, role, credential_id, record, account_envelope, revision) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(account_id, role) DO UPDATE SET record = excluded.record, account_envelope = excluded.account_envelope, revision = excluded.revision').bind(principal.accountId, input.role, credentialIdForRole(principal.accountId, input.role), input.registrationRecord, JSON.stringify(input.accountEnvelope), receipt.credentialRevision),
       db.prepare('UPDATE customer_sessions SET revoked_at = ? WHERE account_id = ? AND id != ? AND revoked_at IS NULL').bind(context.now(), principal.accountId, principal.sessionId),
       receiptStatement(input.transactionId, principal, kind, hash, receipt, context),
@@ -82,7 +82,11 @@ async function reauthenticate(request: Request, principal: CustomerPrincipal, co
     try { login = await startServerLogin(context.env.OPAQUE_SERVER_SETUP!, credentialId, credential?.record ?? null, input.startLoginRequest) }
     catch { throw new ApiFailure('INVALID_REQUEST') }
     const attemptId = randomId(), expiresAt = context.now() + loginAttemptMs, guard = authority(principal, context, false)
-    await guarded(context, guard, [db.prepare('INSERT INTO auth_attempts (id, account_id, role, credential_revision, server_state, expires_at, session_id) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(attemptId, principal.accountId, input.role, credential?.revision ?? null, login.state, expiresAt, principal.sessionId)], 'AUTH_REQUIRED')
+    await guarded(context, guard, [
+      // Expired proofs cannot authenticate a caller; reclaim one before creating another bounded-lifetime attempt
+      db.prepare('DELETE FROM auth_attempts WHERE id=(SELECT id FROM auth_attempts WHERE expires_at<=? ORDER BY expires_at LIMIT 1)').bind(context.now()),
+      db.prepare('INSERT INTO auth_attempts (id, account_id, role, credential_revision, server_state, expires_at, session_id) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(attemptId, principal.accountId, input.role, credential?.revision ?? null, login.state, expiresAt, principal.sessionId),
+    ], 'AUTH_REQUIRED')
     return jsonResponse({ attemptId, credentialId, loginResponse: login.response, expiresAt })
   }
   const input = await readJson(request, ReauthFinishSchema, maxAuthJsonBytes)
@@ -103,7 +107,7 @@ async function usernameChange(request: Request, principal: CustomerPrincipal, co
   const guard = authority(principal, context), db = context.env.DB!
   const receipt = { transactionId: input.transactionId, revision: input.expectedRevision + 1, username: input.username, completed: true }
   try {
-    await guarded(context, { sql: `SELECT EXISTS (${guard.sql}) AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND revision = ?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE username = ? AND id != ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE username = ? AND expires_at > ?) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?)`, bindings: [...guard.bindings, principal.accountId, input.expectedRevision, input.username, principal.accountId, input.username, context.now(), input.transactionId] }, [
+    await guardedAccountAllocation(principal.accountId, context, { sql: `SELECT EXISTS (${guard.sql}) AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND revision = ?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE username = ? AND id != ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE username = ? AND expires_at > ?) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?)`, bindings: [...guard.bindings, principal.accountId, input.expectedRevision, input.username, principal.accountId, input.username, context.now(), input.transactionId] }, [
       // Strict normalized names make equality authoritative; reusing a withheld name cannot clear moderation
       db.prepare('UPDATE accounts SET username_withheld = CASE WHEN username <> ? THEN 0 ELSE username_withheld END, username = ?, revision = revision + 1 WHERE id = ?').bind(input.username, input.username, principal.accountId), receiptStatement(input.transactionId, principal, 'username', hash, receipt, context),
     ], 'HEAD_CONFLICT')
@@ -130,7 +134,7 @@ async function emailStart(request: Request, principal: CustomerPrincipal, contex
   const guard = authority(principal, context)
   // Advancing account revision reserves a generation, so a racing replacement cannot miss a lineage
   try {
-    await guarded(context, { sql: `SELECT (${email.guard.sql}) AND EXISTS (${guard.sql}) AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND revision = ? AND normalized_email != ?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE normalized_email = ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE normalized_email = ? AND expires_at > ?) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?)`, bindings: [...email.guard.bindings, ...guard.bindings, principal.accountId, input.expectedRevision, normalizedEmail(input.email), normalizedEmail(input.email), normalizedEmail(input.email), context.now(), input.transactionId] }, [
+    await guardedAccountAllocation(principal.accountId, context, { sql: `SELECT (${email.guard.sql}) AND EXISTS (${guard.sql}) AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND revision = ? AND normalized_email != ?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE normalized_email = ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE normalized_email = ? AND expires_at > ?) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?)`, bindings: [...email.guard.bindings, ...guard.bindings, principal.accountId, input.expectedRevision, normalizedEmail(input.email), normalizedEmail(input.email), normalizedEmail(input.email), context.now(), input.transactionId] }, [
       db.prepare('UPDATE accounts SET revision = revision + 1 WHERE id = ?').bind(principal.accountId),
       db.prepare('UPDATE pending_email_changes SET consumed_at = ? WHERE account_id = ? AND consumed_at IS NULL').bind(context.now(), principal.accountId),
       ...old.results.map(row => emailInvalidationStatement(db, row.root_job_id)),
@@ -156,7 +160,7 @@ async function emailConfirm(request: Request, principal: CustomerPrincipal, cont
   const notice = await prepareServiceEmailEnqueue({ kind: 'security-notice', recipient: pending.old_email, correlationId: context.requestId }, noticeId, context)
   context.checkpoint('auth.email-confirm.before-batch')
   const guard = authority(principal, context), receipt = { transactionId: pending.transaction_id, revision: pending.current_revision + 1, completed: true }
-  await guarded(context, { sql: `SELECT (${notice.guard.sql}) AND EXISTS (${guard.sql}) AND EXISTS (SELECT 1 FROM pending_email_changes WHERE token_hash = ? AND account_id = ? AND consumed_at IS NULL AND expires_at > ?) AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND revision = ?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE normalized_email = ? AND id != ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE normalized_email = ? AND expires_at > ?)`, bindings: [...notice.guard.bindings, ...guard.bindings, hash, principal.accountId, context.now(), principal.accountId, pending.current_revision, pending.normalized_email, principal.accountId, pending.normalized_email, context.now()] }, [
+  await guardedAccountAllocation(principal.accountId, context, { sql: `SELECT (${notice.guard.sql}) AND EXISTS (${guard.sql}) AND EXISTS (SELECT 1 FROM pending_email_changes WHERE token_hash = ? AND account_id = ? AND consumed_at IS NULL AND expires_at > ?) AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND revision = ?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE normalized_email = ? AND id != ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE normalized_email = ? AND expires_at > ?)`, bindings: [...notice.guard.bindings, ...guard.bindings, hash, principal.accountId, context.now(), principal.accountId, pending.current_revision, pending.normalized_email, principal.accountId, pending.normalized_email, context.now()] }, [
     db.prepare('UPDATE accounts SET normalized_email = ?, delivery_email = ?, revision = revision + 1 WHERE id = ?').bind(pending.normalized_email, pending.delivery_email, principal.accountId),
     db.prepare('UPDATE pending_email_changes SET consumed_at = ? WHERE token_hash = ?').bind(context.now(), hash), emailInvalidationStatement(db, pending.root_job_id),
     db.prepare('INSERT INTO account_security_notices (transaction_id, account_id, root_job_id, created_at) VALUES (?, ?, ?, ?)').bind(pending.transaction_id, principal.accountId, noticeId, context.now()), ...notice.statements,

@@ -4,7 +4,7 @@ import type { ServiceContext } from '../context'
 import { ApiFailure, jsonResponse, readJson } from '../http'
 import { guarded, keyedHash, normalizedEmail, randomId } from './identity'
 import { limitAuth } from './rate-limits'
-import { assertOrigin, incomingSessionHash, liveSessionSql, newSession, requireCustomer, sessionResponse, type CustomerPrincipal } from './session'
+import { assertOrigin, guardedAccountAllocation, incomingSessionHash, liveSessionSql, newSession, requireCustomer, sessionResponse, type CustomerPrincipal } from './session'
 
 interface ApprovalRow {
   id: string; account_id: string | null; pairing_context: string; request_public_key: string; capability_hash: string; expires_at: number
@@ -71,7 +71,7 @@ async function complete(request: Request, context: ServiceContext) {
   context.checkpoint('auth.devices.complete.before-batch')
   // Approval is delegated live session authority, never a durable bypass after account/device revocation
   // Consumption and both inserts share D1's transaction, so failed issuance leaves no partial device
-  await guarded(context, {
+  await guardedAccountAllocation(row.account_id, context, {
     sql: `SELECT EXISTS (${liveSessionSql} AND a.verified_at IS NOT NULL) AND EXISTS (SELECT 1 FROM device_approvals WHERE id = ? AND account_id = ? AND state = 'approved' AND expires_at > ? AND capability_hash = ? AND completion_hash = ? AND approver_session_id = ? AND approver_device_id = ?)`,
     bindings: [row.approver_session_id, row.account_id, now, now, row.id, row.account_id, now, capabilityHash, completionHash, row.approver_session_id, row.approver_device_id],
   }, [

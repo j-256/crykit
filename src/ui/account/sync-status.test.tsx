@@ -43,6 +43,7 @@ it.each<[SyncState, string]>([['synced', 'Synced'], ['syncing', 'Syncing'], ['si
   const retry = vi.fn(), review = vi.fn()
   await act(async () => root.render(<SyncStatus localSaveState="saved" syncState={syncState} onRetry={retry} onReview={review}/>))
   expect(container.textContent).toContain(label)
+  if (syncState === 'quota') expect(container.textContent).toContain('your account or the shared service')
   expect(container.querySelector('fieldset[disabled]')).toBeNull()
   const button = container.querySelector<HTMLButtonElement>('button')
   if (button) { expect(button.disabled).toBe(false); await act(async () => button.click()); expect(retry.mock.calls.length + review.mock.calls.length).toBe(1) }

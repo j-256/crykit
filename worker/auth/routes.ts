@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { devicePage, deviceRoute } from './devices'
 import { credentialRoute } from './credentials'
-import { credentialIdForRole, defaultAccountCapacityBytes, LoginFinishSchema, LoginStartSchema, LogoutSchema, maxAuthJsonBytes, ResendSchema, SignupFinishSchema, SignupStartSchema, VerifySchema } from '../../src/account/protocol'
+import { credentialIdForRole, starterAccountCapacityBytes, LoginFinishSchema, LoginStartSchema, LogoutSchema, maxAuthJsonBytes, ResendSchema, SignupFinishSchema, SignupStartSchema, VerifySchema } from '../../src/account/protocol'
+import { qualifyReturningAccount, withStorageAllocationCheck } from '../db/storage-allocation'
 import type { ServiceContext } from '../context'
 import { emailInvalidationStatement, prepareServiceEmailEnqueue } from '../email/jobs'
 import { serviceEmailAvailable } from '../email/native'
@@ -9,7 +10,7 @@ import { ApiFailure, jsonResponse, readJson } from '../http'
 import { assertUsername, dummyCredentialId, guarded, keyedHash, loginAttemptMs, normalizedEmail, pendingRegistrationMs, randomId, randomToken, verificationMs } from './identity'
 import { finishServerLogin, registrationResponse, startServerLogin } from './opaque'
 import { limitAuth } from './rate-limits'
-import { assertOrigin, incomingSessionHash, liveSessionSql, newSession, requireCustomer, sessionCsrf, sessionPolicy, sessionResponse, type SessionRow } from './session'
+import { assertOrigin, guardedAccountAllocation, incomingSessionHash, liveSessionSql, newSession, requireCustomer, retireReplacedSession, sessionCsrf, sessionPolicy, sessionResponse, type SessionRow } from './session'
 
 interface Pending { id: string; account_id: string; normalized_email: string; delivery_email: string; username: string; registration_record: string | null; account_envelope: string | null; transaction_id: string | null; verification_revision: number; expires_at: number }
 interface Attempt { id: string; account_id: string | null; role: 'password' | 'recovery'; credential_revision: number | null; server_state: string; expires_at: number; session_id: string | null }
@@ -42,6 +43,8 @@ async function signupStart(request: Request, context: ServiceContext): Promise<R
   await guarded(context, { sql: `SELECT NOT EXISTS (SELECT 1 FROM accounts WHERE normalized_email = ? OR username = ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE expires_at > ? AND (normalized_email = ? OR username = ?))`, bindings: [email, input.username, now, email, input.username] }, [
     ...expired.results.map(row => emailInvalidationStatement(db, row.root_job_id)),
     db.prepare('DELETE FROM pending_registrations WHERE expires_at <= ? AND (normalized_email = ? OR username = ?)').bind(now, email, input.username),
+    // An unfinished start has no receipt or email job. Reclaim one per admission even when every name is distinct
+    db.prepare('DELETE FROM pending_registrations WHERE id=(SELECT id FROM pending_registrations WHERE transaction_id IS NULL AND expires_at<=? ORDER BY expires_at,id LIMIT 1)').bind(now),
     db.prepare('INSERT INTO pending_registrations (id, account_id, normalized_email, delivery_email, username, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(attemptId, accountId, email, input.email, input.username, now + pendingRegistrationMs, now),
   ])
   return jsonResponse({ attemptId, accountId, credentialId, registrationResponse: response, expiresAt: now + pendingRegistrationMs })
@@ -71,11 +74,11 @@ async function signupFinish(request: Request, context: ServiceContext): Promise<
   // Credential material, authority, root linkage, outbox and retry receipt commit together
   context.checkpoint('auth.signup.before-batch')
   try {
-    await guarded(context, { sql: `SELECT (${prepared.email.guard.sql}) AND EXISTS (SELECT 1 FROM pending_registrations WHERE id = ? AND expires_at > ? AND transaction_id IS NULL) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?) AND EXISTS (SELECT 1 FROM service_settings WHERE id='service' AND registration_paused=0)`, bindings: [...prepared.email.guard.bindings, pending.id, context.now(), input.transactionId] }, [
+    await guarded(context, { sql: `SELECT (${prepared.email.guard.sql}) AND EXISTS (SELECT 1 FROM pending_registrations WHERE id = ? AND expires_at > ? AND transaction_id IS NULL) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?) AND EXISTS (SELECT 1 FROM service_settings WHERE id='service' AND registration_paused=0)`, bindings: [...prepared.email.guard.bindings, pending.id, context.now(), input.transactionId] }, withStorageAllocationCheck(pending.account_id, [
       db.prepare('UPDATE pending_registrations SET registration_record = ?, account_envelope = ?, transaction_id = ?, verification_revision = 1 WHERE id = ?').bind(input.registrationRecord, JSON.stringify(input.accountEnvelope), input.transactionId, pending.id),
       prepared.statement, ...prepared.email.statements,
       db.prepare("INSERT INTO auth_transactions (id, account_id, attempt_id, kind, request_digest, receipt, created_at) VALUES (?, ?, ?, 'signup', ?, ?, ?)").bind(input.transactionId, pending.account_id, pending.id, digest, JSON.stringify(receipt), context.now()),
-    ])
+    ], context, 'pending-registration'))
   } catch (error) {
     // A concurrent exact finish owns the same receipt; do not issue another capability
     if (!(error instanceof ApiFailure) || error.code !== 'INVALID_REQUEST') throw error
@@ -94,14 +97,17 @@ async function verify(request: Request, context: ServiceContext): Promise<Respon
   const record = await db.prepare('SELECT p.*, v.root_job_id FROM verification_capabilities v JOIN pending_registrations p ON p.id = v.pending_id WHERE v.token_hash = ?').bind(hash).first<Pending & { root_job_id: string }>()
   if (!record) throw new ApiFailure('INVALID_REQUEST')
   context.checkpoint('auth.verify.before-batch')
-  await guarded(context, { sql: `SELECT 1 FROM verification_capabilities v JOIN pending_registrations p ON p.id = v.pending_id WHERE v.token_hash = ? AND v.consumed_at IS NULL AND v.expires_at > ? AND p.expires_at > ? AND p.registration_record IS NOT NULL AND p.account_envelope IS NOT NULL AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = p.account_id OR normalized_email = p.normalized_email OR username = p.username)`, bindings: [hash, now, now] }, [
-    db.prepare("INSERT INTO accounts (id, normalized_email, delivery_email, username, verified_at, capacity_bytes, created_at) SELECT account_id, normalized_email, delivery_email, username, ?, MIN(?,?,COALESCE((SELECT max_account_bytes FROM service_settings WHERE id='service'),?)), ? FROM pending_registrations WHERE id = ?").bind(now, defaultAccountCapacityBytes, Number(context.env.STORAGE_CAP_BYTES), Number(context.env.STORAGE_CAP_BYTES), now, record.id),
+  const initialCeiling = Math.min(starterAccountCapacityBytes, Number(context.env.STORAGE_CAP_BYTES))
+  await guarded(context, { sql: `SELECT 1 FROM verification_capabilities v JOIN pending_registrations p ON p.id = v.pending_id WHERE v.token_hash = ? AND v.consumed_at IS NULL AND v.expires_at > ? AND p.expires_at > ? AND p.registration_record IS NOT NULL AND p.account_envelope IS NOT NULL AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = p.account_id OR normalized_email = p.normalized_email OR username = p.username)`, bindings: [hash, now, now] }, withStorageAllocationCheck(record.account_id, [
+    db.prepare(`INSERT INTO accounts (id,normalized_email,delivery_email,username,verified_at,capacity_bytes,created_at,storage_tier)
+      SELECT p.account_id,p.normalized_email,p.delivery_email,p.username,?1,MIN(?2,COALESCE(s.max_account_bytes,?2),COALESCE(s.project_capacity_bytes,?2)),?1,'starter'
+      FROM pending_registrations p JOIN service_settings s ON s.id='service' WHERE p.id=?3`).bind(now, initialCeiling, record.id),
     db.prepare("INSERT INTO credentials (account_id, role, credential_id, record, account_envelope) SELECT account_id, 'password', ?, registration_record, account_envelope FROM pending_registrations WHERE id = ?").bind(credentialIdForRole(record.account_id, 'password'), record.id),
     db.prepare('UPDATE verification_capabilities SET consumed_at = ? WHERE token_hash = ?').bind(now, hash),
     emailInvalidationStatement(db, record.root_job_id),
     // Keep consumed hashes for replay rejection, but erase duplicated encrypted roots
     db.prepare('UPDATE pending_registrations SET registration_record = NULL, account_envelope = NULL WHERE id = ?').bind(record.id),
-  ])
+  ], context))
   return jsonResponse({ verified: true })
 }
 // Admin callers compose this same generation/recipient authority with their own final guard
@@ -129,11 +135,12 @@ async function resend(request: Request, context: ServiceContext): Promise<Respon
   const pending = await db.prepare('SELECT * FROM pending_registrations WHERE normalized_email = ? AND expires_at > ? AND registration_record IS NOT NULL').bind(email, now).first<Pending>()
   if (pending) {
     const prepared=await preparePendingVerificationResend(pending,context)
-    // The generation guard prevents a delayed resend from missing a newer lineage
-    // A raced activation or resend returns the same neutral pending receipt
+    // A raced activation, a newer lineage, and insufficient storage must preserve the same public reply as an unknown email
     try {
-      await guarded(context,prepared.guard,prepared.statements)
-    } catch (error) { if (!(error instanceof ApiFailure) || error.code !== 'INVALID_REQUEST') throw error }
+      await guarded(context,prepared.guard,withStorageAllocationCheck(pending.account_id,prepared.statements,context,'pending-registration'))
+    } catch (error) {
+      if (!(error instanceof ApiFailure) || (error.code !== 'INVALID_REQUEST' && error.code !== 'QUOTA_EXCEEDED')) throw error
+    }
   }
   return jsonResponse({ pending: true })
 }
@@ -171,7 +178,8 @@ async function loginFinish(request: Request, context: ServiceContext): Promise<R
   const prepared = await newSession(attempt.account_id, deviceId, input.remember, context)
   const incomingHash = await incomingSessionHash(request, context)
   context.checkpoint('auth.login.before-batch')
-  await guarded(context, { sql: `SELECT 1 FROM accounts a JOIN credentials c ON c.account_id = a.id WHERE a.id = ? AND a.access IN ('active', 'read-only') AND c.role = ? AND c.revision = ?`, bindings: [attempt.account_id, attempt.role, attempt.credential_revision] }, [
+  await guardedAccountAllocation(attempt.account_id, context, { sql: `SELECT 1 FROM accounts a JOIN credentials c ON c.account_id = a.id WHERE a.id = ? AND a.access IN ('active', 'read-only') AND c.role = ? AND c.revision = ?`, bindings: [attempt.account_id, attempt.role, attempt.credential_revision] }, [
+    qualifyReturningAccount(attempt.account_id,now,context),
     db.prepare('UPDATE customer_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL').bind(now, incomingHash),
     db.prepare('INSERT INTO devices (id, account_id, created_at) VALUES (?, ?, ?)').bind(deviceId, attempt.account_id, now),
     prepared.statement,
@@ -231,8 +239,12 @@ export async function authRoute(request: Request, context: ServiceContext): Prom
     }
     await readJson(request, z.strictObject({}), maxAuthJsonBytes)
     const previous = await db.prepare('SELECT * FROM customer_sessions WHERE id = ?').bind(principal.sessionId).first<SessionRow>()
-    const prepared = await newSession(principal.accountId, principal.deviceId, !!previous!.remembered, context, previous!)
-    await guarded(context, { sql: liveSessionSql, bindings: [principal.sessionId, principal.accountId, now, now] }, [db.prepare('UPDATE customer_sessions SET revoked_at = ? WHERE id = ?').bind(now, principal.sessionId), prepared.statement], 'AUTH_REQUIRED')
+    if (!previous) throw new ApiFailure('AUTH_REQUIRED')
+    const prepared = await newSession(principal.accountId, principal.deviceId, !!previous.remembered, context, previous)
+    await guardedAccountAllocation(principal.accountId, context, { sql: liveSessionSql, bindings: [principal.sessionId, principal.accountId, now, now] }, [
+      db.prepare('UPDATE customer_sessions SET revoked_at = ? WHERE id = ?').bind(now, principal.sessionId),
+      retireReplacedSession(previous, context), prepared.statement,
+    ], 'AUTH_REQUIRED')
     return sessionResponse(prepared.session, prepared.token, context)
   }
   return null

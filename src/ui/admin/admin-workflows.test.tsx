@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import AdminApp from './AdminApp'
 import AdminSettings from './AdminSettings'
+import AdminAccounts from './AdminAccounts'
 import { CapacityMeter } from './admin-components'
 import { AdminHelp, statusTone } from './admin-help'
 import type { AdminClient } from './admin-client'
@@ -120,10 +121,15 @@ it('returns cancelled action focus to its invoking button when pointer activatio
   await act(async () => quota.focus())
   await act(async () => trigger.click())
   expect(host.querySelector('[role="dialog"]')).not.toBeNull()
-  await act(async () => host.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-  expect(host.querySelector('[role="dialog"]')).toBeNull()
-  expect(document.activeElement).toBe(trigger)
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
+  try {
+    await act(async () => host.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    quota.focus()
+    vi.runAllTimers()
+    expect(document.activeElement).toBe(quota)
+  } finally { vi.useRealTimers() }
   expect(api.execute).not.toHaveBeenCalled()
 })
 
@@ -190,6 +196,19 @@ it('renders zero-quota over-capacity state distinctly from unknown and ordinary 
   await act(async () => root.render(<CapacityMeter label="Storage" used={25} limit={100} />))
   expect(host.textContent).toContain('(25.0%)')
   expect(host.querySelector<HTMLElement>('.admin-meter span')?.style.width).toBe('25%')
+})
+
+it.each(['starter', 'standard'])('offers a separate quota and promotion preview for a %s account', async tier => {
+  const detail = { ...observation, id: idB, access: 'active', storage_tier: tier, revision: 3, capacity_bytes: 100, sessions: [], verified_at: 1 }
+  const api = client(async path => path.startsWith('accounts?') ? { ...observation, items: [], next: null } : detail)
+  const openAction = vi.fn()
+  await act(async () => root.render(<AdminAccounts client={api} openAction={openAction} role="administrator" routeTarget={idB} />))
+  const quota = host.querySelector<HTMLInputElement>('.admin-detail input[inputmode="decimal"]')!
+  await act(async () => type(quota, '200'))
+  await act(async () => click('Preview promotion'))
+  expect(openAction).toHaveBeenCalledWith(expect.any(HTMLElement), { kind: 'account', id: idB }, 3, { type: 'accounts.promote', quotaBytes: 200 }, 'support')
+  await act(async () => click('Preview quota'))
+  expect(openAction).toHaveBeenLastCalledWith(expect.any(HTMLElement), { kind: 'account', id: idB }, 3, { type: 'accounts.quota', quotaBytes: 200 }, 'support')
 })
 
 it('shows current detail failure and ignores a rejected stale detail request', async () => {

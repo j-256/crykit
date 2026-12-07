@@ -6,6 +6,7 @@ import {
   adminCommandPolicy,
   adminLimits,
   requiresAdminConfirmation,
+  type AccountStorageTier,
   type AdminAuditPolicy,
   type AdminCommand,
   type AdminPreview,
@@ -123,6 +124,11 @@ async function targetGuard(input: AdminCommand, context: ServiceContext): Promis
       sql: 'SELECT 1 FROM pending_registrations WHERE account_id=? AND verification_revision=? AND expires_at>? AND registration_record IS NOT NULL AND NOT EXISTS (SELECT 1 FROM accounts WHERE id=?)',
       bindings: [id, revision, context.now(), id],
     }
+  if (input.command.type === 'accounts.promote')
+    return {
+      sql: "SELECT 1 FROM accounts WHERE id=? AND revision=? AND verified_at IS NOT NULL AND storage_tier IN ('starter','standard') AND access<>'deleting'",
+      bindings: [id, revision],
+    }
   if (kind === 'job') {
     const service = await db.prepare('SELECT id FROM service_jobs WHERE id=?').bind(id).first()
     return {
@@ -196,6 +202,12 @@ export async function previewAdminCommand(
         command.policy === 'blocked'
           ? 'Revoke existing sessions and pending approvals.'
           : 'Preserve stored records and existing revocations.',
+      )
+      break
+    case 'accounts.promote':
+      impact.push(
+        'Allow this account to use project space held back from starter and standard accounts.',
+        `Set its established account quota to ${command.quotaBytes} bytes.`,
       )
       break
     case 'accounts.quota':
@@ -287,9 +299,10 @@ async function effect(
   let policies: PreparedAdminEffect['policies']
   if (input.target.kind === 'account' && command.type !== 'accounts.verification.resend') {
     const before = await db
-      .prepare('SELECT access,capacity_bytes,username_withheld FROM accounts WHERE id=?')
+      .prepare('SELECT access,capacity_bytes,username_withheld,storage_tier FROM accounts WHERE id=?')
       .bind(id)
       .first<{
+        storage_tier: AccountStorageTier
         access: AdminAuditPolicy['access']
         capacity_bytes: number
         username_withheld: number
@@ -298,6 +311,7 @@ async function effect(
     const policy = {
       access: before.access,
       quotaBytes: before.capacity_bytes,
+      storageTier: before.storage_tier,
       usernameWithheld: !!before.username_withheld,
     }
     policies = {
@@ -305,7 +319,8 @@ async function effect(
       after: {
         ...policy,
         ...(command.type === 'accounts.restrict' ? { access: command.policy } : {}),
-        ...(command.type === 'accounts.quota' ? { quotaBytes: command.quotaBytes } : {}),
+        ...(command.type === 'accounts.quota' || command.type === 'accounts.promote' ? { quotaBytes: command.quotaBytes } : {}),
+        ...(command.type === 'accounts.promote' ? { storageTier: 'established' as const } : {}),
         ...(command.type === 'accounts.username.withhold' ? { usernameWithheld: true } : {}),
         ...(command.type === 'accounts.delete' ? { access: 'deleting' as const } : {}),
       },
@@ -338,6 +353,7 @@ async function effect(
         )
       }
       break
+    case 'accounts.promote':
     case 'accounts.quota': {
       const settings = await adminSettings(context)
       if (command.quotaBytes > settings.maxAccountBytes) throw new ApiFailure('INVALID_REQUEST')
@@ -345,11 +361,11 @@ async function effect(
         sql: "SELECT 1 FROM service_settings WHERE id='service' AND revision=? AND COALESCE(max_account_bytes,?)>=?",
         bindings: [settings.revision, Number(context.env.STORAGE_CAP_BYTES), command.quotaBytes],
       }
-      statements.push(
-        db
-          .prepare('UPDATE accounts SET capacity_bytes=?,revision=revision+1 WHERE id=?')
-          .bind(command.quotaBytes, id),
-      )
+      // The tier and reviewed quota must change together so no allocation uses an unreviewed combination
+      const update = command.type === 'accounts.promote'
+        ? "UPDATE accounts SET storage_tier='established',capacity_bytes=?,revision=revision+1 WHERE id=?"
+        : 'UPDATE accounts SET capacity_bytes=?,revision=revision+1 WHERE id=?'
+      statements.push(db.prepare(update).bind(command.quotaBytes, id))
       break
     }
     case 'accounts.sessions.revoke': {

@@ -7,6 +7,7 @@ import { assertCustomerWrite, requireRecent } from './session'
 import type { ServiceContext } from '../context'
 import type { KeyEnvelope } from '../../src/account/protocol'
 import { createServiceFixture, type FixtureOptions, type ServiceFixture } from '../testing/service-fixture'
+import { recoveryProjection } from '../jobs/recovery-projection'
 
 const fixtures: ServiceFixture[] = []
 const password = ' e\u0301 synthetic account password '
@@ -72,7 +73,8 @@ it('activatesOnlyVerifiedAtomicRegistration', async () => {
   expect(pendingFinish.headers.get('set-cookie')).toBeNull()
   expect(await f.db.prepare('SELECT COUNT(*) AS n FROM customer_sessions').first('n')).toBe(0)
   const capability = await verify(f)
-  expect(await f.db.prepare('SELECT capacity_bytes FROM accounts WHERE id = ?').bind(registered.accountId).first('capacity_bytes')).toBe(512 * 1024 * 1024)
+  expect(await f.db.prepare('SELECT capacity_bytes FROM accounts WHERE id = ?').bind(registered.accountId).first('capacity_bytes')).toBe(256 * 1024 * 1024)
+  expect(await f.db.prepare('SELECT storage_tier FROM accounts WHERE id = ?').bind(registered.accountId).first('storage_tier')).toBe('starter')
   expect((await post(f, 'auth/verify', { capability })).status).toBe(400)
   expect(await f.db.prepare('SELECT eligible FROM email_jobs').first('eligible')).toBe(0)
   const signed = await login(f)
@@ -92,6 +94,46 @@ it('activatesOnlyVerifiedAtomicRegistration', async () => {
   const events = JSON.stringify(await f.events())
   for (const secret of [capability, password, registered.exportKeyEncoded, registered.key.toString('base64url'), signed.cookie.split('=')[1]]) expect(events).not.toContain(secret)
   expect(f.emailCaptureStats().outboundNetworkMessages).toBe(0)
+})
+
+it('preserves verification authority when final activation metadata would consume reserved project space', async () => {
+  const f = await fixture()
+  await signup(f)
+  await f.runJobs()
+  const capability = (await f.emails()).at(-1)!.capability!
+  await f.db.batch([
+    f.db.prepare("UPDATE service_settings SET project_capacity_bytes=100000 WHERE id='service'"),
+    f.db.prepare("UPDATE quota_counters SET payload_bytes=74999-reserved_metadata-metadata_bytes WHERE scope='global'"),
+  ])
+  const activation = () => post(f, 'auth/verify', { capability })
+  expect(await (await activation()).json()).toMatchObject({ error: { code: 'QUOTA_EXCEEDED' } })
+  expect(await f.db.prepare('SELECT COUNT(*) n FROM accounts').first('n')).toBe(0)
+  expect(await f.db.prepare('SELECT consumed_at FROM verification_capabilities').first('consumed_at')).toBeNull()
+  await f.db.prepare("UPDATE quota_counters SET payload_bytes=0 WHERE scope='global'").run()
+  expect((await activation()).status).toBe(200)
+  expect(await f.db.prepare('SELECT capacity_bytes,storage_tier FROM accounts').first()).toEqual({ capacity_bytes: 100000, storage_tier: 'starter' })
+})
+
+it('keeps pending signup delivery outside the shared reserve while retaining exact receipts and neutral resends', async () => {
+  const f = await fixture()
+  const registered = await signup(f, 'person@example.org', 'person', false)
+  const nearlyFull = () => f.db.prepare("UPDATE quota_counters SET payload_bytes=74999-reserved_metadata-metadata_bytes WHERE scope='global'").run()
+  const finish = () => post(f, 'auth/signup/finish', registered.input)
+  await f.db.prepare("UPDATE service_settings SET project_capacity_bytes=100000 WHERE id='service'").run()
+  await nearlyFull()
+  expect(await (await finish()).json()).toMatchObject({ error: { code: 'QUOTA_EXCEEDED' } })
+  expect(await f.db.prepare('SELECT transaction_id FROM pending_registrations').first('transaction_id')).toBeNull()
+  expect(await f.db.prepare('SELECT COUNT(*) n FROM email_jobs').first('n')).toBe(0)
+  await f.db.prepare("UPDATE quota_counters SET payload_bytes=0 WHERE scope='global'").run()
+  const receipt = await (await finish()).json()
+  expect(receipt).toEqual({ pending: true, transactionId: registered.input.transactionId })
+  await nearlyFull()
+  expect(await (await finish()).json()).toEqual(receipt)
+  for (const email of ['person@example.org', 'absent@example.org']) {
+    expect(await (await post(f, 'auth/resend', { email })).json()).toEqual({ pending: true })
+  }
+  expect(await f.db.prepare('SELECT COUNT(*) n FROM email_jobs').first('n')).toBe(1)
+  expect(await f.db.prepare('SELECT consumed_at FROM verification_capabilities').first('consumed_at')).toBeNull()
 })
 
 it('rotatesSessionWithoutExtendingAbsoluteExpiry', async () => {
@@ -186,6 +228,26 @@ it('expiresVerificationAndReservesNamesOnlyForThePendingLifetime', async () => {
   f.advance(24 * 60 * 60 * 1000)
   expect((await post(f, 'auth/signup/start', { email: 'new@example.org', username: 'person', registrationRequest: start.request })).status).toBe(200)
   expect(await f.db.prepare('SELECT eligible FROM email_jobs').first('eligible')).toBe(0)
+})
+
+it('reclaims one expired unfinished signup per admitted start and preserves issued verification authority', async () => {
+  const f = await fixture()
+  const request = (await opaque.startRegistration(password)).request
+  const start = (name: string) => post(f, 'auth/signup/start', { email: `${name}@example.org`, username: name, registrationRequest: request })
+  await signup(f, 'issued@example.org', 'issued')
+  for (const name of ['first', 'second', 'live']) expect((await start(name)).status).toBe(200)
+  await f.db.batch([
+    f.db.prepare("UPDATE pending_registrations SET expires_at=1 WHERE username IN ('first','issued')"),
+    f.db.prepare("UPDATE pending_registrations SET expires_at=2 WHERE username='second'"),
+  ])
+  const names = async () => (await f.db.prepare('SELECT username FROM pending_registrations ORDER BY username').all<{ username: string }>()).results.map(row => row.username)
+  expect((await start('live')).status).toBe(400)
+  expect(await names()).toEqual(['first', 'issued', 'live', 'second'])
+  expect((await start('next')).status).toBe(200)
+  expect(await names()).toEqual(['issued', 'live', 'next', 'second'])
+  expect((await start('last')).status).toBe(200)
+  expect(await names()).toEqual(['issued', 'last', 'live', 'next'])
+  expect(await f.db.prepare('SELECT COUNT(*) AS n FROM verification_capabilities').first('n')).toBe(1)
 })
 
 it('rollsBackAuthorityAndOutboxTogetherThenActivatesAtomically', async () => {
@@ -332,9 +394,10 @@ it('missingEmailSecretDisablesSignupButKeepsRestoredAccountLogin', async () => {
   await signup(donor); await verify(donor)
   const restored = await createServiceFixture({ opaqueSetup: setup, emailReady: false }); fixtures.push(restored)
   // Restore real activated rows, then require a fresh full OPAQUE proof on the receiver
-  for (const table of ['accounts', 'credentials']) {
-    const rows = (await donor.db.prepare(`SELECT * FROM ${table}`).all<Record<string, string | number>>()).results
-    for (const row of rows) await restored.db.prepare(`INSERT INTO ${table} (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map(() => '?').join(', ')})`).bind(...Object.values(row)).run()
+  for (const table of ['accounts', 'credentials'] as const) {
+    const columns = recoveryProjection[table]
+    const rows = (await donor.db.prepare(`SELECT ${columns.join(',')} FROM ${table}`).all<Record<string, string | number>>()).results
+    for (const row of rows) await restored.db.prepare(`INSERT INTO ${table} (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`).bind(...columns.map(column => row[column])).run()
   }
   expect(await (await restored.request('/api/v1/service')).json()).toMatchObject({ accountsAvailable: true, signupAvailable: false })
   expect((await post(restored, 'auth/signup/start', { email: 'new@example.org', username: 'newperson', registrationRequest: (await opaque.startRegistration(password)).request })).status).toBe(503)

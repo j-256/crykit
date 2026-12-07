@@ -1,6 +1,7 @@
 import { base64urlSchema, credentialIdForRole, digestBytes, opaqueIdBytes, type ApiErrorCode } from '../../src/account/protocol'
 import type { ServiceContext } from '../context'
 import { runGuardedBatch, type SqlGuard } from '../db/guarded-batch'
+import { isStorageQuotaFailure } from '../db/storage-allocation'
 import { ApiFailure } from '../http'
 
 const reservedNames = new Set(['admin', 'administrator', 'crykit', 'crystal_kit', 'crystal-kit', 'support', 'system', 'api', 'account', 'accounts', 'login', 'logout', 'signup', 'settings', 'mods', 'teams', 'builds', 'share', 'staff', 'owner'])
@@ -29,6 +30,7 @@ export async function dummyCredentialId(email: string, role: 'password' | 'recov
 }
 export async function guarded(context: ServiceContext, guard: SqlGuard, statements: readonly D1PreparedStatement[], denied: ApiErrorCode = 'INVALID_REQUEST'): Promise<void> {
   try { await runGuardedBatch(context.env.DB!, guard, statements) } catch (error) {
+    if (isStorageQuotaFailure(error)) throw new ApiFailure('QUOTA_EXCEEDED')
     if (String(error).includes('CHECK constraint failed: transaction_guard_passed')) throw new ApiFailure(denied)
     context.emit({ operation: 'auth', stage: 'database', code: 'SERVICE_UNAVAILABLE' })
     throw new ApiFailure('SERVICE_UNAVAILABLE')
