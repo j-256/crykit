@@ -8,8 +8,8 @@ import { MOBILE_TEST_TAG } from './test-tags'
 
 const localData = createSampleLocalData(CURRENT_CATALOG)
 const snapshots = Object.values(localData.buildRevisions).map(revision => createPublicSnapshot({ planner: { localData, catalogs: BUNDLED_CATALOGS } }, { kind: 'build', revisionId: revision.id }, { includeNotes: false }))
-const rogue = snapshots.find(snapshot => snapshot.title === 'Tavi: sample Rogue')!
-const warrior = snapshots.find(snapshot => snapshot.title === 'Rowan: sample Warrior')!
+const rogue = snapshots.find(snapshot => snapshot.title === 'Tavi')!
+const warrior = snapshots.find(snapshot => snapshot.title === 'Rowan')!
 
 for (const kind of ['build', 'team'] as const) test(`shared ${kind} previews allow ability selection without changing saved data`, { tag: MOBILE_TEST_TAG }, async ({ page, baseURL }) => {
   const snapshot = kind === 'build' ? rogue : { ...rogue, kind, slots: [{ ...rogue.slots[0]!, name: 'Tavi' }, { ...warrior.slots[0]!, name: 'Rowan' }, null, null], receipts: [...new Map([...rogue.receipts, ...warrior.receipts].map(receipt => [publicRefKey(receipt.ref), receipt])).values()] }

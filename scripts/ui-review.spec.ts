@@ -149,7 +149,7 @@ async function scenario(page: Page, screen: string, shot: (state: string, descri
   const character = Object.values(selectedPlaythrough(data).characters)[0]!
   if (screen === 'builds') {
     await openPage(page, { page: 'builds', view: 'library' })
-    await page.getByRole('checkbox', { name: 'Show sample Builds', exact: true }).check()
+    await page.getByRole('checkbox', { name: 'Show sample builds', exact: true }).check()
     await expect(page.locator('.build-card').first()).toBeVisible()
     await shot('sample-library', 'Nonempty synthetic Build Library with native equipment artwork')
     await openPage(page, { page: 'builds', view: 'build', buildId: build.id })

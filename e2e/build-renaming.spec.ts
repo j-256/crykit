@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { strFromU8, unzipSync } from 'fflate'
 import type { LocalData } from '../src/domain/types'
 
-const ORIGINAL_TITLE = 'Rowan: sample Warrior'
+const ORIGINAL_TITLE = 'Rowan'
 const RENAMED_TITLE = 'Rowan: frontline protector'
 
 async function exportLocalData(page: Page): Promise<LocalData> {

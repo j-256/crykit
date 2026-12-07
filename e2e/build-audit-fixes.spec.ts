@@ -32,10 +32,10 @@ test('starts fresh with explicit rules and draft feedback while retaining sample
   await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeVisible()
   await page.goto('/#/builds/library')
   await expect(page.locator('.build-card').filter({ hasText: 'sample' })).not.toHaveCount(0)
-  await page.getByRole('checkbox', { name: 'Show sample Builds', exact: true }).uncheck()
+  await page.getByRole('checkbox', { name: 'Show sample builds', exact: true }).uncheck()
   await expect(page.locator('.build-card')).toHaveCount(1)
   await expect(page.locator('.build-card')).toContainText('Fresh Wizard')
-  await page.getByRole('checkbox', { name: 'Show sample Builds', exact: true }).check()
+  await page.getByRole('checkbox', { name: 'Show sample builds', exact: true }).check()
   await expect(page.locator('.build-card').filter({ hasText: 'sample' })).not.toHaveCount(0)
 })
 
@@ -44,7 +44,7 @@ test('Build Library distinguishes search results, active filters, and an empty l
   const builds = page.getByRole('region', { name: 'Build Library', exact: true })
   const search = page.getByRole('searchbox', { name: 'Search Build Library', exact: true })
   const clear = page.getByRole('button', { name: 'Clear filters', exact: true })
-  const sample = builds.locator('.build-card').filter({ hasText: 'Rowan: sample Warrior' })
+  const sample = builds.locator('.build-card').filter({ hasText: 'Rowan' })
   await expect(sample).toBeVisible()
 
   await search.fill('unmatched synthetic Build')
@@ -54,7 +54,7 @@ test('Build Library distinguishes search results, active filters, and an empty l
   await expect(search).toHaveValue('')
   await expect(sample).toBeVisible()
 
-  await page.getByRole('checkbox', { name: 'Show sample Builds', exact: true }).uncheck()
+  await page.getByRole('checkbox', { name: 'Show sample builds', exact: true }).uncheck()
   await expect(page.getByRole('heading', { name: 'No Builds match these filters', exact: true })).toBeVisible()
   await expect(page.getByText('Sample Builds are hidden. Show them again to see the saved Builds.', { exact: true })).toBeVisible()
   await clear.click()

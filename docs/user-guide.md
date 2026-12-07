@@ -64,7 +64,7 @@ Click a saved Build's title or its pencil icon in the page header to rename it. 
 
 Tags are optional labels for organizing your Build Library, such as `healer` or `early game`. Open **More > Tags** in a saved Build's header to add or remove them. Type one tag at a time and press Enter or choose **Add tag**; suggestions reuse tags from your library. **Save details** also includes a tag still typed in the input. Spaces at the ends are trimmed, blank tags are ignored, and duplicate tags are combined without regard to letter case. New Builds offer **Tags** below the loadout, saving them with the first checkpoint.
 
-Turn off **Show sample Builds** to hide sample-tagged examples without deleting them. Library cards display saved tags, and both library search and Cmd+K / Ctrl+K search match them. Clones retain tags and complete backups preserve them; share links omit these library labels.
+Turn off **Show sample builds** to hide sample-tagged examples without deleting them. Library cards display saved tags, and both library search and Cmd+K / Ctrl+K search match them. Clones retain tags and complete backups preserve them; share links omit these library labels.
 
 Choose **More > Clone Build** to make a separate Build within the same Game Setup. **Save new revision** in the header creates a new immutable checkpoint. The header's **Editor checkpoint** selector chooses the content base; saving from an older checkpoint creates a new latest revision. Builds from another Game Setup remain directly editable using their checkpoint's pinned behavior and catalog definitions.
 

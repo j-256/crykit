@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises'
 import { strFromU8, unzipSync } from 'fflate'
 import type { LocalData } from '../src/domain/types'
 
-const SAMPLE_BUILD_TITLES = ['Mira: sample Cleric', 'Rowan: sample Warrior', 'Sol: sample Wizard', 'Tavi: sample Rogue']
+const SAMPLE_BUILD_TITLES = ['Mira', 'Rowan', 'Sol', 'Tavi']
 
 async function openData(page: Page) {
   await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
@@ -65,7 +65,7 @@ test('a fresh guest can explore and edit the sample team, then reopen it offline
   }
   await page.screenshot({ path: testInfo.outputPath('sample-team.png'), fullPage: true })
 
-  const build = Object.values(original.builds).find(build => build.title === 'Rowan: sample Warrior')!
+  const build = Object.values(original.builds).find(build => build.title === 'Rowan')!
   await page.goto(`/#/builds/library/${encodeURIComponent(build.id)}`)
   await expect(page.getByRole('combobox', { name: 'Class', exact: true })).toHaveValue('Warrior')
   await expect(page.getByRole('combobox', { name: 'Main hand', exact: true })).toHaveValue('Short Sword')

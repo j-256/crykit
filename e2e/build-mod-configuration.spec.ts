@@ -64,9 +64,9 @@ test('confirming Synthetic Class enables the exact imported source and preserves
   await storage.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
   await expectOfflineReady(storage)
   await storage.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  await page.getByRole('button', { name: 'Rowan: sample Warrior', exact: true }).click()
+  await page.getByRole('button', { name: 'Rowan', exact: true }).click()
   const before = await storedData(page)
-  const build = Object.values(before.builds).find(build => build.title === 'Rowan: sample Warrior')!
+  const build = Object.values(before.builds).find(build => build.title === 'Rowan')!
   const dialog = await promptSyntheticClass(page)
   await expect(page.getByRole('combobox', { name: 'Class', exact: true })).toHaveValue('Warrior')
   await expect(dialog).toContainText('Version 1')

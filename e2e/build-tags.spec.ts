@@ -9,7 +9,7 @@ import { previewNativeBackup } from '../src/interchange/native'
 import { createPublicSnapshot } from '../src/interchange/public-share'
 import { readManagedGuestPlanner } from './guest-planner-reader'
 
-const ORIGINAL_TITLE = 'Rowan: sample Warrior'
+const ORIGINAL_TITLE = 'Rowan'
 const TAG = 'guard rotation'
 const NEW_TITLE = 'Synthetic tagged Build'
 const DETAILS_ACTION_SPACING = 16

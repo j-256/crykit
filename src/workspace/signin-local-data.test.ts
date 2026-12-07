@@ -44,9 +44,19 @@ it('includes an edited sample Build as a root without losing its sample tag', ()
   expect(JSON.stringify(summary.reasons)).not.toContain('My changed sample')
 })
 
-it('compares samples against their exact retained catalog rather than the latest bundled names', () => {
+it.each(['current', 'legacy'] as const)('preserves player renames to the other starter title format (%s)', labels => {
+  const local = createSampleLocalData(CURRENT_CATALOG, undefined, labels)
+  const title = labels === 'legacy' ? 'Rowan: sample Warrior' : 'Rowan'
+  const rowan = Object.values(local.builds).find(build => build.title === title)!
+  expect(classifySigninLocalData(workspace(local)).meaningful).toBe(false)
+  const renamed = { ...rowan, title: labels === 'legacy' ? 'Rowan' : 'Rowan: sample Warrior' }
+  const summary = classifySigninLocalData(workspace({ ...local, builds: { ...local.builds, [rowan.id]: renamed } }))
+  expect(summary.rootKeys).toContain(privateRecordKey('build', rowan.id))
+})
+
+it('compares legacy samples against their exact retained catalog rather than the latest bundled names', () => {
   const catalog = { ...CURRENT_CATALOG, entities: { ...CURRENT_CATALOG.entities, 'base:job:0': { ...CURRENT_CATALOG.entities['base:job:0'], name: 'Retained class name' } } }
-  const state = workspace(createSampleLocalData(catalog))
+  const state = workspace(createSampleLocalData(catalog, undefined, 'legacy'))
   expect(classifySigninLocalData({ ...state, planner: { ...state.planner, catalogs: [catalog] } }).meaningful).toBe(false)
 })
 

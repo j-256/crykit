@@ -3,7 +3,7 @@ import { openStatBreakdown } from './calculation-presentation-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { MOBILE_TEST_TAG } from './test-tags'
 
-const SAMPLE_BUILD = 'Rowan: sample Warrior'
+const SAMPLE_BUILD = 'Rowan'
 
 async function openSample(page: Page) {
   await page.goto('/#/builds/library')

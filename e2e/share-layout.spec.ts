@@ -9,7 +9,7 @@ import type { PublicSnapshot } from '../src/interchange/public-share-schema'
 async function sampleBuildUrl(page: Page): Promise<string> {
   await page.goto('/')
   await skipInitialModSetup(page)
-  const card = page.locator('.build-card').filter({ has: page.getByRole('button', { name: 'Tavi: sample Rogue', exact: true }) })
+  const card = page.locator('.build-card').filter({ has: page.getByRole('button', { name: 'Tavi', exact: true }) })
   await card.getByRole('button', { name: 'Share build', exact: true }).click()
   return page.getByRole('dialog', { name: 'Share build', exact: true }).getByLabel('Share URL', { exact: true }).inputValue()
 }

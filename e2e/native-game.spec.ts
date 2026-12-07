@@ -197,7 +197,7 @@ test('bestiary entries retain zero values and keep large boss rewards on one lin
 
 test('legacy build pickers prefer the native base and retain one reconciled Cure identity', async ({ page }) => {
   await page.goto('/#/builds/library')
-  await page.getByRole('button', { name: 'Mira: sample Cleric', exact: true }).click()
+  await page.getByRole('button', { name: 'Mira', exact: true }).click()
   await page.getByRole('combobox', { name: 'Class', exact: true }).fill('Cleric')
   const classes = page.getByRole('listbox', { name: 'Choose Class', exact: true })
   const cleric = classes.getByRole('option').filter({ hasText: CURRENT_NATIVE_LABEL }).filter({ has: page.locator('strong', { hasText: /^Cleric$/ }) })

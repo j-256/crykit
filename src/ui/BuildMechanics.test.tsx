@@ -27,7 +27,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 
 it('isolates read-only preview choices from the active library and discards experiments on a different source', async () => {
   const localData = createSampleLocalData(CURRENT_CATALOG)
-  const build = Object.values(localData.builds).find(build => build.title === 'Tavi: sample Rogue')!
+  const build = Object.values(localData.builds).find(build => build.title === 'Tavi')!
   const revision = localData.buildRevisions[build.latestRevisionId!]!
   const setup = localData.gameSetups[revision.gameSetupRevisionId]!
   const original = structuredClone(revision.content)
