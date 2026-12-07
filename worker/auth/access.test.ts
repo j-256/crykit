@@ -4,6 +4,7 @@ import { ready, server } from '@serenity-kit/opaque'
 import * as opaque from '../../src/account/crypto/opaque'
 import { deriveWrappingKey, wrapSecret, unwrapSecret } from '../../src/account/crypto/envelopes'
 import { assertCustomerWrite, requireRecent } from './session'
+import { mailboxAvailable } from './identity'
 import type { ServiceContext } from '../context'
 import type { KeyEnvelope } from '../../src/account/protocol'
 import { createServiceFixture, type FixtureOptions, type ServiceFixture } from '../testing/service-fixture'
@@ -42,9 +43,9 @@ async function verify(f: ServiceFixture) {
   expect(response.headers.get('set-cookie')).toBeNull()
   return capability
 }
-async function login(f: ServiceFixture, remember = false, cookie?: string) {
+async function login(f: ServiceFixture, remember = false, cookie?: string, email = ' PERSON@example.org ') {
   const start = await opaque.startLogin(password)
-  const response = await post(f, 'auth/login/start', { email: ' PERSON@example.org ', role: 'password', startLoginRequest: start.request })
+  const response = await post(f, 'auth/login/start', { email, role: 'password', startLoginRequest: start.request })
   expect(response.status).toBe(200)
   const s = await response.json() as { attemptId: string; credentialId: string; loginResponse: string }
   const finish = await opaque.finishLogin(start.state, s.loginResponse, password, s.credentialId)
@@ -228,6 +229,104 @@ it('expiresVerificationAndReservesNamesOnlyForThePendingLifetime', async () => {
   f.advance(24 * 60 * 60 * 1000)
   expect((await post(f, 'auth/signup/start', { email: 'new@example.org', username: 'person', registrationRequest: start.request })).status).toBe(200)
   expect(await f.db.prepare('SELECT eligible FROM email_jobs').first('eligible')).toBe(0)
+})
+
+it('rejects new disposable and tagged addresses before reserving a signup or issuing an email', async () => {
+  const f = await fixture()
+  const { request } = await opaque.startRegistration(password)
+  const synthetic = randomBytes(16).toString('hex')
+  for (const email of [`synthetic${synthetic}@nested.mailinator.com`, 'synthetic+tag@example.org']) {
+    const response = await post(f, 'auth/signup/start', { email, username: 'synthetic', registrationRequest: request })
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: { code: 'EMAIL_NOT_ALLOWED' } })
+  }
+  for (const table of ['pending_registrations', 'verification_capabilities', 'auth_transactions', 'email_jobs', 'accounts']) {
+    expect(await f.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first('n')).toBe(0)
+  }
+})
+
+it('serializes consumer Gmail signup aliases while preserving distinct mailboxes on other domains', async () => {
+  const f = await fixture()
+  const { request } = await opaque.startRegistration(password)
+  const start = (email: string, username: string) => post(f, 'auth/signup/start', { email, username, registrationRequest: request })
+  const synthetic = randomBytes(16).toString('hex')
+  const responses = await Promise.all([start(`Syn.Thetic${synthetic}@gmail.com`, 'first'), start(`synthetic${synthetic}@googlemail.com`, 'second')])
+  expect(responses.map(response => response.status).sort()).toEqual([200, 400])
+  for (const [index, email] of ['cry.kit@example.org', 'crykit@example.org', 'cry-kit@example.org'].entries()) {
+    expect((await start(email, `other_${index}`)).status).toBe(200)
+  }
+  expect(await f.db.prepare('SELECT COUNT(*) AS n FROM pending_registrations').first('n')).toBe(4)
+})
+
+it('rechecks unfinished signup, verification and resend against the mailbox policy while replaying a saved signup receipt', async () => {
+  const f = await fixture()
+  const unfinished = await signup(f, 'one@example.org', 'first', false)
+  const finished = await signup(f, 'two@example.org', 'second')
+  await f.runJobs()
+  const capability = (await f.emails())[0].capability!
+  const blocked = 'two+tag@example.org'
+  const replace = (id: string, email: string) => f.db.prepare('UPDATE pending_registrations SET normalized_email=?,delivery_email=? WHERE id=?').bind(email, email, id)
+  await f.db.batch([replace(unfinished.attemptId, `synthetic${randomBytes(16).toString('hex')}@mailinator.com`), replace(finished.attemptId, blocked)])
+  for (const [path, input] of [['auth/signup/finish', unfinished.input], ['auth/verify', { capability }]] as const) {
+    expect(await (await post(f, path, input)).json()).toMatchObject({ error: { code: 'EMAIL_NOT_ALLOWED' } })
+  }
+  expect(await (await post(f, 'auth/signup/finish', finished.input)).json()).toEqual({ pending: true, transactionId: finished.input.transactionId })
+  for (const email of [blocked, 'unused@example.org']) {
+    expect(await (await post(f, 'auth/resend', { email })).json()).toEqual({ pending: true })
+  }
+  expect(await f.db.prepare('SELECT COUNT(*) AS n FROM email_jobs').first('n')).toBe(1)
+  expect(await f.db.prepare('SELECT COUNT(*) AS n FROM verification_capabilities').first('n')).toBe(1)
+  expect(await f.db.prepare('SELECT COUNT(*) AS n FROM accounts').first('n')).toBe(0)
+})
+
+it('indexes legacy Gmail duplicates and tags without changing either existing account login', async () => {
+  const f = await fixture({ migrationThrough: '0025-launch-storage-policy.sql' })
+  const first = await signup(f, 'one@example.org', 'one')
+  await verify(f)
+  const second = await signup(f, 'two@example.org', 'two')
+  await verify(f)
+  const synthetic = randomBytes(16).toString('hex')
+  const taggedLocal = `syn.thetic${synthetic}+old`
+  const emails = [`${taggedLocal}@gmail.com`, `synthetic${synthetic}@googlemail.com`]
+  const anotherAlias = `s.ynthetic${synthetic}@gmail.com`
+  for (const [index, account] of [first, second].entries()) {
+    await f.db.prepare('UPDATE accounts SET normalized_email=?,delivery_email=? WHERE id=?').bind(emails[index], emails[index], account.accountId).run()
+  }
+  const { readFile } = await import('node:fs/promises'), { unstable_splitSqlQuery } = await import('wrangler')
+  const migration = await readFile('worker/migrations/0026-mailbox-admission.sql', 'utf8')
+  await f.db.prepare("UPDATE recovery_control SET state='closed' WHERE id=1").run()
+  await f.db.batch(unstable_splitSqlQuery(migration).map(sql => f.db.prepare(sql)))
+  expect(await f.db.prepare('SELECT state FROM recovery_control WHERE id=1').first('state')).toBe('closed')
+  await f.db.prepare("UPDATE recovery_control SET state='open' WHERE id=1").run()
+  const guard = mailboxAvailable(anotherAlias, id(), 1_800_000_000_000)
+  const plan = (await f.db.prepare(`EXPLAIN QUERY PLAN ${guard.sql}`).bind(...guard.bindings).all<{ detail: string }>()).results.map(row => row.detail).join('\n')
+  for (const name of ['accounts_mailbox', 'pending_registrations_mailbox', 'pending_email_changes_mailbox']) expect(plan).toContain(`INDEX ${name}`)
+  for (const [index, account] of [first, second].entries()) {
+    expect((await login(f, false, undefined, emails[index])).accountId).toBe(account.accountId)
+  }
+  const { request } = await opaque.startRegistration(password)
+  expect((await post(f, 'auth/signup/start', { email: anotherAlias, username: 'third', registrationRequest: request })).status).toBe(400)
+})
+
+it('rechecks historic signup reservations against an existing Gmail mailbox before issuing or using verification', async () => {
+  const f = await fixture(), synthetic = randomBytes(16).toString('hex')
+  const incomplete = await signup(f, `first.synthetic${synthetic}@gmail.com`, 'incomplete', false)
+  const otherEmail = `other.synthetic${synthetic}@gmail.com`
+  const completed = await signup(f, 'historical@example.org', 'completed')
+  await f.runJobs()
+  const capability = (await f.emails())[0].capability!
+  // Capture a synthetic example-domain delivery, then seed the pre-policy mailbox behind the issued proof
+  await f.db.prepare('UPDATE pending_registrations SET normalized_email=?,delivery_email=? WHERE id=?').bind(otherEmail, otherEmail, completed.attemptId).run()
+  for (const name of ['first', 'other']) {
+    const existing = `${name}synthetic${synthetic}@googlemail.com`
+    await f.db.prepare('INSERT INTO accounts(id,normalized_email,delivery_email,username,verified_at,capacity_bytes,created_at) VALUES (?,?,?,?,1,1000000,1)').bind(id(), existing, existing, name).run()
+  }
+  expect((await post(f, 'auth/signup/finish', incomplete.input)).status).toBe(400)
+  expect(await (await post(f, 'auth/resend', { email: otherEmail })).json()).toEqual({ pending: true })
+  expect((await post(f, 'auth/verify', { capability })).status).toBe(400)
+  expect(await f.db.prepare('SELECT COUNT(*) AS n FROM accounts').first('n')).toBe(2)
+  expect(await f.db.prepare('SELECT COUNT(*) AS n FROM email_jobs').first('n')).toBe(1)
+  expect(await f.db.prepare('SELECT consumed_at FROM verification_capabilities').first('consumed_at')).toBeNull()
 })
 
 it('reclaims one expired unfinished signup per admitted start and preserves issued verification authority', async () => {

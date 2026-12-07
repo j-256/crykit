@@ -7,7 +7,8 @@ import type { ServiceContext } from '../context'
 import { emailInvalidationStatement, prepareServiceEmailEnqueue } from '../email/jobs'
 import { serviceEmailAvailable } from '../email/native'
 import { ApiFailure, jsonResponse, readJson } from '../http'
-import { assertUsername, dummyCredentialId, guarded, keyedHash, loginAttemptMs, normalizedEmail, pendingRegistrationMs, randomId, randomToken, verificationMs } from './identity'
+import { assertNewAccountEmail, assertUsername, dummyCredentialId, guarded, keyedHash, loginAttemptMs, mailboxAdmissionKey, mailboxAvailable, normalizedEmail, pendingRegistrationMs, randomId, randomToken, verificationMs } from './identity'
+import { isAllowedNewAccountEmail } from './email-policy'
 import { finishServerLogin, registrationResponse, startServerLogin } from './opaque'
 import { limitAuth } from './rate-limits'
 import { assertOrigin, guardedAccountAllocation, incomingSessionHash, liveSessionSql, newSession, requireCustomer, retireReplacedSession, sessionCsrf, sessionPolicy, sessionResponse, type SessionRow } from './session'
@@ -18,6 +19,7 @@ async function requireSignup(context: ServiceContext): Promise<void> {
   if (!await context.env.DB!.prepare("SELECT 1 FROM service_settings WHERE id='service' AND registration_paused=0").first() || context.env.SIGNUP_ACTIVE !== 'true' || !serviceEmailAvailable(context)) throw new ApiFailure('SERVICE_UNAVAILABLE')
 }
 async function prepareVerification(pending: Pick<Pending, 'id' | 'delivery_email' | 'expires_at'>, context: ServiceContext) {
+  assertNewAccountEmail(pending.delivery_email)
   const capability = randomToken()
   const rootJobId = randomId()
   const expiresAt = Math.min(pending.expires_at, context.now() + verificationMs)
@@ -29,18 +31,20 @@ async function signupStart(request: Request, context: ServiceContext): Promise<R
   await requireSignup(context)
   const input = await readJson(request, SignupStartSchema, maxAuthJsonBytes)
   assertUsername(input.username)
+  assertNewAccountEmail(input.email)
   const email = normalizedEmail(input.email)
-  await limitAuth(request, email, context, 'start')
+  await limitAuth(request, mailboxAdmissionKey(email), context, 'start')
   const db = context.env.DB!
   const now = context.now()
   const accountId = randomId(), attemptId = randomId()
+  const mailbox = mailboxAvailable(email, accountId, now)
   const credentialId = credentialIdForRole(accountId, 'password')
   let response: string
   try { response = await registrationResponse(context.env.OPAQUE_SERVER_SETUP!, credentialId, input.registrationRequest) }
   catch { throw new ApiFailure('INVALID_REQUEST') }
   // Expired reservations release names and invalidate outstanding delivery in the same batch
   const expired = await db.prepare('SELECT v.root_job_id FROM verification_capabilities v JOIN pending_registrations p ON p.id = v.pending_id WHERE v.consumed_at IS NULL AND p.expires_at <= ? AND (p.normalized_email = ? OR p.username = ?)').bind(now, email, input.username).all<{ root_job_id: string }>()
-  await guarded(context, { sql: `SELECT NOT EXISTS (SELECT 1 FROM accounts WHERE normalized_email = ? OR username = ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE expires_at > ? AND (normalized_email = ? OR username = ?))`, bindings: [email, input.username, now, email, input.username] }, [
+  await guarded(context, { sql: `SELECT (${mailbox.sql}) AND NOT EXISTS (SELECT 1 FROM accounts WHERE username = ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE expires_at > ? AND username = ?)`, bindings: [...mailbox.bindings, input.username, now, input.username] }, [
     ...expired.results.map(row => emailInvalidationStatement(db, row.root_job_id)),
     db.prepare('DELETE FROM pending_registrations WHERE expires_at <= ? AND (normalized_email = ? OR username = ?)').bind(now, email, input.username),
     // An unfinished start has no receipt or email job. Reclaim one per admission even when every name is distinct
@@ -69,12 +73,13 @@ async function signupFinish(request: Request, context: ServiceContext): Promise<
     return jsonResponse(JSON.parse(raced.receipt))
   }
   const prepared = await prepareVerification(pending, context)
+  const mailbox = mailboxAvailable(pending.delivery_email, pending.account_id, context.now())
   const receipt = { pending: true, transactionId: input.transactionId }
   // The prepared email guard comes first so its bindings retain their SQL order
   // Credential material, authority, root linkage, outbox and retry receipt commit together
   context.checkpoint('auth.signup.before-batch')
   try {
-    await guarded(context, { sql: `SELECT (${prepared.email.guard.sql}) AND EXISTS (SELECT 1 FROM pending_registrations WHERE id = ? AND expires_at > ? AND transaction_id IS NULL) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?) AND EXISTS (SELECT 1 FROM service_settings WHERE id='service' AND registration_paused=0)`, bindings: [...prepared.email.guard.bindings, pending.id, context.now(), input.transactionId] }, withStorageAllocationCheck(pending.account_id, [
+    await guarded(context, { sql: `SELECT (${prepared.email.guard.sql}) AND (${mailbox.sql}) AND EXISTS (SELECT 1 FROM pending_registrations WHERE id = ? AND delivery_email = ? AND normalized_email = ? AND expires_at > ? AND transaction_id IS NULL) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?) AND EXISTS (SELECT 1 FROM service_settings WHERE id='service' AND registration_paused=0)`, bindings: [...prepared.email.guard.bindings, ...mailbox.bindings, pending.id, pending.delivery_email, normalizedEmail(pending.delivery_email), context.now(), input.transactionId] }, withStorageAllocationCheck(pending.account_id, [
       db.prepare('UPDATE pending_registrations SET registration_record = ?, account_envelope = ?, transaction_id = ?, verification_revision = 1 WHERE id = ?').bind(input.registrationRecord, JSON.stringify(input.accountEnvelope), input.transactionId, pending.id),
       prepared.statement, ...prepared.email.statements,
       db.prepare("INSERT INTO auth_transactions (id, account_id, attempt_id, kind, request_digest, receipt, created_at) VALUES (?, ?, ?, 'signup', ?, ?, ?)").bind(input.transactionId, pending.account_id, pending.id, digest, JSON.stringify(receipt), context.now()),
@@ -96,9 +101,11 @@ async function verify(request: Request, context: ServiceContext): Promise<Respon
   const db = context.env.DB!, now = context.now()
   const record = await db.prepare('SELECT p.*, v.root_job_id FROM verification_capabilities v JOIN pending_registrations p ON p.id = v.pending_id WHERE v.token_hash = ?').bind(hash).first<Pending & { root_job_id: string }>()
   if (!record) throw new ApiFailure('INVALID_REQUEST')
+  assertNewAccountEmail(record.delivery_email)
+  const mailbox = mailboxAvailable(record.delivery_email, record.account_id, now)
   context.checkpoint('auth.verify.before-batch')
   const initialCeiling = Math.min(starterAccountCapacityBytes, Number(context.env.STORAGE_CAP_BYTES))
-  await guarded(context, { sql: `SELECT 1 FROM verification_capabilities v JOIN pending_registrations p ON p.id = v.pending_id WHERE v.token_hash = ? AND v.consumed_at IS NULL AND v.expires_at > ? AND p.expires_at > ? AND p.registration_record IS NOT NULL AND p.account_envelope IS NOT NULL AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = p.account_id OR normalized_email = p.normalized_email OR username = p.username)`, bindings: [hash, now, now] }, withStorageAllocationCheck(record.account_id, [
+  await guarded(context, { sql: `SELECT 1 FROM verification_capabilities v JOIN pending_registrations p ON p.id = v.pending_id WHERE v.token_hash = ? AND v.consumed_at IS NULL AND v.expires_at > ? AND p.expires_at > ? AND p.delivery_email = ? AND p.normalized_email = ? AND p.registration_record IS NOT NULL AND p.account_envelope IS NOT NULL AND (${mailbox.sql}) AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = p.account_id OR username = p.username)`, bindings: [hash, now, now, record.delivery_email, normalizedEmail(record.delivery_email), ...mailbox.bindings] }, withStorageAllocationCheck(record.account_id, [
     db.prepare(`INSERT INTO accounts (id,normalized_email,delivery_email,username,verified_at,capacity_bytes,created_at,storage_tier)
       SELECT p.account_id,p.normalized_email,p.delivery_email,p.username,?1,MIN(?2,COALESCE(s.max_account_bytes,?2),COALESCE(s.project_capacity_bytes,?2)),?1,'starter'
       FROM pending_registrations p JOIN service_settings s ON s.id='service' WHERE p.id=?3`).bind(now, initialCeiling, record.id),
@@ -119,10 +126,11 @@ export async function prepareVerificationResend(accountId: string, context: Serv
 }
 async function preparePendingVerificationResend(pending:Pick<Pending,'id'|'account_id'|'delivery_email'|'expires_at'|'verification_revision'>,context:ServiceContext){
   const db=context.env.DB!,now=context.now()
-  const old = await db.prepare('SELECT root_job_id FROM verification_capabilities WHERE pending_id = ? AND consumed_at IS NULL').bind(pending.id).all<{ root_job_id: string }>()
   const prepared = await prepareVerification(pending, context)
+  const mailbox = mailboxAvailable(pending.delivery_email, pending.account_id, now)
+  const old = await db.prepare('SELECT root_job_id FROM verification_capabilities WHERE pending_id = ? AND consumed_at IS NULL').bind(pending.id).all<{ root_job_id: string }>()
   return { revision:pending.verification_revision, jobId:prepared.email.jobId,
-    guard:{sql:`SELECT (${prepared.email.guard.sql}) AND EXISTS (SELECT 1 FROM pending_registrations WHERE id=? AND expires_at>? AND registration_record IS NOT NULL AND verification_revision=?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE id=?)`,bindings:[...prepared.email.guard.bindings,pending.id,now,pending.verification_revision,pending.account_id]},
+    guard:{sql:`SELECT (${prepared.email.guard.sql}) AND (${mailbox.sql}) AND EXISTS (SELECT 1 FROM pending_registrations WHERE id=? AND delivery_email=? AND normalized_email=? AND expires_at>? AND registration_record IS NOT NULL AND verification_revision=?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE id=?)`,bindings:[...prepared.email.guard.bindings,...mailbox.bindings,pending.id,pending.delivery_email,normalizedEmail(pending.delivery_email),now,pending.verification_revision,pending.account_id]},
     statements:[db.prepare('UPDATE pending_registrations SET verification_revision=verification_revision+1 WHERE id=?').bind(pending.id),db.prepare('UPDATE verification_capabilities SET consumed_at=? WHERE pending_id=? AND consumed_at IS NULL').bind(now,pending.id),...old.results.map(row=>emailInvalidationStatement(db,row.root_job_id)),prepared.statement,...prepared.email.statements],
   }
 }
@@ -130,16 +138,17 @@ async function resend(request: Request, context: ServiceContext): Promise<Respon
   await requireSignup(context)
   const input = await readJson(request, ResendSchema, maxAuthJsonBytes)
   const email = normalizedEmail(input.email)
-  await limitAuth(request, email, context, 'resend')
+  await limitAuth(request, mailboxAdmissionKey(email), context, 'resend')
+  if (!isAllowedNewAccountEmail(email)) return jsonResponse({ pending: true })
   const db = context.env.DB!, now = context.now()
   const pending = await db.prepare('SELECT * FROM pending_registrations WHERE normalized_email = ? AND expires_at > ? AND registration_record IS NOT NULL').bind(email, now).first<Pending>()
   if (pending) {
-    const prepared=await preparePendingVerificationResend(pending,context)
     // A raced activation, a newer lineage, and insufficient storage must preserve the same public reply as an unknown email
     try {
+      const prepared=await preparePendingVerificationResend(pending,context)
       await guarded(context,prepared.guard,withStorageAllocationCheck(pending.account_id,prepared.statements,context,'pending-registration'))
     } catch (error) {
-      if (!(error instanceof ApiFailure) || (error.code !== 'INVALID_REQUEST' && error.code !== 'QUOTA_EXCEEDED')) throw error
+      if (!(error instanceof ApiFailure) || !['INVALID_REQUEST','QUOTA_EXCEEDED','EMAIL_NOT_ALLOWED'].includes(error.code)) throw error
     }
   }
   return jsonResponse({ pending: true })

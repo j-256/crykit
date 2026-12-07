@@ -137,7 +137,7 @@ export const JobReceiptSchema = z.strictObject({ jobId: OpaqueIdSchema, state: z
 export type JobReceipt = z.infer<typeof JobReceiptSchema>
 export const ServiceStatusSchema = z.strictObject({ version: z.literal(wireVersion), accountsAvailable: z.boolean(), signupAvailable: z.boolean(), supportedWireVersions: z.tuple([z.literal(wireVersion)]) })
 export type ServiceStatus = z.infer<typeof ServiceStatusSchema>
-export const apiErrorStatuses = Object.freeze({ INVALID_REQUEST: 400, AUTH_REQUIRED: 401, AUTH_FAILED: 401, FORBIDDEN: 403, CSRF_FAILED: 403, ACCOUNT_RESTRICTED: 403, NOT_FOUND: 404, HEAD_CONFLICT: 409, IDEMPOTENCY_MISMATCH: 409, STALE_CURSOR: 409, QUOTA_EXCEEDED: 413, PAYLOAD_TOO_LARGE: 413, UNSUPPORTED_VERSION: 426, RATE_LIMITED: 429, SERVICE_PAUSED: 503, SERVICE_UNAVAILABLE: 503, INTEGRITY_FAILED: 422 } as const)
+export const apiErrorStatuses = Object.freeze({ INVALID_REQUEST: 400, EMAIL_NOT_ALLOWED: 400, AUTH_REQUIRED: 401, AUTH_FAILED: 401, FORBIDDEN: 403, CSRF_FAILED: 403, ACCOUNT_RESTRICTED: 403, NOT_FOUND: 404, HEAD_CONFLICT: 409, IDEMPOTENCY_MISMATCH: 409, STALE_CURSOR: 409, QUOTA_EXCEEDED: 413, PAYLOAD_TOO_LARGE: 413, UNSUPPORTED_VERSION: 426, RATE_LIMITED: 429, SERVICE_PAUSED: 503, SERVICE_UNAVAILABLE: 503, INTEGRITY_FAILED: 422 } as const)
 export type ApiErrorCode = keyof typeof apiErrorStatuses
 export const CommitContinuationSchema = z.strictObject({ mutationId: OpaqueIdSchema, requestDigest: DigestSchema, workId: OpaqueIdSchema, expiresAt: uint, processed: uint })
 export type CommitContinuation = z.infer<typeof CommitContinuationSchema>
@@ -175,6 +175,10 @@ export function credentialIdForRole(accountId: string, role: 'password' | 'recov
 export const usernamePattern = /^[a-z0-9_\-]{3,24}$/u
 export const UsernameSchema = z.string().regex(usernamePattern)
 export const EmailSchema = z.string().max(320).transform(value => value.trim()).pipe(z.email().max(254))
+export function hasEmailTag(email: string): boolean {
+  const tag = email.indexOf('+')
+  return tag >= 0 && tag < email.indexOf('@')
+}
 export const SignupStartSchema = z.strictObject({ email: EmailSchema, username: UsernameSchema, registrationRequest: OpaqueFieldSchemas.registrationRequest })
 export const SignupFinishSchema = z.strictObject({ attemptId: OpaqueIdSchema, transactionId: OpaqueIdSchema, registrationRecord: OpaqueFieldSchemas.registrationRecord, accountEnvelope: KeyEnvelopeSchema, remember: z.boolean() })
 export const SignupStartedSchema = z.strictObject({ attemptId: OpaqueIdSchema, accountId: OpaqueIdSchema, credentialId: CredentialIdSchema, registrationResponse: OpaqueFieldSchemas.registrationResponse, expiresAt: uint })

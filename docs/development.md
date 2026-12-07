@@ -392,7 +392,7 @@ Serve `dist/` from a secure origin. Hash routes and relative asset URLs support 
 
 The hosted app uses the Cloudflare Worker at `crykit.lasers.app`. Routine production releases require reviewed private account-service configuration; the retained assets-only configuration is separate from account activation and recovery. The aliases `crycom.lasers.app`, `cp.lasers.app`, `crystal.lasers.app`, `crystal-companion.lasers.app`, and `crystalcompanion.lasers.app` use HTTP 307 redirects that preserve the request method, path, and query. See [deployment and recovery](deployment.md) for configuration, the public-only CI sequence, and Free-plan limits. Local builds and synthetic deployment dry runs do not need Cloudflare credentials.
 
-Development and verification can run entirely locally. The public repository also verifies changes and deploys main with GitHub Actions. Actions must remain disabled whenever the repository is private; the workflow retains a public-repository guard.
+Development and verification can run entirely locally. The public repository also verifies changes and deploys main with GitHub Actions. Each job checks repository visibility. Keep Actions disabled in private copies. A separate daily job compares the bundled disposable email domains with their upstream source. [Domain list maintenance](../worker/auth/disposable-email-domains/README.md)
 
 Keep the application license and third-party notices with redistributions. See [credits and licenses](../NOTICE.md).
 

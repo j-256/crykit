@@ -1034,6 +1034,17 @@ it('resendTargetsOnlyExistingPendingAuthorityAndRevocationStopsUnstartedMail', a
   await s.f.runJobs()
   expect(await s.f.emails()).toHaveLength(0)
 })
+it('refuses an administrator verification resend to a previously reserved prohibited mailbox', async () => {
+  const s = await setup(), accountId = randomId()
+  await s.f.db.prepare(`INSERT INTO pending_registrations(id,account_id,normalized_email,delivery_email,username,registration_record,account_envelope,verification_revision,expires_at,created_at)
+    VALUES (?,?,'legacy+tag@example.org','legacy+tag@example.org','legacy_user','synthetic-record','synthetic-envelope',1,?,?)`).bind(randomId(), accountId, now + 86400000, now).run()
+  const input = { ...s.input, target: { kind: 'account', id: accountId }, command: { type: 'accounts.verification.resend' } }
+  expect((await s.post('actions/preview', input)).status).toBe(200)
+  expect(await (await s.post('actions', input)).json()).toMatchObject({ error: { code: 'EMAIL_NOT_ALLOWED' } })
+  expect(await s.f.db.prepare('SELECT verification_revision FROM pending_registrations WHERE account_id=?').bind(accountId).first('verification_revision')).toBe(1)
+  expect(await s.f.db.prepare('SELECT COUNT(*) AS n FROM verification_capabilities').first('n')).toBe(0)
+  expect(await s.f.db.prepare('SELECT COUNT(*) AS n FROM email_jobs').first('n')).toBe(0)
+})
 it('ownerRemovalIsForbiddenAndAdministratorRemovalInvalidatesSessions', async () => {
   const s = await setup(),
     input = {

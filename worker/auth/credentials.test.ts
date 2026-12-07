@@ -6,6 +6,8 @@ import { deriveWrappingKey, wrapSecret } from '../../src/account/crypto/envelope
 import { credentialIdForRole } from '../../src/account/protocol'
 import { parseRecoveryCode, recoveryCredentialSecret } from '../../src/account/recovery'
 import { createServiceFixture, type ServiceFixture } from '../testing/service-fixture'
+import { customer, post as postService } from '../sync/testing'
+import { keyedHash } from './identity'
 
 const fixtures: ServiceFixture[] = []
 const password = 'original synthetic password'
@@ -107,6 +109,81 @@ it('emailChangeKeepsAccountIdentity', async () => {
   expect(await (await h.post('email/start', { transactionId, expectedRevision: 1, email: 'changed@example.net' })).json()).toEqual({ pending: true })
   expect(await h.f.db.prepare('SELECT credential_id FROM credentials').first('credential_id')).toBe(before)
   expect((await loginAccount({ email: 'changed@example.net', password, remember: false })).key).toEqual(h.unlocked.key)
+})
+it('reserves the same Gmail mailbox across competing customer email changes and a pending signup', async () => {
+  const h = await fixture(), peer = await customer(h.f, 'peer')
+  const change = (email: string) => ({ transactionId: id(), expectedRevision: 1, email })
+  const { request } = await opaque.startRegistration(password)
+  const signup = (email: string, username: string) => postService(h.f, 'auth/signup/start', { email, username, registrationRequest: request })
+  const synthetic = randomBytes(16).toString('hex')
+  const results = await Promise.all([
+    h.post('email/start', change(`new.synthetic${synthetic}@gmail.com`)),
+    postService(h.f, 'account/email/start', change(`newsynthetic${synthetic}@googlemail.com`), peer.headers),
+  ])
+  expect(results.map(response => response.status).sort()).toEqual([200, 409])
+  expect((await signup(`n.ewsynthetic${synthetic}@gmail.com`, 'third')).status).toBe(400)
+  expect(await h.f.db.prepare('SELECT COUNT(*) AS n FROM pending_email_changes').first('n')).toBe(1)
+  h.f.advance(60_000)
+  const loser = results[0].status === 200 ? (input: object) => postService(h.f, 'account/email/start', input, peer.headers) : (input: object) => h.post('email/start', input)
+  const second = `secondsynthetic${synthetic}@googlemail.com`
+  const race = await Promise.all([signup(`second.synthetic${synthetic}@gmail.com`, 'another'), loser(change(second))])
+  expect(race.filter(response => response.status === 200)).toHaveLength(1)
+  expect(race.map(response => response.status)).toEqual(race[0].status === 200 ? [200, 409] : [400, 200])
+  const reservations = await h.f.db.prepare(`SELECT (SELECT COUNT(*) FROM pending_registrations WHERE username='another')
+    + (SELECT COUNT(*) FROM pending_email_changes WHERE normalized_email=?) AS n`).bind(second).first('n')
+  expect(reservations).toBe(1)
+  h.f.advance(30 * 60 * 1000)
+  expect((await signup(`n.ewsynthetic${synthetic}@gmail.com`, 'released')).status).toBe(200)
+})
+
+it('rejects new and pending prohibited email changes while retaining legacy command receipts and the old login', async () => {
+  const h = await fixture()
+  const blocked = { transactionId: id(), expectedRevision: 1, email: 'changed+tag@example.org' }
+  expect(await (await h.post('email/start', blocked)).json()).toMatchObject({ error: { code: 'EMAIL_NOT_ALLOWED' } })
+  expect(await h.f.db.prepare('SELECT COUNT(*) AS n FROM pending_email_changes').first('n')).toBe(0)
+  const command = { ...blocked, email: 'changed@example.org' }
+  expect((await h.post('email/start', command)).status).toBe(200)
+  await h.f.runJobs()
+  const capability = (await h.f.emails()).at(-1)!.capability!
+  // Seed a change accepted under the prior mailbox policy, including its original exact command digest
+  const hash = await keyedHash(h.f.env.CAPABILITY_SECRET, 'account-command', JSON.stringify(blocked))
+  await h.f.db.batch([
+    h.f.db.prepare('UPDATE pending_email_changes SET normalized_email=?,delivery_email=? WHERE transaction_id=?').bind(blocked.email, blocked.email, blocked.transactionId),
+    h.f.db.prepare('UPDATE auth_transactions SET request_digest=? WHERE id=?').bind(hash, blocked.transactionId),
+  ])
+  expect(await (await h.post('email/start', blocked)).json()).toEqual({ pending: true })
+  expect(await (await h.post('email/confirm', { capability })).json()).toMatchObject({ error: { code: 'EMAIL_NOT_ALLOWED' } })
+  expect(await h.f.db.prepare('SELECT consumed_at FROM pending_email_changes').first('consumed_at')).toBeNull()
+  expect(await h.f.db.prepare('SELECT COUNT(*) AS n FROM account_security_notices').first('n')).toBe(0)
+  expect(await h.f.db.prepare('SELECT COUNT(*) AS n FROM email_jobs').first('n')).toBe(2)
+  // A historical claim to an allowed provider can still conflict with a different verified inbox owner
+  const suffix = randomBytes(16).toString('hex'), proposed = `new.synthetic${suffix}@gmail.com`, other = `newsynthetic${suffix}@googlemail.com`
+  await h.f.db.batch([
+    h.f.db.prepare('UPDATE pending_email_changes SET normalized_email=?,delivery_email=? WHERE transaction_id=?').bind(proposed, proposed, blocked.transactionId),
+    h.f.db.prepare("INSERT INTO accounts(id,normalized_email,delivery_email,username,verified_at,capacity_bytes,created_at) VALUES (?,?,?,'other',1,1000000,1)").bind(id(), other, other),
+  ])
+  expect((await h.post('email/confirm', { capability })).status).toBe(409)
+  expect(await h.f.db.prepare('SELECT consumed_at FROM pending_email_changes').first('consumed_at')).toBeNull()
+  expect(await h.f.db.prepare('SELECT COUNT(*) AS n FROM email_jobs').first('n')).toBe(2)
+  expect((await loginAccount({ email, password, remember: false })).accountId).toBe(h.unlocked.accountId)
+})
+it('lets a legacy tagged mailbox sign in, recover, and move to an admitted address with a security notice', async () => {
+  const h = await fixture()
+  const recovery = await replaceRecoveryCode(h.unlocked, id())
+  const legacy = 'synthetic+old@example.org'
+  await h.f.db.prepare('UPDATE accounts SET normalized_email=?,delivery_email=? WHERE id=?').bind(legacy, legacy, h.unlocked.accountId).run()
+  expect((await loginAccount({ email: legacy, password, remember: false })).key).toEqual(h.unlocked.key)
+  const signed = await loginWithRecovery(legacy, recovery, false)
+  expect(signed.key).toEqual(h.unlocked.key)
+  const current = await accountMetadata(signed)
+  const proposed = 'replacement@example.org'
+  expect((await h.post('email/start', { transactionId: id(), expectedRevision: current.revision, email: proposed }, signed)).status).toBe(200)
+  await h.f.runJobs()
+  const capability = (await h.f.emails()).at(-1)!.capability!
+  expect((await h.post('email/confirm', { capability }, signed)).status).toBe(200)
+  expect((await accountMetadata(signed)).email).toBe(proposed)
+  await h.f.runJobs()
+  expect((await h.f.emails()).at(-1)).toMatchObject({ kind: 'security-notice', recipient: legacy })
 })
 it('rejectsMissingEnvelopeStaleRevisionAndChangedTransactionInput', async () => {
   const h = await fixture(), input = await prepared(h)
