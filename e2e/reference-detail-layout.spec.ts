@@ -7,7 +7,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test'
 const TABLE_CLASS = evidenceReferencePath(REFERENCE_EVIDENCE_ENTITIES.wide)
 
 async function checkDetailLayout(page: Page, desktop: boolean, testInfo: TestInfo, name = 'Synthetic table class') {
-  await expect(page.getByRole('heading', { name: 'Refine', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: 'Reference filters', exact: true })).toHaveCount(0)
   const facts = page.getByRole('region', { name: 'Definition facts', exact: true })
   const battle = facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Battle Skill$/ }) }).filter({ has: page.getByRole('table') })
   const passives = facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Passives$/ }) }).filter({ has: page.getByRole('table') })
@@ -88,7 +88,7 @@ test('gives reference tables the detail width and restores filtered browsing', {
   const detailUrl = page.url()
   await checkDetailLayout(page, testInfo.project.name === 'desktop', testInfo)
   await page.getByRole('link', { name: 'Reference results', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Refine', exact: true })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Reference filters', exact: true })).toBeVisible()
   await expect(page.getByRole('searchbox', { name: 'Search reference', exact: true })).toHaveValue('Synthetic table class')
   await expect(page.locator('.reference-card').filter({ has: page.getByRole('heading', { name: 'Synthetic table class', exact: true }) })).toBeVisible()
   const resultsUrl = page.url()

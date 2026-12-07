@@ -97,7 +97,7 @@ test('native enemy facts, separate steal rates, identity links, and offline scop
   await expect(page.locator('.reference-card__meta')).toContainText(CURRENT_NATIVE_LABEL)
   const facts = page.getByRole('region', { name: 'Definition facts', exact: true })
   await expect(facts.locator('.sources-trigger')).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Refine', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: 'Reference filters', exact: true })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Planning fields', exact: true })).toHaveCount(0)
   await expect(page.locator('.enemy-vitals')).toContainText('50')
   await expect(page.locator('.enemy-vitals')).toContainText('40')

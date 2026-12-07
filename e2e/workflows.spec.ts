@@ -268,6 +268,7 @@ test('large previews bound warning and facet elements while keeping every facet 
   await expect(panel).not.toBeVisible()
   await page.getByRole('link', { name: 'Reference', exact: true }).click()
   if (isMobile) await page.getByRole('button', { name: /^Filters/ }).click()
+  await page.getByRole('button', { name: 'Category', exact: true }).click()
   const categories = page.getByRole('group', { name: 'Reference category filters', exact: true })
   expect(await categories.getByRole('button').count()).toBeLessThanOrEqual(41)
   await expect(categories.getByRole('button', { name: 'Synthetic category 249 (1)', exact: true })).toHaveCount(0)
@@ -336,6 +337,7 @@ test('reference facets combine alternatives and keep unknown numeric values as p
   const sourceId = `source:${await modContentFingerprint(new TextEncoder().encode(JSON.stringify(SYNTHETIC_RESEARCH)))}`
   await page.getByLabel('Search reference sources', { exact: true }).fill(sourceId)
   await sources.getByRole('button', { name: new RegExp(`^${sourceId}\\. Full source: ${sourceId}\\. \\d+ matches$`) }).click()
+  await page.getByRole('button', { name: 'Category', exact: true }).click()
   const categories = page.locator('.facet-group').filter({ has: page.getByRole('heading', { name: 'Category', exact: true }) })
   const categorySearch = page.getByLabel('Search reference categories', { exact: true })
   await categorySearch.fill('Staff')

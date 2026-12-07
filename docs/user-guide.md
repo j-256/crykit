@@ -190,7 +190,7 @@ A searchable, revisioned reference combines native Crystal Project 1.7.0.1 game 
 
 ### Search and filter
 
-Reference groups categories into equipment families, classes and skills, combat effects, world and enemy details, and mods. Search reaches every category, including imported categories and detailed source tags. Definition types are grouped by purpose; choosing a type narrows the category suggestions.
+Use **Search reference** to find an entry by name or text. Open **Category** to browse equipment families, classes and skills, combat effects, world and enemy details, or mods. Search inside **Category** to find an imported category or a detailed source tag. Choosing a **Definition type** narrows the category suggestions. **Sources & library** groups the mod, source, and additional reference controls.
 
 Equipment categories combine base-game and mod definitions under the same type. Choose **Axes**, for example, to see both base and mod axes, then use **Source mod** to narrow the results to **Base game** or a particular mod. Native equipment types use readable labels, such as **Light armor** for Dress.
 
