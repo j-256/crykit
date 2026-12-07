@@ -152,6 +152,7 @@ test('unsaved Team and member survive exact source import without implicit Save;
   await page.getByRole('button', { name: 'Discard and return', exact: true }).click()
   expect((await state(page)).teams).toEqual(before.teams)
   await page.getByRole('button', { name: 'Mods', exact: true }).click()
+  await page.locator('.rail').getByRole('link', { name: 'Mod Library', exact: true }).click()
   const source = page.getByRole('region', { name: 'Team import source', exact: true })
   await expect(source).toContainText('Imported JSON')
   await expect(source.getByRole('button', { name: 'Add to Reference', exact: true })).toBeVisible()

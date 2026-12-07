@@ -96,6 +96,7 @@ test('character, party progress, and historical events remain independent observ
   await expect(learning).not.toBeVisible()
 
   await navigate(page, 'Progress')
+  await page.locator('.rail').getByRole('link', { name: 'Class seals', exact: true }).click()
   await page.getByRole('button', { name: 'Add other class', exact: true }).click()
   const progress = page.getByRole('dialog', { name: 'Add other class progress' })
   await progress.getByLabel('Class display name').fill('Synthetic pathfinder')

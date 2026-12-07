@@ -25,7 +25,7 @@ async function railControlGeometry(page: Page) {
     const hiddenSublistSpace = Array.from(document.querySelectorAll<HTMLElement>('.rail .nav-sublist')).reduce((space, sublist) => {
       const sublistBox = sublist.getBoundingClientRect()
       const style = getComputedStyle(sublist)
-      if (style.display === 'none' || sublistBox.bottom > box.top) return space
+      if (!sublist.getClientRects().length || sublistBox.bottom > box.top) return space
       return space + sublistBox.height + Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom)
     }, 0)
     return {
@@ -198,6 +198,8 @@ test('selected builds open as loadouts and the desktop sidebar starts expanded a
   const desktopBrandHeader = page.locator('.desktop-brand-header')
   const footer = rail.locator('.rail__footer')
   const progressSublist = rail.getByRole('list', { name: 'Progress pages', exact: true })
+  await expect(progressSublist).toBeHidden()
+  await rail.getByRole('button', { name: 'Progress', exact: true }).click()
   await expect(progressSublist).toBeVisible()
   const expanded = (await rail.boundingBox())!
   const expandedMain = (await main.boundingBox())!

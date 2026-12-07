@@ -115,6 +115,7 @@ test('inventory edit routes hydrate exact records and reject missing identities'
 
 test('progress edit routes hydrate exact records and reject missing identities', async ({ page }) => {
   await navigate(page, 'Progress')
+  await page.locator('.rail').getByRole('link', { name: 'Class seals', exact: true }).click()
   await addProgressRecord(page, 'Synthetic progress alpha')
   await addProgressRecord(page, 'Synthetic progress beta')
   const initial = await exportLocalData(page)

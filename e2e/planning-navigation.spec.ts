@@ -66,7 +66,18 @@ test('home opens the build library and separates tracking on desktop and touch',
   await expect(reference).toHaveAttribute('aria-current', 'page')
   const inspector = menu.getByRole('button', { name: 'Mods', exact: true })
   if (isMobile) await inspector.tap()
-  else await inspector.press('Enter')
+  else {
+    await expect(inspector).toHaveAttribute('aria-expanded', 'false')
+    await inspector.press('Enter')
+    await expect(reference).toHaveAttribute('aria-current', 'page')
+    const library = menu.getByRole('link', { name: 'Mod Library', exact: true })
+    await expect(library).toBeVisible()
+    await inspector.press('Space')
+    await expect(library).toBeHidden()
+    await inspector.press('Enter')
+    await library.press('Enter')
+    await expect(library).toHaveAttribute('aria-current', 'page')
+  }
   await expect(page.getByRole('heading', { name: 'Mods', exact: true })).toBeVisible()
   await expect(page.locator('.context-bar').getByRole('heading', { name: 'Mods', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Playthrough:/ })).toHaveCount(0)
@@ -181,6 +192,7 @@ test('primary destinations start at the heading from More and the bottom bar', {
     await expect(more).not.toBeVisible()
   } else {
     await menu.getByRole('button', { name: 'Progress', exact: true }).click()
+    await menu.getByRole('link', { name: 'Class seals', exact: true }).click()
   }
   await expect(page.getByRole('heading', { name: 'Progress', exact: true })).toBeInViewport()
   await expect(page.getByRole('navigation', { name: 'Progress guides' })).toBeInViewport()
@@ -217,6 +229,7 @@ test('Back and Forward restore destination positions while tile saves and nested
 
   const menu = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true })
   await menu.getByRole('button', { name: 'Progress', exact: true }).click()
+  if (!isMobile) await menu.getByRole('link', { name: 'Class seals', exact: true }).click()
   const tile = page.locator('.class-seal-tile').nth(12)
   const advance = tile.locator('.class-seal-tile__advance')
   await advance.scrollIntoViewIfNeeded()
