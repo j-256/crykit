@@ -1,3 +1,9 @@
+.button.reference-results-link { min-height: 32px; padding-inline: 8px; text-decoration: none; }
+@media (max-width: 820px) {
+  .context-bar .workspace-header.reference-entry-header .workspace-header__identity { flex: 1; }
+  .context-bar .workspace-header.reference-entry-header .screen-header__actions { width: auto; max-width: 100%; }
+  .button.reference-results-link { min-height: 44px; }
+}
 .reference-layout a.reference-card { display: flex; flex-direction: column; gap: .5rem; }
 .reference-card > .reference-title { order: 0; }
 .reference-card > .reference-card__meta { order: 1; margin: 0; }

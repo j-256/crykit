@@ -148,7 +148,7 @@ test('reference facets retain filtering, direct routes and offline navigation', 
     const backstab = page.locator('.reference-card').filter({ has: page.getByRole('heading', { name: 'Backstab', exact: true }) })
     await expect(backstab).toBeVisible()
     await taunt.click()
-    await page.getByRole('button', { name: 'Back to results', exact: true }).click()
+    await page.getByRole('link', { name: 'Reference results', exact: true }).click()
     await expect(backstab).toBeVisible()
     const active = page.getByRole('group', { name: 'Active reference filters', exact: true })
     await active.getByRole('button', { name: 'Remove Class: Warrior filter', exact: true }).click()

@@ -7,7 +7,7 @@ test('Eclipse explains Blind as an on-hit effect in its page and result card', {
   await page.goto(referencePath('base:equipment:41'))
   const effect = 'On hit, inflict: Blind for 1 turn (10% chance). Blind effect: Always miss physical attacks.'
   await expect(page.locator('.reference-detail .reference-description > p')).toContainText(effect)
-  await page.getByRole('button', { name: 'Back to results', exact: true }).click()
+  await page.getByRole('link', { name: 'Reference results', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search reference', exact: true }).fill('Eclipse')
   const result = page.getByRole('link').filter({ has: page.getByRole('heading', { name: 'Eclipse', exact: true }) })
   await expect(result).toContainText(effect)
@@ -67,7 +67,7 @@ test('equal recipe names keep independent imported and native identities through
   await page.getByRole('button', { name: 'Sources for Fursuit', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Sources for Fursuit', exact: true }).locator(`a[href="${REFERENCE_EVIDENCE_SOURCES[0]!.sourceId}"]`)).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Back to results', exact: true }).click()
+  await page.getByRole('link', { name: 'Reference results', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search reference', exact: true }).fill('Fursuit')
   const nativeRecipe = page.locator(`.reference-card[href^="${referencePath('base:recipe:36').slice(1)}"]`).filter({ has: page.getByRole('heading', { name: 'Fursuit', exact: true }) })
   expect(await nativeRecipe.evaluate((link: HTMLAnchorElement) => link.href)).toMatch(referenceUrlPattern('base:recipe:36'))
