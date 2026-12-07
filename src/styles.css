@@ -1288,6 +1288,10 @@ h1::before { position: absolute; right: 0; bottom: -2px; width: 6px; height: 6px
 .acquisition-route { padding: 12px 0; border-top: 1px solid var(--line); min-width: 0; }
 .acquisition-route__title, .acquisition-route__facts { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; }
 .acquisition-route__title .button { padding: 0; min-height: 0; text-align: left; white-space: normal; }
+.acquisition-map-link { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; }
+.acquisition-map-link svg { width: 1em; height: 1em; }
+.acquisition-shop-directions { margin-top: .4rem; font-size: .85rem; }
+.acquisition-route__facts:empty { display: none; }
 .acquisition-location { color: var(--text-faint); font-size: .85rem; }
 .acquisition-route__facts { margin-top: 6px; font-size: .8rem; }
 .acquisition-caption { margin: 10px 0 4px; color: var(--text-faint); font-size: .75rem; }

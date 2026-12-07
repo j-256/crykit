@@ -28,6 +28,7 @@ export interface AcquisitionRoute {
   readonly kind: AcquisitionKind
   readonly label: string
   readonly location?: string
+  readonly shopEntityId?: number
   readonly station?: string
   readonly ref?: CatalogRef
   readonly quantity?: number
@@ -210,7 +211,7 @@ export function itemAcquisition(catalog: CatalogSnapshot, entity: CatalogEntity,
       const cost = target && nativeSourceRecord(target)?.Cost
       const route: Partial<AcquisitionRoute> = recipe ? recipeRoute(catalog, records, recipe) : EMPTY_ROUTE
       const price = entry.kind === 'shop' && typeof cost === 'number' && entry.costRate !== undefined ? shopPrice(cost, entry.costRate) : recipe && route.price !== undefined && entry.costRate !== undefined ? Math.trunc(route.price * entry.costRate / PERCENT) : undefined
-      routes.push({ ...EMPTY_ROUTE, ...route, kind: entry.kind, label: recipe ? recipe.name : entry.label, ...(recipe ? { station: entry.label } : {}), location: entry.biomeID === undefined ? undefined : records.get(`biome:${entry.biomeID}`)?.name, coord: entry.coord, quantity: entry.count, ...(price === undefined ? {} : { price }), costs: (entry.costs ?? []).map(cost => material(catalog, records, cost.family, cost.id, cost.count)), requirements: requirementsFor(catalog, records, entry.conditions), conditions, evidence: `${entry.entityID === undefined ? 'System' : `World entity ${entry.entityID}`} ${entry.path}` })
+      routes.push({ ...EMPTY_ROUTE, ...route, kind: entry.kind, ...(entry.kind === 'shop' && entry.entityID !== undefined ? { shopEntityId: entry.entityID } : {}), label: recipe ? recipe.name : entry.label, ...(recipe ? { station: entry.label } : {}), location: entry.biomeID === undefined ? undefined : records.get(`biome:${entry.biomeID}`)?.name, coord: entry.coord, quantity: entry.count, ...(price === undefined ? {} : { price }), costs: (entry.costs ?? []).map(cost => material(catalog, records, cost.family, cost.id, cost.count)), requirements: requirementsFor(catalog, records, entry.conditions), conditions, evidence: `${entry.entityID === undefined ? 'System' : `World entity ${entry.entityID}`} ${entry.path}` })
     }
   } else unresolved.push('World acquisition routes are not verified for this source revision')
   const withStations = new Set(routes.filter(route => route.kind === 'craft' && route.station).map(route => route.ref?.entityId))

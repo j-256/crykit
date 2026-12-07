@@ -8,12 +8,22 @@ import { CURRENT_CATALOG, DEFAULT_CATALOG } from './bundled'
 import { createWorldMapLoader, createMapModLayerLoader, loadMapGeometryTile, loadMapModLayer, loadWorldMap, validateWorldMapSource, worldMapImage, worldMapTargetRef } from './world-map'
 import { encodeMapGeometry } from '../domain/map-geometry'
 import { sha256 } from '../interchange/util'
+import acquisition from './world-acquisition-v1.json'
 import manifestSource from './world-map.json'
 
 beforeAll(() => { vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(manifestSource)))) })
 afterAll(() => { vi.unstubAllGlobals() })
 
 describe('bundled native world map and original mod source joining', () => {
+  it('resolves every acquisition shop link to the seller at its native coordinates', () => {
+    expect(manifestSource.source.world.sha256).toBe(acquisition.source.world.sha256)
+    const markers = new Map(manifestSource.markers.map(marker => [marker.id, marker]))
+    for (const shop of acquisition.entries.filter(entry => entry.kind === 'shop')) {
+      const marker = markers.get(`base:entity:${shop.entityID}`)
+      expect(marker).toMatchObject({ sourceId: 'base', kind: 'shop', x: shop.coord!.X, y: shop.coord!.Y, z: shop.coord!.Z, layer: expect.any(Number) })
+    }
+  })
+
   it('bounds simultaneous geometry downloads and drains queued requests', async () => {
     const fixtures = await Promise.all(manifestSource.layers[0]!.geometry.slice(1, 9).map(async original => {
       const bytes = encodeMapGeometry(new Uint8Array([0, 81, 0, 49, 31, 3]), original.bounds, 0)

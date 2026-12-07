@@ -11,6 +11,7 @@ export type ReferenceGuidanceKind = 'description' | 'directions' | 'master-direc
 export interface ReferenceGuidanceRecord {
   readonly entityId: string
   readonly nativeIdentity: NativeIdentity
+  readonly shopEntityId?: number
   readonly kind: ReferenceGuidanceKind
   readonly text: string
   readonly sources: readonly SourceRef[]
