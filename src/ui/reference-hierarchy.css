@@ -11,6 +11,20 @@
 .reference-identity > .reference-title { order: 0; }
 .reference-identity > .reference-card__meta { order: 1; margin: 0; }
 .reference-identity > :is(.reference-description, p, small) { order: 2; }
+.reference-equipment { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; column-gap: 1.25rem; row-gap: .4rem; }
+.reference-equipment > :first-child { grid-column: 1; grid-row: 1 / span 4; justify-self: center; margin: 0; }
+.reference-equipment > :not(:first-child) { grid-column: 2; }
+.reference-equipment .reference-card__meta, .reference-equipment .reference-description > p:last-child, .equipment-proficiency p { margin: 0; }
+.equipment-proficiency { font-size: .88rem; }
+.equipment-proficiency summary { width: fit-content; padding-block: .3rem; color: var(--cyan-300); cursor: pointer; }
+.proficient-classes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .35rem .75rem; max-width: 46rem; margin: .25rem 0; padding: 0; list-style: none; }
+.proficient-classes li { display: flex; align-items: center; gap: .4rem; }
+@media (max-width: 600px) {
+  .reference-equipment { column-gap: .75rem; }
+  .reference-equipment > :first-child { grid-row: 1 / span 3; }
+  .reference-equipment .wiki-sprite--detail img { max-width: 64px; height: auto; }
+  .reference-equipment > :is(.equipment-proficiency, small) { grid-column: 1 / -1; }
+}
 .reference-technical { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem 1rem; }
 .reference-technical > summary { cursor: pointer; }
 .reference-technical > summary .icon-label { display: inline-flex; color: var(--text); }

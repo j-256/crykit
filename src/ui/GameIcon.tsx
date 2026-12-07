@@ -51,22 +51,22 @@ export function DefinitionArtwork({ localData, catalogs, value, compact = true }
   return <ArtworkPlaceholder compact={compact} entity={entity}/>
 }
 
-function externalFieldIconKeys(fields: CatalogEntity['fields']): readonly string[] {
-  const keys = new Set(fieldIconKeys(fields))
+function externalFieldIconKeys(fields: CatalogEntity['fields'], additionalKeys: readonly (string | undefined)[] = []): readonly string[] {
+  const keys = new Set([...fieldIconKeys(fields), ...additionalKeys])
   // Credits follow the same command and equipment facts when native or mod fields supply their display values
   for (const [field, label] of CLASS_ICON_FIELDS) {
     const value = fields[field]
     if (value) for (const key of fieldIconKeys({ [label]: value })) keys.add(key)
   }
-  return [...keys].filter(key => menuIcon(key)?.provenance === 'supplemental-source')
+  return [...keys].filter((key): key is string => Boolean(key && menuIcon(key)?.provenance === 'supplemental-source'))
 }
 
-export function hasExternalFieldIcons(fields: CatalogEntity['fields']): boolean {
-  return externalFieldIconKeys(fields).length > 0
+export function hasExternalFieldIcons(fields: CatalogEntity['fields'], additionalKeys?: readonly (string | undefined)[]): boolean {
+  return externalFieldIconKeys(fields, additionalKeys).length > 0
 }
 
-export function FieldIconSources({ fields }: { fields: CatalogEntity['fields'] }) {
-  const keys = externalFieldIconKeys(fields)
+export function FieldIconSources({ fields, additionalKeys }: { fields: CatalogEntity['fields']; additionalKeys?: readonly (string | undefined)[] }) {
+  const keys = externalFieldIconKeys(fields, additionalKeys)
   if (!keys.length) return null
   return <Sources label="Sources for menu icons"><ul>{keys.map(key => {
     const icon = menuIcon(key)!

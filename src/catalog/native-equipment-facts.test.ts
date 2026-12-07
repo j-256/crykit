@@ -1,13 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CATALOG } from './bundled'
+import { nativeEquipmentSummary } from './native-equipment-summary'
+import { nativeFieldFacts } from './native-field-facts'
 import { nativeEquipmentFacts } from './native-equipment-facts'
 import { nativeDescription } from './native-description'
-import { nativeRecord, nativeSourceRecord, NATIVE_RECORD_FIELD, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
+import { nativeIdentity, nativeRecord, nativeSourceRecord, NATIVE_RECORD_FIELD, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
 import type { CatalogEntity, JsonValue } from '../domain/types'
 
 const equipment = (id: number) => DEFAULT_CATALOG.entities[`base:equipment:${id}`]!
 
 describe('native equipment presentation', () => {
+  it('uses the equipment entry mode for class grants and keeps unrepresented stats inspectable', () => {
+    const swords = Object.values(DEFAULT_CATALOG.entities).filter(entity => entity.name === 'Sharp Sword')
+    const summarize = (entity: CatalogEntity) => nativeEquipmentSummary(entity, nativeEquipmentFacts(DEFAULT_CATALOG, entity), nativeFieldFacts(DEFAULT_CATALOG, entity))
+    const standard = swords.find(entity => nativeIdentity(entity)?.mode === 'base')!
+    const vanilla = swords.find(entity => nativeIdentity(entity)?.mode === 'Vanilla')!
+    expect(summarize(standard)?.classes).toContainEqual(expect.objectContaining({ name: 'Samurai' }))
+    expect(summarize(vanilla)?.classes).not.toContainEqual(expect.objectContaining({ name: 'Samurai' }))
+    const robe = equipment(19)
+    const facts = nativeEquipmentFacts(DEFAULT_CATALOG, robe)!
+    const projection = { ...facts, facts: [...facts.facts, { ...facts.facts[0]!, field: 'Mind' }] }
+    const summary = nativeEquipmentSummary(robe, projection, nativeFieldFacts(DEFAULT_CATALOG, robe))
+    expect(summary?.summaryFields).toEqual(new Set(['Equipment Type', 'Defense', 'Resistance']))
+  })
+
   it('derives Dress MP directly from the fingerprinted Flat_MP modifier', () => {
     const dress = equipment(134)
     const before = JSON.stringify(dress)
