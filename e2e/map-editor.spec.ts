@@ -40,7 +40,7 @@ test('opens Map Editor directly from Mods menus and preserves view history and p
   await page.goto('/')
   await skipInitialModSetup(page)
   const menu = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true })
-  await menu.getByRole('button', { name: 'Mods', exact: true }).click()
+  await menu.getByRole(isMobile ? 'link' : 'button', { name: 'Mods', exact: true }).click()
   if (!isMobile) await menu.getByRole('link', { name: 'Mod Library', exact: true }).click()
   const workspace = page.getByRole('tablist', { name: 'Mods workspace', exact: true })
   const workspaceNames = ['Mod Library', 'Map Editor', 'JSON Editor', 'Enum Dictionary']
@@ -71,7 +71,7 @@ test('opens Map Editor directly from Mods menus and preserves view history and p
   await expectWorkspace()
   await expect(mapTab).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('heading', { name: 'Create or Open a Map Mod', exact: true })).toBeVisible()
-  if (isMobile) await expect(menu.getByRole('button', { name: 'Mods', exact: true })).toHaveAttribute('aria-current', 'page')
+  if (isMobile) await expect(menu.getByRole('link', { name: 'Mods', exact: true })).toHaveAttribute('aria-current', 'page')
   else await expect(mapLink).toHaveAttribute('aria-current', 'page')
   await page.getByLabel('Open mod JSON file', { exact: true }).setInputFiles({ name: FILENAME, mimeType: 'application/json', buffer: Buffer.from(SOURCE) })
   await expectMap(page)
@@ -746,7 +746,7 @@ test('loads the map editor and exports its saved draft after offline preparation
   // Prepare before visiting Map Editor so its deferred chunk must also survive an offline reload
   await page.getByLabel('Open mod JSON file', { exact: true }).setInputFiles({ name: FILENAME, mimeType: 'application/json', buffer: Buffer.from(SOURCE) })
   await expect(page.getByRole('status').filter({ hasText: /^Saved in this browser$/ })).toBeVisible()
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await settings.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await settings.getByRole('checkbox', { name: 'Maps', exact: true }).check()

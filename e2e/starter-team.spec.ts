@@ -12,7 +12,7 @@ import type { LocalData } from '../src/domain/types'
 const SAMPLE_BUILD_TITLES = ['Mira', 'Rowan', 'Sol', 'Tavi']
 
 async function openData(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 
@@ -35,7 +35,7 @@ test('a fresh guest can explore and edit the sample team, then reopen it offline
   await page.goto('/')
   await skipInitialModSetup(page)
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Inventory', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Inventory', exact: true }).filter({ visible: true }).click()
   await expect(page.getByText('Short Sword', { exact: true })).toBeVisible()
   const original = await exportLocalData(page)
   expect(selectedPlaythrough(original).label).toBe('Sample playthrough')
@@ -45,7 +45,7 @@ test('a fresh guest can explore and edit the sample team, then reopen it offline
   expect(team.memberIds).toEqual(Object.keys(selectedPlaythrough(original).characters))
   expect(Object.keys(team.assignments)).toHaveLength(4)
 
-  await page.getByRole('button', { name: 'Characters', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Characters', exact: true }).filter({ visible: true }).click()
   await page.getByRole('article', { name: 'Rowan', exact: true }).getByRole('link', { name: 'Rowan', exact: true }).click()
   const characterPicker = page.getByRole('combobox', { name: 'Character', exact: true })
   for (const [name, className, weapon] of [['Rowan', 'Warrior', 'Short Sword'], ['Mira', 'Cleric', 'Short Staff'], ['Tavi', 'Rogue', 'Dirk'], ['Sol', 'Wizard', 'Oak Wand']]) {
@@ -102,7 +102,7 @@ test('an explicitly created blank playthrough keeps its records empty while shar
   await createBlankPlaythrough(page)
   await page.reload()
   await expect(page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card')).toHaveCount(SAMPLE_BUILD_TITLES.length)
-  await page.getByRole('button', { name: 'Characters', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Characters', exact: true }).filter({ visible: true }).click()
   await expect(page.getByRole('heading', { name: 'Your roster is blank', exact: true })).toBeVisible()
   const localData = await exportLocalData(page)
   for (const key of ['characters', 'inventory', 'scenarios'] as const) expect(selectedPlaythrough(localData)[key]).toEqual({})

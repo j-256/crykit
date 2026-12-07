@@ -67,7 +67,7 @@ test('small retained-source Merge preserves originals across devices and checks 
   console.info('Qualification source originals and retained legacy stream verified')
   const workers: string[] = []
   page.on('worker', worker => workers.push(new URL(worker.url()).pathname))
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('form', { name: 'Sign in', exact: true }).getByLabel('Remember this device').check()

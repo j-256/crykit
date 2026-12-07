@@ -11,11 +11,11 @@ import type { LocalData } from '../src/domain/types'
 const COMPACT_REFERENCE_VIEWPORT_HEIGHT_PX = 480
 
 async function navigate(page: Page, destination: string) {
-  await page.getByRole('button', { name: new RegExp(`^${destination}$`) }).filter({ visible: true }).click()
+  await page.getByRole(destination === 'Progress' ? 'button' : 'link', { name: new RegExp(`^${destination}$`) }).filter({ visible: true }).click()
 }
 
 async function openData(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 

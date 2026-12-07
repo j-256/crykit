@@ -9,7 +9,7 @@ import type { LocalData } from '../src/domain'
 import { TRAVEL_UNLOCK_GROUPS } from '../src/catalog/travel-unlock-groups'
 
 async function openSettings(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 

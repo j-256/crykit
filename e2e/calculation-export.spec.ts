@@ -23,7 +23,7 @@ test('the first expanded package export works offline without loading it at star
     ),
   ).toBe(false)
   await page
-    .getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ })
+    .getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ })
     .filter({ visible: true })
     .click()
   const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })

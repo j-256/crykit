@@ -15,7 +15,7 @@ const CURRENT_SNAPSHOT = asId<CharacterSnapshotId>('synthetic-overview-current')
 const DENSE_CHARACTER_CARD_MAX_HEIGHT_PX = 410
 
 async function openData(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 

@@ -41,7 +41,7 @@ async function expectSummaryArtwork(page: Page, stepId: string) {
 }
 
 async function openData(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 

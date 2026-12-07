@@ -102,7 +102,7 @@ test('navigation flush keeps invalid text and continues only after owned hydrati
   await page.getByLabel('Open mod JSON file', { exact: true }).setInputFiles({ name: 'navigation.json', mimeType: 'application/json', buffer: Buffer.from('{"Count":1}') })
   await page.getByRole('button', { name: 'Edit whole document JSON', exact: true }).click()
   await page.getByRole('textbox', { name: /^Exact JSON value/ }).fill('{"pending":')
-  await page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('button', { name: 'Builds', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('link', { name: 'Builds', exact: true }).click()
   await page.getByRole('button', { name: 'Save and continue', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
   await page.evaluate(() => { window.location.hash = '#/mods/editor' })
@@ -289,7 +289,7 @@ test('remote encrypted drafts wait for dirty input and install after explicit di
     await expect(second.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Sync paused', { timeout: REMOTE_EDITOR_PROJECTION_MS })
     await expect(local).toHaveValue('{"keep-local":')
     expect(await second.evaluate(() => (window as unknown as { workspaceProof: { editorDiagnostics(): { dirty: boolean } } }).workspaceProof.editorDiagnostics())).toMatchObject({ dirty: true })
-    await second.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('button', { name: 'Builds', exact: true }).click()
+    await second.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('link', { name: 'Builds', exact: true }).click()
     await second.getByRole('button', { name: 'Discard and continue', exact: true }).click()
     await expect(second.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
     // A paused scheduler requires the explicit retry action after its draft guard clears

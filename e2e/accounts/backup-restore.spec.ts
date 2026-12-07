@@ -18,7 +18,7 @@ test('guest complete restore preserves saved drafts, original bytes and history 
   await page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }) })
   await page.goto('/#/builds')
   await waitForPlannerReady(page)
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   let panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await panel.getByRole('button', { name: 'Playthrough', exact: true }).click()
   await panel.locator('.playthrough-create > summary').click()
@@ -148,7 +148,7 @@ test('a pre-feature guest tab writes only to the retained branch after restore',
   await old.getByLabel('Build title').fill(title)
   await page.goto('/__accounts-proof/account-workspace.html#/builds')
   await waitForPlannerReady(page)
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
   await panel.getByLabel('Choose complete workspace backup').setInputFiles({ name: 'synthetic.crykit', mimeType: 'application/octet-stream', buffer: backup })
@@ -160,7 +160,7 @@ test('a pre-feature guest tab writes only to the retained branch after restore',
   await waitForPlannerReady(page)
   const selectedBackup = async () => {
     if (!(await page.getByRole('region', { name: 'Data & Settings', exact: true }).isVisible())) {
-      await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+      await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
     }
     const download = page.waitForEvent('download')
     await page.getByRole('region', { name: 'Data & Settings', exact: true }).getByRole('button', { name: 'Export backup', exact: true }).click()

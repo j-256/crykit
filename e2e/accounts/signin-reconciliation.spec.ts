@@ -25,7 +25,7 @@ async function guestProgress(page: Page, label: string, accountEmail?: string) {
   })
   await page.evaluate(label => (window as any).workspaceProof.seedGuestProgress(label), label)
   await page.reload()
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
 }
 async function register(page: Page) {
   await page.goto('/__accounts-proof/')
@@ -282,7 +282,7 @@ test('device replacement survives reload and reviews displaced account data for 
   await expect(sync).toBeVisible({ timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
   expect((await page.evaluate(() => (window as any).workspaceProof.inspect(false))).playthroughs).toEqual([expect.objectContaining({ label: replacement, progress: 1 })])
   await phase('replacement-reloaded')
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await page.getByRole('button', { name: 'Reconnect', exact: true }).click()
   await expect(page.getByText('Online access reconnected.', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Refresh recovery points', exact: true }).click()
@@ -308,7 +308,7 @@ for (const remember of [true, false]) test(`pending recovery Merge resumes befor
   const sync = page.getByRole('complementary', { name: 'Account sync' })
   await expect(sync.getByRole('status')).toHaveText('Synced', { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
   await expect.poll(() => page.evaluate(async () => (await (window as any).accountBootstrapProof.accountStorage()).pending.length), { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toBe(0)
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   // Account metadata adds a line above the recovery controls on arrival, so wait before sending pointer input
   await expect(page.getByRole('heading', { name: `Signed in as ${email.split('@')[0]}`, exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Refresh recovery points', exact: true }).click()
@@ -364,9 +364,9 @@ for (const reply of ['prepare', 'release'] as const) test(`merge worker lost ${r
   await page.evaluate(() => (window as any).accountBootstrapProof.seedEmptyGuestControl())
   await page.getByRole('button', { name: 'Continue using this device', exact: true }).click()
   await page.waitForFunction(() => !!(window as any).workspaceProof, undefined, { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
-  await expect(page.getByRole('button', { name: 'Account', exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Account', exact: true }).first()).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await signIn(page, email)
   await expect(page.getByRole('heading', { name: 'Choose what to keep', exact: true })).toBeVisible({ timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
   await holdSigninWorkerReply(page, reply)

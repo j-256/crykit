@@ -163,7 +163,7 @@ async function scenario(page: Page, screen: string, shot: (state: string, descri
     await page.getByRole('textbox', { name: 'Build title', exact: true }).fill('Synthetic Build title draft')
     await shot('inline-title', 'Inline title editing keeps the loaded Build and pending metadata visible')
     await page.evaluate(() => { document.querySelector('.main-shell')?.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }); window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }) })
-    await page.getByRole('button', { name: 'Teams', exact: true }).filter({ visible: true }).click()
+    await page.getByRole('link', { name: 'Teams', exact: true }).filter({ visible: true }).click()
     const notice = page.getByRole('region', { name: 'Resolve unsaved edits', exact: true })
     await expect(notice).toBeFocused()
     await expect(notice.getByRole('button', { name: 'Save and continue', exact: true })).toBeEnabled()

@@ -19,7 +19,7 @@ async function clickOutside(page: Page, panel: Locator, touch: boolean) {
 test('backdrop dismissal ignores panel clicks and drags and restores focus without activating the page', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
   await page.setViewportSize(BACKDROP_VIEWPORT)
   await page.goto('/#/inventory')
-  const reference = page.getByRole('button', { name: 'Reference', exact: true }).filter({ visible: true })
+  const reference = page.getByRole('link', { name: 'Reference', exact: true }).filter({ visible: true })
   const referenceBounds = await reference.boundingBox()
   expect(referenceBounds).not.toBeNull()
   const outside = { x: referenceBounds!.x + referenceBounds!.width / 2, y: referenceBounds!.y + referenceBounds!.height / 2 }

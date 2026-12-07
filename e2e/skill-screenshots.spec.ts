@@ -22,7 +22,7 @@ const OBSERVED_ENTITIES = observedSkillMapCatalogFixture({ ...CURRENT_CATALOG, e
 const DEFAULT_CATALOG = syntheticCatalog('reviewed-screenshot-observations', undefined, Object.fromEntries(Object.entries(OBSERVED_ENTITIES).map(([id, entity]) => [id, { ...entity, name: entity.kind === 'class' ? `Lab ${entity.name}` : entity.name }])))
 
 async function dataPanel(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 

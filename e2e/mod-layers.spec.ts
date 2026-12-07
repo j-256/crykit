@@ -14,7 +14,7 @@ import type { EntityId, LocalData } from '../src/domain/types'
 const MOD_LAYER_BACKUP_JOURNEY_TIMEOUT_MS = 90_000
 
 async function openSettings(page: Page, section: string) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   if (section === 'Game Setup') await openCurrentGameSetup(panel)
   else await panel.getByRole('button', { name: section, exact: true }).click()

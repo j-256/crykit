@@ -146,7 +146,7 @@ test('open build drafts block every context change without losing edited selecti
   await page.getByRole('combobox', { name: 'Class', exact: true }).fill('Warrior')
   await page.getByRole('listbox', { name: 'Choose Class', exact: true }).getByRole('option').filter({ hasText: 'PC 1.7.0.1' }).filter({ has: page.getByText('Warrior', { exact: true }) }).click()
   await expect(page.getByRole('button', { name: /^Playthrough:/ })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Characters', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Characters', exact: true }).filter({ visible: true }).click()
   await expect(page).toHaveURL(/#\/builds\/library\/new$/)
   await expect(page.getByRole('combobox', { name: 'Class', exact: true })).toHaveValue('Warrior')
   expect(await readLocalData(page)).toEqual(saved)

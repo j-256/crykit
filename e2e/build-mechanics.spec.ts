@@ -115,7 +115,7 @@ test('build mechanics survive checkpoints and offline reload without observed ch
   await page.getByLabel('Growth levels 1', { exact: true }).fill('19')
   await expectIncompleteGrowth(page, 19, 20)
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await settings.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await settings.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()

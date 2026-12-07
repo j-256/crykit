@@ -115,7 +115,7 @@ test('encrypted account uses the same real Team editing and adoption journey', a
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Synced')
   await loadAccountUpdate(page)
-  await page.getByRole('button', { name: 'Teams', exact: true }).click()
+  await page.getByRole('link', { name: 'Teams', exact: true }).click()
   await teamJourney(page)
 })
 

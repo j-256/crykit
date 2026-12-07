@@ -53,7 +53,7 @@ async function startInstallation() {
 }
 
 async function openStorage(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   return panel
@@ -253,7 +253,7 @@ test('refresh discovers updates, keeps other tabs open, and recovers from failed
       await expect(panel.getByRole('button', { name: 'Refreshing app...', exact: true })).toBeDisabled()
       await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
       await expect(panel.getByText('Wait for the app refresh to finish before leaving this section.', { exact: true })).toBeVisible()
-      await page.getByRole('button', { name: 'Reference', exact: true }).filter({ visible: true }).click()
+      await page.getByRole('link', { name: 'Reference', exact: true }).filter({ visible: true }).click()
       await expect(panel.getByRole('button', { name: 'Refreshing app...', exact: true })).toBeVisible()
       await panel.getByRole('button', { name: 'History', exact: true }).click()
       await expect(panel.getByRole('button', { name: 'Refreshing app...', exact: true })).toBeVisible()

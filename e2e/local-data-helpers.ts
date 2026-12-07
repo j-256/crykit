@@ -77,7 +77,7 @@ export async function createBlankPlaythrough(page: Page): Promise<void> {
   // The first-run mod chooser opens only on the landing route and can cover Data & Settings
   const hash = new URL(page.url()).hash
   if (!hash || hash === '#/' || await page.getByRole('dialog', { name: 'Choose your mods', exact: true }).isVisible()) await skipInitialModSetup(page)
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await panel.getByRole('button', { name: 'Playthrough', exact: true }).click()
   await panel.locator('.playthrough-create > summary').click()

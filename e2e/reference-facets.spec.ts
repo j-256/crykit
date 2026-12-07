@@ -155,7 +155,7 @@ test('reference facets retain filtering, direct routes and offline navigation', 
     await expect(taunt).toHaveCount(0)
     await expect(backstab).toBeVisible()
 
-    await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+    await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
     const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
     await settings.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
     await settings.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()

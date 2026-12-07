@@ -146,7 +146,7 @@ test('desktop character and build summaries share a compact card width', async (
   await expect(page.locator('.validation-item--valid')).toHaveCount(0)
   await expect(page.locator('.validation-overview')).toContainText('checks clear')
 
-  await page.getByRole('button', { name: 'Characters', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Characters', exact: true }).filter({ visible: true }).click()
   const characterCards = page.getByRole('region', { name: 'Character overview', exact: true }).getByRole('article')
   const characterBoxes = await characterCards.evaluateAll(cards => cards.map(card => ({ y: card.getBoundingClientRect().y, width: card.getBoundingClientRect().width })))
   expect(new Set(characterBoxes.map(box => box.y)).size).toBe(1)
@@ -218,11 +218,11 @@ test('selected builds open as loadouts and the desktop sidebar starts expanded a
   const trackingLabel = rail.locator('.nav-section__label').filter({ hasText: 'Tracking' })
   await expect(toolkitLabel).toBeVisible()
   await expect(trackingLabel).toBeVisible()
-  const buildsNav = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('button', { name: 'Builds', exact: true })
+  const buildsNav = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('link', { name: 'Builds', exact: true })
   await expect(buildsNav.locator('span')).toBeVisible()
   const collapseToggle = page.getByRole('button', { name: 'Collapse sidebar', exact: true })
-  const dataButton = page.getByRole('button', { name: 'Data & Settings', exact: true })
-  const accountButton = rail.getByRole('button', { name: 'Account', exact: true })
+  const dataButton = page.getByRole('link', { name: 'Data & Settings', exact: true })
+  const accountButton = rail.getByRole('link', { name: 'Account', exact: true })
   const accountBounds = (await accountButton.boundingBox())!
   const toggleBounds = (await collapseToggle.boundingBox())!
   expect(expandedFooter.height).toBeLessThanOrEqual(COMPACT_RAIL_FOOTER_MAX_HEIGHT_PX)
@@ -267,7 +267,7 @@ test('selected builds open as loadouts and the desktop sidebar starts expanded a
   expect((await rail.boundingBox())!.width).toBe(EXPANDED_RAIL_WIDTH_PX)
   expect((await main.boundingBox())!.x).toBe(expandedMain.x)
 
-  const referenceNav = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('button', { name: 'Reference', exact: true })
+  const referenceNav = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('link', { name: 'Reference', exact: true })
   await expect(referenceNav.locator('span')).toBeVisible()
   await page.getByRole('button', { name: 'Checks & Notes', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Build mechanics', exact: true })).toBeVisible()
@@ -319,7 +319,7 @@ test('desktop sidebar keeps navigation and footer tools reachable on short windo
       const footerBounds = (await footer.boundingBox())!
       const paddingBottom = await rail.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingBottom))
       expect(footerBounds.y + footerBounds.height + paddingBottom).toBe(railBounds.y + railBounds.height)
-      const controls = [...await navigation.getByRole('button').all(), ...await navigation.getByRole('link').all(), ...await footer.getByRole('button').all()]
+      const controls = [...await navigation.getByRole('button').all(), ...await navigation.getByRole('link').all(), ...await footer.getByRole('button').or(footer.getByRole('link')).all()]
       for (const control of controls) {
         await control.focus()
         await expect(control).toBeFocused()
@@ -342,7 +342,7 @@ test('desktop sidebar keeps navigation and footer tools reachable on short windo
       }
       expect(await footer.boundingBox()).toEqual(footerBounds)
       if (collapsed) {
-        const builds = navigation.getByRole('button', { name: 'Builds', exact: true })
+        const builds = navigation.getByRole('link', { name: 'Builds', exact: true })
         await builds.focus()
         await builds.hover()
         const label = builds.locator('span')

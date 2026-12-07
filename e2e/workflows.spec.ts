@@ -22,7 +22,7 @@ const SYNTHETIC_RESEARCH = {
 }
 
 async function openData(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 
@@ -100,7 +100,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('settings uses page navigation and preserves its entry page through sections and reloads', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
-  const trigger = page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true })
+  const trigger = page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true })
   await trigger.focus()
   await page.keyboard.press('Enter')
   const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
@@ -118,7 +118,7 @@ test('settings uses page navigation and preserves its entry page through section
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
   await trigger.click()
-  await page.getByRole('button', { name: 'Reference', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Reference', exact: true }).filter({ visible: true }).click()
   await expect(settings).not.toBeVisible()
   await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeVisible()
   await trigger.click()
@@ -190,7 +190,7 @@ test('import previews before writing and native restore keeps original source by
   await expect(panel).not.toBeVisible()
   await choosePlaythrough(page, 'Imported playthrough')
   await expect(page.getByRole('heading', { name: 'Record your first item' })).toBeVisible()
-  await page.getByRole('button', { name: 'Reference', exact: true }).click()
+  await page.getByRole('link', { name: 'Reference', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeVisible()
   await page.getByLabel('Search reference', { exact: true }).fill('synthetic staff')
   await expect(page.getByRole('link', { name: /Reed Staff/ })).toBeVisible()
@@ -202,7 +202,7 @@ test('import previews before writing and native restore keeps original source by
   await page.goBack()
   await expect(page.getByLabel('Search reference', { exact: true })).toHaveValue('Paper Shield')
   await expect(paperShield).toBeVisible()
-  await page.getByRole('button', { name: 'Inventory', exact: true }).click()
+  await page.getByRole('link', { name: 'Inventory', exact: true }).click()
   const { bytes, payload } = await exportPayload(page)
   const importedCatalog = payload.catalogs.find((catalog: { entities: Record<string, unknown> }) => catalog.entities['synthetic:reed-staff'])
   expect(importedCatalog.entities['synthetic:reed-staff'].name).toBe('Reed Staff')
@@ -266,7 +266,7 @@ test('large previews bound warning and facet elements while keeping every facet 
   expect(warningRows).toBeLessThanOrEqual(100)
   await replacePlannerData(panel)
   await expect(panel).not.toBeVisible()
-  await page.getByRole('button', { name: 'Reference', exact: true }).click()
+  await page.getByRole('link', { name: 'Reference', exact: true }).click()
   if (isMobile) await page.getByRole('button', { name: /^Filters/ }).click()
   const categories = page.getByRole('group', { name: 'Reference category filters', exact: true })
   expect(await categories.getByRole('button').count()).toBeLessThanOrEqual(41)
@@ -318,7 +318,7 @@ test('Playthrough switching isolates records and undo restores the previous obse
   await switcher.getByRole('combobox', { name: 'Active Playthrough', exact: true }).selectOption(original)
   await expect(switcher).toBeVisible()
   await closeData(page)
-  await page.getByRole('button', { name: 'Inventory', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Inventory', exact: true }).filter({ visible: true }).click()
   await expect(page.getByText('First Playthrough keepsake', { exact: true })).toBeVisible()
   await expect(page.getByText('Second Playthrough keepsake', { exact: true })).not.toBeVisible()
 })
@@ -329,7 +329,7 @@ test('reference facets combine alternatives and keep unknown numeric values as p
   await expect(panel.getByText('Import preview', { exact: true })).toBeVisible()
   await replacePlannerData(panel)
   await expect(panel).not.toBeVisible()
-  await page.getByRole('button', { name: 'Reference', exact: true }).click()
+  await page.getByRole('link', { name: 'Reference', exact: true }).click()
   if (isMobile) await page.getByRole('button', { name: /^Filters/ }).click()
   await page.getByRole('button', { name: 'Source', exact: true }).click()
   const sources = page.getByRole('group', { name: 'Reference source filters', exact: true })
@@ -383,7 +383,7 @@ test('inventory facets and search survive browser back navigation', async ({ pag
   await expect(page.getByText('Reed Staff', { exact: true })).toBeVisible()
   await expect(page.getByText('Paper Shield', { exact: true })).not.toBeVisible()
   await page.getByLabel('Search inventory').fill('synthetic staff')
-  await page.getByRole('button', { name: 'Reference', exact: true }).click()
+  await page.getByRole('link', { name: 'Reference', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
