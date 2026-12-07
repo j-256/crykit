@@ -38,11 +38,11 @@ export function DefinitionFactsPanel({ facts, corroboration, verifiedNativeFacts
   })}</dl> : <p className="field__hint">No facts recorded.</p>}{children}</div></section>
 }
 
-export function DefinitionPlanningPanel({ definition, verifiedNativeFacts = [] }: { definition: CatalogEntity | PersonalDefinition; verifiedNativeFacts?: readonly NativeFieldFact[] }) {
+export function DefinitionPlanningPanel({ definition, verifiedNativeFacts = [], requirementsInSummary = false }: { requirementsInSummary?: boolean; definition: CatalogEntity | PersonalDefinition; verifiedNativeFacts?: readonly NativeFieldFact[] }) {
   const passive = definition.kind === 'passive' || definition.kind === 'innate'
   const validatesSelections = passive || definition.kind === 'class' || definition.kind === 'item'
   const candidates: readonly (readonly [string, Knowledge<unknown> | undefined])[] = [
-    ['Slot kinds', definition.kind === 'item' ? definition.slotKinds : undefined], ['PP cost', passive ? definition.ppCost : undefined], ['Requirements', validatesSelections ? definition.requirements : undefined], ['Grants', validatesSelections ? definition.grants : undefined], ['Listed contributions', definition.listedContributions ? { state: 'known', value: definition.listedContributions } : undefined],
+    ['Slot kinds', definition.kind === 'item' ? definition.slotKinds : undefined], ['PP cost', passive ? definition.ppCost : undefined], ['Requirements', validatesSelections && !requirementsInSummary ? definition.requirements : undefined], ['Grants', validatesSelections ? definition.grants : undefined], ['Listed contributions', definition.listedContributions ? { state: 'known', value: definition.listedContributions } : undefined],
   ]
   const fields = candidates.filter((entry): entry is readonly [string, Knowledge<unknown>] => entry[1] !== undefined && entry[1].state !== 'notApplicable')
   if (!fields.length) return null
