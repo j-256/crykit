@@ -148,7 +148,7 @@ test(SETUP_RECOVERY_TITLE, async () => {
   // A matching starter receipt updates sync status without requiring the open workspace to reload
   recoveryPhase = 'initial-workspace-ready'
   await expect(page.getByRole('button', { name: 'Load updated data', exact: true })).toBeHidden()
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const data = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await data.getByRole('button', { name: 'Playthrough', exact: true }).click()
   const label = data.getByLabel('New blank Playthrough')

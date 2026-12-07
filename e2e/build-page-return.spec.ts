@@ -61,9 +61,9 @@ test('guest Builds remain functional after visiting Account without signing in',
   page.setDefaultTimeout(PAGE_RETURN_TIMEOUT_MS)
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'New Build', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Builds', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Builds', exact: true }).first().click()
   await page.getByRole('button', { name: 'New Build', exact: true }).click()
   const title = page.getByRole('textbox', { name: 'Build title', exact: true })
   const savedTitle = 'Synthetic Build after idle Account visit'

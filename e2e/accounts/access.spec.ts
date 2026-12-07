@@ -168,7 +168,7 @@ test('explainsARealRateLimitAndKeepsContactAndLocalEditingAvailable', async ({ p
   // Start with the planner so account management retains the full shell and its settings dialog
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'New Build', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  await page.getByRole('link', { name: 'Account', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.org')
   await page.getByLabel('Password', { exact: true }).fill(password)
@@ -213,7 +213,7 @@ const approvalPollJourneyMs = 10_000
 async function openAccountSettingsInMountedPlanner(page: import('@playwright/test').Page) {
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'New Build', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
 }
 
 test('actualScreensKeepDistinctAccountKeysAlignedDuringRenewalAndPreserveForeignPendingRevocation', async ({ page, context }, testInfo) => {
@@ -283,7 +283,7 @@ test('normalAppAccountRouteSupportsKeyboardErrorsAndLocalGuestContinuation', asy
   await expect.poll(() => new URL(page.url()).hash).toBe(formatAppRoute(BUILDS_ROUTE))
   await page.setViewportSize({ width: 375, height: 812 })
   await page.getByRole('button', { name: 'More destinations' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Account', exact: true }).click()
+  await page.getByRole('dialog').getByRole('link', { name: 'Account', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
   const signup = page.getByRole('form', { name: 'Create account' })
@@ -311,7 +311,7 @@ test('screenCredentialResumeConfirmsOriginalCommandAndSeparatesLocalWriteFailure
   await page.getByLabel('Password', { exact: true }).fill(uiPassword)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await finishAccountSignin(page)
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   const originalViewport = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
   const currentWorkspace = page.getByRole('region', { name: 'Current account workspace', exact: true })
@@ -322,9 +322,9 @@ test('screenCredentialResumeConfirmsOriginalCommandAndSeparatesLocalWriteFailure
   await expect(page.getByRole('button', { name: 'Continue using this device', exact: true })).toHaveCount(0)
   await page.setViewportSize(originalViewport)
   const remount = async () => {
-    await page.getByRole('button', { name: 'Builds', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Builds', exact: true }).first().click()
     await expect(page.getByRole('heading', { name: 'Account', exact: true })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Account', exact: true }).first().click()
     await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
   }
   const replacement = 'synthetic confirmed replacement password'
@@ -421,17 +421,17 @@ test('leaving mounted Account during sign-in cancels late activation and keeps g
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     // This native gate holds response delivery after the real login handler has committed
     await expect.poll(async () => (await (await page.request.get('/__accounts/control/response-gate')).json()).arrived).toBe(true)
-    await page.getByRole('button', { name: 'Builds', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Builds', exact: true }).first().click()
     await expect(page.getByRole('heading', { name: 'Account', exact: true })).toHaveCount(0)
     await expect.poll(() => cancelled).toBe(true)
     expect((await page.request.post('/__accounts/control/release-response', { data: {} })).ok()).toBe(true)
-    await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Account', exact: true }).first().click()
     await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: `Signed in as ${account.username}`, exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Open account workspace', exact: true })).toHaveCount(0)
     expect((await context.cookies()).some(cookie => cookie.name === '__Host-crykit-session')).toBe(false)
     expect(await databaseDump(page, GUEST_COORDINATOR_DATABASE)).toBe(guestBefore)
-    await page.getByRole('button', { name: 'Builds', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Builds', exact: true }).first().click()
     await page.getByRole('button', { name: 'New Build', exact: true }).click()
     const title = 'Synthetic guest Build after interrupted sign-in'
     await expect(page.getByRole('textbox', { name: 'Build title', exact: true })).toBeEditable()
@@ -508,7 +508,7 @@ test('normalAppRemountRejectsForeignCookieAndKeepsLocalProfile', async ({ page, 
   const other = await context.newPage()
   const second = await uiSignup(other)
   await uiSignin(other, second.email, second.username)
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await expect(page.getByRole('alert')).toContainText('Online access expired.')
   await expect(page.getByText('Online access disconnected. You can reconnect or sign in again.', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Account unlocked on this device' })).toBeVisible()
@@ -583,7 +583,7 @@ test.describe('actualWorkspaceSwitchesDistinctAccountsAndRecoveryWithoutCrossing
     expect(mismatch.backupTitles).toEqual(['Synthetic private account A Build'])
   })
   test(CROSS_ACCOUNT_CONTINUATION, async () => {
-    await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Account', exact: true }).first().click()
     // Sync can disconnect before Account mounts, so mount-time error copy is not the authority boundary
     await expect(page.getByText('Online access disconnected. You can reconnect or sign in again.', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Renew session', exact: true })).toBeDisabled()
@@ -654,7 +654,7 @@ test('rememberedWorkspaceReopensLocallyAndExplicitLockSuppressesReopening', asyn
   expect(reopened.digest).toBe(before.digest)
   expect(reopened.access).toBe('disconnected')
   expect(reopened.definitions).toEqual(['Synthetic remembered private definition'])
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await page.getByRole('button', { name: 'Lock', exact: true }).click()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Account workspace locked' })).toBeVisible()

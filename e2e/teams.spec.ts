@@ -103,7 +103,7 @@ test('plans and shares four checkpoints with no tracked characters and retries a
   await expect(page.getByText('Team not saved', { exact: true })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Team name', exact: true })).toHaveValue('Synthetic failed edit')
   expect(await storedData(page)).toEqual(after)
-  await page.getByRole('button', { name: 'Teams', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Teams', exact: true }).filter({ visible: true }).click()
   await page.getByRole('button', { name: 'Discard and continue', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Teams', exact: true })).toBeVisible()
   await expect(page.locator('.team-list-card').filter({ has: page.getByRole('heading', { name: team.title, exact: true }) }).getByLabel('Team overview')).toContainText('4/4 members')

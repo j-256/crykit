@@ -31,7 +31,7 @@ for (const account of [false, true]) test(`${account ? 'account' : 'guest'} port
   }
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
   let before = await page.evaluate(() => (window as unknown as { workspaceProof: Proof }).workspaceProof.teamState())
-  await page.getByRole('button', { name: 'Teams', exact: true }).click()
+  await page.getByRole('link', { name: 'Teams', exact: true }).click()
   await page.locator('.team-list-card').filter({ has: page.getByRole('heading', { name: 'Portable Team', exact: true }) }).getByRole('button', { name: 'Open Team', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Portable Team', exact: true })).toBeVisible()
   const team = before.teams['public-team']!

@@ -133,7 +133,7 @@ test('preserves saved invalid edits through navigation and links mod-local relat
   await expect(page.getByRole('textbox', { name: /^Exact JSON value/ })).toHaveValue('"unfinished')
   await expect(page.getByRole('alert')).toContainText('Unterminated JSON string')
   await expect(page.getByRole('button', { name: 'Review export', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: 'Builds', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Builds', exact: true }).filter({ visible: true }).click()
   await expect(page.getByRole('heading', { name: 'Mods', exact: true })).not.toBeVisible()
   await expect(page.getByText('Unsaved edits are still open', { exact: true })).not.toBeVisible()
   await page.goto(ROUTE)
@@ -204,7 +204,7 @@ test('keeps a conflicting tab recoverable without overwriting the winning draft'
 
 test('opens saved originals, edits, and exports while offline', { tag: MOBILE_TEST_TAG }, async ({ page, context }) => {
   await importMod(page)
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await settings.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await settings.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()

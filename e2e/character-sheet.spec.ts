@@ -51,7 +51,7 @@ function syntheticLocalData(changedContext = false, nativeCalculations = false):
 }
 
 async function dataPanel(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 
@@ -202,7 +202,7 @@ test('member details stay pinned during pointer transit and follow deliberate fo
   test.skip(isMobile, 'The shared member inspector is a desktop layout')
   await page.goto('/')
   await skipInitialModSetup(page)
-  await page.getByRole('button', { name: 'Characters', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Characters', exact: true }).filter({ visible: true }).click()
   await page.getByRole('article', { name: 'Rowan', exact: true }).getByRole('link', { name: 'Rowan', exact: true }).click()
   const details = page.getByRole('complementary', { name: 'Selection details', exact: true })
   await expect(details.getByRole('heading', { name: 'Warrior', exact: true })).toBeVisible()

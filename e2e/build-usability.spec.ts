@@ -22,7 +22,7 @@ async function choose(page: Page, label: string, name: string, options: { includ
 }
 
 async function navigate(page: Page, name: string | RegExp) {
-  await page.getByRole('button', { name, exact: typeof name === 'string' }).filter({ visible: true }).click()
+  await page.getByRole('link', { name, exact: typeof name === 'string' }).filter({ visible: true }).click()
 }
 
 async function addCharacter(page: Page, name: string) {
@@ -261,7 +261,7 @@ test('new and existing build drafts survive Reference research, history, and ret
   await page.getByRole('button', { name: 'Loadout', exact: true }).click()
   await choose(page, 'Main hand', 'Diamond Katana')
   await navigate(page, 'Reference')
-  await navigate(page, 'Return to build draft')
+  await page.getByRole('button', { name: 'Return to build draft', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Main hand', exact: true })).toHaveValue('Diamond Katana')
   await page.getByRole('button', { name: 'Discard edits', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Main hand', exact: true })).toHaveValue('Muramasa')

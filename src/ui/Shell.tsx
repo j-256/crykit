@@ -8,6 +8,7 @@ import { Icon, type IconName } from './icons'
 import { IconButton } from './components'
 import { Sheet } from './Sheet'
 import { UniversalSearch } from './UniversalSearch'
+import { NavigationLink } from './NavigationLink'
 import { ProgressBoards } from './ProgressBoards'
 import { modEditorView } from './mod-workspace'
 import { ModWorkspaceLinks } from './ModWorkspaceLinks'
@@ -22,6 +23,8 @@ export type { Destination } from './navigation'
 
 interface MenuDestination { readonly id: Destination; readonly label: string; readonly icon: IconName }
 
+const ACCOUNT_ROUTE: AppRoute = { page: { page: 'settings', section: 'account' }, overlays: [], query: {} }
+const DATA_ROUTE: AppRoute = { page: { page: 'settings', section: 'data' }, overlays: [], query: {} }
 const SCROLL_EDGE_TOLERANCE_PX = 1
 
 const MAIN_DESTINATIONS: readonly MenuDestination[] = [
@@ -179,16 +182,17 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
     // Close even when a draft guard keeps the page so its recovery choices remain visible
     setMobileNavigationOpen(false)
   }
-  const openAccount = () => chooseDestination({ page: { page: 'settings', section: 'account' }, overlays: [], query: {} })
-  const onOpenData = () => chooseDestination({ page: { page: 'settings', section: 'data' }, overlays: [], query: {} })
+  const openAccount = () => chooseDestination(ACCOUNT_ROUTE)
   const sharedSnapshot = page.page === 'share' || page.page === 'hosted-share'
   const newPlan = unsavedObject || (page.page === 'builds' && page.view === 'build-new') || (page.page === 'teams' && page.view === 'new')
   const saveLabel = sharedSnapshot ? 'Read-only snapshot' : loaded?.saveState === 'saved' ? newPlan ? 'Not yet saved' : 'Saved locally' : loaded?.saveState === 'saving' ? 'Saving locally' : loaded?.saveState === 'error' ? 'Save failed' : 'Unsaved changes'
   const saveExplanation = sharedSnapshot ? 'Choose Save a copy to keep this snapshot in your browser.' : newPlan && loaded?.saveState === 'saved' ? 'Save this plan to keep it in your browser.' : saveLabel
   const statusState = sharedSnapshot || (newPlan && loaded?.saveState === 'saved') ? 'unsaved' : loaded?.saveState
-  const destinationButton = (item: MenuDestination) => <button aria-current={activeDestination === item.id ? 'page' : undefined} className="nav-link" key={item.id} onClick={() => chooseDestination(routeForDestination(item.id))} title={item.label} type="button"><Icon name={item.icon}/><span>{item.label}</span></button>
+  const destinationLink = (item: MenuDestination) => <NavigationLink aria-current={activeDestination === item.id ? 'page' : undefined} className="nav-link" key={item.id} onNavigate={chooseDestination} route={routeForDestination(item.id)} title={item.label}><Icon name={item.icon}/><span>{item.label}</span></NavigationLink>
+  const dataLink = <NavigationLink aria-current={page.page === 'settings' && !accountPage ? 'page' : undefined} className="nav-link rail__data" route={DATA_ROUTE} onNavigate={chooseDestination}><Icon name="settings"/><span>Data &amp; Settings</span></NavigationLink>
+  const accountLink = <NavigationLink aria-current={accountPage ? 'page' : undefined} className="nav-link rail__account" route={ACCOUNT_ROUTE} onNavigate={chooseDestination}><Icon name="user"/><span>Account</span></NavigationLink>
   const sidebarItem = (item: MenuDestination) => {
-    if (item.id !== 'mods' && item.id !== 'progress') return <li key={item.id}>{destinationButton(item)}</li>
+    if (item.id !== 'mods' && item.id !== 'progress') return <li key={item.id}>{destinationLink(item)}</li>
     let section: string | undefined
     if (item.id === 'mods' && page.page === 'mods') section = page.view === 'editor' ? modEditorView(navigation.route.query) : page.view
     if (item.id === 'progress' && page.page === 'progress') section = page.view
@@ -277,12 +281,12 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
       </SidebarNavigation>
       <div className="rail__footer">
         {loaded && <button className="nav-link rail__search" onClick={event => openSearch(event.currentTarget)} type="button"><Icon name="search"/><span>Search</span><kbd aria-hidden="true">⌘/Ctrl K</kbd></button>}
-        <button aria-current={navigation.route.page.page === 'settings' && !accountPage ? 'page' : undefined} className="nav-link rail__data" onClick={onOpenData} type="button"><Icon name="settings"/><span>Data & Settings</span></button><button aria-current={accountPage ? 'page' : undefined} className="nav-link rail__account" onClick={openAccount} type="button"><Icon name="user"/><span>Account</span></button>
+        {dataLink}{accountLink}
         <button aria-expanded={sidebarExpanded} aria-label={sidebarToggleLabel} className="nav-link rail__toggle" onClick={toggleSidebar} title={sidebarToggleLabel} type="button"><Icon name="arrow-left"/></button>
       </div>
     </aside>
     <main className="main-shell" ref={mainRef}>
-      <header className="mobile-header" ref={mobileHeaderRef}><Brand/><div className="mobile-header__actions">{loaded && <IconButton icon="search" label="Search CryKit" onClick={event => openSearch(event.currentTarget)}/>}<IconButton icon="settings" label="Open data and settings" onClick={onOpenData}/></div></header>
+      <header className="mobile-header" ref={mobileHeaderRef}><Brand/><div className="mobile-header__actions">{loaded && <IconButton icon="search" label="Search CryKit" onClick={event => openSearch(event.currentTarget)}/>}<NavigationLink aria-label="Open data and settings" className="icon-button" onNavigate={chooseDestination} route={DATA_ROUTE} title="Open data and settings"><Icon name="settings"/></NavigationLink></div></header>
       <header className={`context-bar${tracking ? '' : ' context-bar--planning'}${destination === 'map' ? ' context-bar--map' : ''}`} ref={contextRef}>
         {loaded ? tracking ? <ContextSelectors busy={loaded.contextBusy} onSelectPlaythrough={loaded.onSelectPlaythrough} onSelectScenario={loaded.onSelectScenario} localData={loaded.localData}/> : <div className="context-bar__page" ref={setHeaderTarget}/> : <span className="context-status">Account workspace</span>}
         {loaded && <div className="context-bar__meta">
@@ -292,8 +296,8 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
       </header>
       <WorkspaceHeaderContext value={headerSlots}><div className="content" id="workspace-content" ref={contentRef} tabIndex={-1}>{workspace?.notices}<PreviewNotice/>{loaded && !accountPage && <CloudServiceNotice/>}{loaded?.workspace.token && !sharedSnapshot && <SyncStatus localSaveState={(newPlan || loaded.pendingLocalChanges) && loaded.saveState === 'saved' ? 'unsaved' : loaded.saveState} syncState={loaded.workspace.syncState} onRetry={loaded.workspace.retrySync} onReview={openAccount}/>}{children}</div></WorkspaceHeaderContext>
     </main>
-    <nav aria-label="Primary navigation" className="bottom-nav"><div className="bottom-nav__scroll" ref={bottomNavRef}><div aria-label="Toolkit" className="bottom-nav__main" role="group">{MAIN_DESTINATIONS.map(destinationButton)}</div><div aria-label="Tracking" className="bottom-nav__tracking" role="group">{TRACKING_DESTINATIONS.map(destinationButton)}</div></div><button aria-label="More destinations" aria-expanded={mobileNavigationOpen} aria-haspopup="dialog" className="bottom-nav__more" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setMobileNavigationOpen(true) }} type="button"><Icon name="menu"/><span>More</span></button></nav>
-    <Sheet description="Choose a tool or track your Playthrough." onClose={() => setMobileNavigationOpen(false)} open={mobileNavigationOpen} title="Navigate CryKit"><nav aria-label="All destinations" className="mobile-destinations"><section><h3>Toolkit</h3>{MAIN_DESTINATIONS.map(destinationButton)}</section><section><h3>Tracking</h3>{TRACKING_DESTINATIONS.map(destinationButton)}</section><button className="nav-link" onClick={onOpenData} type="button"><Icon name="settings"/><span>Data & Settings</span></button><button aria-current={accountPage ? 'page' : undefined} className="nav-link" onClick={openAccount} type="button"><Icon name="user"/><span>Account</span></button></nav></Sheet>
+    <nav aria-label="Primary navigation" className="bottom-nav"><div className="bottom-nav__scroll" ref={bottomNavRef}><div aria-label="Toolkit" className="bottom-nav__main" role="group">{MAIN_DESTINATIONS.map(destinationLink)}</div><div aria-label="Tracking" className="bottom-nav__tracking" role="group">{TRACKING_DESTINATIONS.map(destinationLink)}</div></div><button aria-label="More destinations" aria-expanded={mobileNavigationOpen} aria-haspopup="dialog" className="bottom-nav__more" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setMobileNavigationOpen(true) }} type="button"><Icon name="menu"/><span>More</span></button></nav>
+    <Sheet description="Choose a tool or track your Playthrough." onClose={() => setMobileNavigationOpen(false)} open={mobileNavigationOpen} title="Navigate CryKit"><nav aria-label="All destinations" className="mobile-destinations"><section><h3>Toolkit</h3>{MAIN_DESTINATIONS.map(destinationLink)}</section><section><h3>Tracking</h3>{TRACKING_DESTINATIONS.map(destinationLink)}</section>{dataLink}{accountLink}</nav></Sheet>
     {loaded && <UniversalSearch catalogs={loaded.catalogs} open={searchOpen}/>}
   </div>
 }

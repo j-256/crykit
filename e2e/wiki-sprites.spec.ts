@@ -23,7 +23,7 @@ test('native artwork stays quiet and supplemental menu icons retain attribution 
   await expect(page.getByText('Artwork source', { exact: true })).toHaveCount(0)
   await expect(page.getByText(/fingerprint|job\.dat record/)).toHaveCount(0)
 
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await panel.getByRole('checkbox', { name: 'Artwork', exact: true }).check()

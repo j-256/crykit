@@ -12,7 +12,7 @@ async function loadedIcons(container: Locator, count: number) {
 }
 
 async function characterDetails(page: Page) {
-  await page.getByRole('button', { name: 'Characters', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Characters', exact: true }).filter({ visible: true }).click()
   await page.getByRole('article', { name: 'Rowan', exact: true }).getByRole('link', { name: 'Rowan', exact: true }).click()
   const desktop = page.getByRole('complementary', { name: 'Selection details', exact: true }).filter({ visible: true })
   if (await desktop.count() === 0) {
@@ -68,7 +68,7 @@ test('game icons accompany character equipment, inventory, and both pickers with
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.getByRole('button', { name: 'Cancel and discard', exact: true }).click()
 
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await panel.getByRole('checkbox', { name: 'Artwork', exact: true }).check()

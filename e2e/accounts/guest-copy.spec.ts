@@ -29,7 +29,7 @@ test('signInNeverUploadsGuestData and explicit saved-draft copy keeps guest orig
   await page.reload()
   await page.waitForFunction(() => !!(window as unknown as { workspaceProof?: unknown }).workspaceProof)
   const guestBefore = await guestEditorContent(page)
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
@@ -37,7 +37,7 @@ test('signInNeverUploadsGuestData and explicit saved-draft copy keeps guest orig
   // Baseline account publication is allowed; the private guest draft is not selected before review
   expect(await guestEditorContent(page)).toEqual(guestBefore)
   await finishAccountSignin(page)
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: `Signed in as ${username}`, exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Copy local work', exact: true }).click()
   const preview = page.getByRole('region', { name: 'Copy local work' })
@@ -72,7 +72,7 @@ test('signInNeverUploadsGuestData and explicit saved-draft copy keeps guest orig
   })
   expect(await guestEditorContent(page)).toEqual(guestBefore)
   await test.step('Open the copied account workspace', async () => {
-    await page.getByRole('button', { name: 'Builds', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Builds', exact: true }).first().click()
     await expect(page.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Synced', { timeout: 60_000 })
     await loadAccountUpdate(page)
     await expect(page.getByRole('heading', { name: 'Plan your next Build', exact: true })).toBeVisible()
@@ -121,7 +121,7 @@ test('Copy local work opens when account details arrive during a stationary pres
   await page.reload()
   await page.waitForFunction(() => !!(window as unknown as { workspaceProof?: unknown }).workspaceProof)
   const guestBefore = await guestEditorContent(page)
-  await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
@@ -140,7 +140,7 @@ test('Copy local work opens when account details arrive during a stationary pres
   try {
     // The fixture can apply the gate before the client receives its acknowledgment
     expect((await page.request.post(gate, { data: { path: '/api/v1/account', phase: 'before-headers' } })).ok()).toBe(true)
-    await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Account', exact: true }).first().click()
     await expect.poll(async () => (await (await page.request.get(gate)).json()).arrived).toBe(true)
     await expect(page.getByRole('heading', { name: 'Account unlocked on this device' })).toBeVisible()
     await expect(copy).toBeEnabled()

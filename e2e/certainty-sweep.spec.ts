@@ -48,7 +48,7 @@ modLibraryTest('Imported mod trees stay named offline and do not imply personal 
   const learning = page.getByRole('region', { name: 'Class growth and learning', exact: true })
   await expect(learning).toContainText('Synthetic Technique')
   await expect(learning).not.toContainText(/(Ability|Passive) #\d+/)
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await settings.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   const prepare = settings.getByRole('button', { name: 'Prepare for offline use', exact: true })

@@ -58,7 +58,7 @@ test('retains settled current originals through real resource refusal, retry, an
     expect(source.editors).toHaveLength(1)
     expect(source.bodies.length).toBeGreaterThan(0)
     observation.source = source
-    await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Account', exact: true }).first().click()
     await page.getByLabel('Email', { exact: true }).fill(email)
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByRole('form', { name: 'Sign in', exact: true }).getByLabel('Remember this device').check()

@@ -76,7 +76,7 @@ test('scope, stock and navigation labels reflow on a narrow phone', { tag: MOBIL
   const plan = page.locator('.context-item__label').filter({ hasText: /^Party Plan$/i })
   const owned = page.locator('.inventory-row .badge').filter({ hasText: /^Owned$/ }).first()
   const more = page.getByRole('button', { name: 'More destinations', exact: true })
-  const selected = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).getByRole('button', { name: 'Inventory', exact: true })
+  const selected = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).getByRole('link', { name: 'Inventory', exact: true })
   for (const percent of [100, 200]) {
     await page.evaluate(value => { document.documentElement.style.fontSize = `${value}%` }, percent)
     const expectedSize = `${12 * percent / 100}px`

@@ -6,11 +6,11 @@ const BUILD_ROUTE_JOURNEY_TIMEOUT_MS = 120_000
 
 async function navigate(page: Page, destination: string) {
   const name = destination === 'Builds' ? /^(Builds|Builds & teams)$/ : new RegExp(`^${destination}$`)
-  await page.getByRole('button', { name }).filter({ visible: true }).click()
+  await page.getByRole('link', { name }).filter({ visible: true }).click()
 }
 
 async function openData(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 

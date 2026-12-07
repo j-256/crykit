@@ -159,7 +159,7 @@ test('account mod source reopens locally and reaches a second device with its ch
     await secondCard.getByRole('button', { name: 'Edit mod JSON' }).click()
     await expect(second.getByRole('button', { name: 'Download original', exact: true })).toBeVisible({ timeout: 60_000 })
     expect(await downloadOriginal(second)).toEqual(source)
-    await second.getByRole('button', { name: 'Data & Settings' }).click()
+    await second.getByRole('link', { name: 'Data & Settings' }).click()
     await second.getByRole('button', { name: 'New blank Playthrough' }).click()
     await second.getByRole('textbox', { name: 'New blank Playthrough' }).fill('Second device defaults')
     await second.getByRole('button', { name: 'Create', exact: true }).click()

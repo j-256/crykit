@@ -24,15 +24,16 @@ test('home opens the build library and separates tracking on desktop and touch',
   await expect(page.getByRole('button', { name: /^Party plan:/ })).toHaveCount(0)
   const menu = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true })
   const destinations = ['Builds', 'Teams', 'Reference', 'World Map', 'Mods', 'Save Editor', 'Characters', 'Inventory', 'Progress']
-  await expect(menu.getByRole('button')).toHaveText(isMobile ? [...destinations, 'More'] : destinations)
-  await expect(menu.getByRole('group', { name: 'Tracking', exact: true }).getByRole('button')).toHaveText(['Characters', 'Inventory', 'Progress'])
-  await expect(menu.getByRole('button', { name: 'Builds', exact: true })).toHaveAttribute('aria-current', 'page')
+  const controls = menu.getByRole('link').or(menu.getByRole('button'))
+  await expect(controls).toHaveText(isMobile ? [...destinations, 'More'] : destinations)
+  await expect(menu.getByRole('group', { name: 'Tracking', exact: true }).locator('.nav-link')).toHaveText(['Characters', 'Inventory', 'Progress'])
+  await expect(menu.getByRole('link', { name: 'Builds', exact: true })).toHaveAttribute('aria-current', 'page')
   if (isMobile) {
     const mainBounds = (await page.locator('.main-shell').boundingBox())!
     const menuBounds = (await menu.boundingBox())!
     expect(mainBounds.y + mainBounds.height).toBeLessThanOrEqual(menuBounds.y)
     expect(menuBounds.height).toBeLessThanOrEqual(70)
-    for (const button of await menu.getByRole('button').all()) {
+    for (const button of await controls.all()) {
       await button.scrollIntoViewIfNeeded()
       const bounds = (await button.boundingBox())!
       expect(bounds.height).toBeGreaterThanOrEqual(44)
@@ -47,12 +48,12 @@ test('home opens the build library and separates tracking on desktop and touch',
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('build-library-navigation.png'), fullPage: true })
 
-  const reference = menu.getByRole('button', { name: 'Reference', exact: true })
+  const reference = menu.getByRole('link', { name: 'Reference', exact: true })
   if (isMobile) await reference.tap()
   else await reference.press('Enter')
   await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Party plan:/ })).toHaveCount(0)
-  const inventory = menu.getByRole('button', { name: 'Inventory', exact: true })
+  const inventory = menu.getByRole('link', { name: 'Inventory', exact: true })
   if (isMobile) await inventory.tap()
   else await inventory.press('Enter')
   await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
@@ -64,7 +65,7 @@ test('home opens the build library and separates tracking on desktop and touch',
   await waitForPlannerReady(page)
   await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeVisible()
   await expect(reference).toHaveAttribute('aria-current', 'page')
-  const inspector = menu.getByRole('button', { name: 'Mods', exact: true })
+  const inspector = menu.getByRole(isMobile ? 'link' : 'button', { name: 'Mods', exact: true })
   if (isMobile) await inspector.tap()
   else {
     await expect(inspector).toHaveAttribute('aria-expanded', 'false')
@@ -81,6 +82,26 @@ test('home opens the build library and separates tracking on desktop and touch',
   await expect(page.getByRole('heading', { name: 'Mods', exact: true })).toBeVisible()
   await expect(page.locator('.context-bar').getByRole('heading', { name: 'Mods', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Playthrough:/ })).toHaveCount(0)
+})
+
+test('sidebar links open another tab while the original page stays in place', async ({ page, context, isMobile }) => {
+  test.skip(isMobile, 'The desktop sidebar is replaced by bottom navigation')
+  await page.goto('/')
+  await skipInitialModSetup(page)
+  const rail = page.getByRole('complementary', { name: 'CryKit sidebar' })
+  const original = page.url()
+  await rail.getByRole('button', { name: 'Mods', exact: true }).click()
+  for (const name of ['Reference', 'Mod Library', 'Account']) {
+    const link = rail.getByRole('link', { name, exact: true })
+    const destination = await link.evaluate((anchor: HTMLAnchorElement) => anchor.href)
+    const opened = context.waitForEvent('page')
+    await link.click({ modifiers: ['ControlOrMeta'] })
+    const tab = await opened
+    await expect(tab).toHaveURL(destination)
+    await expect(tab.getByRole('heading', { name: name === 'Mod Library' ? 'Mods' : name, exact: true }).first()).toBeVisible()
+    await tab.close()
+    await expect(page).toHaveURL(original)
+  }
 })
 
 test('direct settings return to Builds and saved build tracking requires an explicit choice', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
@@ -150,13 +171,13 @@ test('skip to main and primary navigation put the keyboard in the selected page'
     await page.keyboard.press('Escape')
     await expect(more).toBeFocused()
     await more.press('Enter')
-    await dialog.getByRole('button', { name: 'Characters', exact: true }).press('Enter')
+    await dialog.getByRole('link', { name: 'Characters', exact: true }).press('Enter')
     await expect(dialog).not.toBeVisible()
     await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.locator('main :focus')).toHaveCount(1)
   } else {
-    await menu.getByRole('button', { name: 'Reference', exact: true }).press('Enter')
+    await menu.getByRole('link', { name: 'Reference', exact: true }).press('Enter')
     await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.locator('main :focus')).toHaveCount(1)
@@ -164,7 +185,7 @@ test('skip to main and primary navigation put the keyboard in the selected page'
     await filter.fill('Warrior')
     await expect(filter).toBeFocused()
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).press('Enter')
-    await menu.getByRole('button', { name: 'Characters', exact: true }).press('Enter')
+    await menu.getByRole('link', { name: 'Characters', exact: true }).press('Enter')
     await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.locator('main :focus')).toHaveCount(1)
@@ -188,7 +209,7 @@ test('primary destinations start at the heading from More and the bottom bar', {
   if (isMobile) {
     await menu.getByRole('button', { name: 'More destinations', exact: true }).tap()
     const more = page.getByRole('dialog', { name: 'Navigate CryKit', exact: true })
-    await more.getByRole('button', { name: 'Progress', exact: true }).tap()
+    await more.getByRole('link', { name: 'Progress', exact: true }).tap()
     await expect(more).not.toBeVisible()
   } else {
     await menu.getByRole('button', { name: 'Progress', exact: true }).click()
@@ -199,7 +220,7 @@ test('primary destinations start at the heading from More and the bottom bar', {
   await expect.poll(() => workspaceScroll(page)).toEqual({ main: 0, document: 0 })
 
   await scrollWorkspace(page, 600)
-  const reference = menu.getByRole('button', { name: 'Reference', exact: true })
+  const reference = menu.getByRole('link', { name: 'Reference', exact: true })
   if (isMobile) await reference.tap()
   else await reference.click()
   await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeInViewport()
@@ -228,7 +249,7 @@ test('Back and Forward restore destination positions while tile saves and nested
   expect(inventory.main + inventory.document).toBeGreaterThan(100)
 
   const menu = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true })
-  await menu.getByRole('button', { name: 'Progress', exact: true }).click()
+  await menu.getByRole(isMobile ? 'link' : 'button', { name: 'Progress', exact: true }).click()
   if (!isMobile) await menu.getByRole('link', { name: 'Class seals', exact: true }).click()
   const tile = page.locator('.class-seal-tile').nth(12)
   const advance = tile.locator('.class-seal-tile__advance')

@@ -284,7 +284,7 @@ test('battle assumptions survive editing, sharing, saved copies and offline relo
   await expect(page.getByLabel('Elapsed target turns', { exact: true })).toHaveValue('3')
   await page.getByRole('combobox', { name: 'Battle target', exact: true }).selectOption('self')
   await expect(outcome.locator('dt, dd')).toHaveText(results)
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   await expect(page.getByText('Unsaved edits are still open', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Save and continue', exact: true }).click()
   const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })

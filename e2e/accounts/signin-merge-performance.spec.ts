@@ -83,7 +83,7 @@ for (const fixture of ['default-guest', 'empty-control'] as const) test(`complet
     }
     // Navigation remounts the provider onto the saved repository before timed authentication
     await page.reload()
-    await page.getByRole('button', { name: 'Account', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Account', exact: true }).first().click()
     await page.getByLabel('Email', { exact: true }).fill(email)
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.evaluate(() => (window as any).accountBootstrapProof.enableSigninMergeDiagnostics())
@@ -107,7 +107,7 @@ for (const fixture of ['default-guest', 'empty-control'] as const) test(`complet
         await samplePreparation('confirm', async () => {
           await page.getByRole('button', { name: 'Confirm merge', exact: true }).click()
           await expect(page.getByRole('complementary', { name: 'Account sync' })).toBeVisible({ timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
-          await expect(page.getByRole('button', { name: 'Account', exact: true }).first()).toBeEnabled()
+          await expect(page.getByRole('link', { name: 'Account', exact: true }).first()).toBeEnabled()
         })
       })
       await span('local-open-to-remote-accepted', async () => {

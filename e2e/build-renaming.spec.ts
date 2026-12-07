@@ -9,7 +9,7 @@ const ORIGINAL_TITLE = 'Rowan'
 const RENAMED_TITLE = 'Rowan: frontline protector'
 
 async function exportLocalData(page: Page): Promise<LocalData> {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await settings.getByRole('button', { name: 'Import & Backup', exact: true }).click()
   const download = page.waitForEvent('download')
@@ -93,7 +93,7 @@ test('save and continue resolves title and loadout drafts together', async ({ pa
   const build = Object.values(before.builds).find(build => build.title === ORIGINAL_TITLE)!
   await chooseWizard(page)
   await rename(page, RENAMED_TITLE)
-  await page.getByRole('button', { name: 'Characters', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Characters', exact: true }).filter({ visible: true }).click()
   await expect(page.getByText('Unsaved edits are still open', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Save and continue', exact: true }).click()
   await expect(page).toHaveURL(/#\/characters/)

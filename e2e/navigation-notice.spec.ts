@@ -80,7 +80,7 @@ test('repeated blocked Team navigation reveals all recovery choices between fixe
 test('deep Game Setup navigation and return attempts reveal their own choices without saving or discarding fields', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto('/')
   await skipInitialModSetup(page)
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await openCurrentGameSetup(panel)
   await openGameSetupSection(panel, 'Rules from game data')

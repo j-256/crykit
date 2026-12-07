@@ -16,7 +16,7 @@ test('matched pre-edit starter setup preserves ordinary Progress history', async
   expect(sizes.catalogJsonBytes).toBeGreaterThan(1_000_000)
   expect(sizes.history).toBe(1)
   await page.reload()
-  await page.getByRole('button', { name: 'Account', exact: true }).first().waitFor()
+  await page.getByRole('link', { name: 'Account', exact: true }).first().waitFor()
   const reopening = await fixture.qualifyReloadPreservation()
   expect(reopening.reloadPreserved).toBe(true)
   await testInfo.attach('matched-starter-setup-qualification', { body: JSON.stringify({ status: 'complete', variant: process.env.CRYKIT_MEASUREMENT_BASELINE === '1' ? 'baseline' : 'candidate', source: process.env.CRYKIT_MEASUREMENT_SOURCE, build: process.env.CRYKIT_ACCOUNT_INPUTS, accountOrigin, ...fixture.evidence, ...reopening, sizes }), contentType: 'application/json' })

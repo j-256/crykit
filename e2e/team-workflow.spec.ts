@@ -210,7 +210,7 @@ test('the navigation guard saves the Team and its open member before continuing'
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic guarded Team')
   await page.getByRole('region', { name: 'Team slot 1 loadout', exact: true }).getByRole('button', { name: 'Create member', exact: true }).click()
   await choose(page, 'Class', 'Cleric')
-  await page.getByRole('button', { name: 'Builds', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Builds', exact: true }).filter({ visible: true }).click()
   await page.getByRole('button', { name: 'Save and continue', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
   const saved = await storedData(page)
@@ -230,7 +230,7 @@ test('saves changed Team member content through the navigation guard without adv
   await page.getByRole('region', { name: 'Team slot 1 loadout', exact: true }).getByRole('button', { name: 'Edit member', exact: true }).click()
   await page.getByRole('button', { name: 'Checks & Notes', exact: true }).click()
   await page.getByLabel('Rotation or use notes').fill('Changed through navigation guard')
-  await page.getByRole('button', { name: 'Builds', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Builds', exact: true }).filter({ visible: true }).click()
   await page.getByRole('button', { name: 'Save and continue', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
   const saved = await storedData(page), team = Object.values(saved.teams).find(team => !before.teams[team.id])!

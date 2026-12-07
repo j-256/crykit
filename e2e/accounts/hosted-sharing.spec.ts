@@ -39,7 +39,7 @@ test('hosted owner, recipient and anonymous lifecycle keeps private drafts and c
   await loadCurrentAccountWorkspace(page)
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
   const before = await page.evaluate(() => (window as unknown as { workspaceProof: Proof }).workspaceProof.teamState())
-  await page.getByRole('button', { name: 'Teams', exact: true }).click()
+  await page.getByRole('link', { name: 'Teams', exact: true }).click()
   await page.locator('.team-list-card').filter({ has: page.getByRole('heading', { name: 'Portable Team', exact: true }) }).getByRole('button', { name: 'Open Team', exact: true }).click()
   await page.getByRole('button', { name: 'Share team', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Share team', exact: true })

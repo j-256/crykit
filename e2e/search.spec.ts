@@ -15,7 +15,7 @@ import { blockGuestSavePublication } from './save-write-failure'
 const CATALOG_BACKUP_JOURNEY_TIMEOUT_MS = 90_000
 
 async function openData(page: Page) {
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 
@@ -268,7 +268,7 @@ test('nested definition creation preserves the observation and universal search 
 })
 
 test('blocked deep search results reveal local recovery repeatedly and return to the retained editor', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
-  await page.getByRole('button', { name: 'Save Editor', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Save Editor', exact: true }).filter({ visible: true }).click()
   await page.getByLabel('Open Crystal Project save', { exact: true }).setInputFiles({ name: 'synthetic-search-recovery.sav', mimeType: 'application/octet-stream', buffer: Buffer.from(encodeCrystalSave(createSaveEditorFixture())) })
   const copper = page.getByLabel('Copper', { exact: true })
   await expect(copper).toBeEnabled()
@@ -328,7 +328,7 @@ test('saved catalog versions preserve stock and checkpoints and can be collected
   await stock.getByRole('button', { name: 'Add item', exact: true }).click()
   await expect(stock).not.toBeVisible()
 
-  await page.getByRole('button', { name: /^(Builds|Builds & teams)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Builds|Builds & teams)$/ }).filter({ visible: true }).click()
   await page.getByRole('button', { name: 'New Build', exact: true }).click()
   const creation = page.locator('.build-sheet')
   await creation.getByRole('button', { name: 'Checks & Notes', exact: true }).click()
@@ -375,7 +375,7 @@ test('saved catalog versions preserve stock and checkpoints and can be collected
   const collected = Object.values(after.gameSetups).find((entry) => entry.label === 'Synthetic reviewed definitions')!
   expect(collected.definitionOverrides).toEqual([{ kind: 'personal', definitionId: override.id }])
 
-  await page.getByRole('button', { name: 'Inventory', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Inventory', exact: true }).filter({ visible: true }).click()
   await page.getByRole('button', { name: 'Edit Iron Sword', exact: true }).click()
   const observation = page.getByRole('dialog', { name: 'Edit inventory observation', exact: true })
   await chooseDefinition(page, observation, 'Item definition', 'Synthetic blade', 'Synthetic tempered sword')

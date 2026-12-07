@@ -33,7 +33,7 @@ for (const { width, textSize } of [{ width: 320, textSize: '100%' }, { width: 39
         const navigation = document.querySelector<HTMLElement>('.bottom-nav')!
         const headerBounds = header.getBoundingClientRect()
         const brand = header.querySelector('.brand__name')!.getBoundingClientRect()
-        const clippedLabels = [...navigation.querySelectorAll('button > span')].filter(label => {
+        const clippedLabels = [...navigation.querySelectorAll(':is(a, button) > span')].filter(label => {
           const labelBounds = label.getBoundingClientRect()
           const buttonBounds = label.parentElement!.getBoundingClientRect()
           return labelBounds.left < buttonBounds.left - 1 || labelBounds.right > buttonBounds.right + 1 ||
@@ -78,11 +78,11 @@ test('base-game onboarding and mobile navigation reach the primary planning cont
     const more = page.getByRole('button', { name: 'More destinations', exact: true })
     await more.click()
     const menu = page.getByRole('dialog', { name: 'Navigate CryKit', exact: true })
-    await menu.getByRole('button', { name: 'Inventory', exact: true }).click()
+    await menu.getByRole('link', { name: 'Inventory', exact: true }).click()
     await expect(menu).not.toBeVisible()
     await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
     await more.click()
-    await menu.getByRole('button', { name: 'Builds', exact: true }).click()
+    await menu.getByRole('link', { name: 'Builds', exact: true }).click()
   }
   await page.getByRole('button', { name: 'New Build', exact: true }).click()
   const classPicker = page.getByRole('combobox', { name: 'Class', exact: true })
@@ -138,7 +138,7 @@ test('backup help remains reachable in the page keyboard order', { tag: MOBILE_T
   await page.goto('/')
   await skipInitialModSetup(page)
   await page.goto('/#/inventory')
-  await page.getByRole('button', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await panel.getByRole('button', { name: 'Export backup', exact: true }).focus()
   await page.keyboard.press('Tab')
@@ -167,7 +167,7 @@ test('blocked navigation reveals recovery choices and retains deep editor fields
   await page.goto('/')
   await waitForPlannerReady(page)
   await skipInitialModSetup(page)
-  await page.getByRole('button', { name: 'Save Editor', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Save Editor', exact: true }).filter({ visible: true }).click()
   await page.getByLabel('Open Crystal Project save', { exact: true }).setInputFiles({ name: 'synthetic-navigation.sav', mimeType: 'application/octet-stream', buffer: Buffer.from(encodeCrystalSave(createSaveEditorFixture())) })
   const copper = page.getByLabel('Copper', { exact: true })
   await expect(copper).toBeEnabled()
@@ -177,8 +177,8 @@ test('blocked navigation reveals recovery choices and retains deep editor fields
     await copper.fill(value)
     if (isMobile) {
       await page.getByRole('button', { name: 'More destinations', exact: true }).click()
-      await page.getByRole('dialog', { name: 'Navigate CryKit', exact: true }).getByRole('button', { name: 'Inventory', exact: true }).click()
-    } else await page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('button', { name: 'Inventory', exact: true }).click()
+      await page.getByRole('dialog', { name: 'Navigate CryKit', exact: true }).getByRole('link', { name: 'Inventory', exact: true }).click()
+    } else await page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('link', { name: 'Inventory', exact: true }).click()
     await expect(copper).toHaveValue(value)
     await expect(warning).toBeFocused()
     const bounds = await warning.boundingBox()
@@ -196,7 +196,7 @@ test('blocked navigation reveals recovery choices and retains deep editor fields
   await warning.getByRole('button', { name: 'Save and continue', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
   expect(downloads).toEqual([])
-  await page.getByRole('button', { name: 'Save Editor', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('link', { name: 'Save Editor', exact: true }).filter({ visible: true }).click()
   await expect(copper).toHaveValue('789')
   await expect(page.getByRole('region', { name: 'Draft and export', exact: true })).toContainText('The draft matches the original save')
   await page.getByRole('button', { name: 'Export edited save', exact: true }).click()
