@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import type { FolderImportPreview as FolderPreview, FolderSelection } from '../../workspace/folder-import'
 import { Button } from '../components'
+import { DEFAULT_IMPORT_IN_REFERENCE } from '../mod-library-data'
 
 const formatSize = (bytes: number) => `${(bytes / 1024).toFixed(1)} KiB`
 const candidateKey = (sourceId: string, relativePath: string) => JSON.stringify([sourceId, relativePath])
 
 export function FolderImportPreview({ preview, busy, onConfirm, onCancel }: { readonly preview: FolderPreview; readonly busy: boolean; readonly onConfirm: (selection: FolderSelection) => void; readonly onCancel: () => void }) {
-  const [selected, setSelected] = useState('')
-  const [inReference, setInReference] = useState(false)
+  const soleRevision = preview.projects.length === 1 ? preview.projects[0] : undefined
+  const [selected, setSelected] = useState(() => soleRevision ? candidateKey(soleRevision.sourceId, soleRevision.relativePath) : '')
+  const [inReference, setInReference] = useState<boolean>(DEFAULT_IMPORT_IN_REFERENCE)
   const [futureDefault, setFutureDefault] = useState(false)
   const [artwork, setArtwork] = useState<readonly string[]>([])
   const [associations, setAssociations] = useState<Readonly<Record<string, string>>>({})
@@ -20,9 +22,28 @@ export function FolderImportPreview({ preview, busy, onConfirm, onCancel }: { re
   }
   return <section aria-label="Folder import preview" className="panel"><div className="panel__body stack">
     <h3>Review selected mod files</h3>
-    <p>{preview.projects.length} Crystal Edit {preview.projects.length === 1 ? 'revision' : 'revisions'} found. Selected files total {formatSize(preview.totalBytes)}. Only a revision you choose will be saved.</p>
-    {preview.projects.length ? <fieldset className="stack"><legend>Choose one project revision</legend>{preview.projects.map(candidate => <label className="check-row" key={candidateKey(candidate.sourceId, candidate.relativePath)}><input type="radio" name="folder-project-revision" checked={selected === candidateKey(candidate.sourceId, candidate.relativePath)} disabled={busy} onChange={() => { setSelected(candidateKey(candidate.sourceId, candidate.relativePath)); setInReference(false); setFutureDefault(false) }}/><span><strong>{candidate.title}</strong> · Project {candidate.projectId} · Version {candidate.declaredVersion ?? 'unspecified'} · {candidate.relativePath} · {formatSize(candidate.byteLength)}</span></label>)}</fieldset> : <p>No supported Crystal Edit JSON was found.</p>}
-    {project && <div className="stack"><p>The source joins your library. Existing Builds and Teams keep their saved versions. Enablement in the current Game Setup is a separate choice.</p><label className="check-row"><input type="checkbox" checked={inReference} disabled={busy} onChange={event => setInReference(event.target.checked)}/><span>Add this mod to Reference</span></label><label className="check-row"><input type="checkbox" checked={futureDefault} disabled={busy} onChange={event => setFutureDefault(event.target.checked)}/><span>Enable this version for new Game Setups</span></label></div>}
+    <p>{preview.projects.length} Crystal Edit {soleRevision ? 'revision' : 'revisions'} found. Selected files total {formatSize(preview.totalBytes)}.</p>
+    {preview.projects.length ? <fieldset className="stack">
+      <legend>{soleRevision ? 'Project revision' : 'Choose one project revision'}</legend>
+      {preview.projects.map(candidate => {
+        const key = candidateKey(candidate.sourceId, candidate.relativePath)
+        return <label className="check-row" key={key}>
+          <input type="radio" name="folder-project-revision" checked={selected === key} disabled={busy} onChange={() => {
+            setSelected(key)
+            setInReference(DEFAULT_IMPORT_IN_REFERENCE)
+            setFutureDefault(false)
+          }}/>
+          <span><strong>{candidate.title}</strong> · Project {candidate.projectId} · Version {candidate.declaredVersion ?? 'unspecified'} · {candidate.relativePath} · {formatSize(candidate.byteLength)}</span>
+        </label>
+      })}
+    </fieldset> : <p>No supported Crystal Edit JSON was found.</p>}
+    {project && <div className="mod-library__import">
+      <p>The source joins your library. Existing Builds and Teams keep their saved versions. Enablement in the current Game Setup is a separate choice.</p>
+      <div>
+        <label className="check-row"><input type="checkbox" checked={inReference} disabled={busy} onChange={event => setInReference(event.target.checked)}/><span>Add this mod to Reference</span></label>
+        <label className="check-row"><input type="checkbox" checked={futureDefault} disabled={busy} onChange={event => setFutureDefault(event.target.checked)}/><span>Enable this version for new Game Setups</span></label>
+      </div>
+    </div>}
     {preview.uploadCandidates.length > 0 && <fieldset className="stack"><legend>Possible artwork (optional)</legend><p>Artwork is unchecked. Selected images must match a texture in the chosen revision. If an image fails, deselect it to save the JSON.</p>{preview.uploadCandidates.map(asset => <div className="stack" key={asset.relativePath}><label className="check-row"><input type="checkbox" checked={artwork.includes(asset.relativePath)} disabled={busy} onChange={event => setArtwork(previous => event.target.checked ? [...previous, asset.relativePath] : previous.filter(path => path !== asset.relativePath))}/><span>{asset.relativePath} · {asset.width} × {asset.height} · {formatSize(asset.byteLength)}</span></label>{artwork.includes(asset.relativePath) && <label>Associate {asset.relativePath} with <select aria-label={`Associate ${asset.relativePath} with project revision`} value={associations[asset.relativePath] ?? ''} disabled={busy} onChange={event => setAssociations(previous => ({ ...previous, [asset.relativePath]: event.target.value }))}><option value="">Choose a revision</option>{preview.projects.map(candidate => <option key={candidateKey(candidate.sourceId, candidate.relativePath)} value={candidateKey(candidate.sourceId, candidate.relativePath)}>{candidate.projectId} · Version {candidate.declaredVersion ?? 'unspecified'} · {candidate.relativePath}</option>)}</select></label>}</div>)}</fieldset>}
     {hasUnassociatedArt && <p role="status">Associate each selected image with an exact project revision.</p>}
     {hasWrongAssociation && <p role="status">Selected artwork belongs to another revision. Choose the selected revision or deselect it.</p>}

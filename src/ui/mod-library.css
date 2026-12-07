@@ -1,3 +1,6 @@
+.mod-library__import { display: grid; gap: .75rem; }
+.mod-library__import p { margin: 0; }
+.mod-library__artwork-import > .cluster { margin-block-start: .5rem; }
 .mod-library__card { min-width: 0; }
 .mod-library__toolbar { display: flex; align-items: start; flex-wrap: wrap; gap: .65rem 1rem; }
 .mod-library__toolbar > .field { flex: 1 1 20rem; }

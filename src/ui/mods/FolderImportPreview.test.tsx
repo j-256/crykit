@@ -22,7 +22,7 @@ beforeEach(() => {
 })
 afterEach(async () => { await act(async () => root.unmount()); container.remove() })
 
-it('requires an exact revision and explicit choices before saving', async () => {
+it('requires an exact revision and respects changes to the import defaults', async () => {
   const onConfirm = vi.fn()
   await act(async () => root.render(<FolderImportPreview preview={preview} busy={false} onConfirm={onConfirm} onCancel={() => {}}/>))
   const save = [...container.querySelectorAll('button')].find(button => button.textContent === 'Save selected JSON')!
@@ -33,10 +33,11 @@ it('requires an exact revision and explicit choices before saving', async () => 
   await act(async () => revisions[1]!.click())
   const choices = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
   expect(choices).toHaveLength(3)
-  expect(choices[0]!.checked).toBe(false)
+  expect(choices[0]!.checked).toBe(true)
   expect(choices[1]!.checked).toBe(false)
-  await act(async () => { choices[0]!.click(); choices[1]!.click(); save.click() })
-  expect(onConfirm).toHaveBeenCalledWith({ projects: [{ projectId: 'shared-project', sourceId: 'source:second', relativePath: 'two.json', choices: { inReference: true, futureDefault: true } }], assets: [] })
+  await act(async () => { choices[0]!.click(); choices[1]!.click() })
+  await act(async () => save.click())
+  expect(onConfirm).toHaveBeenCalledWith({ projects: [{ projectId: 'shared-project', sourceId: 'source:second', relativePath: 'two.json', choices: { inReference: false, futureDefault: true } }], assets: [] })
 })
 
 it('requires exact association and includes selected artwork in confirmation', async () => {
@@ -54,7 +55,7 @@ it('requires exact association and includes selected artwork in confirmation', a
   })
   expect(save.disabled).toBe(false)
   await act(async () => save.click())
-  expect(onConfirm).toHaveBeenCalledWith({ projects: [{ projectId: 'shared-project', sourceId: 'source:first', relativePath: 'one.json', choices: { inReference: false, futureDefault: false } }], assets: [{ relativePath: 'art/icon.png', projectId: 'shared-project', sourceId: 'source:first', projectRelativePath: 'one.json' }] })
+  expect(onConfirm).toHaveBeenCalledWith({ projects: [{ projectId: 'shared-project', sourceId: 'source:first', relativePath: 'one.json', choices: { inReference: true, futureDefault: false } }], assets: [{ relativePath: 'art/icon.png', projectId: 'shared-project', sourceId: 'source:first', projectRelativePath: 'one.json' }] })
   const excluded = container.querySelector('details')!
   expect(excluded.textContent).toContain('notes.txt: Unsupported')
   await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Cancel folder import')!.click())
