@@ -32,7 +32,10 @@
   .reference-equipment > :is(.equipment-proficiency, small) { grid-column: 1 / -1; }
 }
 .reference-technical { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem 1rem; }
-.reference-technical > summary { cursor: pointer; }
-.reference-technical > summary .icon-label { display: inline-flex; color: var(--text); }
+.reference-technical > summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; list-style: none; }
+.reference-technical > summary::-webkit-details-marker { display: none; }
+.reference-technical > summary svg { width: 1rem; height: 1rem; flex: none; transform: rotate(-90deg); }
+.reference-technical[open] > summary svg { transform: none; }
+.reference-ability-effect { margin: 0; order: 1; }
 .reference-technical > section { margin-top: .8rem; }
 .reference-category-selection { margin: 8px 0; color: var(--text); font-size: .75rem; overflow-wrap: anywhere; }
