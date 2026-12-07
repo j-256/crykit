@@ -1,5 +1,6 @@
 import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
 import 'fake-indexeddb/auto'
+import { randomBytes } from 'node:crypto'
 import { IDBFactory } from 'fake-indexeddb'
 import Dexie from 'dexie'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -15,6 +16,8 @@ import { SyncError } from '../account/sync/client'
 import { prepareManagedSync, seedManagedWorkspace } from './managed-sync.test-helpers'
 
 import { customer } from './sync-customer.test-helpers'
+import { previewCrystalEdit } from '../interchange/crystal-edit'
+import { importLibrarySource } from '../workspace/mod-repository'
 
 // Each file owns its profile and database lifetime; the shared sign-in helper retains no state
 let service: ServiceFixture | undefined
@@ -377,3 +380,56 @@ it('publishes the first pending copy once and preserves every original on a fres
   }
   mark('finished')
 })
+
+it.runIf(process.env.CRYKIT_STORAGE_MEASUREMENTS === '1')('measures starter storage after importing a large private mod', async () => {
+  service = await createServiceFixture()
+  const fixture = service
+  const session = await customer(fixture)
+  const token = installProfile(session.accountId, crypto.getRandomValues(new Uint8Array(32)), session)
+  const db = new AccountDatabase(token.accountId)
+  registerSyncProjectionGuard(token, () => true)
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    const headers = new Headers(init.headers)
+    headers.set('cookie', session.headers.cookie)
+    headers.set('origin', 'http://127.0.0.1')
+    return fixture.request(path, { ...init, headers })
+  })
+  async function publish() {
+    await prepareManagedSync(db, token)
+    for (let pass = 0; pass < 160; pass++) {
+      try {
+        const result = await runSyncIteration(token, new AbortController().signal)
+        if (result.state === 'synced') return
+        if (!result.moreWork) throw new Error(`Unexpected mod sync state ${result.state}`)
+      } catch (error) {
+        if (!(error instanceof SyncError && error.code === 'SERVICE_UNAVAILABLE')) throw error
+      }
+    }
+    throw new Error('Mod sync did not settle')
+  }
+  const usage = () => fixture.db.prepare('SELECT accounted_bytes FROM quota_counters WHERE scope=?')
+    .bind(session.accountId).first<number>('accounted_bytes')
+  try {
+    await openAccountRepository(token)
+    await publish()
+    const before = await usage()
+    const repository = await openAccountRepository(token)
+    // Base64 art-sized data keeps the original file realistic in size without using any third-party content
+    const art = Array.from({ length: 1024 }, () => randomBytes(48 * 1024).toString('base64'))
+    const source = new TextEncoder().encode(JSON.stringify({
+      ID: 'synthetic-capacity-mod', Title: 'Synthetic capacity rehearsal', Version: '1', EditorVersion: 34,
+      Items: [{ ID: 9, Name: 'Synthetic item' }], SyntheticArt: art,
+    }))
+    const preview = await previewCrystalEdit(source, 'synthetic-capacity.json')
+    await importLibrarySource(repository, preview, { inReference: true, futureDefault: false })
+    await publish()
+    const after = await usage()
+    const account = await fixture.db.prepare('SELECT storage_tier,capacity_bytes FROM accounts WHERE id=?')
+      .bind(session.accountId).first<{ storage_tier: string; capacity_bytes: number }>()
+    expect(account?.storage_tier).toBe('starter')
+    expect(after).toBeGreaterThanOrEqual(source.byteLength)
+    expect(after).toBeLessThanOrEqual(account!.capacity_bytes)
+    expect(await db.outbox.count()).toBe(0)
+    console.info('Private mod storage in bytes', { source: source.byteLength, before, after, allowance: account!.capacity_bytes })
+  } finally { await db.delete() }
+}, 180_000)

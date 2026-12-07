@@ -1,9 +1,10 @@
 import type { D1PreparedStatement } from '@cloudflare/workers-types/experimental'
 import type { ApiErrorCode } from '../../src/account/protocol'
-import { encode, randomId } from '../auth/identity'
+import { encode } from '../auth/identity'
 import { liveSessionSql, type CustomerPrincipal } from '../auth/session'
 import type { ServiceContext } from '../context'
 import { runGuardedBatch } from '../db/guarded-batch'
+import { isStorageQuotaFailure, withStorageAllocationCheck } from '../db/storage-allocation'
 import { ApiFailure } from '../http'
 
 export const controlBodyBytes = 32
@@ -20,21 +21,17 @@ export function authority(principal: CustomerPrincipal, context: ServiceContext,
 }
 export async function syncBatch(principal: CustomerPrincipal, condition: string, bindings: (string | number | null)[], statements: D1PreparedStatement[], context: ServiceContext, denied: ApiErrorCode = 'INTEGRITY_FAILED', write = true, capacity = true, operation: 'upload' | 'publish' = 'upload') {
   const startedAt = performance.now()
-  const db = context.env.DB!, live = authority(principal, context, write, operation), checkId = randomId()
-  const all = [...statements]
-  if (capacity) {
-    // Check final logical liabilities in the same transaction, including trigger-maintained metadata
-    all.push(db.prepare(`INSERT INTO transaction_guards(id,passed) VALUES (?, CASE WHEN NOT EXISTS (SELECT 1 FROM quota_counters q WHERE (q.scope = ? AND q.payload_bytes + q.reserved_metadata + q.metadata_bytes > (SELECT capacity_bytes FROM accounts WHERE id = ?)) OR (q.scope = 'global' AND q.payload_bytes + q.reserved_metadata + q.metadata_bytes > MIN(?,COALESCE((SELECT project_capacity_bytes FROM service_settings WHERE id='service'),?)))) THEN 1 ELSE 0 END)`).bind(checkId, principal.accountId, principal.accountId, Number(context.env.STORAGE_CAP_BYTES), Number(context.env.STORAGE_CAP_BYTES)), db.prepare('DELETE FROM transaction_guards WHERE id = ?').bind(checkId))
-  }
+  const db = context.env.DB!, live = authority(principal, context, write, operation)
+  const all = capacity ? withStorageAllocationCheck(principal.accountId, statements, context) : statements
   try {
     const results = await runGuardedBatch(db, { sql: `SELECT EXISTS (${live.sql}) AND (${condition})`, bindings: [...live.bindings, ...bindings] }, all)
     context.emit({operation:'sync',stage:'transaction',durationMs:Math.max(0,performance.now()-startedAt),rowsRead:results.reduce((sum,row)=>sum+row.meta.rows_read,0),rowsWritten:results.reduce((sum,row)=>sum+row.meta.rows_written,0)})
-    return results
+    return capacity ? results.slice(1, -1) : results
   } catch (error) {
+    if (isStorageQuotaFailure(error)) throw new ApiFailure('QUOTA_EXCEEDED')
     if (String(error).includes('transaction_guard_passed')) {
       if (!await db.prepare(live.sql).bind(...live.bindings).first()) throw new ApiFailure(write ? 'FORBIDDEN' : 'AUTH_REQUIRED')
-      if (!await db.prepare(`SELECT (${condition}) AS ok`).bind(...bindings).first('ok')) throw new ApiFailure(denied)
-      throw new ApiFailure('QUOTA_EXCEEDED')
+      throw new ApiFailure(denied)
     }
     context.emit({ operation: 'sync', stage: 'database', code: 'SERVICE_UNAVAILABLE' })
     throw new ApiFailure('SERVICE_UNAVAILABLE')

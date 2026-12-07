@@ -189,7 +189,7 @@ it('closedLiabilitySurvivesGuardedAccountOwnershipRemoval',async()=>{
 it('reservesAndFencesEveryBoundedChunkSlotWithMeasuredD1Statements',async()=>{
   const f=await fixture(),signed=await customer(f),{context,principal}=await direct(f,signed)
   // Larger existing allowances must still support the protocol's maximum reservation shape
-  await f.db.prepare('UPDATE accounts SET capacity_bytes=? WHERE id=?').bind(localProjectCapacityBytes,signed.accountId).run()
+  await f.db.prepare("UPDATE accounts SET capacity_bytes=?,storage_tier='established' WHERE id=?").bind(localProjectCapacityBytes,signed.accountId).run()
   const {startUpload}=await import('./uploads'),{measurement}=await import('./testing')
   let maxBatchStatements=0,maxBindings=0,maxSqlBytes=0,statements=0
   const db=new Proxy(f.db,{get(target,key){

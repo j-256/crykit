@@ -37,6 +37,8 @@ export const recoveryProjection = {
     'created_at',
     'session_epoch',
     'username_withheld',
+    'storage_tier',
+    'first_published_at',
   ],
   credentials: ['account_id', 'role', 'credential_id', 'record', 'account_envelope', 'revision'],
   devices: ['id', 'account_id', 'created_at', 'revoked_at'],
@@ -219,12 +221,20 @@ export const recoveryTables = Object.keys(recoveryProjection) as RecoveryTable[]
 const legacyJobTupleWidths = Object.freeze({ email_jobs: 17, service_jobs: 15 })
 const initialAdminRevision = 1
 const legacyUploadReservationTupleWidth = 8
+const legacyAccountTupleWidth = 11
 
 // Version 1 snapshots predate the separate job revision columns
 // Only the exact original tuples gain the migration's default; immutable backup bytes stay untouched
 export function normalizeRecoveryTuple(table: RecoveryTable, value: unknown): (string | number | null)[] {
   const columns: readonly string[] = recoveryProjection[table]
   if (!Array.isArray(value)) throw new ApiFailure('INTEGRITY_FAILED')
+  // Existing quota sizes carry no tier information, including small quotas set explicitly by an operator
+  if (table === 'accounts') {
+    if (value.length === legacyAccountTupleWidth) return normalizeRecoveryTuple(table, [...value, 'established', null])
+    if (value.length === legacyAccountTupleWidth + 1) return normalizeRecoveryTuple(table, [...value, null])
+    const tier = value.at(-2), firstPublishedAt = value.at(-1)
+    if (!['starter','standard','established'].includes(tier) || (firstPublishedAt !== null && !(Number.isSafeInteger(firstPublishedAt) && firstPublishedAt >= 0))) throw new ApiFailure('INTEGRITY_FAILED')
+  }
   const legacyWidth = table === 'email_jobs' || table === 'service_jobs' ? legacyJobTupleWidths[table] : null
   // Exact legacy uploads predate recovery ownership; never rewrite their immutable snapshot bytes
   if (table === 'upload_reservations' && value.length === legacyUploadReservationTupleWidth) return normalizeRecoveryTuple(table, [...value, null])

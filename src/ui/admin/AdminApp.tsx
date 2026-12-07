@@ -108,6 +108,14 @@ export default function AdminApp({
     const selected = nav?.querySelector<HTMLElement>('[aria-current="page"]')
     if (nav && selected) revealNavigationLink(nav, selected)
   }, [role, section])
+  useLayoutEffect(() => {
+    const trigger = actionTrigger.current
+    if (command || !trigger) return
+    actionTrigger.current = null
+    // A successful promotion removes its button; restore focus before the operator's next interaction
+    if (trigger.isConnected) trigger.focus()
+    else document.querySelector<HTMLElement>('.admin-page h1')?.focus()
+  }, [command])
   const openAction: ActionOpener = (trigger, target, expectedRevision, payload, reason, caseId) => {
     // Pointer clicks need not focus buttons in WebKit, so retain the actual invoker
     actionTrigger.current = trigger
@@ -310,14 +318,7 @@ export default function AdminApp({
           client={client}
           command={command}
           environmentLabel={environmentLabel}
-          onClose={() => {
-            setCommand(null)
-            window.setTimeout(() => {
-              const trigger = actionTrigger.current
-              if (trigger?.isConnected) trigger.focus()
-              else document.querySelector<HTMLElement>('.admin-page h1')?.focus()
-            }, 0)
-          }}
+          onClose={() => setCommand(null)}
           onSubmitted={(actionId) =>
             setUnresolved((previous) => ({
               ...previous,

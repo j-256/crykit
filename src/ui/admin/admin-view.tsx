@@ -1,9 +1,10 @@
-import type { AdminCommand, AdminCommandPayload } from '../../account/admin-protocol'
+import type { AccountStorageTier, AdminCommand, AdminCommandPayload } from '../../account/admin-protocol'
 
 export interface Observation { observedAt: number; source: 'application-database'; freshness: 'request-read'; offlineOutboxes: 'unobserved'; providerHeadroom: 'unknown' }
 export interface Page<T> extends Observation { items: T[]; next: string | null; limit: number }
 export interface AccountRow { id: string; email: string; username: string; access: string; revision: number; username_withheld: 0 | 1; capacity_bytes: number; verified_at: number | null; created_at: number }
-export interface AccountDetail extends AccountRow, Observation { storage: { payload_bytes: number; reserved_metadata: number; metadata_bytes: number; metadata_rows: number } | null; counts: { objects: number; revisions: number; shares: number } | null; sessions: { id: string; device_id: string; authenticated_at: number; idle_expires_at: number; absolute_expires_at: number; revoked_at: number | null }[]; sessionsTruncated: boolean }
+export const storageTierLabels: Record<AccountStorageTier, string> = { starter: 'Starter', standard: 'Standard', established: 'Established' }
+export interface AccountDetail extends AccountRow, Observation { storage_tier: AccountStorageTier | null; storage: { payload_bytes: number; reserved_metadata: number; metadata_bytes: number; metadata_rows: number } | null; counts: { objects: number; revisions: number; shares: number } | null; sessions: { id: string; device_id: string; authenticated_at: number; idle_expires_at: number; absolute_expires_at: number; revoked_at: number | null }[]; sessionsTruncated: boolean }
 export interface ShareRow { id: string; account_id: string; revision: number; state: string; created_at: number; updated_at: number }
 export interface JobRow { id: string; type: string; phase: string; account_id: string | null; revision: number; attempts: number; next_at: number; outcome: string; code: string | null; request_id: string; created_at: number }
 export interface OperatorRow { id: string; email: string; role: 'owner' | 'administrator'; state: string; revision: number; created_at: number }

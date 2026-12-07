@@ -13,8 +13,8 @@ const replacement = 'replacement synthetic password'
 const email = 'person@example.org'
 const id = () => randomBytes(16).toString('base64url')
 afterEach(async () => { clearPendingCredentialChanges(); vi.unstubAllGlobals(); await Promise.all(fixtures.splice(0).map(f => f.dispose())) })
-async function fixture(production = false) {
-  const f = await createServiceFixture({ now: production ? Date.now() : 1_800_000_000_000, runtimeProbes: production }); fixtures.push(f)
+async function fixture(production = false, migrationThrough?: string) {
+  const f = await createServiceFixture({ now: production ? Date.now() : 1_800_000_000_000, runtimeProbes: production, migrationThrough }); fixtures.push(f)
   let cookie = ''
   let useProduction = false
   const bodies: string[] = []
@@ -165,6 +165,95 @@ it('usernameChangesRespectRevisionUniquenessAndModeration', async () => {
   await expect(changeUsername(h.unlocked, 'person_3', id(), 1)).rejects.toThrow('HEAD_CONFLICT')
   await h.f.db.prepare("UPDATE accounts SET access = 'read-only'").run()
   await expect(changeUsername(h.unlocked, 'person_3', id(), 2)).rejects.toThrow('HEAD_CONFLICT')
+})
+it('keeps accepted receipts and signed-in reads available when the next account allocation cannot fit', async () => {
+  const h = await fixture(), transactionId = id()
+  const receipt = await changeUsername(h.unlocked, 'person_2', transactionId, 1)
+  await h.f.db.batch([
+    h.f.db.prepare("UPDATE service_settings SET project_capacity_bytes=1000000 WHERE id='service'"),
+    h.f.db.prepare("UPDATE quota_counters SET payload_bytes=750000-reserved_metadata-metadata_bytes WHERE scope='global'"),
+  ])
+  expect(await changeUsername(h.unlocked, 'person_2', transactionId, 1)).toEqual(receipt)
+  expect(await (await h.transport('/api/v1/account/transactions/' + transactionId)).json()).toEqual(receipt)
+  await expect(changeUsername(h.unlocked, 'person_2', id(), 2)).rejects.toThrow('QUOTA_EXCEEDED')
+  expect((await h.post('email/start', { transactionId: id(), expectedRevision: 2, email: 'changed@example.org' })).status).toBe(413)
+  await expect(loginAccount({ email, password, remember: false })).rejects.toThrow('QUOTA_EXCEEDED')
+  expect((await h.transport('/api/v1/account')).status).toBe(200)
+  const renew = (csrf: string) => h.transport('/api/v1/auth/renew', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: '{}' })
+  let csrf = h.unlocked.csrf
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const rotated = await renew(csrf)
+    expect(rotated.status).toBe(200)
+    csrf = (await rotated.json() as { csrf: string }).csrf
+  }
+  const contested = await Promise.all([renew(csrf), renew(csrf)])
+  expect(contested.map(response => response.status).sort()).toEqual([200,401])
+  expect(await h.f.db.prepare("SELECT COUNT(*) n FROM auth_transactions WHERE kind='username'").first('n')).toBe(1)
+  expect(await h.f.db.prepare('SELECT COUNT(*) n FROM pending_email_changes').first('n')).toBe(0)
+  expect(await h.f.db.prepare('SELECT COUNT(*) n FROM devices').first('n')).toBe(1)
+  expect(await h.f.db.prepare('SELECT COUNT(*) n FROM customer_sessions').first('n')).toBe(1)
+})
+it('keeps a prepared credential and the working password when a new immutable receipt would exceed capacity', async () => {
+  const h = await fixture(), command = await prepared(h)
+  const request = h.bodies.filter(Boolean).map(value => JSON.parse(value) as { registrationRequest?: string; transactionId?: string })
+    .find(value => value.registrationRequest && value.transactionId === command.transactionId)
+  if (!request) throw new Error('Expected a credential registration request')
+  const billed = await h.f.db.prepare('SELECT accounted_bytes FROM quota_counters WHERE scope=?').bind(h.unlocked.accountId).first<number>('accounted_bytes')
+  await h.f.db.prepare('UPDATE accounts SET capacity_bytes=? WHERE id=?').bind(billed,h.unlocked.accountId).run()
+  expect((await h.post('credentials/start', request)).status).toBe(200)
+  expect((await h.post('credentials/commit', command)).status).toBe(413)
+  expect(await h.f.db.prepare("SELECT revision FROM credentials WHERE role='password'").first('revision')).toBe(1)
+  expect(await h.f.db.prepare('SELECT COUNT(*) n FROM auth_transactions WHERE id=?').bind(command.transactionId).first('n')).toBe(0)
+  expect(await h.f.db.prepare('SELECT COUNT(*) n FROM credential_registrations WHERE transaction_id=?').bind(command.transactionId).first('n')).toBe(1)
+  await reauthenticateAccount(h.unlocked, { role: 'password', secret: password })
+  await h.f.db.prepare('UPDATE accounts SET capacity_bytes=? WHERE id=?').bind(billed!+10000,h.unlocked.accountId).run()
+  expect((await h.post('credentials/commit', command)).status).toBe(200)
+  expect((await h.post('credentials/commit', command)).status).toBe(200)
+})
+it('backfills retained auth liabilities once on a closed pre-accounting database and preserves the original receipts', async () => {
+  const h = await fixture(false, '0022-starter-storage.sql'), transactionId = id()
+  const receipt = await changeUsername(h.unlocked, 'person_2', transactionId, 1)
+  await prepared(h)
+  expect((await h.post('email/start', { transactionId: id(), expectedRevision: 2, email: 'changed@example.org' })).status).toBe(200)
+  const { db } = h.f
+  const metadata = (owner: string) => db.prepare('SELECT metadata_bytes FROM quota_counters WHERE scope=?').bind(owner).first<number>('metadata_bytes')
+  const beforeGlobal = await metadata('global'), beforeAccount = await metadata(h.unlocked.accountId) ?? 0
+  await db.prepare("UPDATE recovery_control SET state='closed' WHERE id=1").run()
+  const { readFile } = await import('node:fs/promises'), { unstable_splitSqlQuery } = await import('wrangler')
+  const migration = await readFile('worker/migrations/0023-auth-storage.sql', 'utf8')
+  await db.batch(unstable_splitSqlQuery(migration).map(sql => db.prepare(sql)))
+  expect(await db.prepare('SELECT state FROM recovery_control WHERE id=1').first('state')).toBe('closed')
+  await expect(db.prepare("UPDATE quota_counters SET payload_bytes=1 WHERE scope='global'").run()).rejects.toThrow('service_closed')
+  await expect(db.prepare("INSERT INTO quota_counters(scope) VALUES ('closed-stage')").run()).rejects.toThrow('service_closed')
+  let authBytes = 0
+  for (const table of ['auth_transactions','customer_sessions','credential_registrations','pending_email_changes']) {
+    authBytes += await db.prepare(`SELECT SUM(auth_charge_bytes) bytes FROM ${table}`).first<number>('bytes') ?? 0
+  }
+  const pendingSignupBytes = await db.prepare("SELECT auth_charge_bytes FROM auth_transactions WHERE kind='signup'").first<number>('auth_charge_bytes')
+  const deviceBytes = await db.prepare('SELECT length(CAST(json_array(id,account_id,created_at,revoked_at) AS BLOB)) bytes FROM devices').first<number>('bytes')
+  expect(await metadata('global')).toBe(beforeGlobal! + authBytes)
+  expect(await metadata(h.unlocked.accountId)).toBe(beforeAccount + authBytes - pendingSignupBytes! + deviceBytes!)
+  expect(await db.prepare('SELECT used_bytes FROM starter_storage_usage').first('used_bytes')).toBe(await metadata(h.unlocked.accountId))
+  await db.prepare("UPDATE recovery_control SET state='open' WHERE id=1").run()
+  expect(await changeUsername(h.unlocked, 'person_2', transactionId, 1)).toEqual(receipt)
+  expect((await h.transport('/api/v1/account')).status).toBe(200)
+})
+it('refuses a growing email confirmation without consuming its proof or switching the account address', async () => {
+  const h = await fixture(), transactionId = id()
+  const input = { transactionId, expectedRevision: 1, email: 'changed@example.org' }
+  expect((await h.post('email/start', input)).status).toBe(200)
+  await h.f.runJobs()
+  const capability = (await h.f.emails()).at(-1)!.capability!
+  await h.f.db.batch([
+    h.f.db.prepare("UPDATE service_settings SET project_capacity_bytes=1000000 WHERE id='service'"),
+    h.f.db.prepare("UPDATE quota_counters SET payload_bytes=750000-reserved_metadata-metadata_bytes WHERE scope='global'"),
+  ])
+  expect((await h.post('email/confirm', { capability })).status).toBe(413)
+  expect(await h.f.db.prepare('SELECT consumed_at FROM pending_email_changes').first('consumed_at')).toBeNull()
+  expect(await h.f.db.prepare('SELECT normalized_email FROM accounts').first('normalized_email')).toBe(email)
+  expect(await h.f.db.prepare('SELECT COUNT(*) n FROM account_security_notices').first('n')).toBe(0)
+  await h.f.db.prepare("UPDATE quota_counters SET payload_bytes=0 WHERE scope='global'").run()
+  expect((await h.post('email/confirm', { capability })).status).toBe(200)
 })
 it('emailEnqueueRollsBackAuthorityAndInvalidatesReplacedAndConsumedLineages', async () => {
   const h = await fixture(), transactionId = id()

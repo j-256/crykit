@@ -432,11 +432,13 @@ it('restoresExactLegacyJobTuplesAndOriginalCiphertextWithoutRewritingTheSnapshot
   // Supply the frozen pre-admin table/column projection to the unchanged snapshot codec
   // This fixture emits genuine version 1 encrypted pages, not rewritten modern backup bodies
   const legacy = { ...recoveryProjection } as Record<string, readonly string[]>
+  await f.db.prepare('UPDATE accounts SET capacity_bytes=50000 WHERE id=?').bind(owner.accountId).run()
   for (const table of Object.keys(legacy))
     if (table.startsWith('admin_') || table === 'operators' || table === 'service_settings')
       delete legacy[table]
   legacy.email_jobs = legacy.email_jobs.slice(0, 17)
   legacy.service_jobs = legacy.service_jobs.slice(0, 15)
+  legacy.accounts = legacy.accounts.slice(0, 11)
   legacy.upload_reservations = legacy.upload_reservations.slice(0, 8)
   for (const table of Object.keys(recoveryProjection)) {
     if (!legacy[table]) await f.db.prepare('DELETE FROM recovery_source_stats WHERE name=?').bind(table).run()
@@ -486,6 +488,9 @@ it('restoresExactLegacyJobTuplesAndOriginalCiphertextWithoutRewritingTheSnapshot
   }
   await closeServiceForRecovery(staged)
   await restore(staged, snapshot!)
+  expect(await target.db.prepare('SELECT storage_tier,capacity_bytes FROM accounts WHERE id=?').bind(owner.accountId).first()).toEqual({
+    storage_tier: 'established', capacity_bytes: 50_000,
+  })
   const key = await target.db
     .prepare("SELECT object_key FROM upload_chunks WHERE state='ready'")
     .first<string>('object_key')

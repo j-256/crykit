@@ -141,6 +141,39 @@ it('rejects stale same-table V2 install attempts even when all rows are revoked'
   expect(await fixture.db.prepare('SELECT COUNT(*) n FROM accounts').first('n')).toBe(0)
 })
 
+it('restores a staged legacy account as established and retains explicit standard and starter authority', async () => {
+  const { fixture, snapshotId, context } = await stage(5, 'install')
+  const legacy = ['legacy', 'legacy@example.org', 'legacy@example.org', 'legacy', 0, 'read-only', 4, 10_000, 0, 1, 0]
+  const starter = ['starter', 'starter@example.org', 'starter@example.org', 'starter', 0, 'active', 2, 900_000, 0, 1, 0, 'starter']
+  const standard = ['standard', 'standard@example.org', 'standard@example.org', 'standard', 0, 'active', 3, 10_000, 0, 1, 0, 'standard', 12345]
+  const stageAccount = fixture.db.prepare("INSERT INTO recovery_import_rows(table_name,source_rowid,body) VALUES ('accounts',?,?)")
+  const stageSequence = fixture.db.prepare("INSERT INTO recovery_import_rows(table_name,source_rowid,body) VALUES ('account_sequences',?,?)")
+  await fixture.db.batch([
+    fixture.db.prepare('UPDATE recovery_control SET cursor=? WHERE id=1').bind(recoveryTables.indexOf('accounts')),
+    stageAccount.bind(1, JSON.stringify(legacy)),
+    stageAccount.bind(2, JSON.stringify(starter)),
+    stageAccount.bind(3, JSON.stringify(standard)),
+    stageSequence.bind(1, JSON.stringify(['starter', 1, 1])),
+    stageSequence.bind(2, JSON.stringify(['standard', 9, 4])),
+  ])
+  await restoreServiceSnapshot(context, snapshotId)
+  expect((await fixture.db.prepare('SELECT id,storage_tier,first_published_at,capacity_bytes,access,revision FROM accounts ORDER BY id').all()).results).toEqual([
+    { id: 'legacy', storage_tier: 'established', first_published_at: null, capacity_bytes: 10_000, access: 'read-only', revision: 4 },
+    { id: 'standard', storage_tier: 'standard', first_published_at: 12345, capacity_bytes: 10_000, access: 'active', revision: 3 },
+    { id: 'starter', storage_tier: 'starter', first_published_at: null, capacity_bytes: 900_000, access: 'active', revision: 2 },
+  ])
+  await fixture.db.prepare('UPDATE recovery_control SET cursor=?,code=NULL WHERE id=1').bind(recoveryTables.indexOf('account_sequences')).run()
+  await restoreServiceSnapshot(context, snapshotId)
+  const used = (accountId: string) => fixture.db.prepare('SELECT accounted_bytes FROM quota_counters WHERE scope=?').bind(accountId).first<number>('accounted_bytes')
+  const pool = () => fixture.db.prepare('SELECT used_bytes FROM starter_storage_usage WHERE id=1').first<number>('used_bytes')
+  const starterBytes = await used('starter')
+  expect(starterBytes).toBeGreaterThan(0)
+  expect(await used('standard')).toBeGreaterThan(0)
+  expect(await pool()).toBe(starterBytes)
+  await fixture.db.prepare("UPDATE accounts SET storage_tier='established' WHERE id='standard'").run()
+  expect(await pool()).toBe(starterBytes)
+})
+
 it('replays an interrupted V2 index group, retaining only the exact verified ciphertext copies', async () => {
   const { fixture, snapshotId, entries, context } = await stage(0, 'download', 2)
   const interrupted = { ...context, checkpoint(name: string) { if (name === 'restore.item.verified') throw new Error('before group commit') } }
@@ -206,6 +239,10 @@ it('restores an exact V2 capture with spanning UTF-8 tuples and a mixed index ch
     await restoreServiceSnapshot(staged, snapshotId)
   }
   expect(await target.db.prepare('SELECT state FROM recovery_control').first('state')).toBe('verified')
+  expect(await target.db.prepare('SELECT storage_tier,first_published_at FROM accounts WHERE id=?').bind(owner.accountId).first()).toEqual({ storage_tier: 'starter', first_published_at: now })
+  expect(await target.db.prepare('SELECT used_bytes FROM starter_storage_usage WHERE id=1').first('used_bytes')).toBe(
+    await target.db.prepare('SELECT payload_bytes+reserved_metadata+metadata_bytes bytes FROM quota_counters WHERE scope=?').bind(owner.accountId).first('bytes'),
+  )
   expect(downloads).toHaveLength(Math.ceil(manifest.items / 16))
   expect(downloads[0]).toBe(manifest.items - 1)
   const restored = await target.db.prepare("SELECT id,code FROM service_audit WHERE job_id='restore-fixture' ORDER BY id").all()

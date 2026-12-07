@@ -1,5 +1,7 @@
-import { base64urlSchema, digestBytes } from '../../src/account/protocol'
+import { base64urlSchema, digestBytes, type ApiErrorCode } from '../../src/account/protocol'
 import type { ServiceContext } from '../context'
+import type { SqlGuard } from '../db/guarded-batch'
+import { withStorageAllocationCheck } from '../db/storage-allocation'
 import { ApiFailure, jsonResponse } from '../http'
 import { admitAccount } from '../admission'
 import { guarded, keyedHash, randomId, randomToken } from './identity'
@@ -20,6 +22,9 @@ export interface SessionRow {
 // Reuse this complete predicate inside every later data mutation's guarded batch
 // A principal is a captured identity, not durable authority after revocation
 export const liveSessionSql = `SELECT 1 FROM customer_sessions s JOIN accounts a ON a.id = s.account_id JOIN devices d ON d.id = s.device_id AND d.account_id = a.id WHERE s.id = ? AND s.account_id = ? AND s.revoked_at IS NULL AND d.revoked_at IS NULL AND s.idle_expires_at > ? AND s.absolute_expires_at > ? AND a.access IN ('active', 'read-only')`
+export function guardedAccountAllocation(accountId: string, context: ServiceContext, guard: SqlGuard, statements: readonly D1PreparedStatement[], denied: ApiErrorCode = 'INVALID_REQUEST') {
+  return guarded(context, guard, withStorageAllocationCheck(accountId, statements, context), denied)
+}
 export function assertOrigin(request: Request, context: ServiceContext): void {
   const origin = request.headers.get('origin')
   if (origin !== context.env.SERVICE_ORIGIN) throw new ApiFailure('CSRF_FAILED')
@@ -69,6 +74,20 @@ export async function newSession(accountId: string, deviceId: string, remembered
   const token = randomToken()
   const session: SessionRow = { id: randomId(), token_hash: await keyedHash(context.env.SESSION_SECRET, 'customer-session', token), account_id: accountId, device_id: deviceId, authenticated_at: previous?.authenticated_at ?? now, idle_expires_at: Math.min(now + policy.idleMs, previous?.absolute_expires_at ?? now + policy.absoluteMs), absolute_expires_at: previous?.absolute_expires_at ?? now + policy.absoluteMs, remembered: remembered ? 1 : 0, revoked_at: null }
   return { session, token, statement: context.env.DB!.prepare('INSERT INTO customer_sessions (id, token_hash, account_id, device_id, authenticated_at, idle_expires_at, absolute_expires_at, remembered) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(session.id, session.token_hash, accountId, deviceId, session.authenticated_at, session.idle_expires_at, session.absolute_expires_at, session.remembered) }
+}
+export function retireReplacedSession(previous: SessionRow, context: ServiceContext) {
+  // Reuse a retired rotation slot from this device, preferring an older slot to preserve the latest history
+  // A pending credential or approval keeps its original revoked authority until its owner releases it
+  // Probe at most one older slot and the newly replaced row, even for a long-lived device
+  return context.env.DB!.prepare(`WITH older AS MATERIALIZED (
+      SELECT id FROM customer_sessions WHERE account_id=?1 AND device_id=?2 AND revoked_at IS NOT NULL AND id<>?3
+      ORDER BY revoked_at,id LIMIT 1
+    ), candidates AS (SELECT id,0 priority FROM older UNION ALL SELECT ?3,1)
+    DELETE FROM customer_sessions WHERE id=(SELECT c.id FROM candidates c
+      WHERE NOT EXISTS(SELECT 1 FROM credential_registrations WHERE session_id=c.id)
+        AND NOT EXISTS(SELECT 1 FROM device_approvals WHERE approver_session_id=c.id)
+      ORDER BY c.priority LIMIT 1) AND account_id=?1 AND device_id=?2 AND revoked_at IS NOT NULL`)
+    .bind(previous.account_id, previous.device_id, previous.id)
 }
 export async function sessionResponse(row: SessionRow, token: string, context: ServiceContext, accountEnvelope?: unknown): Promise<Response> {
   const account = await context.env.DB!.prepare('SELECT username FROM accounts WHERE id = ?').bind(row.account_id).first<{ username: string }>()

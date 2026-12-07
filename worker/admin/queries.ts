@@ -211,7 +211,7 @@ export async function adminQuery(
       )
       const row = await db
         .prepare(
-          'SELECT id,delivery_email AS email,username,username_withheld,access,revision,capacity_bytes,verified_at,created_at FROM admin_account_metadata WHERE id=?',
+          'SELECT m.id,m.delivery_email AS email,m.username,m.username_withheld,m.access,m.revision,m.capacity_bytes,m.verified_at,m.created_at,a.storage_tier FROM admin_account_metadata m LEFT JOIN accounts a ON a.id=m.id WHERE m.id=?',
         )
         .bind(id)
         .first()

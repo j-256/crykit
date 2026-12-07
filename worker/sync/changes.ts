@@ -5,6 +5,7 @@ import type { CustomerPrincipal } from '../auth/session'
 import type { ServiceContext } from '../context'
 import { ApiFailure } from '../http'
 import { revisionDescriptor } from './commit'
+import { qualifyReturningAccount } from '../db/storage-allocation'
 import { decode, encoder, syncBatch } from './storage'
 
 export const scanLeaseMs = 30 * 60 * 1000
@@ -29,10 +30,14 @@ export async function readChanges(principal: CustomerPrincipal, value: string | 
   let cursor: Cursor
   if (value) cursor = await parseCursor(value,principal,context)
   else {
-    const id = randomId(), expires = context.now() + scanLeaseMs
-    // Capture the lease, W and E in one SQL observation inside live read authority
-    const results = await syncBatch(principal,'1',[],[db.prepare('INSERT INTO scan_leases(account_id,id,watermark,publication_epoch,expires_at) SELECT ?,?,COALESCE(sequence,0),COALESCE(publication_epoch,0),? FROM (SELECT 1) LEFT JOIN account_sequences ON account_id = ? RETURNING watermark,publication_epoch').bind(accountId,id,expires,accountId)],context,'AUTH_REQUIRED',false)
-    const row = results[0].results[0] as { watermark: number; publication_epoch: number }
+    const now = context.now(), id = randomId(), expires = now + scanLeaseMs
+    // A fresh lease against published heads proves a return even when the starter pool is full
+    // The tier, watermark and epoch share the lease's live authority and final capacity check
+    const [,lease] = await syncBatch(principal,'1',[],[
+      qualifyReturningAccount(accountId,now,context),
+      db.prepare('INSERT INTO scan_leases(account_id,id,watermark,publication_epoch,expires_at) SELECT ?,?,COALESCE(sequence,0),COALESCE(publication_epoch,0),? FROM (SELECT 1) LEFT JOIN account_sequences ON account_id = ? RETURNING watermark,publication_epoch').bind(accountId,id,expires,accountId),
+    ],context,'AUTH_REQUIRED',false)
+    const row = lease.results[0] as { watermark: number; publication_epoch: number }
     cursor = { version:1, account:accountId,lease:id,mode:'initial',watermark:row.watermark,epoch:row.publication_epoch,first:0,document:'',after:row.watermark,expires }
   }
   const lease = await db.prepare('SELECT 1 FROM scan_leases WHERE id = ? AND account_id = ? AND expires_at > ?').bind(cursor.lease,accountId,context.now()).first()

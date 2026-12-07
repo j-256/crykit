@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import type { AdminClient } from './admin-client'
 import {
   ObservationNote,
+  storageTierLabels,
   size,
   time,
   type AccountDetail,
@@ -209,6 +210,7 @@ export default function AdminAccounts({
             {detail.username_withheld ? ' (public attribution withheld)' : ''} · Access{' '}
             <StatusBadge value={detail.access} /> · Verified {time(detail.verified_at)} · Revision {detail.revision}
           </p>
+          {detail.storage_tier && <p>Storage tier: {storageTierLabels[detail.storage_tier]}</p>}
           <CapacityMeter
             used={accountedBytes(detail.storage)}
             limit={detail.capacity_bytes}
@@ -300,6 +302,21 @@ export default function AdminAccounts({
             >
               Preview quota
             </button>
+            {(detail.storage_tier === 'starter' || detail.storage_tier === 'standard') && detail.access !== 'deleting' && (
+              <>
+                <button
+                  type="button"
+                  disabled={quotaParsed.bytes === null}
+                  onClick={(event) => {
+                    if (quotaParsed.bytes !== null)
+                      openAction(event.currentTarget, target, detail.revision, { type: 'accounts.promote', quotaBytes: quotaParsed.bytes }, reason)
+                  }}
+                >
+                  Preview promotion
+                </button>
+                <p>Promotion lets this account use reserved project space with the quota entered above.</p>
+              </>
+            )}
             <p>
               Reducing below used and reserved bytes preserves stored data and blocks capacity
               increases.

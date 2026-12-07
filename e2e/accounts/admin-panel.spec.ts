@@ -57,7 +57,7 @@ test('adminPanelUsesRealSignedServiceAndKeepsCustomerAndPublicGuards', async ({ 
     service = await createServiceFixture({ production: true, serviceOrigin: base, now, assets: { directory: 'dist', run_worker_first: ['/api/*', '/admin', '/admin/*'] }, adminConfig: JSON.stringify({ version: 1, issuer: issuer.issuer, jwksUrl: `${issuer.issuer}/cdn-cgi/access/certs`, adminAudience: 'ordinary-admin', confirmationAudience: 'action-confirmation', confirmationEnabled: true }), accessKeys: async () => Response.json(issuer.jwks) })
     const accountId = id(), operatorId = id(), shareId = id(), deviceId = id(), sessionId = id(), token = randomBytes(32).toString('base64url')
     await service.db.prepare("INSERT INTO operators(id,issuer,subject,email,role,state,revision,created_at) VALUES (?,?,'synthetic-owner','owner@example.org','owner','active',1,?)").bind(operatorId, issuer.issuer, now).run()
-    await service.db.prepare("INSERT INTO accounts(id,normalized_email,delivery_email,username,verified_at,capacity_bytes,created_at) VALUES (?,'customer@example.org','customer@example.org','synthetic',?,1000000,?)").bind(accountId, now, now).run()
+    await service.db.prepare("INSERT INTO accounts(id,normalized_email,delivery_email,username,verified_at,capacity_bytes,created_at,storage_tier) VALUES (?,'customer@example.org','customer@example.org','synthetic',?,1000000,?,'starter')").bind(accountId, now, now).run()
     for (let index = 0; index < 51; index++) {
       const older = now - (index + 1) * 1000
       await service.db.prepare('INSERT INTO accounts(id,normalized_email,delivery_email,username,verified_at,capacity_bytes,created_at) VALUES (?,?,?,?,?,1000000,?)').bind(id(), `older${index}@example.org`, `older${index}@example.org`, `older-${index}`, older, older).run()
@@ -142,6 +142,13 @@ test('adminPanelUsesRealSignedServiceAndKeepsCustomerAndPublicGuards', async ({ 
     await expect(page.getByRole('region', { name: 'Account detail' })).toContainText(accountId)
     await expect(page.getByText('customer@example.org', { exact: false })).toBeVisible()
     await expect(page.getByText('Private build title')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Preview promotion' }).click()
+    await expect(page.getByRole('dialog')).toContainText('held back from starter and standard accounts')
+    await page.getByRole('button', { name: 'Apply action' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Complete')
+    await page.getByRole('button', { name: 'Close' }).click()
+    await expect(page.getByRole('region', { name: 'Account detail' })).toContainText('Established')
+    await expect(page.getByRole('button', { name: 'Preview promotion' })).toHaveCount(0)
     await page.getByRole('combobox', { name: 'Cloud access' }).selectOption('read-only')
     await page.getByRole('button', { name: 'Preview access change' }).click()
     await expect(page.getByRole('dialog')).toContainText(accountId)

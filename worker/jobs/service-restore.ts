@@ -331,7 +331,8 @@ async function deleted(accountId: string, context: ServiceContext) {
 type InstallRecord = { source_rowid: number; body: string }
 type InstallData = Record<string, string | number | null>
 function installData(table: RecoveryTable, record: InstallRecord): InstallData {
-  const values = JSON.parse(record.body) as (string | number | null)[]
+  // A staged restore can resume after a schema upgrade with rows assembled by the previous Worker
+  const values = normalizeRecoveryTuple(table, JSON.parse(record.body))
   return Object.fromEntries(recoveryProjection[table].map((name, index) => [name, values[index]]))
 }
 function owningAccount(table: RecoveryTable, data: InstallData) {
