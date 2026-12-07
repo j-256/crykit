@@ -1,3 +1,5 @@
+import { StatText } from './StatText'
+import { statColorStyle } from './stat-colors'
 import { useState } from 'react'
 import { BATTLE_RESOURCES, PERMANENT_STATUS_COUNT, unknownBattleResources } from '../domain/battle-plan'
 import { logicalEntityKey } from '../domain/definitions'
@@ -131,7 +133,7 @@ function StatusHistory({ label, refs, onChange, ...context }: DefinitionContext 
 function ResourceMaximums({ label, value }: { readonly label: string; readonly value: BattleResourceInputs | null }) {
   return <dl className="battle-maxima" aria-label={`${label} maximum resources`}>
     {BATTLE_RESOURCES.map(resource => <div key={resource}>
-      <dt>Max {resource.toUpperCase()}</dt>
+      <dt style={statColorStyle(resource)}>Max {resource.toUpperCase()}</dt>
       <dd>{numberText(value?.[resource] ?? null)}</dd>
     </div>)}
   </dl>
@@ -154,13 +156,13 @@ function ResourceInputs({ label, value, maximum, onChange, turnStart = false }: 
   return <details className="battle-resources" aria-label={`${label}${turnStart ? ' turn-start' : ''} resources`}>
     <summary>
       <span>{turnStart ? 'Turn-start resources' : 'Resources'}</span>
-      {BATTLE_RESOURCES.some(resource => value[resource] !== null) && <small className="battle-resources__values">{BATTLE_RESOURCES.map(resource => `${resource.toUpperCase()} ${numberText(value[resource])}`).join(' · ')}</small>}
+      {BATTLE_RESOURCES.some(resource => value[resource] !== null) && <small className="battle-resources__values"><StatText>{BATTLE_RESOURCES.map(resource => `${resource.toUpperCase()} ${numberText(value[resource])}`).join(' · ')}</StatText></small>}
     </summary>
     <div className="stack">
       <p className="field__hint">{turnStart ? 'Resources captured at action start. Leave blank if unknown.' : onChange ? 'Optional. Enter current resources when an ability needs them; leave blank if unknown.' : 'Current resources are assumptions for this scenario.'}</p>
       {onChange && !turnStart && <Button tone="quiet" type="button" disabled={!maximum || Object.values(maximum).every(value => value === null)} onClick={useFullResources}>Use full {label.toLowerCase()} resources</Button>}
       <div className="battle-input-grid">
-        {BATTLE_RESOURCES.map(resource => <Field key={resource} label={`${resourceLabel} ${resource.toUpperCase()}`}>
+        {BATTLE_RESOURCES.map(resource => <Field key={resource} label={<StatText>{`${resourceLabel} ${resource.toUpperCase()}`}</StatText>}>
           {onChange ? <input
             aria-label={`${resourceLabel} ${resource.toUpperCase()}`}
             data-battle-field={`${label.toLowerCase()}${turnStart ? '-turn-start' : ''}.${resource}`}

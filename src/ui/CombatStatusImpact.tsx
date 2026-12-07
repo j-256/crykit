@@ -1,3 +1,4 @@
+import { statColorStyle } from './stat-colors'
 import type { ActiveStatusImpact, ActiveStatusImpactChoice, StatusImpactValues } from '../domain/combat-status-impact'
 import { Field } from './components'
 
@@ -33,7 +34,7 @@ function ImpactRow({ metric, name, automatic }: { readonly metric: ImpactMetric;
   const valueText = (value: number | null) => value === null ? 'Unknown' : `${formatNumber(metric.unit === 'amount' ? Math.abs(value) : value)}${metric.unit === 'chance' ? '%' : ''}${mixed ? value < 0 ? ' healing' : ' damage' : ''}`
   const delta = before === null || after === null ? null : healing ? Math.abs(after) - Math.abs(before) : after - before
   return <div className="combat-impact__metric" data-metric={metric.key}>
-    <dt>{label}</dt>
+    <dt style={statColorStyle(label)}>{label}</dt>
     <dd>
       <div className="combat-impact__flow">
         <div><span className="combat-impact__value-label">{automatic ? 'Without selection' : `Without ${name}`}</span><strong>{valueText(before)}</strong></div>

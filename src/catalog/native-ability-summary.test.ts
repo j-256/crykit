@@ -7,7 +7,11 @@ it('decodes base elements, weapon alternatives, and resource costs on the matchi
   const fire = nativeAbilitySummary(CURRENT_CATALOG, ability(5))!
   expect(fire.rows).toContainEqual(['Element', 'Fire'])
   expect(fire.rows).toContainEqual(['Cost', '6 MP'])
-  expect(nativeAbilitySummary(CURRENT_CATALOG, ability(9))?.rows).toContainEqual(['Weapon', 'Dagger / Rapier'])
+  const sneakAttack = nativeAbilitySummary(CURRENT_CATALOG, ability(9))!
+  expect(sneakAttack.rows).toContainEqual(['Weapon', 'Dagger / Rapier'])
+  expect(sneakAttack.rows).toContainEqual(['Scales with', 'Attack, Dexterity'])
+  expect(sneakAttack.scalingHelp).toContain('Scaling uses 100% of Dexterity')
+  expect(nativeAbilitySummary(CURRENT_CATALOG, ability(23))?.rows.some(([label]) => label === 'Scales with')).toBe(false)
   expect(nativeAbilitySummary(CURRENT_CATALOG, ability(113))?.effects).toEqual([])
   expect(nativeAbilitySummary(CURRENT_CATALOG, { ...ability(296), name: 'Imported ability' })).toBeUndefined()
 })
@@ -19,5 +23,6 @@ it('only links monsters whose recorded actions match the exact catalog definitio
   const summary = nativeAbilitySummary(catalog, ability)!
   expect(summary.monsters.map(monster => monster.name)).toEqual(['Fungers', 'Parasite X', 'Watchman'])
   expect(summary.rows).toContainEqual(['Base power', '60'])
-  expect(summary.rows).toContainEqual(['Stat scaling', 'Every 10 Mind adds 12 power.'])
+  expect(summary.rows).toContainEqual(['Scales with', 'Mind'])
+  expect(summary.scalingHelp).toContain('Every 10 Mind adds 12 power')
 })

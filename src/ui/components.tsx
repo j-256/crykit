@@ -38,7 +38,7 @@ export function EmptyState({ icon, title, description, children, aside, classNam
   return <section className={`empty-state ${className}`}><div className="empty-state__mark"><Icon name={icon} /></div><div className="empty-state__copy"><h2>{title}</h2><p>{description}</p><div className="empty-state__actions">{children}</div></div>{aside && <div className="empty-state__aside">{aside}</div>}</section>
 }
 
-export function Field({ label, hint, required, children, className = '' }: PropsWithChildren<{ label: string; hint?: string; required?: boolean; className?: string }>) {
+export function Field({ label, hint, required, children, className = '' }: PropsWithChildren<{ label: ReactNode; hint?: string; required?: boolean; className?: string }>) {
   return <label className={`field ${className}`}><span className="field__label">{label}{required && <span aria-hidden="true"> *</span>}</span>{children}{hint && <span className="field__hint">{hint}</span>}</label>
 }
 

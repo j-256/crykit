@@ -15,7 +15,7 @@ describe('readable reference descriptions', () => {
     expect(nativeDescription(dress)?.complete).toBe(true)
     const html = renderToStaticMarkup(<ReferenceDescription catalog={CURRENT_CATALOG} entity={dress}/>)
     expect(html).toMatch(/Resistance:\s*\+78/)
-    expect(html).toMatch(/Max\. MP:\s*\+20/)
+    expect(html.replace(/<[^>]+>/g, '')).toMatch(/Max\. MP:\s*\+20/)
     expect(html).not.toContain('sources-trigger')
     expect(JSON.stringify(dress)).toBe(before)
   })
@@ -23,7 +23,7 @@ describe('readable reference descriptions', () => {
   it('displays exact native recovery and AP-cost mechanic facts', () => {
     const stew = entity('base:item:132')
     const html = renderToStaticMarkup(<ReferenceDescription entity={stew}/>)
-    expect(html).toContain('100% Missing HP')
+    expect(html.replace(/<[^>]+>/g, '')).toContain('100% Missing HP')
     expect(html).not.toContain('sources-trigger')
     const mechanic = entity('mechanic:stat:467')
     expect(nativeMechanic(mechanic)).toBeDefined()

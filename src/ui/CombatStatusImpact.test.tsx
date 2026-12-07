@@ -86,7 +86,7 @@ describe('combat status impact', () => {
     expect(metric(markup, 'hitChance')).toContain('<strong>100%</strong>')
     expect(metric(markup, 'hitChance')).toContain('<strong>85%</strong>')
     expect(metric(markup, 'hitChance')).toContain('>-15 pp</span>')
-    expect(metric(markup, 'AP')).toContain('<dt>AP cost</dt>')
+    expect(metric(markup, 'AP')).toContain('<dt style="color:rgb(255, 166, 0)">AP cost</dt>')
     expect(metric(markup, 'AP')).toContain('>-4</span>')
   })
 

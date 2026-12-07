@@ -1,3 +1,5 @@
+import { StatText } from './StatText'
+import { statColorStyle } from './stat-colors'
 import { Money, MoneyText } from './MoneyText'
 import { NATIVE_RECORD_FIELD } from '../domain/native-game'
 import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS } from '../domain/crystal-edit'
@@ -23,6 +25,7 @@ function StructuredValue({ value, field, nativeSource = false, moneyFormat = 'co
   const native = nativeSource || field === NATIVE_RECORD_FIELD
   if (value === null) return <span>Not set in source</span>
   if (typeof value === 'string') {
+    if (field === 'Scales with' || field === 'Affected resource' || field === 'Charge time' || field === 'Cost' && /(?:HP|MP|AP|CT|CD)\b/.test(value)) return <StatText cost={field === 'Cost'}>{value}</StatText>
     const parts = value.split(/(,\s*)/)
     if (field && parts.some(part => fieldIconKey(field, part))) return <span className="icon-values">{parts.map((part, index) => /^,\s*$/.test(part) ? <span key={index}>{part}</span> : <span className="icon-label" key={index}><GameIcon iconKey={fieldIconKey(field, part)}/><span><MoneyText>{part}</MoneyText></span></span>)}</span>
     return <span className="structured-value__text"><MoneyText>{value}</MoneyText></span>
@@ -33,11 +36,11 @@ function StructuredValue({ value, field, nativeSource = false, moneyFormat = 'co
     if (value.length === 0) return <span>None</span>
     if (value.every(isRecord)) {
       const columns = Array.from(new Set(value.flatMap((row) => Object.keys(row))))
-      return <div className="structured-value__table" tabIndex={0}><table><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr></thead><tbody>{value.map((row, rowIndex) => <tr key={rowIndex}>{columns.map((column) => <td key={column}><StructuredValue field={column} moneyFormat={moneyFormat} nativeSource={native} value={row[column]}/></td>)}</tr>)}</tbody></table></div>
+      return <div className="structured-value__table" tabIndex={0}><table><thead><tr>{columns.map((column) => <th key={column} style={statColorStyle(column)}>{column}</th>)}</tr></thead><tbody>{value.map((row, rowIndex) => <tr key={rowIndex}>{columns.map((column) => <td key={column}><StructuredValue field={column} moneyFormat={moneyFormat} nativeSource={native} value={row[column]}/></td>)}</tr>)}</tbody></table></div>
     }
     return <ul className="structured-value__list" role="list">{value.map((entry, index) => <li key={index}><StructuredValue field={field} moneyFormat={moneyFormat} nativeSource={native} value={entry}/></li>)}</ul>
   }
-  if (isRecord(value)) return <dl className={`structured-value__record${GROWTH_RATING_FIELDS.has(field ?? '') ? ' structured-value__record--ratings' : ''}`}>{Object.entries(value).map(([name, nested]) => <div key={name}><dt>{name}</dt><dd><StructuredValue field={name} moneyFormat={moneyFormat} nativeSource={native} value={nested}/></dd></div>)}</dl>
+  if (isRecord(value)) return <dl className={`structured-value__record${GROWTH_RATING_FIELDS.has(field ?? '') ? ' structured-value__record--ratings' : ''}`}>{Object.entries(value).map(([name, nested]) => <div key={name}><dt style={statColorStyle(name)}>{name}</dt><dd><StructuredValue field={name} moneyFormat={moneyFormat} nativeSource={native} value={nested}/></dd></div>)}</dl>
   return <span>{String(value)}</span>
 }
 
