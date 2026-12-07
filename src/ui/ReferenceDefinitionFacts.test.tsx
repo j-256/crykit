@@ -21,8 +21,12 @@ describe('Reference gameplay hierarchy', () => {
     const html = renderToStaticMarkup(<ReferenceDefinitionFacts definition={definition} facts={facts}/>)
     const [gameplay, technical] = html.split('<details')
     expect(gameplay).toContain('Max MP')
-    expect(gameplay).toContain('Two-handed')
-    expect(gameplay).toContain('>No</span>')
+    expect(gameplay).not.toContain('Two-handed')
+    expect(technical).toContain('Two-handed')
+    const weapon = DEFAULT_CATALOG.entities['base:equipment:0']!
+    const weaponGameplay = renderToStaticMarkup(<ReferenceDefinitionFacts definition={weapon} facts={facts}/>).split('<details')[0]
+    expect(weaponGameplay).toContain('Two-handed')
+    expect(weaponGameplay).toContain('>No</span>')
     expect(gameplay).not.toContain('Stat modifiers')
     expect(technical).toContain('class="reference-technical"')
     expect(technical).not.toMatch(/\bopen(?:=|\s|>)/)

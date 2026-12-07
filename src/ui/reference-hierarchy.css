@@ -34,9 +34,5 @@
 .reference-technical { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem 1rem; }
 .reference-technical > summary { cursor: pointer; }
 .reference-technical > summary .icon-label { display: inline-flex; color: var(--text); }
-.reference-technical__hint { margin-left: .7rem; color: var(--text-dim); font-size: .8rem; }
-.reference-technical > .stack { margin-top: 1rem; }
-@media (max-width: 600px) {
-  .reference-technical__hint { display: block; margin: .35rem 0 0 1.5rem; }
-}
+.reference-technical > section { margin-top: .8rem; }
 .reference-category-selection { margin: 8px 0; color: var(--text); font-size: .75rem; overflow-wrap: anywhere; }

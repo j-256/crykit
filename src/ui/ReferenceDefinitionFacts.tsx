@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react'
+import { equipmentFacts, isWeapon } from '../domain/mechanics-facts'
 import type { NativeFieldFact } from '../catalog/native-field-facts'
 import type { CatalogEntity, PersonalDefinition } from '../domain/types'
 import { DefinitionFactsPanel, DefinitionPlanningPanel } from './DefinitionDetailSections'
@@ -13,18 +14,21 @@ export function isTechnicalReferenceFact(field: string): boolean {
   return !PLAYER_BOOLEAN_FIELDS.has(field) && (TECHNICAL_FIELDS.has(field) || TECHNICAL_FIELD_PATTERN.test(field))
 }
 
-type Props = Omit<ComponentProps<typeof DefinitionFactsPanel>, 'label' | 'readableBooleans'> & { readonly definition: CatalogEntity | PersonalDefinition; readonly requirementsInSummary?: boolean; readonly planningFacts?: readonly NativeFieldFact[] }
+type Props = Omit<ComponentProps<typeof DefinitionFactsPanel>, 'label' | 'embedded' | 'readableBooleans'> & { readonly definition: CatalogEntity | PersonalDefinition; readonly requirementsInSummary?: boolean; readonly planningFacts?: readonly NativeFieldFact[] }
 
 export function ReferenceDefinitionFacts({ definition, facts, verifiedNativeFacts = [], planningFacts = [], requirementsInSummary, ...props }: Props) {
-  const gameplay = facts.filter(([field]) => !isTechnicalReferenceFact(field))
-  const technical = facts.filter(([field]) => isTechnicalReferenceFact(field))
+  const equipmentType = definition.kind === 'item' && equipmentFacts(definition).type
+  const technicalField = ([field, value]: typeof facts[number]) => isTechnicalReferenceFact(field)
+    || (field === 'Is Two Handed' && equipmentType && !isWeapon(equipmentType) && value.state === 'known' && value.value === false)
+  const gameplay = facts.filter(fact => !technicalField(fact))
+  const technical = facts.filter(technicalField)
   return <div className="stack definition-detail-sections">
     {gameplay.length > 0 && <DefinitionFactsPanel {...props} facts={gameplay} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
     {/* Selection costs and restrictions are gameplay information even when their values are unknown */}
     <DefinitionPlanningPanel requirementsInSummary={requirementsInSummary} definition={definition} verifiedNativeFacts={planningFacts}/>
     {technical.length > 0 && <details className="reference-technical">
-      <summary><span className="icon-label"><Icon name="settings"/>Technical details</span><span className="reference-technical__hint">Engine fields and source metadata</span></summary>
-      <DefinitionFactsPanel {...props} facts={technical} label="Technical facts" verifiedNativeFacts={verifiedNativeFacts}/>
+      <summary><span className="icon-label"><Icon name="settings"/>Technical details</span></summary>
+      <DefinitionFactsPanel {...props} embedded facts={technical} label="Technical facts" verifiedNativeFacts={verifiedNativeFacts}/>
     </details>}
   </div>
 }
