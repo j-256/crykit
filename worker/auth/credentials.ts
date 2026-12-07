@@ -3,7 +3,7 @@ import type { ServiceContext } from '../context'
 import { emailInvalidationStatement, prepareServiceEmailEnqueue } from '../email/jobs'
 import { serviceEmailAvailable } from '../email/native'
 import { ApiFailure, jsonResponse, readJson } from '../http'
-import { assertUsername, guarded, keyedHash, loginAttemptMs, normalizedEmail, randomId, randomToken, verificationMs } from './identity'
+import { assertNewAccountEmail, assertUsername, guarded, keyedHash, loginAttemptMs, mailboxAvailable, normalizedEmail, randomId, randomToken, verificationMs } from './identity'
 import { finishServerLogin, registrationResponse, startServerLogin } from './opaque'
 import { limitAuth } from './rate-limits'
 import { guardedAccountAllocation, liveSessionSql, recentAuthenticationMs, requireCustomer, requireRecent, type CustomerPrincipal } from './session'
@@ -124,6 +124,7 @@ async function emailStart(request: Request, principal: CustomerPrincipal, contex
   const prior = await priorReceipt(input.transactionId, principal, 'email', hash, context)
   if (prior) return jsonResponse({ pending: true })
   requireRecent(principal, context.now())
+  assertNewAccountEmail(input.email)
   if (!serviceEmailAvailable(context)) throw new ApiFailure('SERVICE_UNAVAILABLE')
   await limitAuth(request, principal.accountId, context, 'resend')
   const db = context.env.DB!, capability = randomToken(), rootJobId = randomId(), expiresAt = context.now() + verificationMs
@@ -132,13 +133,15 @@ async function emailStart(request: Request, principal: CustomerPrincipal, contex
   const old = await db.prepare('SELECT transaction_id, root_job_id FROM pending_email_changes WHERE account_id = ? AND consumed_at IS NULL').bind(principal.accountId).all<{ transaction_id: string; root_job_id: string }>()
   context.checkpoint('auth.email.before-batch')
   const guard = authority(principal, context)
+  const normalized = normalizedEmail(input.email)
+  const mailbox = mailboxAvailable(normalized, principal.accountId, context.now())
   // Advancing account revision reserves a generation, so a racing replacement cannot miss a lineage
   try {
-    await guardedAccountAllocation(principal.accountId, context, { sql: `SELECT (${email.guard.sql}) AND EXISTS (${guard.sql}) AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND revision = ? AND normalized_email != ?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE normalized_email = ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE normalized_email = ? AND expires_at > ?) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?)`, bindings: [...email.guard.bindings, ...guard.bindings, principal.accountId, input.expectedRevision, normalizedEmail(input.email), normalizedEmail(input.email), normalizedEmail(input.email), context.now(), input.transactionId] }, [
+    await guardedAccountAllocation(principal.accountId, context, { sql: `SELECT (${email.guard.sql}) AND EXISTS (${guard.sql}) AND (${mailbox.sql}) AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND revision = ? AND normalized_email != ?) AND NOT EXISTS (SELECT 1 FROM auth_transactions WHERE id = ?)`, bindings: [...email.guard.bindings, ...guard.bindings, ...mailbox.bindings, principal.accountId, input.expectedRevision, normalized, input.transactionId] }, [
       db.prepare('UPDATE accounts SET revision = revision + 1 WHERE id = ?').bind(principal.accountId),
       db.prepare('UPDATE pending_email_changes SET consumed_at = ? WHERE account_id = ? AND consumed_at IS NULL').bind(context.now(), principal.accountId),
       ...old.results.map(row => emailInvalidationStatement(db, row.root_job_id)),
-      db.prepare('INSERT INTO pending_email_changes (transaction_id, account_id, account_revision, normalized_email, delivery_email, token_hash, root_job_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(input.transactionId, principal.accountId, input.expectedRevision + 1, normalizedEmail(input.email), input.email, tokenHash, rootJobId, expiresAt),
+      db.prepare('INSERT INTO pending_email_changes (transaction_id, account_id, account_revision, normalized_email, delivery_email, token_hash, root_job_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(input.transactionId, principal.accountId, input.expectedRevision + 1, normalized, input.email, tokenHash, rootJobId, expiresAt),
       ...email.statements, receiptStatement(input.transactionId, principal, 'email', hash, { pending: true }, context),
     ], 'HEAD_CONFLICT')
   } catch (error) {
@@ -154,14 +157,17 @@ async function emailConfirm(request: Request, principal: CustomerPrincipal, cont
   const input = await readJson(request, VerifySchema, maxAuthJsonBytes)
   await limitAuth(request, principal.accountId, context, 'verify')
   const hash = await keyedHash(context.env.CAPABILITY_SECRET, 'email-change', input.capability), db = context.env.DB!
-  const pending = await db.prepare('SELECT p.*, a.delivery_email AS old_email, a.revision AS current_revision FROM pending_email_changes p JOIN accounts a ON a.id = p.account_id WHERE p.token_hash = ? AND p.account_id = ?').bind(hash, principal.accountId).first<{ transaction_id: string; account_revision: number; current_revision: number; normalized_email: string; delivery_email: string; old_email: string; root_job_id: string; consumed_at: number | null }>()
+  const pending = await db.prepare('SELECT p.*, a.delivery_email AS old_email, a.revision AS current_revision FROM pending_email_changes p JOIN accounts a ON a.id = p.account_id WHERE p.token_hash = ? AND p.account_id = ?').bind(hash, principal.accountId).first<{ transaction_id: string; current_revision: number; delivery_email: string; old_email: string; root_job_id: string; consumed_at: number | null }>()
   if (!pending || pending.consumed_at !== null) throw new ApiFailure('INVALID_REQUEST')
+  assertNewAccountEmail(pending.delivery_email)
+  const normalized = normalizedEmail(pending.delivery_email)
+  const mailbox = mailboxAvailable(normalized, principal.accountId, context.now())
   const noticeId = randomId()
   const notice = await prepareServiceEmailEnqueue({ kind: 'security-notice', recipient: pending.old_email, correlationId: context.requestId }, noticeId, context)
   context.checkpoint('auth.email-confirm.before-batch')
   const guard = authority(principal, context), receipt = { transactionId: pending.transaction_id, revision: pending.current_revision + 1, completed: true }
-  await guardedAccountAllocation(principal.accountId, context, { sql: `SELECT (${notice.guard.sql}) AND EXISTS (${guard.sql}) AND EXISTS (SELECT 1 FROM pending_email_changes WHERE token_hash = ? AND account_id = ? AND consumed_at IS NULL AND expires_at > ?) AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND revision = ?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE normalized_email = ? AND id != ?) AND NOT EXISTS (SELECT 1 FROM pending_registrations WHERE normalized_email = ? AND expires_at > ?)`, bindings: [...notice.guard.bindings, ...guard.bindings, hash, principal.accountId, context.now(), principal.accountId, pending.current_revision, pending.normalized_email, principal.accountId, pending.normalized_email, context.now()] }, [
-    db.prepare('UPDATE accounts SET normalized_email = ?, delivery_email = ?, revision = revision + 1 WHERE id = ?').bind(pending.normalized_email, pending.delivery_email, principal.accountId),
+  await guardedAccountAllocation(principal.accountId, context, { sql: `SELECT (${notice.guard.sql}) AND EXISTS (${guard.sql}) AND (${mailbox.sql}) AND EXISTS (SELECT 1 FROM pending_email_changes WHERE token_hash = ? AND account_id = ? AND delivery_email = ? AND normalized_email = ? AND consumed_at IS NULL AND expires_at > ?) AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND revision = ?)`, bindings: [...notice.guard.bindings, ...guard.bindings, ...mailbox.bindings, hash, principal.accountId, pending.delivery_email, normalized, context.now(), principal.accountId, pending.current_revision] }, [
+    db.prepare('UPDATE accounts SET normalized_email = ?, delivery_email = ?, revision = revision + 1 WHERE id = ?').bind(normalized, pending.delivery_email, principal.accountId),
     db.prepare('UPDATE pending_email_changes SET consumed_at = ? WHERE token_hash = ?').bind(context.now(), hash), emailInvalidationStatement(db, pending.root_job_id),
     db.prepare('INSERT INTO account_security_notices (transaction_id, account_id, root_job_id, created_at) VALUES (?, ?, ?, ?)').bind(pending.transaction_id, principal.accountId, noticeId, context.now()), ...notice.statements,
     db.prepare('UPDATE auth_transactions SET receipt = ? WHERE id = ? AND account_id = ?').bind(JSON.stringify(receipt), pending.transaction_id, principal.accountId),

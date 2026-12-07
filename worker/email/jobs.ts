@@ -5,6 +5,7 @@ import { runGuardedBatch, type SqlGuard } from '../db/guarded-batch'
 import { ApiFailure } from '../http'
 import { EmailSendFailure, serviceEmailAvailable, serviceEmailSecretBytes, serviceEmailTransport, validEmailMessageId } from './native'
 import { validateServiceEmail } from './templates'
+import { isAllowedNewAccountEmail } from '../auth/email-policy'
 import type { ServiceEmail } from './types'
 
 export const maxEmailAttempts = 3
@@ -266,6 +267,11 @@ async function dispatchOne(job: EmailJob, context: ServiceContext): Promise<void
     context.checkpoint('email.before-send')
   } catch (error) {
     await settle(leased, context, 'unsent', error instanceof EmailSendFailure ? error.code : 'BEFORE_SEND_FAILED', null, undefined, 'leased')
+    return
+  }
+  // A queued verification can outlive a domain-list update. Security notices still go to the existing owner
+  if ((message.kind === 'verify-account' || message.kind === 'verify-email') && !isAllowedNewAccountEmail(message.recipient)) {
+    await settle(leased, context, 'cancelled', 'EMAIL_NOT_ALLOWED', null, undefined, 'leased')
     return
   }
   const startedAt = context.now()

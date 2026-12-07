@@ -29,6 +29,21 @@ afterEach(async () => { await Promise.all(fixtures.splice(0).map(fixture => fixt
 // Real D1 persists each boundary; only the external provider is controlled locally
 // Removing the lease guard, preserving plaintext, or retrying ambiguous sends breaks these cases
 describe('durable transactional email', () => {
+  it('cancels queued verification to a newly disallowed mailbox while retaining security notices for its owner', async () => {
+    const delivered: ServiceEmail['kind'][] = []
+    const { context, events } = await setup({ async send(email) { delivered.push(email.kind); return { messageId: 'synthetic-delivery' } } })
+    const recipient = 'former+tag@example.org'
+    const verifyId = id(), changeId = id(), noticeId = id()
+    await enqueueServiceEmail({ ...message(), recipient }, verifyId, context)
+    await enqueueServiceEmail({ ...message('verify-email'), recipient }, changeId, context)
+    await enqueueServiceEmail({ ...message('security-notice'), recipient }, noticeId, context)
+    await dispatchEmailJobs(context, 10)
+    expect(delivered).toEqual(['security-notice'])
+    for (const jobId of [verifyId, changeId]) {
+      expect(await getEmailJob(jobId, context)).toMatchObject({ state: 'failed', delivery: 'cancelled', code: 'EMAIL_NOT_ALLOWED' })
+    }
+    expect(JSON.stringify(events)).not.toContain(recipient)
+  })
   it('leasesSendOncePerAttemptAndBoundsAutomaticRetries', async ({ annotate }) => {
     let sends = 0
     const { context, fixture, advance } = await setup({ async send() { sends++; throw new EmailSendFailure('RATE_LIMITED', 'retryable', 2) } })

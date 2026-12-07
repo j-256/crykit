@@ -6,14 +6,14 @@ import { DeletionPanel } from './DeletionPanel'
 import { LocalCopyPreview, type LocalCopyService } from './LocalCopyPreview'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { registerAccount } from '../../account/auth-client'
-import { usernamePattern } from '../../account/protocol'
+import { hasEmailTag, usernamePattern } from '../../account/protocol'
 import * as lifecycle from '../../account/lifecycle'
 import * as management from '../../account/management'
 import * as credentials from '../../account/credential-workflow'
 import { listCachedProfiles } from '../../account/device-store'
 import { assertActiveProfile, captureProfileEpoch, currentProfileToken, invalidateProfile, onProfileSessionChange, onProfileTransition, profileAccess, profileOnlineStatus, type ProfileToken } from '../../account/profile'
 import { clearEmailCapability, confirmPendingEmail, emailConfirmationKind, resendVerification } from '../../account/email-capability'
-import { SignInForm } from './SignInForm'
+import { newAccountEmailHint, SignInForm } from './SignInForm'
 import { useAccountServiceStatus } from './useAccountServiceStatus'
 import { PrivacyTermsLink } from '../PrivacyTermsLink'
 import { RecoveryPanel } from './RecoveryPanel'
@@ -25,6 +25,7 @@ import './account.css'
 
 const messages: Record<string, string> = {
   WORKSPACE_PENDING_CHANGES: 'Finish saving or save or discard open drafts before signing in. Your work stays on this device.',
+  EMAIL_NOT_ALLOWED: newAccountEmailHint,
   INVALID_PASSWORD: 'Use at least 15 Unicode characters and at most 1024 UTF-8 bytes for your password.',
   FORBIDDEN: 'Confirm your identity below, then retry this action.',
   AUTH_FAILED: 'Sign-in failed. Check your email and password or use your recovery code.',
@@ -217,7 +218,20 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
       <form onSubmit={event => { event.preventDefault(); const input = event.currentTarget.elements.namedItem('password') as HTMLInputElement; const password = input.value; input.value = ''; run(async () => { await credentials.changeCredentialPassword(token, password); setStatus('Password changed online and on this device.') }) }}><label>New password<input aria-label="New password" name="password" type="password" autoComplete="new-password" required/></label><button disabled={busy || !!pending || repair}>Change password</button></form>
       {pending && <div><p>The exact submitted change is saved temporarily. Checking it cannot change the password to a newly typed value.</p><button disabled={busy} onClick={() => run(async () => { const receipt = await credentials.resumeCredentialWorkflow(token); if (receipt.role === 'recovery') { await refreshRecovery() } else { setStatus('Online password change confirmed. Verify your new password to repair local unlocking.') } })}>Check pending change</button><button disabled={busy} onClick={() => { credentials.clearCredentialRetry(token); setStatus('Saved retry cleared. This does not undo a server change. Sign in again to establish access.') }}>Clear saved retry</button></div>}
       {repair && <form onSubmit={event => { event.preventDefault(); const input = event.currentTarget.elements.namedItem('password') as HTMLInputElement; const password = input.value; input.value = ''; run(async () => { await credentials.repairCredentialPassword(token, password); setStatus('New password verified. Local unlocking repaired.') }) }}><label>Verify new password<input aria-label="Verify new password" name="password" type="password" autoComplete="current-password" required/></label><button disabled={busy}>Repair local unlocking</button></form>}
-      {metadata && <><form onSubmit={event => { event.preventDefault(); const name = String(new FormData(event.currentTarget).get('username')); run(async () => { await management.renameProfile(token, name, metadata.revision); await refresh(); setStatus('Public screen name changed.') }) }}><label>Public screen name<input aria-label="Public screen name" name="username" defaultValue={metadata.username} pattern={usernamePattern.source} required/></label><button disabled={busy}>Change screen name</button></form><form onSubmit={event => { event.preventDefault(); const email = String(new FormData(event.currentTarget).get('email')); run(async () => { await management.changeProfileEmail(token, email, metadata.revision); setStatus('Check your new email address. Your existing address stays in use until you confirm.') }) }}><label>New email<input aria-label="New email" name="email" type="email" required autoComplete="email"/></label><button disabled={busy}>Send email confirmation</button></form></>}
+      {metadata && <><form onSubmit={event => { event.preventDefault(); const name = String(new FormData(event.currentTarget).get('username')); run(async () => { await management.renameProfile(token, name, metadata.revision); await refresh(); setStatus('Public screen name changed.') }) }}><label>Public screen name<input aria-label="Public screen name" name="username" defaultValue={metadata.username} pattern={usernamePattern.source} required/></label><button disabled={busy}>Change screen name</button></form>
+        <form onSubmit={event => {
+          event.preventDefault()
+          const email = String(new FormData(event.currentTarget).get('email'))
+          run(async () => {
+            if (hasEmailTag(email)) throw new Error('EMAIL_NOT_ALLOWED')
+            await management.changeProfileEmail(token, email, metadata.revision)
+            setStatus('Check your new email address. Your existing address stays in use until you confirm.')
+          })
+        }}>
+          <label>New email<input aria-label="New email" aria-describedby="new-email-hint" name="email" type="email" required autoComplete="email"/></label>
+          <p id="new-email-hint">{newAccountEmailHint}</p>
+          <button disabled={busy}>Send email confirmation</button>
+        </form></>}
     </section>}
     {/* A generated code replaces its predecessor, so its local download must survive service outages */}
     {(accountsAvailable || (token && code)) && <RecoveryPanel

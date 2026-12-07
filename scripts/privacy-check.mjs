@@ -27,7 +27,10 @@ const forbiddenPaths = [
   /(^|\/)crystal_project_.*\.(md|html|json|xlsx|zip)$/i,
   /\.(xlsx|zip|sqlite|db|pem|key)$/i,
 ]
-const reviewedWorkflows = new Set(['.github/workflows/deploy.yml'])
+const reviewedWorkflows = new Set([
+  '.github/workflows/deploy.yml',
+  '.github/workflows/disposable-domain-freshness.yml',
+])
 const machineRoot = '/' + 'Users' + '/'
 const scratchRoots = ['w', 'c', 'z'].map(name => '/' + name + '/')
 const reviewedPublicEmailAddresses = new Set(['abuse@crykit.lasers.app'])

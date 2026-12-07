@@ -92,6 +92,60 @@ it('focusesValidationAndPreservesPasswordWhitespace', async () => {
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({ password: ' e\u0301 synthetic password ', remember: false }), false)
   expect(password.value).toBe('')
 })
+it('explains the new-address policy and still accepts a tagged address for an existing sign-in', async () => {
+  const { SignInForm } = await import('./SignInForm')
+  const submit = vi.fn(async () => {})
+  await act(async () => root.render(<SignInForm busy={false} signupAvailable={true} onSubmit={submit}/>))
+  await click('Create account')
+  const form = container.querySelector('form')!
+  const email = form.elements.namedItem('email') as HTMLInputElement
+  const password = form.elements.namedItem('password') as HTMLInputElement
+  email.value = 'player+library@example.org'
+  password.value = 'synthetic valid password'
+  const username = form.elements.namedItem('username') as HTMLInputElement
+  username.value = 'library'
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(submit).not.toHaveBeenCalled()
+  expect(form.querySelector('[role="alert"]')?.textContent).toBe('Use a permanent email address without a +tag.')
+  expect(password.value).toBe('synthetic valid password')
+  await click('Back to sign in')
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ email: 'player+library@example.org' }), false)
+})
+it('shows an actionable address error when the service rejects a disposable mailbox', async () => {
+  const auth = await import('../../account/auth-client')
+  vi.spyOn(auth, 'registerAccount').mockRejectedValue(new Error('EMAIL_NOT_ALLOWED'))
+  await render()
+  await click('Create account')
+  const form = container.querySelector('form')!
+  const email = form.elements.namedItem('email') as HTMLInputElement
+  const name = form.elements.namedItem('username') as HTMLInputElement
+  const password = form.elements.namedItem('password') as HTMLInputElement
+  email.value = 'declined@example.org'
+  name.value = 'library'
+  password.value = 'synthetic valid password'
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Use a permanent email address without a +tag.')
+  expect(container.textContent).not.toContain('Check your email to verify your account')
+})
+it('checks a proposed new address and keeps the confirmed address after a refusal', async () => {
+  const accountId = 'AAAAAAAAAAAAAAAAAAAAAA'
+  profile.installProfile(accountId, new Uint8Array(32), { accountId, username: 'synthetic', sessionId: 'session', deviceId: 'device', csrf: 'secret', authenticatedAt: 1 })
+  vi.spyOn(management, 'readAccountView').mockResolvedValue({ username: 'synthetic', email: 'current@example.org', revision: 1, recoveryRevision: null, expiresAt: Date.now() + 10000, access: 'active' })
+  const request = vi.spyOn(management, 'changeProfileEmail').mockRejectedValue(new Error('EMAIL_NOT_ALLOWED'))
+  await render()
+  const proposed = container.querySelector<HTMLInputElement>('input[aria-label="New email"]')!
+  const form = proposed.form!
+  proposed.value = 'synthetic+other@example.org'
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(request).not.toHaveBeenCalled()
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Use a permanent email address without a +tag.')
+  proposed.value = 'declined@example.org'
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(request).toHaveBeenCalledOnce()
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Use a permanent email address without a +tag.')
+  expect(container.textContent).toContain('current@example.org')
+})
 it('loads account details once when sign-in installs a new profile', async () => {
   profile.invalidateProfile()
   const metadata = vi.spyOn(management, 'readAccountView').mockResolvedValue({ username: 'synthetic', email: 'synthetic@example.org', revision: 1, recoveryRevision: null, expiresAt: Date.now() + 10000, access: 'active' })
