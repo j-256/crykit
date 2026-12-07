@@ -82,7 +82,7 @@ test('dagger lookup is keyboard accessible and retains filters through details, 
   await expect(card(page, conflictingSkill.name)).toHaveCount(0)
   await card(page, 'Backstab').click()
   await expect(page.getByRole('heading', { name: 'Backstab', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Back to results', exact: true }).click()
+  await page.getByRole('link', { name: 'Reference results', exact: true }).click()
   await expectWeapon(page, isMobile, 'Dagger')
   await selector.selectOption('Bow')
   await expect(page.getByRole('heading', { name: 'Skills usable with Bow', exact: true })).toBeVisible()

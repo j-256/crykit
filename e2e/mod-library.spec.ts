@@ -821,7 +821,7 @@ test('browses one temporary catalog without saving it, then explicitly adds it t
   await expect(page.getByRole('heading', { name: 'Warrior', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/\/warrior\?/)
   await expect(page.getByText('Temporary mod catalog', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Back to results', exact: true }).click()
+  await page.getByRole('link', { name: 'Reference results', exact: true }).click()
   await page.getByRole('button', { name: 'Clear all filters', exact: true }).click()
   await expect(page).toHaveURL(/library-mod=/)
   await expect(page.locator('.facet-panel .panel__header')).toContainText(`${count} matches`)

@@ -140,7 +140,7 @@ test('starter picklists and universal search work without importing or inventing
   await page.keyboard.press('Enter')
   await expect(palette).not.toBeVisible()
   await expect(page.getByRole('heading', { name: 'Taunt', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Back to results', exact: true }).click()
+  await page.getByRole('link', { name: 'Reference results', exact: true }).click()
 
   const trigger = page.getByRole('button', { name: isMobile ? 'Search CryKit' : /^Search/ }).filter({ visible: true })
   await trigger.click()

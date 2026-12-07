@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentPropsWithRef, type PropsWithChildren, type ReactNode, type RefObject } from 'react'
+import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentPropsWithRef, type PropsWithChildren, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { Dropdown } from './Dropdown'
 import { Icon, type IconName } from './icons'
 import { createPortal } from 'react-dom'
@@ -18,7 +18,7 @@ export function Badge({ children, tone = 'neutral', icon }: PropsWithChildren<{ 
   return <span className={`badge badge--${tone}`}>{icon && <Icon name={icon} />}{children}</span>
 }
 
-export function ScreenHeader({ eyebrow, title, titleSources, description, actions, breadcrumb, context, unsavedObject = false, className }: { eyebrow?: string; title: string; titleSources?: ReactNode; description: string; actions?: ReactNode; breadcrumb?: ReactNode; context?: ReactNode; unsavedObject?: boolean; className?: string }) {
+export function ScreenHeader({ eyebrow, title, titleSources, description, actions, breadcrumb, context, unsavedObject = false, className }: { eyebrow?: string; title: string | ReactElement; titleSources?: ReactNode; description: string; actions?: ReactNode; breadcrumb?: ReactNode; context?: ReactNode; unsavedObject?: boolean; className?: string }) {
   const workspace = useWorkspaceHeader()
   const setUnsavedObject = workspace?.setUnsavedObject
   const active = workspace?.active
@@ -28,7 +28,7 @@ export function ScreenHeader({ eyebrow, title, titleSources, description, action
     return () => setUnsavedObject(false)
   }, [active, setUnsavedObject, unsavedObject])
   const header = <header className={`screen-header${workspace ? ' workspace-header' : ''}${className ? ` ${className}` : ''}`} hidden={workspace ? !workspace.active : undefined}>
-    <div className="workspace-header__identity"><p className="eyebrow">{eyebrow}</p><div className="workspace-header__title">{breadcrumb}<div className="workspace-header__heading" ref={workspace?.setTitleTarget}><h1 title={title}>{title}</h1></div>{titleSources}</div>{context}<p className="screen-header__description">{description}</p></div>
+    <div className="workspace-header__identity"><p className="eyebrow">{eyebrow}</p><div className="workspace-header__title">{breadcrumb}<div className="workspace-header__heading" ref={workspace?.setTitleTarget}><h1 title={typeof title === 'string' ? title : undefined}>{title}</h1></div>{titleSources}</div>{context}<p className="screen-header__description">{description}</p></div>
     {(workspace || actions) && <div className="screen-header__actions">{workspace && <span className="workspace-header__primary" ref={workspace.setPrimaryTarget}/>} {actions}</div>}
   </header>
   return workspace ? workspace.target ? createPortal(header, workspace.target) : null : header
