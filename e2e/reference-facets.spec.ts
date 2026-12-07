@@ -15,6 +15,7 @@ test('equipment categories combine base and mod records using stable keys', { ta
   await page.goto('/#/reference?v=1&kind=item')
   await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeVisible()
   await showFilters(page, isMobile)
+  await page.getByRole('button', { name: 'Category', exact: true }).click()
   const categories = page.getByRole('group', { name: 'Reference category filters', exact: true })
   const search = page.getByRole('searchbox', { name: 'Search reference categories', exact: true })
   await search.fill('Staff')
@@ -60,6 +61,7 @@ test('reference facets retain filtering, direct routes and offline navigation', 
     await expect(types.getByRole('heading', { name: 'Classes & skills', exact: true })).toBeVisible()
     await types.getByRole('button', { name: /^Items \d+$/ }).click()
 
+    await page.getByRole('button', { name: 'Category', exact: true }).click()
     const categories = page.getByRole('group', { name: 'Reference category filters', exact: true })
     const weapons = categories.getByRole('button', { name: /^Weapons / })
     await weapons.focus()

@@ -2,7 +2,7 @@ import { readSelectionPreference, writeSelectionPreference } from '../workspace/
 import { normalizeWeaponType, type WeaponType } from '../domain/skill-weapons'
 import type { CatalogEntityKind, CatalogRef } from '../domain/types'
 import { decodeReferenceEntityKey, encodeReferenceEntityKey } from './search'
-import { OPTIONAL_REFERENCE_AUDIENCES, REFERENCE_FACETS, type OptionalReferenceAudience, type ReferenceFacetFilters } from './reference-facets'
+import { referenceElementLabel, OPTIONAL_REFERENCE_AUDIENCES, REFERENCE_FACETS, type OptionalReferenceAudience, type ReferenceFacetFilters } from './reference-facets'
 import { formatAppRoute, parseAppRoute, writeNavigationRoute, type AppRoute, type RouteQuery } from './navigation'
 
 export const REFERENCE_ROUTE_STORAGE_KEY = 'crykit:reference-route:v1'
@@ -109,7 +109,7 @@ export function normalizeReferenceRouteState(value: unknown): ReferenceRouteStat
     audiences: audienceValues(record.audiences),
     ...Object.fromEntries(REFERENCE_FACETS.flatMap(facet => {
       const values = facetValues(record[facet.key])
-      return values.length ? [[facet.key, values]] : []
+      return values.length ? [[facet.key, facet.key === 'elements' ? [...new Set(values.map(referenceElementLabel))] : values]] : []
     })),
     ...(normalizeWeaponType(record.weapon) && record.includeUncertainSkills === true ? { includeUncertainSkills: true } : {}),
     ...(normalizeWeaponType(record.weapon) ? { weapon: normalizeWeaponType(record.weapon) } : {}),

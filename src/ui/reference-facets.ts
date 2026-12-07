@@ -1,3 +1,4 @@
+import { NATIVE_GAME_DATA } from '../catalog/native-game'
 import { CURRENT_CATALOG } from '../catalog/bundled'
 import type { CatalogClaim, CatalogEntity, CatalogEntityKind, JsonValue, Knowledge, QueryValue } from '../domain/types'
 import { normalizeImportedFieldName } from '../interchange/field-names'
@@ -40,14 +41,21 @@ export function facetStringValues(value: Knowledge<JsonValue>): readonly string[
   return values.filter((entry): entry is string => typeof entry === 'string' && Boolean(entry.trim())).map(entry => entry.trim())
 }
 
-export function combineFacetKnowledge(values: readonly Knowledge<JsonValue>[]): QueryValue {
+// Older reference links use the exact native display value. Unknown source labels stay distinct
+const ELEMENT_LABELS = new Map(Object.entries(NATIVE_GAME_DATA.enums.ElementType ?? {}).map(([code, label]) => [`${label} (code ${code})`, label]))
+export function referenceElementLabel(value: string): string {
+  return ELEMENT_LABELS.get(value) ?? value
+}
+
+export function combineFacetKnowledge(values: readonly Knowledge<JsonValue>[], normalize?: (value: string) => string): QueryValue {
+  const labels = (value: Knowledge<JsonValue>) => normalize ? facetStringValues(value).map(normalize) : facetStringValues(value)
   if (values.some(value => value.state === 'conflicting')) return {
     state: 'conflicting',
     claims: values.flatMap(value => value.state === 'conflicting'
-      ? value.claims.map(claim => ({ ...claim, value: facetStringValues({ state: 'known', value: claim.value }) }))
-      : value.state === 'known' ? [{ value: facetStringValues(value), sources: value.sources ?? [] }] : []),
+      ? value.claims.map(claim => ({ ...claim, value: labels({ state: 'known', value: claim.value }) }))
+      : value.state === 'known' ? [{ value: labels(value), sources: value.sources ?? [] }] : []),
   }
-  const known = values.flatMap(facetStringValues)
+  const known = values.flatMap(labels)
   if (known.length) return { state: 'known', value: [...new Set(known)] }
   if (values.length && values.every(value => value.state === 'notApplicable')) return { state: 'notApplicable' }
   return { state: 'unknown', reason: 'The source does not establish this facet' }
@@ -76,7 +84,7 @@ export function referenceFieldFacets(entity: FacetRecord, claims: readonly Catal
     if (facet.key === 'mods' && requiredMod) values.push({ state: 'known', value: requiredMod })
     else if (facet.key === 'mods' && !values.length && nativeIdentity(entity)) values.push({ state: 'known', value: 'Base game' })
     const applicable = !facet.kinds.length || (facet.kinds as readonly CatalogEntityKind[]).includes(entity.kind)
-    return [facet.key, values.length || applicable ? combineFacetKnowledge(values) : { state: 'notApplicable' }]
+    return [facet.key, values.length || applicable ? combineFacetKnowledge(values, facet.key === 'elements' ? referenceElementLabel : undefined) : { state: 'notApplicable' }]
   })) as Record<ReferenceFacetKey, QueryValue>
 }
 

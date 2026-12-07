@@ -94,6 +94,7 @@ describe('reference route state', () => {
     expect(parsed.ppMin).toBeUndefined()
     expect(parsed.selectedKey).toBeUndefined()
     expect(parseReferenceRoute(`#/reference?library-mod=${'x'.repeat(1_025)}`).libraryMod).toBeUndefined()
+    expect(parseReferenceRoute('#/reference?element=Fire+%28code+0%29&element=Fire&element=Custom')).toMatchObject({ elements: ['Fire', 'Custom'] })
     expect(parseReferenceRoute('#/reference?class=&class=Scribe&class=Scribe&slot=offHand&element=Wind&mod=Pack')).toMatchObject({ classes: ['Scribe'], slots: ['offHand'], elements: ['Wind'], mods: ['Pack'] })
   })
 
