@@ -52,6 +52,8 @@ test('previewCannotUseProductionBindings', async () => {
   const identities = environment => [environment.name, environment.vars.SERVICE_ORIGIN, environment.d1_databases[0].database_id, ...environment.r2_buckets.map(bucket => bucket.bucket_name), environment.vars.EMAIL_FROM]
   assert.ok(identities(preview).every(identity => !identities(production).includes(identity)))
   assert.equal(preview.vars.STORAGE_CAP_BYTES, '68719476736')
+  assert.equal(production.vars.STORAGE_CAP_BYTES, '34359738368')
+  assert.equal(local.vars.STORAGE_CAP_BYTES, '2147483648')
   assert.ok(config.secrets.required.includes('OPAQUE_SERVER_SETUP'))
   assert.ok(config.secrets.required.includes('SERVICE_BACKUP_KEY'))
   const deployed = JSON.parse(await readFile('wrangler.jsonc', 'utf8'))

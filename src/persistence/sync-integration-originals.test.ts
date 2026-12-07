@@ -382,7 +382,7 @@ it('publishes the first pending copy once and preserves every original on a fres
 })
 
 it.runIf(process.env.CRYKIT_STORAGE_MEASUREMENTS === '1')('measures starter storage after importing a large private mod', async () => {
-  service = await createServiceFixture()
+  service = await createServiceFixture({ storageCapBytes: 32 * 1024 ** 3 })
   const fixture = service
   const session = await customer(fixture)
   const token = installProfile(session.accountId, crypto.getRandomValues(new Uint8Array(32)), session)
@@ -426,7 +426,7 @@ it.runIf(process.env.CRYKIT_STORAGE_MEASUREMENTS === '1')('measures starter stor
     const after = await usage()
     const account = await fixture.db.prepare('SELECT storage_tier,capacity_bytes FROM accounts WHERE id=?')
       .bind(session.accountId).first<{ storage_tier: string; capacity_bytes: number }>()
-    expect(account?.storage_tier).toBe('starter')
+    expect(account).toEqual({ storage_tier: 'starter', capacity_bytes: 128 * 1024 ** 2 })
     expect(after).toBeGreaterThanOrEqual(source.byteLength)
     expect(after).toBeLessThanOrEqual(account!.capacity_bytes)
     expect(await db.outbox.count()).toBe(0)

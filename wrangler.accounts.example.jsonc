@@ -124,7 +124,7 @@
         "EMAIL_SENDING_ACTIVE": "false",
         "EMAIL_HEADROOM": "unknown",
         "SERVICE_ORIGIN": "https://crykit.lasers.app",
-        "STORAGE_CAP_BYTES": "2147483648",
+        "STORAGE_CAP_BYTES": "34359738368",
         "EMAIL_FROM": "production-sender@example.org",
         "ADMIN_ACCESS_CONFIG": "{\"version\":1,\"issuer\":\"https://replace-crykit-production.cloudflareaccess.com\",\"jwksUrl\":\"https://replace-crykit-production.cloudflareaccess.com/cdn-cgi/access/certs\",\"adminAudience\":\"replace-crykit-production-admin-audience\",\"confirmationAudience\":\"replace-crykit-production-confirmation-audience\",\"confirmationEnabled\":false}"
       },
