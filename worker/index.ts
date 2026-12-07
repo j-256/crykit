@@ -1,3 +1,4 @@
+import { readCapacitySample } from './capacity/measurement'
 import { storageRoute } from './sync/cleanup'
 export { previewAdminCommand, executeAdminCommand } from './admin/commands'
 import { adminRoute } from './admin/session'
@@ -11,7 +12,7 @@ import { syncRoute } from './sync/routes'
 import { sharesRoute } from './shares/routes'
 import { authRoute } from './auth/routes'
 export { requireCustomer, requireRecent, assertCustomerWrite } from './auth/session'
-import { createServiceContext, requireServiceBindings, type ServiceEnv, type ServiceRuntime } from './context'
+import { createServiceContext, requireServiceBindings, type ServiceContext, type ServiceEnv, type ServiceRuntime } from './context'
 import { ApiFailure, errorResponse, jsonResponse } from './http'
 import { dispatchEmailJobs, maxEmailDispatchJobs } from './email/jobs'
 import { serviceEmailAvailable } from './email/native'
@@ -68,6 +69,31 @@ export async function runScheduled(env: ServiceEnv, runtime?: ServiceRuntime): P
   if (env.ACCOUNTS_ACTIVE !== 'true') return
   requireServiceBindings(env)
   const context = createServiceContext(new Request('https://service.invalid'), env, runtime)
+  // The independent owner warning must survive exhausted customer budgets, and a mail failure must not strand cleanup
+  const outcomes = await Promise.allSettled([runMaintenance(context), observeCapacity(context)])
+  for (const outcome of outcomes) if (outcome.status === 'rejected') throw outcome.reason
+}
+
+async function observeCapacity(context: ServiceContext): Promise<void> {
+  const alerts = context.env.CAPACITY_ALERTS
+  if (!alerts) return
+  const startedAt = performance.now()
+  let stage = 'measure'
+  try {
+    const sample = await readCapacitySample(context)
+    if (!sample) return
+    stage = 'notify'
+    const receipt = await alerts.observe(sample)
+    if (receipt?.status === 'accepted' || receipt?.status === 'grouped' || receipt?.status === 'disabled') return
+    throw new ApiFailure('SERVICE_UNAVAILABLE')
+  } catch {
+    // Contributor identities and arbitrary transport errors stay out of producer and Tail diagnostics
+    context.emit({ operation: 'capacity', stage, code: 'SERVICE_UNAVAILABLE', durationMs: Math.round(performance.now() - startedAt) })
+    throw new ApiFailure('SERVICE_UNAVAILABLE')
+  }
+}
+
+async function runMaintenance(context: ServiceContext): Promise<void> {
   try { await admitCloudRequest(context) } catch (error) {
     if (!(error instanceof AdmissionDenied)) throw error
     // Pause before leasing a queued job, so the same email or cleanup can resume later

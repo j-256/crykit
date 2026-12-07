@@ -44,6 +44,11 @@ test('previewCannotUseProductionBindings', async () => {
     assert.equal(access.confirmationEnabled, false)
     assert.notEqual(access.adminAudience, access.confirmationAudience)
   }
+  const previewConfig = JSON.parse(await readFile('wrangler.preview.jsonc', 'utf8'))
+  const capacityBinding = service => [{ binding: 'CAPACITY_ALERTS', service, entrypoint: 'CapacityAlerts' }]
+  assert.deepEqual(production.services, capacityBinding('crykit-alerts'))
+  assert.deepEqual(preview.services, capacityBinding('crykit-preview-alerts'))
+  assert.deepEqual(previewConfig.services, preview.services)
   const identities = environment => [environment.name, environment.vars.SERVICE_ORIGIN, environment.d1_databases[0].database_id, ...environment.r2_buckets.map(bucket => bucket.bucket_name), environment.vars.EMAIL_FROM]
   assert.ok(identities(preview).every(identity => !identities(production).includes(identity)))
   assert.equal(preview.vars.STORAGE_CAP_BYTES, '68719476736')

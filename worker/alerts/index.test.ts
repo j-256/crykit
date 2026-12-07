@@ -3,11 +3,17 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Miniflare, convertV4MiniflareOptions, Response as LocalResponse, type V4ModuleDefinition } from 'miniflare'
-import alertWorker, { alertObservations } from './index'
+import alertWorker, { alertObservations } from './tail'
 import { nativeFixtureHost } from '../testing/native-loopback'
 
 const startedAt = Date.UTC(2026, 9, 20)
 const requestId = 'd679dff4-91ad-4e87-951a-d5198a772870'
+const accountId = 'AQEBAQEBAQEBAQEBAQEBAQ'
+const capacitySample = {
+  sampledAt: startedAt, capacityBytes: 1000, usedBytes: 800, reservedBytes: 150,
+  windowStart: startedAt - 3_600_000, growthBytes: 5,
+  contributors: [{ accountId, growthBytes: 12 }], contributorsComplete: false, comparedAccounts: 7,
+}
 function trace(extra: Partial<TraceItem> = {}): TraceItem {
   return { event: null, eventTimestamp: startedAt, logs: [], exceptions: [], diagnosticsChannelEvents: [], scriptName: 'producer', outcome: 'ok', executionModel: 'stateless', truncated: false, cpuTime: 1, wallTime: 1, ...extra }
 }
@@ -36,7 +42,7 @@ it('keepsBlockingPolicyDetailsWhenTheRouteAlsoReportsTheSameFailure', () => {
 const runtimes: Miniflare[] = []
 const directories: string[] = []
 afterEach(async () => { await Promise.all(runtimes.splice(0).map(runtime => runtime.dispose())); await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))) })
-async function fixture(persistence?: string, uncertain = false) {
+async function fixture(persistence?: string, uncertain = false, settings: Record<string, string> = {}) {
   const manifest = JSON.parse(await readFile(resolve('.account-tests/alerts/manifest.json'), 'utf8')) as { modules: V4ModuleDefinition[] }
   const emails: { from: string; to: string; subject: string; text: string }[] = []
   const diagnostics: Record<string, unknown>[] = []
@@ -44,8 +50,10 @@ async function fixture(persistence?: string, uncertain = false) {
   let accepted!: () => void
   const receipt = new Promise<void>(resolve => { accepted = resolve })
   const options = convertV4MiniflareOptions({ resourcePersistencePath: persistence, host: nativeFixtureHost(), port: 0, workers: [
-    { name: 'producer', compatibilityDate: '2026-09-28', modules: true, script: `export default { fetch(request) { const code = new URL(request.url).searchParams.get('pause') ? 'SERVICE_PAUSED' : 'RATE_LIMITED'; console.log(JSON.stringify({operation:'admission',stage:code === 'RATE_LIMITED' ? 'account' : 'cloud-budget',code,requestId:'${requestId}',route:'/api/public/v1/shares/:shareId',method:'GET',limiter:'public-share-network',scope:'network',limit:60,windowMs:60000,observedCount:60,counter:'admitted',retryAfterSeconds:42,url:request.url,password:'synthetic-private'})); return new Response(null,{status:code === 'RATE_LIMITED' ? 429 : 503}) } }` },
-    { name: 'alerts', compatibilityDate: '2026-09-28', modules: manifest.modules, modulesRoot: resolve('.account-tests/alerts'), bindings: { ALERTS_ENABLED: 'true', DIAGNOSTICS_ENABLED: 'true', ALERT_EMAIL_TO: 'owner@example.org', EMAIL_FROM: 'noreply@example.org', SERVICE_ORIGIN: 'https://example.test', ALERT_SOURCE_WORKER: 'producer' }, durableObjects: { ALERTS: { className: 'OwnerAlertState', useSQLite: true } }, ratelimits: { ALERT_PROCESSING_LIMITER: { namespace_id: '1', simple: { limit: 1, period: 60 } } }, serviceBindings: { NATIVE_EMAIL: 'email' } },
+    { name: 'producer', compatibilityDate: '2026-09-28', modules: true, serviceBindings: { CAPACITY_ALERTS: { name: 'alerts', entrypoint: 'CapacityAlerts' } }, script: `export default { async fetch(request, env) {
+      if (new URL(request.url).pathname === '/__capacity-probe') return Response.json(await env.CAPACITY_ALERTS.observe(await request.json()))
+      const code = new URL(request.url).searchParams.get('pause') ? 'SERVICE_PAUSED' : 'RATE_LIMITED'; console.log(JSON.stringify({operation:'admission',stage:code === 'RATE_LIMITED' ? 'account' : 'cloud-budget',code,requestId:'${requestId}',route:'/api/public/v1/shares/:shareId',method:'GET',limiter:'public-share-network',scope:'network',limit:60,windowMs:60000,observedCount:60,counter:'admitted',retryAfterSeconds:42,url:request.url,password:'synthetic-private'})); return new Response(null,{status:code === 'RATE_LIMITED' ? 429 : 503}) } }` },
+    { name: 'alerts', compatibilityDate: '2026-09-28', modules: manifest.modules, modulesRoot: resolve('.account-tests/alerts'), bindings: { ALERTS_ENABLED: 'true', DIAGNOSTICS_ENABLED: 'true', ALERT_EMAIL_TO: 'owner@example.org', EMAIL_FROM: 'noreply@example.org', SERVICE_ORIGIN: 'https://example.test', ALERT_SOURCE_WORKER: 'producer', ...settings }, durableObjects: { ALERTS: { className: 'OwnerAlertState', useSQLite: true } }, ratelimits: { ALERT_PROCESSING_LIMITER: { namespace_id: '1', simple: { limit: 1, period: 60 } } }, serviceBindings: { NATIVE_EMAIL: 'email' } },
     { name: 'email', compatibilityDate: '2026-09-28', modules: true, script: `import {WorkerEntrypoint} from 'cloudflare:workers'; export default class extends WorkerEntrypoint { async send(message) { const response = await this.env.CAPTURE.fetch('https://capture.invalid',{method:'POST',body:JSON.stringify(message)}); if(!response.ok) throw new Error('Uncertain provider outcome'); return await response.json() } }`, serviceBindings: { CAPTURE: async request => { emails.push(await request.json() as typeof emails[number]); accepted(); return LocalResponse.json({ messageId: 'synthetic-accepted' }, { status: uncertain ? 503 : 200 }) } } },
   ] })
   options.handleStructuredLogs = log => {
@@ -61,8 +69,163 @@ async function fixture(persistence?: string, uncertain = false) {
   runtimes.push(runtime)
   const namespace = await runtime.getDurableObjectNamespace('ALERTS', 'alerts')
   const notify = (code = 'RATE_LIMITED') => namespace.getByName('owner').fetch('https://alerts.invalid/notice', { method: 'POST', body: JSON.stringify(observation(code)) })
-  return { runtime, emails, diagnostics, alertEvents, notify, receipt, async dispose() { runtimes.splice(runtimes.indexOf(runtime), 1); await runtime.dispose() } }
+  const observe = (sample: unknown) => namespace.getByName('owner').fetch('https://alerts.invalid/capacity', { method: 'POST', body: JSON.stringify(sample) })
+  // Drive service-to-service RPC inside workerd so the Node-side capture can service native email asynchronously
+  const observeRpc = async (sample: unknown) => {
+    const response = await runtime.dispatchFetch('https://example.test/__capacity-probe', { method: 'POST', body: JSON.stringify(sample) })
+    return response.json()
+  }
+  return { runtime, emails, diagnostics, alertEvents, notify, observe, observeRpc, receipt, async dispose() { runtimes.splice(runtimes.indexOf(runtime), 1); await runtime.dispose() } }
 }
+it('sends one capacity warning at 80 percent including reservations and allows immediate critical escalation', async () => {
+  const f = await fixture()
+  const below = await f.observe({ ...capacitySample, sampledAt: startedAt - 1, usedBytes: 799 })
+  expect(below.status).toBe(200)
+  expect(await below.json()).toEqual({ status: 'grouped' })
+  expect(await (await f.observe(capacitySample)).json()).toEqual({ status: 'accepted' })
+  expect(await (await f.observe({ ...capacitySample, sampledAt: startedAt + 1, windowStart: capacitySample.windowStart + 1, usedBytes: 950 })).json()).toEqual({ status: 'accepted' })
+  expect(f.emails).toHaveLength(2)
+  expect(f.emails[0]).toMatchObject({ to: 'owner@example.org', from: 'noreply@example.org', subject: expect.stringMatching(/warning.*producer/i) })
+  expect(f.emails[0].text).toContain('800 of 1000 bytes')
+  expect(f.emails[0].text).toContain('150 bytes of reserved metadata')
+  expect(f.emails[0].text).toContain('200 bytes remain')
+  expect(f.emails[0].text).toContain('https://example.test/admin')
+  expect(f.emails[0].text).toContain('Partial account coverage')
+  expect(f.emails[0].text).toContain('7 compared accounts')
+  expect(f.emails[0].text).toContain(accountId)
+  expect(f.emails[0].text).toContain('+12 bytes')
+  expect(f.emails[1].subject).toMatch(/critical.*producer/i)
+  expect(JSON.stringify([...f.alertEvents, ...f.diagnostics])).not.toContain(accountId)
+})
+it('projects exhaustion from the measured rate, including exactly 24 hours, and identifies complete contributor coverage', async () => {
+  const f = await fixture()
+  const high = 'AgICAgICAgICAgICAgICAg', low = 'AwMDAwMDAwMDAwMDAwMDAw'
+  const sample = { ...capacitySample, usedBytes: 400, contributorsComplete: true, contributors: [
+    { accountId: low, growthBytes: 1 }, { accountId, growthBytes: 12 }, { accountId: high, growthBytes: 27 },
+  ] }
+  for (const [index, growthBytes] of [0, -25, 24].entries()) {
+    expect(await (await f.observe({ ...sample, sampledAt: startedAt - 3 + index, growthBytes })).json()).toEqual({ status: 'grouped' })
+  }
+  expect(await (await f.observe({ ...sample, growthBytes: 25 })).json()).toEqual({ status: 'accepted' })
+  expect(f.emails[0].subject).toMatch(/projected exhaustion.*producer/i)
+  expect(f.emails[0].text).toContain('+25 bytes')
+  expect(f.emails[0].text).toContain('2026-10-19T23:00:00.000Z')
+  expect(f.emails[0].text).toContain('24 hours')
+  expect(f.emails[0].text).toContain('all 7 compared accounts')
+  expect(f.emails[0].text).toContain(`${high}  +27 bytes\n${accountId}  +12 bytes\n${low}  +1 bytes`)
+})
+it('warns about a full starter pool while the larger project has room and keeps the forecast scoped to the project', async () => {
+  const f = await fixture()
+  const sample = { ...capacitySample, usedBytes: 400, starterCapacityBytes: 250, starterUsedBytes: 199 }
+  expect(await f.observeRpc(sample)).toEqual({ status: 'grouped' })
+  expect(await f.observeRpc({ ...sample, sampledAt: startedAt + 1, windowStart: capacitySample.windowStart + 1, starterUsedBytes: 200 })).toEqual({ status: 'accepted' })
+  expect(f.emails).toHaveLength(1)
+  expect(f.emails[0].subject).toMatch(/starter pool warning.*producer/i)
+  expect(f.emails[0].text).toContain('200 of 250 bytes')
+  expect(f.emails[0].text).toContain('50 bytes are unused in the starter pool')
+  expect(f.emails[0].text).toContain('400 of 1000 bytes')
+  expect(f.emails[0].text).toContain('project exhaustion at this measured rate is 120 hours')
+  expect(f.emails[0].text).toContain('Project-wide account growth')
+  expect(f.emails[0].text).toContain('Starter pool growth and time to exhaustion are unknown')
+  expect(await f.observeRpc({ ...sample, sampledAt: startedAt + 2, windowStart: capacitySample.windowStart + 2, usedBytes: 950, starterUsedBytes: 238 })).toEqual({ status: 'accepted' })
+  expect(f.emails).toHaveLength(2)
+  expect(f.emails[1].subject).toMatch(/capacity critical on producer/i)
+  expect(f.emails[1].text).toContain('238 of 250 bytes')
+  expect(f.emails[1].text).toContain('12 bytes are unused in the starter pool')
+  expect(f.emails[1].text).toContain("preserve the project's free-space reserve")
+})
+it('sends an advance warning for standard and starter growth with actual reserve-limited headroom', async () => {
+  const f = await fixture()
+  const sample = { ...capacitySample, usedBytes: 713, publicWriteCapacityBytes: 750, starterUsedBytes: 60, starterCapacityBytes: 250 }
+  expect(await f.observeRpc(sample)).toEqual({ status: 'accepted' })
+  expect(await f.observeRpc(sample)).toEqual({ status: 'grouped' })
+  expect(f.emails).toHaveLength(1)
+  expect(f.emails[0].subject).toMatch(/shared write ceiling warning.*producer/i)
+  expect(f.emails[0].text).toContain('713 of 750 bytes')
+  expect(f.emails[0].text).toContain('37 bytes remain before the shared write ceiling')
+  expect(f.emails[0].text).toContain('starter and standard accounts')
+  expect(f.emails[0].text).toContain('713 of 1000 bytes')
+  expect(f.emails[0].text).toContain('190 bytes are unused in the starter pool')
+})
+it('delivers absolute usage from a reset baseline and groups a delayed sample with older contributors', async () => {
+  const f = await fixture()
+  const fresh = { ...capacitySample, sampledAt: startedAt + 300_000, usedBytes: 950, windowStart: null, growthBytes: null, contributors: [], comparedAccounts: 0, contributorsComplete: false }
+  expect(await f.observeRpc(fresh)).toEqual({ status: 'accepted' })
+  expect(await f.observeRpc(capacitySample)).toEqual({ status: 'grouped' })
+  expect(f.emails).toHaveLength(1)
+  expect(f.emails[0].text).toContain('950 of 1000 bytes')
+  expect(f.emails[0].text).toContain('No comparable project measurement')
+  expect(f.emails[0].text).not.toContain(accountId)
+  expect(f.emails[0].text).not.toContain('950 of 750 bytes')
+})
+it('rejects malformed storage samples before exposing account or message fields', async () => {
+  const f = await fixture()
+  const invalid = [
+    { to: 'synthetic-private@example.org' }, { capacityBytes: 0 }, { usedBytes: -1 }, { reservedBytes: 801 },
+    { growthBytes: null }, { windowStart: startedAt - 1 }, { comparedAccounts: 0 }, { starterUsedBytes: 20 }, { starterCapacityBytes: 20 },
+    { starterUsedBytes: -1, starterCapacityBytes: 20 }, { starterUsedBytes: 1, starterCapacityBytes: -1 },
+    { publicWriteCapacityBytes: -1 }, { publicWriteCapacityBytes: 1001 },
+    { windowStart: null, growthBytes: null }, { contributors: [{ accountId: 'synthetic-private@example.org', growthBytes: 1 }] },
+    { contributors: [{ accountId, growthBytes: 0 }] }, { contributors: [{ accountId, growthBytes: 1, email: 'synthetic-private@example.org' }] },
+    { contributors: [capacitySample.contributors[0], capacitySample.contributors[0]] },
+    { contributors: ['AAAAAAAAAAAAAAAAAAAAAA', accountId, 'AgICAgICAgICAgICAgICAg', 'AwMDAwMDAwMDAwMDAwMDAw'].map(accountId => ({ accountId, growthBytes: 1 })) },
+  ]
+  for (const change of invalid) expect((await f.observe({ ...capacitySample, ...change })).status).toBe(400)
+  expect(f.emails).toHaveLength(0)
+  expect(JSON.stringify([...f.alertEvents, ...f.diagnostics])).not.toContain('synthetic-private')
+})
+it('keeps uncertain concurrent capacity attempts charged across restarts without spending the traffic or pause allowance', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'crykit-capacity-alert-'))
+  directories.push(directory)
+  const first = await fixture(directory, true)
+  const responses = await Promise.all(Array.from({ length: 4 }, () => first.observe(capacitySample)))
+  expect(responses.map(response => response.status).sort()).toEqual([200, 200, 200, 503])
+  expect(first.emails).toHaveLength(1)
+  await first.dispose()
+  const reopened = await fixture(directory)
+  expect(await (await reopened.observe({ ...capacitySample, sampledAt: startedAt - 1, usedBytes: 100, reservedBytes: 0 })).json()).toEqual({ status: 'grouped' })
+  expect(await (await reopened.observe({ ...capacitySample, sampledAt: startedAt + 1, windowStart: capacitySample.windowStart + 1 })).json()).toEqual({ status: 'grouped' })
+  expect(reopened.emails).toHaveLength(0)
+  expect(await (await reopened.notify()).json()).toEqual({ status: 'accepted' })
+  expect(await (await reopened.notify('SERVICE_PAUSED')).json()).toEqual({ status: 'accepted' })
+})
+
+it('accepts only named private RPC measurements and keeps contributor identity out of receipts and logs', async () => {
+  const f = await fixture()
+  const helper = await f.runtime.getWorker('alerts')
+  for (const path of ['/', '/capacity', '/observe']) {
+    const response = await helper.fetch(`https://alerts.invalid${path}`, { method: 'POST', body: JSON.stringify(capacitySample) })
+    expect(response.status).toBe(404)
+  }
+  expect(await f.observeRpc({ ...capacitySample, recipient: 'synthetic-private@example.org' })).toEqual({ status: 'invalid' })
+  expect(await f.observeRpc(capacitySample)).toEqual({ status: 'accepted' })
+  expect(await f.observeRpc(capacitySample)).toEqual({ status: 'grouped' })
+  expect(f.emails).toHaveLength(1)
+  expect(f.emails[0].text).toContain(accountId)
+  await expect.poll(() => f.alertEvents.filter(event => event.code === 'ACCEPTED')).toEqual([
+    { operation: 'operator-alert', stage: 'capacity-delivery', code: 'ACCEPTED', requestId: `capacity-${startedAt}` },
+    { operation: 'operator-alert', stage: 'capacity-acknowledgment', code: 'ACCEPTED', requestId: `capacity-${startedAt}` },
+  ])
+  const logs = JSON.stringify([...f.alertEvents, ...f.diagnostics])
+  expect(logs).not.toContain(accountId)
+  expect(logs).not.toContain('synthetic-private')
+})
+it.each([
+  ['ALERTS_ENABLED', 'false', 'disabled'],
+  ['ALERT_EMAIL_TO', '', 'unavailable'],
+  ['ALERT_SOURCE_WORKER', '', 'unavailable'],
+  ['SERVICE_ORIGIN', 'https://example.test/other', 'unavailable'],
+])('honors private helper configuration for %s', async (key, value, status) => {
+  const f = await fixture(undefined, false, { [key]: value })
+  expect(await f.observeRpc(capacitySample)).toEqual({ status })
+  expect(f.emails).toHaveLength(0)
+})
+it('reports an uncertain capacity send through RPC and groups its replay', async () => {
+  const f = await fixture(undefined, true)
+  expect(await f.observeRpc(capacitySample)).toEqual({ status: 'unavailable' })
+  expect(await f.observeRpc(capacitySample)).toEqual({ status: 'grouped' })
+  expect(f.emails).toHaveLength(1)
+})
 it.each(['RATE_LIMITED', 'SERVICE_PAUSED'])('deliversReal%sTailEventsWithoutDependingOnTheCustomerDatabaseOrQueue', async code => {
   const f = await fixture()
   const response = await f.runtime.dispatchFetch(`https://example.test/?capability=synthetic-private${code === 'SERVICE_PAUSED' ? '&pause=1' : ''}`, { headers: { authorization: 'synthetic-private' } })

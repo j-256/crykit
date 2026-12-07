@@ -15,9 +15,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SECRET_NAMES = Object.freeze(['OPAQUE_SERVER_SETUP', 'SESSION_SECRET', 'CURSOR_SECRET', 'CAPABILITY_SECRET', 'DUMMY_IDENTITY_SECRET', 'EMAIL_STATE_SECRET', 'SERVICE_BACKUP_KEY'])
 const WORKER_ROUTES = Object.freeze(['/api/*', '/admin', '/admin/*'])
 const BUCKET_BINDINGS = Object.freeze(['OBJECTS', 'LEDGER_BACKUPS', 'REVOCATION_LEDGER'])
+const CAPACITY_SERVICE = Object.freeze({ binding: 'CAPACITY_ALERTS', service: 'crykit-alerts', entrypoint: 'CapacityAlerts' })
+const MAINTENANCE_CRON = '*/5 * * * *'
 const LIMITER_BINDINGS = Object.freeze(['CLOUD_NETWORK_LIMITER', 'CLOUD_ACCOUNT_LIMITER', 'CLOUD_AUTH_LIMITER', 'CLOUD_LOCATION_LIMITER'])
 const VAR_NAMES = Object.freeze(['ACCOUNTS_ACTIVE', 'SIGNUP_ACTIVE', 'EMAIL_SENDING_ACTIVE', 'EMAIL_HEADROOM', 'SERVICE_ORIGIN', 'STORAGE_CAP_BYTES', 'EMAIL_FROM', 'ADMIN_ACCESS_CONFIG', 'SERVICE_BACKUP_POLICY'])
-const CONFIG_KEYS = new Set(['$schema', 'name', 'main', 'compatibility_date', 'workers_dev', 'preview_urls', 'observability', 'alias', 'build', 'assets', 'secrets', 'vars', 'limits', 'ratelimits', 'd1_databases', 'r2_buckets', 'send_email', 'triggers', 'routes', 'tail_consumers'])
+const CONFIG_KEYS = new Set(['$schema', 'name', 'main', 'compatibility_date', 'workers_dev', 'preview_urls', 'observability', 'alias', 'build', 'assets', 'secrets', 'vars', 'limits', 'ratelimits', 'd1_databases', 'r2_buckets', 'send_email', 'triggers', 'routes', 'tail_consumers', 'services'])
 const MAX_CONFIG_BYTES = 64 * 1024
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 const MAX_DIAGNOSTIC_BYTES = 512 * 1024
@@ -96,7 +98,10 @@ export function normalizeProductionConfig(input, root) {
   requireCondition(Number.isSafeInteger(input.limits?.cpu_ms) && input.limits.cpu_ms > 0, 'An explicit Worker CPU ceiling is required')
   requireCondition(input.send_email?.length === 1 && input.send_email[0].name === 'NATIVE_EMAIL' && same(input.send_email[0].allowed_sender_addresses, [vars.EMAIL_FROM]) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vars.EMAIL_FROM ?? ''), 'The native email binding must restrict the configured sender')
   requireCondition(same(input.tail_consumers, [{ service: 'crykit-alerts' }]), 'The independent production alert consumer is required')
-  requireCondition(Array.isArray(input.triggers?.crons) && (input.triggers.crons.length === 0 || same(input.triggers.crons, ['*/5 * * * *'])), 'Maintenance must use the reviewed schedule or remain disabled')
+  // This private binding can deliver internal account references to the owner of the selected environment
+  requireCondition((input.services === undefined && vars.ACCOUNTS_ACTIVE === 'false') || same(input.services, [CAPACITY_SERVICE]), 'An active production service requires its private capacity alert entrypoint')
+  const crons = input.triggers?.crons
+  requireCondition(same(crons, [MAINTENANCE_CRON]) || (vars.ACCOUNTS_ACTIVE === 'false' && same(crons, [])), 'Active accounts require the reviewed five-minute maintenance schedule')
   // Private configuration owns resource identity, never executable build paths
   // Normalizing these fields prevents a restored operator path from selecting stale or fixture code
   const config = structuredClone(input)
@@ -141,6 +146,7 @@ export function verifyVersion(version, config, versionId) {
     ...config.d1_databases.map(({ binding: name, database_id: id }) => ({ name, type: 'd1', id })),
     ...config.r2_buckets.map(({ binding: name, bucket_name }) => ({ name, type: 'r2_bucket', bucket_name })),
     ...config.ratelimits.map(({ name, namespace_id, simple }) => ({ name, type: 'ratelimit', namespace_id, simple })),
+    ...(config.services ?? []).map(({ binding: name, service, entrypoint }) => ({ name, type: 'service', service, entrypoint })),
     ...config.send_email.map(binding => ({ ...binding, type: 'send_email' })),
   ]
   const bindings = version.resources.bindings
@@ -150,6 +156,7 @@ export function verifyVersion(version, config, versionId) {
     if (!Object.entries(wanted).every(([key, value]) => same(actual[key], value))) throw fail('Uploaded version binding identity, value or policy differs')
     if (wanted.type === 'd1' && actual.database_id !== undefined && actual.database_id !== wanted.id) throw fail('Uploaded database identity is ambiguous')
     if (wanted.type === 'r2_bucket' && actual.jurisdiction !== undefined && actual.jurisdiction !== '') throw fail('Uploaded object jurisdiction differs')
+    if (wanted.type === 'service' && actual.environment !== undefined && actual.environment !== 'production') throw fail('Uploaded capacity service environment differs')
     if (wanted.type === 'send_email' && ['destination_address', 'allowed_destination_addresses', 'allowed_sender_addresses'].some(key => !same(actual[key], wanted[key]))) throw fail('Uploaded email restrictions differ')
   }
 }
@@ -183,6 +190,9 @@ export function verifyWorkerState(worker, config) {
   requireCondition(observability?.enabled === false && observability.logs?.enabled === false && observability.traces?.enabled === false && worker.logpush === false, 'Production producer logging policy is unsafe or unestablished', 1)
   const consumers = worker.tail_consumers
   requireCondition(Array.isArray(consumers) && consumers.every(consumer => consumer.name === undefined || consumer.name === consumer.service) && same(consumers.map(({ service, environment }) => environment === undefined ? { service } : { service, environment }), config.tail_consumers), 'Production alert attachment differs', 1)
+  // Assigning a version cannot install a trigger, so an active service needs independent schedule readback
+  if (config.vars.ACCOUNTS_ACTIVE === 'true')
+    requireCondition(Array.isArray(worker.schedules) && same(worker.schedules.map(item => item?.cron), [MAINTENANCE_CRON]), 'Production capacity monitoring schedule differs', 1)
 }
 
 async function exampleConfig() {
@@ -286,7 +296,12 @@ async function cli(args) {
     deploy: id => run('deploy-version', [wrangler, 'versions', 'deploy', `${id}@100%`, '--yes', '--config', configPath]),
     serving: () => phase('read-serving-version', async () => (await api(`${workerPath}/deployments`)).deployments),
     // The legacy script settings response omits observability even when the Worker details expose it
-    worker: () => phase('read-worker-policy', () => api(`/workers/workers/${WORKER}`)),
+    worker: () => phase('read-worker-policy', async () => {
+      const worker = await api(`/workers/workers/${WORKER}`)
+      if (config.vars.ACCOUNTS_ACTIVE !== 'true') return worker
+      const triggers = await api(`${workerPath}/schedules`)
+      return { ...worker, schedules: triggers?.schedules }
+    }),
   })
   console.log(JSON.stringify(result))
 }

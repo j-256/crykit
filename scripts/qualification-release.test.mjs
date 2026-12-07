@@ -17,6 +17,8 @@ const workerState = () => ({ subdomain: { enabled: false, previews_enabled: fals
 async function fixture() {
   const { env, ...base } = JSON.parse(await readFile(join(ROOT, 'wrangler.accounts.example.jsonc'), 'utf8'))
   const c = { ...base, ...env.production, name: 'crykit-qualification', routes: [{ pattern: 'qualify.crykit.lasers.app', custom_domain: true }], tail_consumers: [{ service: 'crykit-qualification-alerts' }] }
+  // The isolated closed qualification has no private capacity alert receiver
+  delete c.services
   c.vars.SERVICE_ORIGIN = 'https://qualify.crykit.lasers.app'
   c.vars.STORAGE_CAP_BYTES = '134217728'
   c.vars.ADMIN_ACCESS_CONFIG = JSON.stringify({ version: 1, issuer: 'https://synthetic.cloudflareaccess.com', jwksUrl: 'https://synthetic.cloudflareaccess.com/cdn-cgi/access/certs', adminAudience: 'a'.repeat(64), confirmationAudience: 'b'.repeat(64), confirmationEnabled: false })
