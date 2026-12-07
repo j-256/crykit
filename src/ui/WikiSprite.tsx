@@ -38,6 +38,7 @@ const PLACEHOLDER_ICONS: Readonly<Record<CatalogEntity['kind'], IconName>> = Obj
 })
 
 export function ArtworkPlaceholder({ entity, detailed = false, compact = false }: { readonly entity: Pick<CatalogEntity, 'kind' | 'name'>; readonly detailed?: boolean; readonly compact?: boolean }) {
+  if (entity.kind === 'ability' && detailed) return <span aria-hidden="true" className="ability-kind-glyph"><Icon name="spark"/></span>
   return <span aria-hidden={!detailed || undefined} aria-label={detailed ? `${entity.name} artwork placeholder` : undefined} className={`wiki-sprite wiki-sprite--placeholder${detailed ? ' wiki-sprite--detail' : ''}${compact ? ' wiki-sprite--compact' : ''}`} data-artwork-placeholder={entity.kind} role={detailed ? 'img' : undefined}><Icon name={PLACEHOLDER_ICONS[entity.kind]}/></span>
 }
 

@@ -27,7 +27,7 @@ export interface NavigationController {
   readonly registerMainScroller: (element: HTMLElement) => () => void
 }
 
-export function useNavigationController(options: { readonly resolveEntityName?: EntityRouteNameResolver; readonly shouldBlock?: (from: AppRoute, to: AppRoute) => boolean; readonly onBlocked?: (to: AppRoute) => void } = {}): NavigationController {
+export function useNavigationController(options: { readonly resolvePersonalName?: (id: string) => string | undefined; readonly resolveEntityName?: EntityRouteNameResolver; readonly shouldBlock?: (from: AppRoute, to: AppRoute) => boolean; readonly onBlocked?: (to: AppRoute) => void } = {}): NavigationController {
   const [route, setRoute] = useState(() => typeof window === 'undefined' ? BUILDS_ROUTE : readBrowserRoute())
   const { registerMainScroller, trackDestinationScroll } = useDestinationScroll(route)
   const acceptedRef = useRef(route)
@@ -37,9 +37,11 @@ export function useNavigationController(options: { readonly resolveEntityName?: 
   const optionsRef = useRef(options)
   optionsRef.current = options
 
+  const detailRef = route.page.page === 'reference' && route.page.view === 'detail' ? route.page.ref : undefined
+  const detailName = detailRef?.kind === 'catalog' ? (options.resolveEntityName ?? bundledEntityRouteName)(detailRef) : detailRef && options.resolvePersonalName?.(detailRef.definitionId)
   useEffect(() => {
-    document.title = routeTitle(route)
-  }, [route])
+    document.title = routeTitle(route, detailName)
+  }, [route, detailName])
 
   const blocked = useCallback((from: AppRoute, to: AppRoute) => {
     if (optionsRef.current.shouldBlock?.(from, to)) { optionsRef.current.onBlocked?.(to); return true }

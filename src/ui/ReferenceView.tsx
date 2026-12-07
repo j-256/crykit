@@ -45,7 +45,8 @@ import { BundledModSourceDetails } from './BundledModSourceDetails'
 import { ENEMY_MODE_QUERY, isNativeEnemy, NativeEnemyHero, NativeEnemyStats, useEnemySettings } from './NativeEnemyDetails'
 import { resolveReferenceEnemyMode } from '../domain/enemy-difficulty'
 import { Dropdown } from './Dropdown'
-import { NavigationLink } from './NavigationLink'
+import { FieldHelp } from './FieldHelp'
+import { DefinitionLink, NavigationLink } from './NavigationLink'
 import { routeForSearchTarget } from './search-navigation'
 import { ReferenceCategoryFilters, ReferenceFacetSection } from './ReferenceFacets'
 import { referenceCategoryLabel } from './reference-categories'
@@ -71,6 +72,8 @@ import {
   ROUTE_MAX_RESULT_LIMIT,
   type ReferenceRouteState,
 } from './route-state'
+
+const INLINE_MONSTER_LIMIT = 8
 
 function referenceDefinitionKey(item: ReferenceSearchItem): string {
   return entityDefinitionKey({ kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id })
@@ -121,7 +124,7 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
   const generatedDescription = description !== undefined && (typeof record?.Description !== 'string' || !record.Description.trim())
   const nativeFacts = nativeFieldFacts(item.catalog, item.entity)
   const equipment = nativeEquipmentFacts(item.catalog, item.entity)
-  const ability = nativeAbilitySummary(item.catalog, item.entity)
+  const ability = useMemo(() => nativeAbilitySummary(item.catalog, item.entity), [item.catalog, item.entity])
   const summary = nativeEquipmentSummary(item.entity, equipment, nativeFacts)
   const visibleFacts = [...new Map([...visibleDefinitionFacts(item.entity).map(([field, value]) => [field, nativeFacts.find(fact => fact.field === field)?.value ?? value] as const), ...equipment?.facts.map(fact => [fact.field, fact.value] as const) ?? []])]
   const archivedFacts = visibleFacts.filter(([field, value]) => field === 'Description' && value.state === 'known' && typeof value.value === 'string' && (descriptionTextMatches(value.value, referenceDescription(item.entity)) || description?.complete && value.value === item.entity.rawDescription))
@@ -132,6 +135,7 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
   const sourceRefs = [...new Map(item.entity.sources.map(source => [JSON.stringify(source), source])).values()]
   const artwork = <CatalogArtwork catalogId={item.catalog.id} detailed entity={item.entity}/>
   const actions = <><a className="button button--quiet" href="https://github.com/j-256/crykit/issues" rel="noreferrer" target="_blank">Report a data issue</a>{collectionAction}</>
+  const monsterList = ability && ability.monsters.length > 0 && <ul>{ability.monsters.map(monster => <li key={monster.id}><DefinitionLink definitionRef={{ ...target, entityId: monster.id }} onOpenDefinition={onOpenDefinition}><CatalogArtwork catalogId={item.catalog.id} compact entity={monster}/>{nativeDisplayName(monster)}</DefinitionLink></li>)}</ul>
   const classIconKeys = summary?.classes.map(job => job.iconKey)
   const sourcePanel = <DefinitionSourcesPanel key={referenceDefinitionKey(item)} label={`Sources for ${nativeDisplayName(item.entity)}`} sources={sourceRefs} uncertain={uncertain} hasExternalContent={hasExternalCatalogArtwork(item.catalog.id, item.entity) || hasExternalFieldIcons(item.entity.fields, classIconKeys)}>{uncertain && <NativeClassSourceDetails catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}<BundledModSourceDetails entity={item.entity}/><CatalogArtworkSource catalogId={item.catalog.id} entity={item.entity}/><FieldIconSources fields={item.entity.fields} additionalKeys={classIconKeys}/>{item.claims.length > 0 && <DefinitionClaimsPanel claims={item.claims}/>}</DefinitionSourcesPanel>
   return <div className={`panel__body stack reference-detail${enemy ? ' reference-detail--enemy' : ''}`}>
@@ -141,9 +145,9 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
       <div className="reference-title">{!summary && artwork}<h2>{nativeDisplayName(item.entity)}</h2></div>
       <div className="reference-card__meta"><Badge>{summary?.type ?? definitionKindLabel(item.entity.kind)}</Badge><span className="reference-source-label">{nativeLabel ?? sourceLabel ?? modCatalogTitle(item.catalog)}</span>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{!nativeLabel && !sourceLabel && <Badge tone={knowledgeTone(item.catalog.applicability)}>{item.catalog.applicability.state === 'known' ? item.catalog.applicability.value : 'Applicability unknown'}</Badge>}{sourcesDiffer && <Badge tone="warning">Sources differ</Badge>}{sourcePanel}</div>
       {ability?.effects.map(effect => <p className="reference-ability-effect" key={effect}>{effect}</p>)}
-      <ReferenceDescription catalog={item.catalog} entity={item.entity} omitCostLine={ability?.costLine} hideGeneratedSummary/>
+      <ReferenceDescription catalog={item.catalog} entity={item.entity} omitGeneratedLines={ability && [ability.costLine, ability.scopeLine]} hideGeneratedSummary/>
       {summary?.hasProficiency && <div className="equipment-proficiency">
-        <p>Requires {summary.type.toLowerCase()} proficiency.</p>
+        <p>Requires {summary.type.toLowerCase()} proficiency. <FieldHelp iconOnly label="equipment proficiency" text="Proficiency lets a character equip this type of gear. The class list shows which primary classes grant it."/></p>
         {summary.classes.length > 0 && <details><summary>Classes with this proficiency</summary><ul className="proficient-classes">{summary.classes.map(job => <li key={job.name}><GameIcon iconKey={job.iconKey} placeholderKind="class"/>{job.name}</li>)}</ul></details>}
       </div>}
       {item.entity.aliases.length > 0 && <small>Aliases: {item.entity.aliases.join(', ')}</small>}
@@ -151,6 +155,7 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
     {item.entity.kind === 'item' && <ItemAcquisition key={`acquisition:${referenceDefinitionKey(item)}`} catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}
     {enemy && <NativeEnemyStats entity={item.entity} preview={settings.preview}/>}
     <NativeDefinitionDetails catalog={item.catalog} enemyMode={settings.nativeMode} entity={item.entity} onOpenDefinition={onOpenDefinition} technicalDetails={enemy ? <><DefinitionFactsPanel moneyFormat="integer" corroboration={{ catalog: item.catalog, entity: item.entity }} verifiedNativeFacts={nativeFacts} facts={facts}/><DefinitionPlanningPanel definition={item.entity} verifiedNativeFacts={nativeFacts}/></> : undefined}/>
+    {monsterList && <section aria-label="Used by" className="ability-users"><h3>Used by</h3>{ability.monsters.length > INLINE_MONSTER_LIMIT ? <details><summary>{ability.monsters.length} monsters</summary>{monsterList}</details> : monsterList}</section>}
     <ClassResearch catalog={item.catalog} definitionRef={target} entity={item.entity} key={referenceDefinitionKey(item)}/>
     {!enemy && <ReferenceDefinitionFacts ability={ability} corroboration={{ catalog: item.catalog, entity: item.entity }} definition={item.entity} facts={summary ? facts.filter(([field]) => !summary.summaryFields.has(field)) : facts} requirementsInSummary={summary?.hasProficiency} planningFacts={nativeFacts} verifiedNativeFacts={verifiedNativeFacts}/>}
   </div>
@@ -329,7 +334,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
 
   const navigate = (next: ReferencePageRoute, replace = false) => navigation.navigate({ ...navigation.route, page: next, overlays: [] }, { replace })
   const resultsRoute = { page: { page: 'reference', view: 'list' }, overlays: [], query: navigation.route.query } as const
-  const resultsBreadcrumb = selectedRef && <nav aria-label="Breadcrumb"><NavigationLink className="button button--quiet reference-results-link" route={resultsRoute} onNavigate={navigation.navigate}><Icon name="arrow-left"/>Reference results</NavigationLink></nav>
+  const resultsBreadcrumb = selectedRef && <nav aria-label="Breadcrumb"><NavigationLink className="button button--quiet reference-results-link" route={resultsRoute} onNavigate={navigation.navigate}><Icon name="arrow-left"/>Reference results</NavigationLink><span className="reference-current-name" aria-current="page">{selected ? nativeDisplayName(selected.entity) : selectedPersonal?.name}</span></nav>
   const openDetail = (ref: EntityRef) => navigate({ page: 'reference', view: 'detail', ref })
 
   const promote = async () => {

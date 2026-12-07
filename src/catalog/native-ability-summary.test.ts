@@ -11,3 +11,13 @@ it('decodes base elements, weapon alternatives, and resource costs on the matchi
   expect(nativeAbilitySummary(CURRENT_CATALOG, ability(113))?.effects).toEqual([])
   expect(nativeAbilitySummary(CURRENT_CATALOG, { ...ability(296), name: 'Imported ability' })).toBeUndefined()
 })
+
+it('only links monsters whose recorded actions match the exact catalog definition', () => {
+  const ability = CURRENT_CATALOG.entities['base:ability:296']!
+  const parasite = CURRENT_CATALOG.entities['base:monster:38']!
+  const catalog = { ...CURRENT_CATALOG, entities: { ...CURRENT_CATALOG.entities, [parasite.id]: { ...parasite, name: 'Imported monster' } } }
+  const summary = nativeAbilitySummary(catalog, ability)!
+  expect(summary.monsters.map(monster => monster.name)).toEqual(['Fungers', 'Parasite X', 'Watchman'])
+  expect(summary.rows).toContainEqual(['Base power', '60'])
+  expect(summary.rows).toContainEqual(['Stat scaling', 'Every 10 Mind adds 12 power.'])
+})

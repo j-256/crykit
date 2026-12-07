@@ -47,3 +47,22 @@
 @media (max-width: 820px) {
   .facet-panel .reference-filter-heading { display: none; }
 }
+
+.reference-entry-header nav { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.reference-current-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.reference-results-link { flex: none; }
+.ability-kind-glyph { display: inline-flex; color: var(--cyan-300); }
+.ability-kind-glyph svg { width: 1.5rem; height: 1.5rem; }
+.ability-users h3 { margin: 0 0 .4rem; }
+.ability-users ul { display: flex; flex-wrap: wrap; gap: .25rem .75rem; padding: 0; margin: 0; list-style: none; }
+.ability-users li a { display: inline-flex; align-items: center; gap: .4rem; }
+.reference-detail .definition-row dd { text-align: start; }
+.reference-detail .definition-row:not(.definition-row--wide, .definition-row--conflicting, :has(.stat-ratings)) { grid-template-columns: minmax(0, min(43%, 8.5rem)) minmax(0, 1fr); align-items: baseline; gap: .75rem; }
+.reference-detail .structured-value__record:not(.structured-value__record--ratings) > div { grid-template-columns: minmax(0, min(66%, 9rem)) minmax(0, 1fr); align-items: baseline; gap: .75rem; }
+.reference-detail .definition-row :is(dt, dd) { overflow-wrap: anywhere; }
+.reference-technical section > div > h4 { color: var(--text-dim); font-size: .85rem; margin: 1rem 0 .25rem; }
+.reference-technical .definition-facts { margin-block: .4rem; }
+@media (max-width: 420px) {
+  .reference-entry-header nav { flex-wrap: wrap; gap: 0 .4rem; }
+  .reference-current-name { max-width: 100%; }
+}

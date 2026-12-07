@@ -8,7 +8,7 @@ export function routeDestination(route: AppRoute): Destination {
   return route.page.page
 }
 
-export function routeTitle(route: AppRoute): string {
+export function routeTitle(route: AppRoute, definitionName?: string): string {
   const top = route.overlays.at(-1)
   if (top?.kind === 'search') return 'Search | CryKit'
   if (top?.kind === 'definition-picker') return 'Choose definition | CryKit'
@@ -25,7 +25,7 @@ export function routeTitle(route: AppRoute): string {
   if (page.page === 'characters') return `${page.view === 'new' ? 'Add character' : page.view === 'snapshot-new' ? 'Capture character' : page.view === 'snapshot' ? 'Recorded snapshot' : page.view === 'snapshot-compare' || page.view === 'snapshot-pair' ? 'Compare snapshots' : page.view === 'skill-screenshots' ? 'Import skill screenshots' : page.view === 'class-new' ? 'Add class progress' : page.view === 'class-edit' ? 'Edit class progress' : page.view === 'learning-new' ? 'Add learned ability' : page.view === 'learning-edit' ? 'Edit learned ability' : page.view === 'character' ? 'Character' : 'Characters'} | CryKit`
   if (page.page === 'builds') return `${page.view === 'build-new' ? 'Create Build' : page.view === 'revision-new' ? 'New Build revision' : page.view === 'revision-edit' ? 'Edit Build revision' : page.view === 'record-current' ? 'Record current Build' : page.view === 'scenario-new' ? 'Create party plan' : page.view === 'scenario' ? 'Party plan' : page.view === 'compare' || page.view === 'compare-pair' ? 'Compare Builds' : page.view === 'teams' ? 'Party plans' : page.view === 'build' || page.view === 'revision' ? 'Build' : 'Builds'} | CryKit`
   if (page.page === 'progress') return `${page.view === 'new' ? 'Add progress' : page.view === 'edit' ? 'Edit progress' : page.view === 'unlocks' ? 'Travel & unlocks' : page.view === 'quintar' ? 'Quintar breeding' : page.view === 'summons' ? 'Summons' : 'Progress'} | CryKit`
-  return `${page.view === 'detail' ? 'Reference definition' : page.view === 'promote' ? 'Collect definitions' : 'Reference'} | CryKit`
+  return `${page.view === 'detail' ? definitionName ?? 'Reference definition' : page.view === 'promote' ? 'Collect definitions' : 'Reference'} | CryKit`
 }
 
 export function routeForDestination(destination: Destination): AppRoute {
