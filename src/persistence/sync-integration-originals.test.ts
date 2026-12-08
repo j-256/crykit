@@ -434,3 +434,81 @@ it('measures starter storage after importing a private mod', async () => {
     if (measureLaunchSize) console.info('Private mod storage in bytes', { source: source.byteLength, before, after, allowance: account!.capacity_bytes })
   } finally { await db.delete() }
 }, 180_000)
+
+
+it('preserves a compressed library original through encrypted sync and a portable backup', async () => {
+  const { modOriginalKeys } = await import('../workspace/mod-original-compression')
+  const { openManagedNativeWorkspace } = await import('./managed-sync.test-helpers')
+  const { readLibrarySource } = await import('../workspace/mod-repository')
+  const { captureWorkspaceSnapshot, disposeWorkspaceSnapshot } = await import('../workspace/snapshot')
+  const { exportWorkspaceBackup, readWorkspaceBackup } = await import('../interchange/workspace-backup')
+  const { readBlob, blobIdentity } = await import('../workspace/blobs')
+  const factory = Dexie.dependencies.indexedDB
+  const key = crypto.getRandomValues(new Uint8Array(32))
+  const databases: AccountDatabase[] = []
+  service = await createServiceFixture()
+  const fixture = service, session = await customer(fixture)
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    const headers = new Headers(init.headers)
+    headers.set('cookie', session.headers.cookie)
+    headers.set('origin', 'http://127.0.0.1')
+    return fixture.request(path, { ...init, headers })
+  })
+  async function device() {
+    invalidateProfile()
+    Dexie.dependencies.indexedDB = new IDBFactory()
+    const token = installProfile(session.accountId, key.slice(), session)
+    const db = new AccountDatabase(token.accountId)
+    databases.push(db)
+    await openAccountRepository(token)
+    registerSyncProjectionGuard(token, () => true)
+    const sync = async () => {
+      await prepareManagedSync(db, token)
+      for (let pass = 0; pass < 160; pass++) {
+        try {
+          const result = await runSyncIteration(token, new AbortController().signal)
+          if (result.state === 'synced') return
+          if (!result.moreWork) throw new Error('Unexpected mod publication state')
+        } catch (error) { if (!(error instanceof SyncError && error.code === 'SERVICE_UNAVAILABLE')) throw error }
+      }
+      throw new Error('Mod publication did not settle')
+    }
+    return { db, token, sync }
+  }
+  try {
+    vi.stubGlobal('__CRYKIT_COMPRESS_MOD_ORIGINALS__', true)
+    const first = await device()
+    await first.sync()
+    const source = new TextEncoder().encode(JSON.stringify({ ID: 'lossless-test', Title: 'Exact source', EditorVersion: 34, Items: [{ ID: 1, Name: 'Item' }], Notes: '繰'.repeat(100_000) }, null, 2) + '\r\n')
+    const filename = 'original.json'
+    const preview = await previewCrystalEdit(source, filename)
+    const receipt = await importLibrarySource(await openAccountRepository(first.token), preview, { inReference: true, futureDefault: false })
+    await first.sync()
+    const native = await openManagedNativeWorkspace(first.db, first.token)
+    const [key] = modOriginalKeys(native.state).keys()
+    expect(native.payloads.get(key)!.byteLength).toBeLessThan(source.length / 10)
+
+    // Reader-only builds must open another device's compressed writes, including after rollback
+    vi.stubGlobal('__CRYKIT_COMPRESS_MOD_ORIGINALS__', false)
+    const second = await device()
+    await second.sync()
+    const repo = await openAccountRepository(second.token)
+    const result = await readLibrarySource(repo, receipt)
+    expect(result.filename).toBe(filename)
+    expect(Buffer.compare(result.bytes, source)).toBe(0)
+    const snapshot = await captureWorkspaceSnapshot(repo)
+    try {
+      const restored = await readWorkspaceBackup(exportWorkspaceBackup(snapshot))
+      try {
+        const original = restored.state.planner.sources.find(value => value.filename === filename)!.original
+        const body = restored.state.blobs.find(value => blobIdentity(value.ref) === blobIdentity(original))!
+        expect(Buffer.compare(await readBlob(body.content, original.byteLength), source)).toBe(0)
+      } finally { await disposeWorkspaceSnapshot(restored) }
+    } finally { await disposeWorkspaceSnapshot(snapshot) }
+  } finally {
+    invalidateProfile()
+    for (const database of databases) await database.delete()
+    Dexie.dependencies.indexedDB = factory
+    key.fill(0)
+  }
+}, 120_000)

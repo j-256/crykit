@@ -20,7 +20,8 @@ import { assertActiveProfile, type ProfileToken } from '../account/profile'
 import type { AccountDatabase, CipherRecord, CipherRef } from '../persistence/account-database'
 import { CipherRefSchema, accountLocalId, cipherRef, openAccountJson, stageAccountJson } from './account-cache'
 import { captureWorkspaceDocuments, captureWorkspaceDocument, privateRecordKey, assembleWorkspace, WORKSPACE_DOCUMENT_KINDS, type WorkspaceState, type WorkspaceDocument, type BlobSource } from './documents'
-import { decodeWorkspaceDocument, hydrateStoredWorkspaceDocument, sameSharedVanillaCatalog, storedWorkspaceDocumentSource, workspaceDocumentSource } from './document-codec'
+import { modOriginalKeys } from './mod-original-compression'
+import { storedModOriginal, decodeWorkspaceDocument, hydrateStoredWorkspaceDocument, sameSharedVanillaCatalog, storedWorkspaceDocumentSource, workspaceDocumentSource } from './document-codec'
 import { openAccountSource, stageAccountSource } from './account-streams'
 import { resolvedDomainClosureKeys } from './domain-closure'
 import { blobIdentity, hashBlob, verifiedBlob } from './blobs'
@@ -421,6 +422,7 @@ async function prepareWorkspace(database: AccountDatabase, token: ProfileToken, 
     visiting.delete(document.key); visited.add(document.key); ordered.push(document)
   }
   for (const document of documents) order(document)
+  const modOriginals = modOriginalKeys(state)
   for (const original of ordered) {
     const document = original.kind === 'workspace-identity' ? { ...original, value: { ...original.value as object, localData: Object.fromEntries(Object.entries((original.value as unknown as { localData: object }).localData).filter(([key]) => key !== 'updatedAt')) } as WorkspaceDocument['value'] } : original
     const retainedHistory = history.entries.get(document.key)
@@ -431,8 +433,9 @@ async function prepareWorkspace(database: AccountDatabase, token: ProfileToken, 
       : undefined
     const unchangedVanilla = sameSharedVanillaCatalog(priorCatalog?.document, document) ? priorCatalog : undefined
     const encode = document.kind === 'catalog' ? storedWorkspaceDocumentSource : workspaceDocumentSource
-    let source = retainedHistory?.source ?? unchangedVanilla?.source ?? encode(document)
-    let digest = retainedHistory?.entry.digest ?? unchangedVanilla?.digest ?? await hashBlob(source)
+    const mod = modOriginals.has(document.key) ? await storedModOriginal(document, old?.digest) : undefined
+    let source = retainedHistory?.source ?? unchangedVanilla?.source ?? mod?.source ?? encode(document)
+    let digest = retainedHistory?.entry.digest ?? unchangedVanilla?.digest ?? mod?.digest ?? await hashBlob(source)
     const oldSemanticDigest = old && semanticDigest !== undefined ? old.semanticDigest ?? await playthroughSemanticDigest((await previous!.readCaptured(old.ref)).document) : undefined
     // Inert archived bytes can acquire live typed edges when a copied comparison is activated
     // Equal bytes cannot reuse an envelope that lacks those expanded retention dependencies

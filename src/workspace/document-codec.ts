@@ -8,9 +8,12 @@ import { INDEX_PAGE_BYTES } from './directory'
 import { WORKSPACE_DOCUMENT_KINDS, isBlobSource, type WorkspaceDocument } from './documents'
 import type { BlobSource } from './file-types'
 import { hashBlob, memoryBlob } from './blobs'
+import { MAX_MOD_SOURCE_BYTES } from '../domain/mod-library'
+import { MOD_ORIGINAL_ENCODING, modOriginalWritesEnabled, packModOriginal, unpackModOriginal } from './mod-original-compression'
 
 const MAGIC = new TextEncoder().encode('CRYKIT-DOC/1\n')
-const metadataSchema = z.object({ version: z.literal(1), kind: z.enum(WORKSPACE_DOCUMENT_KINDS), key: z.string().min(1), encoding: z.enum(['json', 'bytes']), byteLength: z.number().int().nonnegative().max(maxDocumentBytes) }).strict()
+const rawMetadata = z.object({ version: z.literal(1), kind: z.enum(WORKSPACE_DOCUMENT_KINDS), key: z.string().min(1), encoding: z.enum(['json', 'bytes']), byteLength: z.number().int().nonnegative().max(maxDocumentBytes) }).strict()
+const metadataSchema = z.union([rawMetadata, rawMetadata.extend({ kind: z.literal('blob'), encoding: z.literal(MOD_ORIGINAL_ENCODING), expandedByteLength: z.number().int().positive().max(MAX_MOD_SOURCE_BYTES) }).strict()])
 type Metadata = z.infer<typeof metadataSchema>
 const utf8 = new TextEncoder()
 
@@ -47,12 +50,16 @@ async function* framedBody(source: BlobSource, expected?: Metadata, onMetadata?:
     if (expected && JSON.stringify(metadata) !== JSON.stringify(expected)) throw new Error('Frame source changed')
     if (source.byteLength !== MAGIC.length + 4 + metadataLength + metadata.byteLength) throw new Error('Document frame length mismatch')
     onMetadata?.(metadata)
-    let remaining = metadata.byteLength
-    while (remaining) {
-      if (offset === chunk.length && !await next()) throw new Error('Truncated document body')
-      const count = Math.min(remaining, chunk.length - offset)
-      yield chunk.subarray(offset, offset + count)
-      offset += count; remaining -= count
+    if (metadata.encoding === MOD_ORIGINAL_ENCODING) {
+      yield* unpackModOriginal(exact, metadata.byteLength, metadata.expandedByteLength)
+    } else {
+      let remaining = metadata.byteLength
+      while (remaining) {
+        if (offset === chunk.length && !await next()) throw new Error('Truncated document body')
+        const count = Math.min(remaining, chunk.length - offset)
+        yield chunk.subarray(offset, offset + count)
+        offset += count; remaining -= count
+      }
     }
     if (offset !== chunk.length) throw new Error('Trailing document body')
     while (await next()) if (chunk.length) throw new Error('Trailing document body')
@@ -71,6 +78,29 @@ export function storedWorkspaceDocumentSource(document: WorkspaceDocument): Blob
   return (sharedVanillaCatalogWritesEnabled() ? sharedCatalogFrame(document) : undefined) ?? workspaceDocumentSource(document)
 }
 
+export async function compressedModOriginalFrame(document: WorkspaceDocument): Promise<BlobSource | undefined> {
+  if (document.kind !== 'blob' || !isBlobSource(document.value)) return
+  const packed = await packModOriginal(document.value)
+  if (!packed) return
+  const frame = frameWorkspaceDocument(document, packed, document.value.byteLength)
+  return frame.byteLength < workspaceDocumentSource(document).byteLength ? frame : undefined
+}
+
+export async function storedModOriginal(document: WorkspaceDocument, previousDigest?: string): Promise<{ source: BlobSource; digest: string }> {
+  const raw = workspaceDocumentSource(document)
+  const writing = modOriginalWritesEnabled()
+  // Preserve an existing encoding across writer activation or rollback. Reconstruct from
+  // the validated incoming original so a reused key cannot substitute historical bytes
+  const rawDigest = previousDigest !== undefined || !writing ? await hashBlob(raw) : undefined
+  if (rawDigest !== undefined && (rawDigest === previousDigest || previousDigest === undefined)) return { source: raw, digest: rawDigest }
+  const packed = await compressedModOriginalFrame(document)
+  if (packed) {
+    const digest = await hashBlob(packed)
+    if (writing || digest === previousDigest) return { source: packed, digest }
+  }
+  return { source: raw, digest: rawDigest ?? await hashBlob(raw) }
+}
+
 function sharedCatalogFrame(document: WorkspaceDocument): BlobSource | undefined {
   if (document.kind !== 'catalog') return undefined
   const reference = sharedVanillaCatalogReference(document.value as unknown as CatalogSnapshot)
@@ -82,7 +112,9 @@ export async function matchesWorkspaceDocumentDigest(document: WorkspaceDocument
   if (!digest) return false
   const reference = sharedCatalogFrame(document)
   if (reference && await hashBlob(reference) === digest) return true
-  return await hashBlob(workspaceDocumentSource(document)) === digest
+  if (await hashBlob(workspaceDocumentSource(document)) === digest) return true
+  const packed = await compressedModOriginalFrame(document)
+  return !!packed && await hashBlob(packed) === digest
 }
 
 export async function hydrateStoredWorkspaceDocument(document: WorkspaceDocument, check?: () => void): Promise<WorkspaceDocument> {
@@ -101,10 +133,10 @@ export function sameSharedVanillaCatalog(left: WorkspaceDocument | undefined, ri
   return !!before && !!after && before.catalogRevisionId === after.catalogRevisionId && before.checksum === after.checksum
 }
 
-function frameWorkspaceDocument(document: WorkspaceDocument, value: WorkspaceDocument['value']): BlobSource {
+function frameWorkspaceDocument(document: WorkspaceDocument, value: WorkspaceDocument['value'], expandedByteLength?: number): BlobSource {
   const binary = isBlobSource(value)
   const source = binary ? value as BlobSource : memoryBlob(utf8.encode(JSON.stringify(value)))
-  const metadata = metadataSchema.parse({ version: document.version, kind: document.kind, key: document.key, encoding: binary ? 'bytes' : 'json', byteLength: source.byteLength })
+  const metadata = metadataSchema.parse({ version: document.version, kind: document.kind, key: document.key, encoding: expandedByteLength !== undefined ? MOD_ORIGINAL_ENCODING : binary ? 'bytes' : 'json', byteLength: source.byteLength, ...(expandedByteLength === undefined ? {} : { expandedByteLength }) })
   const bytes = utf8.encode(JSON.stringify(metadata))
   if (bytes.length > INDEX_PAGE_BYTES) throw new Error('Document frame metadata exceeds bound')
   const length = new Uint8Array(4); new DataView(length.buffer).setUint32(0, bytes.length, true)
@@ -134,7 +166,7 @@ export async function decodeWorkspaceDocument(source: BlobSource, onFrameVerifie
     // EOF completes the source's integrity checks; parsing has not started at this diagnostic boundary
     onFrameVerified?.()
     const metadata = step.value
-    const body: BlobSource = { byteLength: metadata.byteLength, open: () => framedBody(source, metadata) }
+    const body: BlobSource = { byteLength: metadata.encoding === MOD_ORIGINAL_ENCODING ? metadata.expandedByteLength : metadata.byteLength, open: () => framedBody(source, metadata) }
     const value = json ? parseBoundedJson(json, 'workspace document', NATIVE_BACKUP_JSON_LIMITS) : body
     return { version: 1, kind: metadata.kind, key: metadata.key, value }
   } finally { json?.fill(0); if (!complete) await scan.return(undefined as never) }
