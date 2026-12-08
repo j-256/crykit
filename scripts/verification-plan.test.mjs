@@ -48,6 +48,12 @@ test('installed identity ignores compiler caches while retaining dependency and 
   for (const metadata of [false, true]) {
     const read = () => readInstalled({ cwd, env: process.env, metadata })
     const baseline = read()
+    const marker = join(browser, 'DEPENDENCIES_VALIDATED')
+    writeFileSync(marker, '')
+    assert.equal(read(), baseline)
+    writeFileSync(marker, 'unexpected content')
+    assert.notEqual(read(), baseline)
+    rmSync(marker)
     for (const cache of ['.tmp', '.vitest-cache']) {
       mkdirSync(join(cwd, 'node_modules', cache), { recursive: true })
       writeFileSync(join(cwd, 'node_modules', cache, 'generated'), String(metadata))

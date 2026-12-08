@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, readdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { digest, fingerprintPaths, writeJson } from './verification-checkpoints.mjs'
@@ -20,16 +20,35 @@ export function executionEnvironment(env) {
   return digest(JSON.stringify(Object.entries(env).filter(([key]) => ENVIRONMENT_KEYS.test(key)).sort(([a], [b]) => a.localeCompare(b))))
 }
 
-export function readInstalled({ cwd, env, metadata = false }) {
-  if (env.PWDEBUG && env.PWDEBUG !== '0') throw new Error('PWDEBUG disables required deadlines; unset it for publication verification')
+function browserInstallation(cwd) {
   const require = createRequire(join(cwd, 'package.json'))
   // This version-pinned adapter includes the headless shell, which chromium.executablePath omits
   // An incompatible Playwright registry fails closed until its adapter is reviewed
   const registry = require('playwright-core/lib/coreBundle').registry.registry
-  const browsers = BROWSER_NAMES.map(name => {
+  const executables = BROWSER_NAMES.map(name => {
     const executable = registry.findExecutable(name)
     if (!executable?.directory || !executable.executablePath()) throw new Error(`Missing Playwright installation: ${name}`)
-    return [name, fingerprintPaths(executable.directory, ['.'], { ignore: isFinderMetadata, metadata })]
+    return executable
+  })
+  return { registry, executables }
+}
+
+export async function validateBrowserHost({ cwd }) {
+  const { registry, executables } = browserInstallation(cwd)
+  await registry.validateHostRequirementsForExecutablesIfNeeded(executables, 'javascript')
+}
+
+export function readInstalled({ cwd, env, metadata = false }) {
+  if (env.PWDEBUG && env.PWDEBUG !== '0') throw new Error('PWDEBUG disables required deadlines; unset it for publication verification')
+  const { executables } = browserInstallation(cwd)
+  const browsers = executables.map(({ directory }, index) => {
+    const ignore = name => {
+      // Playwright may renew its empty host-validation receipt between the preflight and a later launch
+      if (name !== './DEPENDENCIES_VALIDATED') return isFinderMetadata(name)
+      const marker = lstatSync(join(directory, name))
+      return marker.isFile() && marker.size === 0
+    }
+    return [BROWSER_NAMES[index], fingerprintPaths(directory, ['.'], { ignore, metadata })]
   })
   const dependencies = readdirSync(join(cwd, 'node_modules')).filter(name => !MUTABLE_DEPENDENCY_CACHES.has(name)).map(name => `node_modules/${name}`)
   return digest(JSON.stringify({
