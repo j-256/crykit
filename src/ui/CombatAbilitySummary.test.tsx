@@ -1,3 +1,4 @@
+import { markupText } from './markup-text.test-helpers'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CATALOG } from '../catalog/bundled'
@@ -26,7 +27,7 @@ describe('combat ability summary', () => {
     expect(markup).toContain('<dt>Type</dt><dd>Magic</dd>')
     expect(markup).toContain('<dt>Base scope</dt><dd>Single target</dd>')
     expect(markup).toContain('<dt>Ability element</dt><dd>None</dd>')
-    expect(markup.replace(/<[^>]+>/g, '')).toContain('Base power: 1,000 HP')
+    expect(markupText(markup)).toContain('Base power: 1,000 HP')
     expect(markup).toContain('Before scaling and battle modifiers.')
     expect(markup).toContain('data-artwork-placeholder="ability"')
     expect(markup).not.toMatch(/enemy|Enemy|fixed|damage|cost|Cost|<img/)
@@ -40,7 +41,7 @@ describe('combat ability summary', () => {
     expect(markup).toContain('Synthetic revised magic')
     expect(markup).toContain('<dt>Base scope</dt><dd>Multiple targets</dd>')
     expect(markup).toContain('<dt>Ability element</dt><dd>Ice</dd>')
-    expect(markup.replace(/<[^>]+>/g, '')).toContain('Base power: 250 HP')
+    expect(markupText(markup)).toContain('Base power: 250 HP')
     expect(markup).toContain("This ability has additional effects. Check the battle results; no description is available.")
     expect(markup).not.toContain('1,000')
     expect(markup).not.toContain('Never misses')
