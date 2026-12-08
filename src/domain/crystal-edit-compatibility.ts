@@ -16,6 +16,11 @@ export function supportsCrystalEditVersion(version: unknown): version is number 
   return typeof version === 'number' && Number.isInteger(version) && version >= 0 && version <= CURRENT_CRYSTAL_EDIT_VERSION
 }
 
+// Gate only newly imported project JSON; existing snapshots and editor inspection retain their original interpretation
+export function assertSupportedLibraryFormat(catalog: { readonly legacy?: JsonValue } | undefined): void {
+  if (!jsonRecord(catalog?.legacy) || !supportsCrystalEditVersion(catalog.legacy.editorVersion)) throw new Error('This Crystal Edit editor format is not supported for library import')
+}
+
 export function interpretCrystalEditRecord(record: Readonly<Record<string, JsonValue>>, family: string, version: number): Readonly<Record<string, JsonValue>> {
   if (!supportsCrystalEditVersion(version)) return record
   const next = { ...record }

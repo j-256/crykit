@@ -36,7 +36,7 @@ test('folder preview requires a revision choice and cancellation keeps the libra
   } finally { await rm(folder, { recursive: true, force: true }) }
 })
 
-test('mobile file import preselects a sole revision and requires reconfirmation after unmatched artwork', async ({ page }) => {
+test('mobile file import preselects a sole revision and excludes artwork without a companion directory', async ({ page }) => {
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/__accounts-proof/account-workspace.html#/mods')
@@ -56,14 +56,9 @@ test('mobile file import preselects a sole revision and requires reconfirmation 
   await expect(addToReference).toBeChecked()
   await expect(preview.getByLabel('Enable this version for new Game Setups')).not.toBeChecked()
   await addToReference.uncheck()
-  await preview.getByRole('checkbox', { name: /icon.png/ }).check()
-  await expect(preview.getByRole('button', { name: 'Save selected JSON and artwork' })).toBeDisabled()
-  await preview.getByRole('combobox', { name: 'Associate icon.png with project revision' }).selectOption({ index: 1 })
-  await preview.getByRole('button', { name: 'Save selected JSON and artwork' }).click()
-  await expect(page.getByText(/Selected artwork could not be saved: icon.png/)).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Synthetic folder mod' })).toHaveCount(0)
-  await expect(addToReference).not.toBeChecked()
-  await preview.getByRole('checkbox', { name: /icon.png/ }).uncheck()
+  await preview.getByText('Excluded files (1)').click()
+  await expect(preview.getByText(/icon.png: Not a supported companion texture/)).toBeVisible()
+  await expect(preview.getByRole('checkbox', { name: /icon.png/ })).toHaveCount(0)
   await preview.getByRole('button', { name: 'Save selected JSON' }).click()
   const mod = page.getByRole('region', { name: 'Synthetic folder mod' })
   await expect(mod.getByRole('button', { name: 'Add to Reference', exact: true })).toBeEnabled({ timeout: 60_000 })
@@ -104,11 +99,10 @@ test('exact private artwork reaches a second account device as original image by
     await preview.getByRole('radio').check()
     await preview.getByLabel('Add this mod to Reference').check()
     await preview.getByRole('checkbox', { name: /Test.png/ }).check()
-    await preview.getByRole('combobox', { name: /Associate .*Test.png with project revision/ }).selectOption({ index: 1 })
     const publication = page.waitForResponse(response => response.url().endsWith('/sync/commits') && response.ok() && response.request().postDataJSON().heads.length > 0, { timeout: 90_000 })
     await preview.getByRole('button', { name: 'Save selected JSON and artwork' }).click()
     await expect(page.getByRole('region', { name: 'Browser artwork mod' })).toBeVisible({ timeout: 60_000 })
-    await expect(page.getByText('1 matching image saved privately.')).toBeVisible()
+    await expect(page.getByText('1 companion image saved privately.')).toBeVisible()
     await publication
     await expect(page.getByRole('complementary', { name: 'Account sync' }).getByRole('status')).toHaveText('Synced', { timeout: 90_000 })
     const secondContext = await browser.newContext({ baseURL })

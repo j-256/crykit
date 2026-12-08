@@ -1,3 +1,4 @@
+import { assertSupportedLibraryFormat } from '../domain/crystal-edit-compatibility'
 import { fulfillSource } from '../domain/source-fulfillment'
 import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
 import { mergeArtifactCatalogs } from '../domain/source-artifacts'
@@ -621,6 +622,7 @@ export async function commitModSetup(previews: readonly ImportPreview[], expecte
     const candidates = previews.map(preview => {
       if (preview.detectedFormat !== CRYSTAL_EDIT_CATALOG_SCHEMA || preview.errors.length || preview.proposed.catalogs.length !== 1) throw new AppDataError('schema-mismatch', 'Mod selection requires a verified Crystal Edit source', { recoverable: true })
       const incoming = preview.proposed.catalogs[0]!
+      assertSupportedLibraryFormat(incoming)
       const existing = stored.find(catalog => catalogKey(catalog) === catalogKey(incoming))
       return { ...incoming, ...(existing ? { importedAt: existing.importedAt } : {}) }
     })
@@ -703,6 +705,7 @@ export async function commitImport(
       recoverable: true,
     })
   }
+  if (preview.detectedFormat === CRYSTAL_EDIT_CATALOG_SCHEMA) assertSupportedLibraryFormat(preview.proposed.catalogs[0])
   const mode = options.mode ?? 'replace'
   let committed = false
   let openingError: ReturnType<typeof captureRequiredPlannerOpeningError> | undefined

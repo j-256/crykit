@@ -1,3 +1,4 @@
+import { assertSupportedLibraryFormat } from '../domain/crystal-edit-compatibility'
 import { artifactSuppliesCatalog } from '../domain/source-artifacts'
 import { commitOwnedFile, type OwnedFileCommand, type OwnedFileOutcome } from './owned-file-command'
 import { jsonRecord } from '../domain/crystal-edit'
@@ -59,6 +60,7 @@ export async function previewLibrarySource(preview: ImportPreview): Promise<Libr
   // A caller can mutate a preview and its claimed checksum together; reproduce the projection from verified bytes
   const verified = (await previewCrystalEdit(source.bytes, source.filename, source.importedAt)).proposed.catalogs[0]!
   if (catalogContentForChecksum(verified) !== catalogContentForChecksum(catalog)) throw new Error('The mod source projection does not match its original bytes')
+  assertSupportedLibraryFormat(verified)
   return { sourceArchiveId: source.id, originalDigest: source.digest, semanticFingerprint: fingerprint, catalogId: catalog.id, catalogRevisionId: catalog.revisionId, filename: source.filename, importedAt: source.importedAt, format: source.format, mediaType: source.mediaType, ...(typeof legacy?.steamWorkshopFileId === 'string' ? { declaredWorkshopId: legacy.steamWorkshopFileId } : {}) }
 }
 

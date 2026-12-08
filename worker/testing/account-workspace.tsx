@@ -1,3 +1,4 @@
+import { isPrivateModArtwork } from '../../src/workspace/artwork-repository'
 import { readLiveSigninSyncDiagnostics, enableSigninMergeDiagnostics, readSigninMergeDiagnostics, recordSigninMergeBoundary, stopSigninMergeDiagnostics } from '../../src/workspace/signin-merge-diagnostics'
 import { signInProfile } from '../../src/account/lifecycle'
 import { writeDeviceSelection } from '../../src/workspace/device-selection'
@@ -521,7 +522,7 @@ function WorkspaceProof() {
       artworkContent: async () => {
         const state = await workspace.repository.readWorkspace()
         const { blobIdentity, readBlob } = await import('../../src/workspace/blobs')
-        return Promise.all(state.assets.filter(asset => asset.sourceKey.startsWith('private-mod-artwork-v1:')).map(async asset => {
+        return Promise.all(state.assets.filter(asset => isPrivateModArtwork(asset.sourceKey)).map(async asset => {
           const body = state.blobs.find(value => blobIdentity(value.ref) === blobIdentity(asset.original))
           if (!body) throw new Error('Missing private artwork original')
           return { id: asset.id, bytes: Array.from(await readBlob(body.content, asset.original.byteLength)) }

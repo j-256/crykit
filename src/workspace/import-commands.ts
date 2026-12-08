@@ -1,3 +1,4 @@
+import { assertSupportedLibraryFormat } from '../domain/crystal-edit-compatibility'
 import type { CatalogSnapshot } from '../domain/types'
 import { mergeArtifactCatalogs } from '../domain/source-artifacts'
 import { configureModSetup } from '../domain/mod-setup'
@@ -45,6 +46,7 @@ export async function prepareWorkspaceImport(state: WorkspaceState, preview: Imp
   if (preview.errors.length) throw new Error('The import preview contains errors')
   const before = state.planner.localData, timestamp = nowTimestamp()
   if (options.expectedRevision !== undefined && options.expectedRevision !== before.revision || options.targetLocalDataId !== undefined && options.targetLocalDataId !== before.id) throw new WorkspaceError('LOCAL_REVISION_CONFLICT', 'The import target changed. Reload before importing.')
+  if (preview.detectedFormat === CRYSTAL_EDIT_CATALOG_SCHEMA) assertSupportedLibraryFormat(preview.proposed.catalogs[0])
   const merged = await mergeCandidate(state, preview.proposed)
   if (options.mode === 'add-reference') {
     if (preview.detectedFormat !== CRYSTAL_EDIT_CATALOG_SCHEMA || preview.counts.personal || preview.counts.mixed) throw new Error('Only a reference-only Crystal Edit preview can be added')
@@ -62,6 +64,7 @@ export async function prepareWorkspaceModSetup(state: WorkspaceState, previews: 
   const candidates: CatalogSnapshot[] = []
   for (const preview of previews) {
     if (preview.detectedFormat !== CRYSTAL_EDIT_CATALOG_SCHEMA || preview.errors.length || preview.proposed.catalogs.length !== 1) throw new Error('Mod setup requires a verified Crystal Edit source')
+    assertSupportedLibraryFormat(preview.proposed.catalogs[0])
     merged = await mergeCandidate(merged, preview.proposed)
     const candidate = preview.proposed.catalogs[0]
     candidates.push(merged.planner.catalogs.find(value => value.id === candidate.id && value.revisionId === candidate.revisionId)!)

@@ -1,7 +1,9 @@
+import { companionTexture } from './package-textures'
 import type { WorkspaceAsset } from './file-types'
 
 export const maxImageBytes = 16 * 1024 * 1024
 export const maxImageDimension = 8192
+const MAX_ANIMATION_DIMENSION = 9216
 export const maxDecodedPixels = 16_777_216
 export type ArtworkMediaType = WorkspaceAsset['mediaType']
 
@@ -49,22 +51,24 @@ function declaredDimensions(bytes: Uint8Array, mediaType: ArtworkMediaType): { w
   throw new Error('JPEG dimensions are unavailable')
 }
 
-function assertBounds(width: number, height: number): void {
-  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 || width > maxImageDimension || height > maxImageDimension || width * height > maxDecodedPixels) throw new Error('Image dimensions exceed the supported bounds')
+function assertBounds(width: number, height: number, sideLimit: number): void {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 || width > sideLimit || height > sideLimit || width * height > maxDecodedPixels) throw new Error('Image dimensions exceed the supported bounds')
 }
 
-export async function validateArtwork(file: File): Promise<{ bytes: Uint8Array; mediaType: ArtworkMediaType; width: number; height: number }> {
+export async function validateArtwork(file: File, packagePath?: string): Promise<{ bytes: Uint8Array; mediaType: ArtworkMediaType; width: number; height: number }> {
   if (!file.size || file.size > maxImageBytes) throw new Error('Image exceeds the 16 MiB limit or is empty')
   const bytes = new Uint8Array(await file.arrayBuffer())
   const mediaType = imageType(bytes)
-  if (!mediaType || !extensionMatches(file.name, mediaType) || file.type && file.type !== mediaType) throw new Error('Image signature, extension, and type disagree')
+  if (!mediaType || !extensionMatches(file.name, mediaType) || !extensionMatches(packagePath ?? file.name, mediaType) || file.type && file.type !== mediaType) throw new Error('Image signature, extension, and type disagree')
+  // Only a path checked against its project can grant the animation-sheet allowance
+  const sideLimit = packagePath && companionTexture(packagePath)?.key.startsWith('Animation/') ? MAX_ANIMATION_DIMENSION : maxImageDimension
   const declared = declaredDimensions(bytes, mediaType)
   // Bound declared pixels before invoking a decoder that may allocate the full image
-  assertBounds(declared.width, declared.height)
+  assertBounds(declared.width, declared.height, sideLimit)
   if (typeof createImageBitmap !== 'function') throw new Error('Image decoding is unavailable in this browser')
   const bitmap = await createImageBitmap(file)
   try {
-    assertBounds(bitmap.width, bitmap.height)
+    assertBounds(bitmap.width, bitmap.height, sideLimit)
     if (bitmap.width !== declared.width || bitmap.height !== declared.height) throw new Error('Decoded image dimensions disagree with its header')
     return { bytes, mediaType, width: bitmap.width, height: bitmap.height }
   } finally { bitmap.close() }

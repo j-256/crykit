@@ -142,7 +142,7 @@ export function ModLibrary({ onOpenEditor, onEdit, onEditBundled, onImport, onCo
       const receipts = await onConfirmFolder(folderPreview, selection)
       const receipt = receipts[0]
       const excluded = receipt?.excludedArtwork ?? []
-      setFolderResult(`${receipt?.filename ?? 'The selected JSON'} was saved to your library.${receipt?.savedArtworkCount ? ` ${receipt.savedArtworkCount} matching image${receipt.savedArtworkCount === 1 ? '' : 's'} saved privately.` : ''}${excluded.length ? ` ${excluded.length} image${excluded.length === 1 ? ' was' : 's were'} excluded: ${excluded.map(value => `${value.relativePath} (${value.reason})`).join('; ')}.` : ''}`)
+      setFolderResult(`${receipt?.filename ?? 'The selected JSON'} was saved to your library.${receipt?.savedArtworkCount ? ` ${receipt.savedArtworkCount} companion image${receipt.savedArtworkCount === 1 ? '' : 's'} saved privately.` : ''}${excluded.length ? ` ${excluded.length} image${excluded.length === 1 ? ' was' : 's were'} excluded: ${excluded.map(value => `${value.relativePath} (${value.reason})`).join('; ')}.` : ''}`)
       setFolderPreview(undefined)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The selected revision could not be saved.') }
     finally { setPending(undefined) }
@@ -217,7 +217,7 @@ export function ModLibrary({ onOpenEditor, onEdit, onEditBundled, onImport, onCo
     </div>
     <input ref={input} type="file" accept=".json,application/json" className="sr-only" aria-label="Import mod JSON" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) selectImport(file) }}/>
     <input ref={folderInput} type="file" multiple className="sr-only" aria-label="Import mod folder" disabled={busy} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void selectFolderFiles(files) }}/>
-    <input ref={filesInput} type="file" multiple accept=".json,.png,.jpg,.jpeg,.webp" className="sr-only" aria-label="Import mod files" disabled={busy} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void selectFolderFiles(files) }}/>
+    <input ref={filesInput} type="file" multiple accept=".json,.png,.jpg,.jpeg" className="sr-only" aria-label="Import mod files" disabled={busy} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void selectFolderFiles(files) }}/>
     {folderPreview && <FolderImportPreview preview={folderPreview} busy={busy} onConfirm={selection => void confirmFolder(selection)} onCancel={() => setFolderPreview(undefined)}/>}
     {selectedImport && <section aria-label="Import mod choices" className="panel"><div className="panel__body mod-library__import">
       <div>
