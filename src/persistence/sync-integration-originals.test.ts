@@ -381,7 +381,7 @@ it('publishes the first pending copy once and preserves every original on a fres
   mark('finished')
 })
 
-it.runIf(process.env.CRYKIT_STORAGE_MEASUREMENTS === '1')('measures starter storage after importing a large private mod', async () => {
+it('measures starter storage after importing a private mod', async () => {
   service = await createServiceFixture({ storageCapBytes: 32 * 1024 ** 3 })
   const fixture = service
   const session = await customer(fixture)
@@ -415,7 +415,8 @@ it.runIf(process.env.CRYKIT_STORAGE_MEASUREMENTS === '1')('measures starter stor
     const before = await usage()
     const repository = await openAccountRepository(token)
     // Base64 art-sized data keeps the original file realistic in size without using any third-party content
-    const art = Array.from({ length: 1024 }, () => randomBytes(48 * 1024).toString('base64'))
+    const measureLaunchSize = process.env.CRYKIT_STORAGE_MEASUREMENTS === '1'
+    const art = Array.from({ length: measureLaunchSize ? 1024 : 16 }, () => randomBytes(48 * 1024).toString('base64'))
     const source = new TextEncoder().encode(JSON.stringify({
       ID: 'synthetic-capacity-mod', Title: 'Synthetic capacity rehearsal', Version: '1', EditorVersion: 34,
       Items: [{ ID: 9, Name: 'Synthetic item' }], SyntheticArt: art,
@@ -430,6 +431,6 @@ it.runIf(process.env.CRYKIT_STORAGE_MEASUREMENTS === '1')('measures starter stor
     expect(after).toBeGreaterThanOrEqual(source.byteLength)
     expect(after).toBeLessThanOrEqual(account!.capacity_bytes)
     expect(await db.outbox.count()).toBe(0)
-    console.info('Private mod storage in bytes', { source: source.byteLength, before, after, allowance: account!.capacity_bytes })
+    if (measureLaunchSize) console.info('Private mod storage in bytes', { source: source.byteLength, before, after, allowance: account!.capacity_bytes })
   } finally { await db.delete() }
 }, 180_000)
