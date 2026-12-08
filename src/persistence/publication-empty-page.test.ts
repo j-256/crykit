@@ -159,6 +159,9 @@ it('actualWorkerTraversesSharedPageOnceAndChargesEveryRealDirectoryEdge', async 
   try {
     const native = await editorClosureFixture()
     const device = await service.device(0, { ...native.state, editorDocuments: [], retainedContent: [], blobs: [] })
+    // The authenticated fixture already pays for its device and session before publication begins
+    const baseline = await service.fixture.db.prepare('SELECT metadata_bytes,metadata_rows FROM quota_counters WHERE scope=?')
+      .bind(device.token.accountId).first<{ metadata_bytes: number; metadata_rows: number }>()
     expect((await device.settle()).state).toBe('synced')
     const remote = (await readRemoteState(device.db, device.token))!.value
     const local = await device.native()
@@ -177,7 +180,7 @@ it('actualWorkerTraversesSharedPageOnceAndChargesEveryRealDirectoryEdge', async 
     const shared = await service.fixture.db.prepare('SELECT COUNT(*) AS chunks,SUM(chunks.cipher_bytes) AS cipherBytes FROM sync_revisions r JOIN upload_reservations u USING(account_id,upload_id) JOIN upload_chunks chunks ON chunks.generation = u.generation WHERE r.revision_id = ?').bind(index.revisionId).first()
     expect(shared).toEqual({ chunks: 1, cipherBytes: rows.get(index.revisionId)!.chunks[0].cipherBytes })
     const tables = ['account_sequences', 'upload_reservations', 'storage_generations', 'upload_chunks', 'sync_documents', 'sync_revisions', 'sync_dependencies', 'mutation_receipts', 'head_history', 'scan_leases', 'publication_work', 'publication_pins', 'publication_progress', 'publication_certificates', 'publication_borrows']
-    let metadataBytes = 0, metadataRows = 0
+    let metadataBytes = baseline!.metadata_bytes, metadataRows = baseline!.metadata_rows
     for (const table of tables) {
       const row = (await service.fixture.db.prepare(`SELECT COUNT(*) AS rows,COALESCE(SUM(metadata_bytes),0) AS bytes FROM ${table}`).first())!
       metadataBytes += row.bytes as number; metadataRows += row.rows as number
