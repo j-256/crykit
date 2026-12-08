@@ -94,6 +94,7 @@ it('restrictionAffectsOrdinaryCustomerApisWithoutDeletingData', async () => {
     (await post(s.f, 'shares', { mutationId: id(), snapshot, includeAttribution: true }, owner.headers))
       .status,
   ).toBe(403)
+  const originalQuota = await s.f.db.prepare('SELECT capacity_bytes FROM accounts WHERE id=?').bind(owner.accountId).first<number>('capacity_bytes')
   expect((await act(s, { type: 'accounts.quota', quotaBytes: 0 }, target)).status).toBe(200)
   expect(
     await s.f.db.prepare('SELECT * FROM quota_counters WHERE scope=?').bind(owner.accountId).first(),
@@ -128,6 +129,8 @@ it('restrictionAffectsOrdinaryCustomerApisWithoutDeletingData', async () => {
   expect(
     await s.f.db.prepare('SELECT state FROM device_approvals WHERE id=?').bind(approvalId).first('state'),
   ).toBe('rejected')
+  // A fresh login allocates a device and session, while the earlier read used the retained session
+  expect((await act(s, { type: 'accounts.quota', quotaBytes: originalQuota! }, target)).status).toBe(200)
   const password = 'synthetic sync acceptance password',
     login = await opaque.startLogin(password)
   const challenge = (await (
