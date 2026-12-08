@@ -41,7 +41,7 @@ export function createGuestManagedMonitor(databaseName: string, manifest: GuestM
     void compare().catch(() => {})
   }
   const onVisibility = () => {
-    if (hidden()) { invalidate(); publish({ ...state, incomplete: true }) }
+    if (hidden()) invalidate()
     else automatic()
   }
   const onFocus = () => { if (!hidden() && !pending) { invalidate(); automatic() } }
@@ -76,11 +76,15 @@ export function createGuestManagedMonitor(databaseName: string, manifest: GuestM
     publish({ ...state, checking: true })
     pending = new Promise<readonly GuestRecoveryNotice[]>((resolve, reject) => {
       let finished = false
-      const finish = (error?: Error, notices?: readonly GuestRecoveryNotice[]) => {
-        if (finished) return
+      const release = () => {
+        if (finished) return false
         finished = true
         clearTimeout(deadline); signal?.removeEventListener('abort', abort)
         worker.terminate(); cancel = undefined
+        return true
+      }
+      const finish = (error?: Error, notices?: readonly GuestRecoveryNotice[]) => {
+        if (!release()) return
         const incomplete = !!error || !!notices?.some(value => value.status === 'incomplete')
         failures = incomplete ? failures + 1 : 0
         ready = !error && !notices!.length
@@ -92,7 +96,13 @@ export function createGuestManagedMonitor(databaseName: string, manifest: GuestM
       const abort = () => {
         ready = false; generation++
         try { worker.postMessage({ kind: 'cancel', id } satisfies GuestMonitorRequest) }
-        finally { finish(new Error('Retained guest comparison cancelled')) }
+        finally {
+          // Leaving a tab revokes write readiness but supplies no evidence of a failed check or changed data
+          if (release()) {
+            publish({ ...state, checking: false })
+            reject(new Error('Retained guest comparison cancelled'))
+          }
+        }
       }
       const deadline = setTimeout(() => { ready = false; generation++; finish(new Error('Retained guest comparison expired')) }, LEGACY_CHECK_BUDGET_MS)
       cancel = abort

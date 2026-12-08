@@ -68,9 +68,12 @@ it('cancels shared readers promptly and cannot adopt their late reply into a new
 
 it('revokes readiness when hidden even without an active notice caller and requires a new foreground comparison', async () => {
   const monitor = createGuestManagedMonitor('coordinator', manifest)
+  const state = vi.fn()
+  monitor.observe(state)
   const initial = monitor.compare(); WorkerStub.instances[0]!.reply(); await initial
   visibility.visibilityState = 'hidden'; visibility.dispatchEvent(new Event('visibilitychange'))
   expect(() => monitor.assertReady()).toThrow()
+  expect(state).toHaveBeenLastCalledWith({ checking: false, incomplete: false, paused: false, notices: [] })
   await expect(monitor.compare()).rejects.toThrow('hidden')
   visibility.visibilityState = 'visible'; visibility.dispatchEvent(new Event('visibilitychange'))
   expect(() => monitor.assertReady()).toThrow()
@@ -79,6 +82,13 @@ it('revokes readiness when hidden even without an active notice caller and requi
   const active = monitor.compare(), failure = expect(active).rejects.toThrow('cancelled')
   visibility.visibilityState = 'hidden'; visibility.dispatchEvent(new Event('visibilitychange'))
   expect(WorkerStub.instances[2]!.terminated).toBe(true); await failure
+  expect(state).toHaveBeenLastCalledWith({ checking: false, incomplete: false, paused: false, notices: [] })
+  visibility.visibilityState = 'visible'; visibility.dispatchEvent(new Event('visibilitychange'))
+  WorkerStub.instances[3]!.onerror!()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state).toHaveBeenLastCalledWith({ checking: false, incomplete: true, paused: false, notices: [] })
+  monitor.notifyStorageChange(); WorkerStub.instances[4]!.onerror!()
+  expect(state).toHaveBeenLastCalledWith({ checking: false, incomplete: true, paused: true, notices: [] })
   monitor.dispose()
 })
 

@@ -5,6 +5,8 @@ import { type GuestRecoveryNotice as Notice, type LegacyExportSink } from '../wo
 import { LEGACY_MONITOR_INTERVAL_MS } from '../workspace/legacy-capture'
 import type { WorkspaceRepository } from '../workspace/repository'
 
+const CHECK_FAILED = 'CryKit could not check this browser for changes from an older workspace.'
+
 interface RecoveryPicker { showSaveFilePicker(options: { suggestedName: string }): Promise<{ createWritable(): Promise<LegacyExportSink> }> }
 export function GuestRecoveryNotice({ repository, canReplace }: { readonly repository: WorkspaceRepository; readonly canReplace: () => boolean }) {
   const [retry, setRetry] = useState(0)
@@ -24,7 +26,7 @@ export function GuestRecoveryNotice({ repository, canReplace }: { readonly repos
       try {
         const result = await guestRecoveryNotices(repository, controller.signal)
         if (live) { setNotices(result); setError(''); failures = result.some(value => value.status === 'incomplete') ? failures + 1 : 0; if (failures >= 2) { stopped = true; setPaused(true) } }
-      } catch { if (live) { setError('The older local workspace could not be checked. Keep it until recovery is complete.'); if (++failures >= 2) { stopped = true; setPaused(true) } } }
+      } catch { if (live && !controller.signal.aborted && ++failures >= 2) { stopped = true; setPaused(true); setError(CHECK_FAILED) } }
       finally { running = false; if (live) setChecking(false) }
     }
     const foreground = () => { if (document.visibilityState === 'hidden') controller?.abort(); else void check() }
@@ -32,7 +34,7 @@ export function GuestRecoveryNotice({ repository, canReplace }: { readonly repos
     void observeGuestRecovery(repository, value => {
       if (!live) return
       setNotices(value.notices); setChecking(value.checking); setPaused(value.paused)
-      setError(value.incomplete ? 'The older local workspace could not be checked. Keep it until recovery is complete.' : '')
+      setError(value.incomplete && value.paused ? CHECK_FAILED : '')
     }).then(unsubscribeManaged => {
       if (!live) { unsubscribeManaged?.(); return }
       if (unsubscribeManaged) { cleanup = unsubscribeManaged; return }
@@ -41,7 +43,7 @@ export function GuestRecoveryNotice({ repository, canReplace }: { readonly repos
       const unsubscribe = subscribeLocalData(() => { void check() })
       cleanup = () => { controller?.abort(); unsubscribe(); window.clearInterval(interval); window.removeEventListener('focus', foreground); document.removeEventListener('visibilitychange', foreground) }
       void check()
-    }).catch(() => { if (live) setError('The older local workspace could not be checked. Keep it until recovery is complete.') })
+    }).catch(() => { if (live) { setError(CHECK_FAILED); setPaused(true) } })
     return () => { live = false; cleanup() }
   }, [repository, retry])
   const inspect = async (notice: Notice) => {
@@ -68,5 +70,13 @@ export function GuestRecoveryNotice({ repository, canReplace }: { readonly repos
     finally { setCopying(false) }
   }
   if (!notices.length && !error) return null
-  return <section className="panel guest-recovery-notice" role="alert" aria-label="Older local workspace needs recovery"><h2>Older local edits need recovery</h2><p>Your newer workspace and open drafts are preserved. Review the separate older branch before copying or syncing all local work.</p>{checking && <p role="status">Checking retained local data...</p>}{error && <p>{error}</p>}{paused && <p>Automatic checks paused after repeated incomplete attempts. <button onClick={() => { setPaused(false); setRetry(value => value + 1); void guestRecoveryNotices(repository).catch(() => {}) }}>Retry recovery check</button></p>}{notices.map(notice => <div key={notice.id}><p>{notice.status === 'diverged' ? 'An older tab changed its saved data after this workspace opened.' : 'The retained branch could not be compared completely.'}</p><button onClick={() => { void inspect(notice) }}>Inspect retained data</button><button onClick={() => { void download(notice) }}>Export exact recovery branch</button><button onClick={() => setCopyNotice(notice)}>Copy retained data into this workspace</button></div>)}{copyNotice && <div><p>Close older CryKit tabs before continuing. This replaces the selected saved workspace with the captured retained branch. Both saved versions remain recoverable. Later edits in older tabs stay in their separate branch.</p><button disabled={copying} onClick={() => { void copy(copyNotice) }}>Confirm recovery copy</button><button disabled={copying} onClick={() => setCopyNotice(undefined)}>Cancel recovery copy</button></div>}{inspection && <p role="status">{inspection}</p>}</section>
+  const diverged = notices.some(notice => notice.status === 'diverged')
+  const heading = diverged ? 'Older local edits need recovery' : 'Local data check incomplete'
+  return <section className="panel guest-recovery-notice" role="alert" aria-label={diverged ? 'Older local workspace needs recovery' : heading}>
+    <h2>{heading}</h2>
+    {diverged && <p>Your newer workspace and open drafts are preserved. Review the separate older branch before copying or syncing all local work.</p>}
+    {checking && <p role="status">Checking local data...</p>}
+    {error && <p>{error}</p>}
+    {paused && <button onClick={() => { setPaused(false); setRetry(value => value + 1); void guestRecoveryNotices(repository).catch(() => {}) }}>Retry recovery check</button>}
+    {notices.map(notice => <div key={notice.id}><p>{notice.status === 'diverged' ? 'An older tab changed its saved data after this workspace opened.' : 'The retained branch could not be compared completely.'}</p><button onClick={() => { void inspect(notice) }}>Inspect retained data</button><button onClick={() => { void download(notice) }}>Export exact recovery branch</button><button onClick={() => setCopyNotice(notice)}>Copy retained data into this workspace</button></div>)}{copyNotice && <div><p>Close older CryKit tabs before continuing. This replaces the selected saved workspace with the captured retained branch. Both saved versions remain recoverable. Later edits in older tabs stay in their separate branch.</p><button disabled={copying} onClick={() => { void copy(copyNotice) }}>Confirm recovery copy</button><button disabled={copying} onClick={() => setCopyNotice(undefined)}>Cancel recovery copy</button></div>}{inspection && <p role="status">{inspection}</p>}</section>
 }
