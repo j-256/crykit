@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
+import { starterAccountCapacityBytes } from '../account/protocol'
 import { conflictService } from './sync-conflict-fixture'
 import { prepareManagedSync } from './managed-sync.test-helpers'
 import { runSyncIteration, registerSyncProjectionGuard } from '../account/sync/outbox'
@@ -423,8 +424,8 @@ it.each(['point-count', 'account-bytes'] as const)('renders honest capacity guid
     expect(points).toHaveLength(3)
     expect(points.every(point => point.state === 'pending')).toBe(true)
     const capacity = await service!.fixture.db.prepare('SELECT capacity_bytes FROM accounts WHERE id=?').bind(token.accountId).first<number>('capacity_bytes')
-    expect(capacity).toBeGreaterThan(128 * 1024 * 1024)
-    expect(points.reduce((sum, point) => sum + point.admittedBytes, 0)).toBeLessThan(128 * 1024 * 1024)
+    expect(capacity).toBe(starterAccountCapacityBytes)
+    expect(points.reduce((sum, point) => sum + point.admittedBytes, 0)).toBeLessThan(capacity!)
   } else await service!.fixture.db.prepare('UPDATE accounts SET capacity_bytes=1 WHERE id=?').bind(token.accountId).run()
   const before = await fixture.device.db.profileMeta.get('active')
   await controller.confirm()
