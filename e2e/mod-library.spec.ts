@@ -804,7 +804,7 @@ test('browses one temporary catalog without saving it, then explicitly adds it t
   await mod.getByRole('button', { name: 'View catalog entries', exact: true }).click()
   await expect(page.getByText('Temporary mod catalog', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: `Remove Mod: ${source.title} filter`, exact: true })).toBeVisible()
-  await expect(page.locator('.facet-panel .panel__header')).toContainText(`${count} matches`)
+  await expect(page.locator('.reference-result-count')).toContainText(`${count} matches`)
   for (const [kind, name] of [['Class', 'Warrior'], ['Ability', 'Raging Crash'], ['Passive', 'Counter'], ['Status', 'Focus Chakra']]) {
     await referenceSearch.fill(name!)
     await expect(page.locator('.reference-card').filter({ has: page.getByRole('heading', { name, exact: true }) }).filter({ has: page.locator('.badge', { hasText: new RegExp(`^${kind}$`) }) })).toBeVisible()
@@ -824,7 +824,7 @@ test('browses one temporary catalog without saving it, then explicitly adds it t
   await page.getByRole('link', { name: 'Reference results', exact: true }).click()
   await page.getByRole('button', { name: 'Clear all filters', exact: true }).click()
   await expect(page).toHaveURL(/library-mod=/)
-  await expect(page.locator('.facet-panel .panel__header')).toContainText(`${count} matches`)
+  await expect(page.locator('.reference-result-count')).toContainText(`${count} matches`)
   expect(await archiveDigests(page)).toEqual(archive)
   expect(await storedData(page)).toEqual(before)
   expect(await page.evaluate(() => sessionStorage.getItem('crykit:reference-route:v1'))).toBe(standingRoute)
