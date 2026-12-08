@@ -85,7 +85,7 @@ test('account complete restore replaces the selected workspace and keeps exact o
   await page.goto('/__accounts-proof/account-workspace.html#/settings/account')
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByLabel('Remember this device').first().check()
+  await page.getByRole('form', { name: 'Sign in', exact: true }).getByLabel('Remember this device').check()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await finishAccountSignin(page)
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()

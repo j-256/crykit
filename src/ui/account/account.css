@@ -4,6 +4,8 @@
 .account-view form { display: grid; gap: .75rem; margin-block: 1rem; max-width: 32rem; }
 .account-view label { display: grid; gap: .35rem; }
 .account-view input, .account-view select { min-width: 0; width: 100%; padding: .65rem; font: inherit; }
+.account-form-field { display: grid; gap: .5rem; }
+.account-form-field input[aria-invalid="true"] { border: 2px solid var(--danger-border); background: var(--danger-surface); }
 .account-view .account-check { display: flex; align-items: center; gap: .5rem; }
 .account-check input { width: auto; }
 .account-view button { min-height: 2.75rem; padding: .5rem .8rem; margin: .25rem; font: inherit; white-space: normal; background: var(--panel-raised, #eee); color: var(--text, #222); border: 1px solid var(--line-strong, #777); border-radius: var(--radius-sm, 3px); }

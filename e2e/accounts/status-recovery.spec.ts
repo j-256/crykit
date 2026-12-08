@@ -140,7 +140,7 @@ test(SETUP_RECOVERY_TITLE, async () => {
   await page.goto('/__accounts-proof/account-workspace.html#/settings/account')
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByLabel('Remember this device').first().check()
+  await page.getByRole('form', { name: 'Sign in', exact: true }).getByLabel('Remember this device').check()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await finishAccountSignin(page)
   const status = page.getByRole('complementary', { name: 'Account sync' }), remote = status.getByRole('status')

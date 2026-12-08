@@ -6,6 +6,7 @@ import * as management from '../../account/management'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AccountView } from './AccountView'
+import { AccountAccessForm } from './AccountAccessForm'
 import { WorkspaceProvider, useWorkspace } from '../WorkspaceProvider'
 import * as guest from '../../workspace/guest-repository'
 import * as deviceSelection from '../../workspace/device-selection'
@@ -24,15 +25,30 @@ beforeEach(() => {
 })
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); clearEmailCapability(); profile.invalidateProfile(); vi.restoreAllMocks() })
 const render = async () => { await act(async () => root.render(<AccountView onOpenWorkspace={async () => {}} onContinueLocal={async () => {}}/>)) }
+const accessForm = (action: 'Create account and send email' | 'Sign in') => [...container.querySelectorAll('button')].find(button => button.textContent === action)!.form!
+function expectFieldError(field: HTMLInputElement, title: string, message: string) {
+  expect(document.activeElement).toBe(field)
+  expect(field.getAttribute('aria-invalid')).toBe('true')
+  const notice = field.form!.querySelector('[role="alert"]')
+  expect(notice?.querySelector('strong')?.textContent).toBe(title)
+  expect(notice?.textContent).toContain(message)
+  expect(document.getElementById(field.getAttribute('aria-describedby')!)?.contains(notice)).toBe(true)
+}
 const click = async (name: string) => { const button = [...container.querySelectorAll('button')].find(button => button.textContent === name)!; expect(button).toBeDefined(); await act(async () => button.click()) }
+async function submitSignIn(password: string) {
+  const form = accessForm('Sign in')
+  form.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
+  form.querySelector<HTMLInputElement>('input[name="password"]')!.value = password
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+}
 it('labelsPublicNameAndRecoveryLimitsPlainly', async () => {
-  await render(); await click('Create account')
+  await render()
   const screenName = container.querySelector<HTMLInputElement>('input[aria-label="Public screen name"]')!
   screenName.value = 'test-player'
   expect(screenName.validity.valid).toBe(true)
   screenName.value = 'test.player'
   expect(screenName.validity.patternMismatch).toBe(true)
-  expect(container.querySelector<HTMLInputElement>('input[name="remember"]')!.checked).toBe(false)
+  expect(accessForm('Create account and send email').querySelector<HTMLInputElement>('input[name="remember"]')!.checked).toBe(false)
   expect(container.textContent).toContain('Your email cannot unlock your saved data.')
 })
 it('makes public terms available before account access and beside signup without leaving the form', async () => {
@@ -42,8 +58,7 @@ it('makes public terms available before account access and beside signup without
   expect(terms).not.toBeNull()
   expect(terms!.target).toBe('_blank')
   expect(terms!.rel).toContain('noreferrer')
-  await click('Create account')
-  expect(container.querySelector('form a[href$="privacy/"]')).not.toBeNull()
+  expect(accessForm('Create account and send email').querySelector('a[href$="privacy/"]')).not.toBeNull()
   expect(fetch).not.toHaveBeenCalled()
 })
 it('verificationLinkRequiresConfirmation', async () => {
@@ -77,47 +92,56 @@ it('skippedRecoveryRemainsVisible', async () => {
   expect([...container.querySelectorAll('button')].some(button => button.textContent === 'Create recovery code')).toBe(true)
 })
 it('focusesValidationAndPreservesPasswordWhitespace', async () => {
-  const { SignInForm } = await import('./SignInForm')
   const submit = vi.fn(async () => {})
-  await act(async () => root.render(<SignInForm busy={false} signupAvailable={true} onSubmit={submit}/>))
+  await act(async () => root.render(<AccountAccessForm mode="signin" busy={false} onSubmit={submit}/>))
   const form = container.querySelector('form')!
   const email = container.querySelector<HTMLInputElement>('input[name="email"]')!
   const password = container.querySelector<HTMLInputElement>('input[name="password"]')!
   email.value = 'synthetic@example.org'; password.value = 'short'
-  await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await new Promise(resolve => setTimeout(resolve, 30)) })
-  expect(document.activeElement?.getAttribute('role')).toBe('alert')
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expectFieldError(password, 'Invalid password', 'Use at least 15 characters')
   expect(submit).not.toHaveBeenCalled()
   password.value = ' e\u0301 synthetic password '
   await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
-  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ password: ' e\u0301 synthetic password ', remember: false }), false)
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ password: ' e\u0301 synthetic password ', remember: false }), expect.any(Function))
   expect(password.value).toBe('')
 })
-it('explains the new-address policy and still accepts a tagged address for an existing sign-in', async () => {
-  const { SignInForm } = await import('./SignInForm')
-  const submit = vi.fn(async () => {})
-  await act(async () => root.render(<SignInForm busy={false} signupAvailable={true} onSubmit={submit}/>))
-  await click('Create account')
-  const form = container.querySelector('form')!
-  const email = form.elements.namedItem('email') as HTMLInputElement
-  const password = form.elements.namedItem('password') as HTMLInputElement
-  email.value = 'player+library@example.org'
-  password.value = 'synthetic valid password'
-  const username = form.elements.namedItem('username') as HTMLInputElement
-  username.value = 'library'
-  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-  expect(submit).not.toHaveBeenCalled()
-  expect(form.querySelector('[role="alert"]')?.textContent).toBe('Use a permanent email address without a +tag.')
-  expect(password.value).toBe('synthetic valid password')
-  await click('Back to sign in')
-  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ email: 'player+library@example.org' }), false)
+it('keeps signup validation and credentials separate from the existing sign-in form', async () => {
+  const register = vi.fn(async () => {})
+  const signin = vi.fn(async () => {})
+  await act(async () => root.render(<>
+    <AccountAccessForm mode="signup" busy={false} onSubmit={register}/>
+    <AccountAccessForm mode="signin" busy={false} onSubmit={signin}/>
+  </>))
+  const signupForm = accessForm('Create account and send email')
+  const signinForm = accessForm('Sign in')
+  const taggedAddress = 'player+library@example.org'
+  const signupPassword = signupForm.elements.namedItem('password') as HTMLInputElement
+  const signinEmail = signinForm.elements.namedItem('email') as HTMLInputElement
+  const signinPassword = signinForm.elements.namedItem('password') as HTMLInputElement
+  const signupEmail = signupForm.elements.namedItem('email') as HTMLInputElement
+  expect(document.getElementById(signupEmail.getAttribute('aria-describedby')!)?.textContent).toBe('Your email stays private.')
+  signupEmail.value = taggedAddress
+  signupForm.querySelector<HTMLInputElement>('[name="username"]')!.value = 'library'
+  signupPassword.value = 'synthetic signup password'
+  await act(async () => signupForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(register).not.toHaveBeenCalled()
+  expectFieldError(signupEmail, 'Email address not accepted', 'Try a different email address.')
+  expect(signinForm.querySelector('[role="alert"]')).toBeNull()
+  expect(signinEmail.value).toBe('')
+  expect(signinPassword.value).toBe('')
+  signinEmail.value = taggedAddress
+  signinPassword.value = 'synthetic sign-in password'
+  await act(async () => signinForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  expect(signin).toHaveBeenCalledWith(expect.objectContaining({ email: taggedAddress, password: 'synthetic sign-in password' }), expect.any(Function))
+  expect(signinPassword.value).toBe('')
+  expect(signupPassword.value).toBe('synthetic signup password')
 })
 it('shows an actionable address error when the service rejects a disposable mailbox', async () => {
   const auth = await import('../../account/auth-client')
   vi.spyOn(auth, 'registerAccount').mockRejectedValue(new Error('EMAIL_NOT_ALLOWED'))
   await render()
-  await click('Create account')
-  const form = container.querySelector('form')!
+  const form = accessForm('Create account and send email')
   const email = form.elements.namedItem('email') as HTMLInputElement
   const name = form.elements.namedItem('username') as HTMLInputElement
   const password = form.elements.namedItem('password') as HTMLInputElement
@@ -125,8 +149,33 @@ it('shows an actionable address error when the service rejects a disposable mail
   name.value = 'library'
   password.value = 'synthetic valid password'
   await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Use a permanent email address without a +tag.')
+  expectFieldError(email, 'Email address not accepted', 'Try a different email address.')
+  expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1)
+  expect(accessForm('Sign in').querySelector('[aria-invalid]')).toBeNull()
+  await act(async () => name.dispatchEvent(new Event('input', { bubbles: true })))
+  expect(email.getAttribute('aria-invalid')).toBe('true')
+  email.value = 'replacement@example.org'
+  await act(async () => email.dispatchEvent(new Event('input', { bubbles: true })))
+  expect(email.hasAttribute('aria-invalid')).toBe(false)
+  expect(form.querySelector('[role="alert"]')).toBeNull()
+  expect(document.getElementById(email.getAttribute('aria-describedby')!)?.textContent).toBe('Your email stays private.')
   expect(container.textContent).not.toContain('Check your email to verify your account')
+})
+it('keeps a delayed rejection from marking a replacement email as invalid', async () => {
+  const auth = await import('../../account/auth-client')
+  let refuse!: (reason: Error) => void
+  vi.spyOn(auth, 'registerAccount').mockImplementation(() => new Promise((_resolve, reject) => { refuse = reject }))
+  await render()
+  const form = accessForm('Create account and send email')
+  const email = form.elements.namedItem('email') as HTMLInputElement
+  email.value = 'first@example.org'
+  form.querySelector<HTMLInputElement>('[name="username"]')!.value = 'library'
+  form.querySelector<HTMLInputElement>('[name="password"]')!.value = 'synthetic valid password'
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  email.value = 'replacement@example.org'
+  await act(async () => refuse(new Error('EMAIL_NOT_ALLOWED')))
+  expect(container.querySelector('[role="alert"]')).toBeNull()
+  expect(email.hasAttribute('aria-invalid')).toBe(false)
 })
 it('checks a proposed new address and keeps the confirmed address after a refusal', async () => {
   const accountId = 'AAAAAAAAAAAAAAAAAAAAAA'
@@ -136,14 +185,15 @@ it('checks a proposed new address and keeps the confirmed address after a refusa
   await render()
   const proposed = container.querySelector<HTMLInputElement>('input[aria-label="New email"]')!
   const form = proposed.form!
+  expect(form.textContent).not.toContain('Try a different email address.')
   proposed.value = 'synthetic+other@example.org'
   await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
   expect(request).not.toHaveBeenCalled()
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Use a permanent email address without a +tag.')
+  expectFieldError(proposed, 'Email address not accepted', 'Try a different email address.')
   proposed.value = 'declined@example.org'
   await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
   expect(request).toHaveBeenCalledOnce()
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Use a permanent email address without a +tag.')
+  expectFieldError(proposed, 'Email address not accepted', 'Try a different email address.')
   expect(container.textContent).toContain('current@example.org')
 })
 it('loads account details once when sign-in installs a new profile', async () => {
@@ -152,10 +202,7 @@ it('loads account details once when sign-in installs a new profile', async () =>
   vi.spyOn(lifecycle, 'signInProfile').mockImplementation(async () => profile.installProfile('AAAAAAAAAAAAAAAAAAAAAA', new Uint8Array(32), { accountId: 'AAAAAAAAAAAAAAAAAAAAAA', username: 'synthetic', sessionId: 'session', deviceId: 'device', csrf: 'secret', authenticatedAt: 1 }))
   vi.spyOn(lifecycle, 'reconcilePendingRevocations').mockResolvedValue({ revocationPending: false })
   await render()
-  const form = container.querySelector('form')!
-  container.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
-  container.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic account password'
-  await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+  await submitSignIn('synthetic account password')
   expect(container.textContent).toContain('Signed in as synthetic')
   expect(metadata).toHaveBeenCalledTimes(1)
 })
@@ -193,11 +240,12 @@ it('cancelsLateApprovalStartAfterPanelUnmount', async () => {
 it('emailUnavailableKeepsLocalContinuationAndRetryVisible', async () => {
   const auth = await import('../../account/auth-client')
   vi.spyOn(auth, 'registerAccount').mockRejectedValue(new Error('SERVICE_UNAVAILABLE'))
-  await render(); await click('Create account')
-  container.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
-  container.querySelector<HTMLInputElement>('input[name="username"]')!.value = 'synthetic'
-  container.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic valid password'
-  await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  await render()
+  const form = accessForm('Create account and send email')
+  form.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
+  form.querySelector<HTMLInputElement>('input[name="username"]')!.value = 'synthetic'
+  form.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic valid password'
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
   expect(container.textContent).toContain('This service or email delivery is unavailable.')
   expect(document.activeElement?.getAttribute('role')).toBe('alert')
   expect([...container.querySelectorAll('button')].find(button => button.textContent === 'Continue using this device')?.disabled).toBe(false)
@@ -220,9 +268,7 @@ it('newLockActionDiscardsAnOlderSignInFailure', async () => {
   let reject!: (error: Error) => void
   vi.spyOn(lifecycle, 'signInProfile').mockImplementation(() => new Promise((_resolve, failure) => { reject = failure }))
   await render()
-  container.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
-  container.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic valid password'
-  await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  await submitSignIn('synthetic valid password')
   await click('Lock')
   await act(async () => reject(new Error('AUTH_FAILED')))
   expect(container.textContent).not.toContain('Sign-in failed.')
@@ -393,9 +439,7 @@ it('later abandoned sign-in cancels its epoch even after an earlier view transit
     epoch.assertCurrent()
     return profile.installProfile('AAAAAAAAAAAAAAAAAAAAAA', new Uint8Array(32))
   })
-  container.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
-  container.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic long password'
-  await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  await submitSignIn('synthetic long password')
   await act(async () => root.render(<p>Other screen</p>))
   expect(epoch.signal.aborted).toBe(true)
   await act(async () => finish())
@@ -440,9 +484,7 @@ it('settled failed sign-in no longer owns cancellation when Account settings unm
   profile.invalidateProfile()
   vi.spyOn(lifecycle, 'signInProfile').mockRejectedValue(new Error('AUTH_FAILED'))
   await render()
-  container.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
-  container.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic long password'
-  await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  await submitSignIn('synthetic long password')
   expect(container.textContent).toContain('Sign-in failed.')
   const epoch = profile.captureProfileEpoch(), guestEpoch = profile.captureGuestWorkspaceEpoch()
   await act(async () => root.render(<p>Other screen</p>))
@@ -462,9 +504,7 @@ it('abandoned hanging sign-in still aborts its owned epoch without an installed 
     return profile.installProfile('AAAAAAAAAAAAAAAAAAAAAA', new Uint8Array(32))
   })
   await render()
-  container.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
-  container.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic long password'
-  await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  await submitSignIn('synthetic long password')
   expect(profile.currentProfileToken()).toBeUndefined()
   await act(async () => root.render(<p>Other screen</p>))
   expect(epoch.signal.aborted).toBe(true)
@@ -478,9 +518,7 @@ it('opens automatically after sign-in without a second workspace action', async 
   vi.spyOn(lifecycle, 'reconcilePendingRevocations').mockResolvedValue({ revocationPending: false })
   const open = vi.fn(async () => {})
   await act(async () => root.render(<AccountView onOpenWorkspace={open} onContinueLocal={async () => {}}/>))
-  container.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
-  container.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic account password'
-  await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  await submitSignIn('synthetic account password')
   expect(open).toHaveBeenCalledWith(profile.currentProfileToken())
   expect([...container.querySelectorAll('button')].some(button => button.textContent === 'Open account workspace')).toBe(false)
 })
@@ -489,9 +527,7 @@ it('blocks authentication before pending local saves can lose their profile epoc
   const signIn = vi.spyOn(lifecycle, 'signInProfile')
   const epoch = profile.captureProfileEpoch()
   await act(async () => root.render(<AccountView beforeAuthentication={() => { throw new Error('WORKSPACE_PENDING_CHANGES') }} onOpenWorkspace={async () => {}} onContinueLocal={async () => {}}/>))
-  container.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
-  container.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic account password'
-  await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  await submitSignIn('synthetic account password')
   expect(signIn).not.toHaveBeenCalled()
   expect(() => epoch.assertCurrent()).not.toThrow()
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('Finish saving')
