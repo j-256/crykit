@@ -183,11 +183,16 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
     setMobileNavigationOpen(false)
   }
   const openAccount = () => chooseDestination(ACCOUNT_ROUTE)
+  const referenceEntry = page.page === 'reference' && page.view === 'detail'
   const sharedSnapshot = page.page === 'share' || page.page === 'hosted-share'
   const newPlan = unsavedObject || (page.page === 'builds' && page.view === 'build-new') || (page.page === 'teams' && page.view === 'new')
   const saveLabel = sharedSnapshot ? 'Read-only snapshot' : loaded?.saveState === 'saved' ? newPlan ? 'Not yet saved' : 'Saved locally' : loaded?.saveState === 'saving' ? 'Saving locally' : loaded?.saveState === 'error' ? 'Save failed' : 'Unsaved changes'
   const saveExplanation = sharedSnapshot ? 'Choose Save a copy to keep this snapshot in your browser.' : newPlan && loaded?.saveState === 'saved' ? 'Save this plan to keep it in your browser.' : saveLabel
   const statusState = sharedSnapshot || (newPlan && loaded?.saveState === 'saved') ? 'unsaved' : loaded?.saveState
+  const showSaveStatus = !accountPage && destination !== 'mods' && destination !== 'map' && destination !== 'save-editor'
+  const saveStatus = showSaveStatus && <div aria-live="polite" className={`context-status context-status--${statusState}`} title={saveExplanation}><span className="context-status__dot"/>{saveLabel}</div>
+  const entrySaved = referenceEntry && statusState === 'saved'
+  const developmentControls = loaded && <DevelopmentRefresh blocked={loaded.developmentRefreshBlocked} onRefresh={loaded.onDevelopmentRefresh}/>
   const destinationLink = (item: MenuDestination) => <NavigationLink aria-current={activeDestination === item.id ? 'page' : undefined} className="nav-link" key={item.id} onNavigate={chooseDestination} route={routeForDestination(item.id)} title={item.label}><Icon name={item.icon}/><span>{item.label}</span></NavigationLink>
   const dataLink = <NavigationLink aria-current={page.page === 'settings' && !accountPage ? 'page' : undefined} className="nav-link rail__data" route={DATA_ROUTE} onNavigate={chooseDestination}><Icon name="settings"/><span>Data &amp; Settings</span></NavigationLink>
   const accountLink = <NavigationLink aria-current={accountPage ? 'page' : undefined} className="nav-link rail__account" route={ACCOUNT_ROUTE} onNavigate={chooseDestination}><Icon name="user"/><span>Account</span></NavigationLink>
@@ -289,12 +294,12 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
       <header className="mobile-header" ref={mobileHeaderRef}><Brand/><div className="mobile-header__actions">{loaded && <IconButton icon="search" label="Search CryKit" onClick={event => openSearch(event.currentTarget)}/>}<NavigationLink aria-label="Open data and settings" className="icon-button" onNavigate={chooseDestination} route={DATA_ROUTE} title="Open data and settings"><Icon name="settings"/></NavigationLink></div></header>
       <header className={`context-bar${tracking ? '' : ' context-bar--planning'}${destination === 'map' ? ' context-bar--map' : ''}`} ref={contextRef}>
         {loaded ? tracking ? <ContextSelectors busy={loaded.contextBusy} onSelectPlaythrough={loaded.onSelectPlaythrough} onSelectScenario={loaded.onSelectScenario} localData={loaded.localData}/> : <div className="context-bar__page" ref={setHeaderTarget}/> : <span className="context-status">Account workspace</span>}
-        {loaded && <div className="context-bar__meta">
-          {!accountPage && destination !== 'mods' && destination !== 'map' && destination !== 'save-editor' && <div aria-live="polite" className={`context-status context-status--${statusState}`} title={saveExplanation}><span className="context-status__dot"/>{saveLabel}</div>}
-          <DevelopmentRefresh blocked={loaded.developmentRefreshBlocked} onRefresh={loaded.onDevelopmentRefresh}/>
+        {loaded && !entrySaved && <div className="context-bar__meta">
+          {saveStatus}
+          {!referenceEntry && developmentControls}
         </div>}
       </header>
-      <WorkspaceHeaderContext value={headerSlots}><div className="content" id="workspace-content" ref={contentRef} tabIndex={-1}>{workspace?.notices}<PreviewNotice/>{loaded && !accountPage && <CloudServiceNotice/>}{loaded?.workspace.token && !sharedSnapshot && <SyncStatus localSaveState={(newPlan || loaded.pendingLocalChanges) && loaded.saveState === 'saved' ? 'unsaved' : loaded.saveState} syncState={loaded.workspace.syncState} onRetry={loaded.workspace.retrySync} onReview={openAccount}/>}{children}</div></WorkspaceHeaderContext>
+      <WorkspaceHeaderContext value={headerSlots}><div className="content" id="workspace-content" ref={contentRef} tabIndex={-1}>{workspace?.notices}<PreviewNotice/>{loaded && !accountPage && <CloudServiceNotice/>}{loaded?.workspace.token && !sharedSnapshot && <SyncStatus localSaveState={(newPlan || loaded.pendingLocalChanges) && loaded.saveState === 'saved' ? 'unsaved' : loaded.saveState} syncState={loaded.workspace.syncState} onRetry={loaded.workspace.retrySync} onReview={openAccount}/>}{children}{loaded && referenceEntry && <footer className="reference-entry-status">{entrySaved && saveStatus}{developmentControls}</footer>}</div></WorkspaceHeaderContext>
     </main>
     <nav aria-label="Primary navigation" className="bottom-nav"><div className="bottom-nav__scroll" ref={bottomNavRef}><div aria-label="Toolkit" className="bottom-nav__main" role="group">{MAIN_DESTINATIONS.map(destinationLink)}</div><div aria-label="Tracking" className="bottom-nav__tracking" role="group">{TRACKING_DESTINATIONS.map(destinationLink)}</div></div><button aria-label="More destinations" aria-expanded={mobileNavigationOpen} aria-haspopup="dialog" className="bottom-nav__more" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setMobileNavigationOpen(true) }} type="button"><Icon name="menu"/><span>More</span></button></nav>
     <Sheet description="Choose a tool or track your Playthrough." onClose={() => setMobileNavigationOpen(false)} open={mobileNavigationOpen} title="Navigate CryKit"><nav aria-label="All destinations" className="mobile-destinations"><section><h3>Toolkit</h3>{MAIN_DESTINATIONS.map(destinationLink)}</section><section><h3>Tracking</h3>{TRACKING_DESTINATIONS.map(destinationLink)}</section>{dataLink}{accountLink}</nav></Sheet>

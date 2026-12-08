@@ -48,9 +48,8 @@
   .facet-panel .reference-filter-heading { display: none; }
 }
 
-.reference-entry-header nav { display: flex; align-items: center; gap: .6rem; min-width: 0; }
-.reference-current-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
-.reference-results-link { flex: none; }
+.reference-entry-status { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
+.reference-entry-status:empty { display: none; }
 .ability-kind-glyph { display: inline-flex; color: var(--cyan-300); }
 .ability-kind-glyph svg { width: 1.5rem; height: 1.5rem; }
 .ability-users h3 { margin: 0 0 .4rem; }
@@ -62,10 +61,6 @@
 .reference-detail .definition-row :is(dt, dd) { overflow-wrap: anywhere; }
 .reference-technical section > div > h4 { color: var(--text-dim); font-size: .85rem; margin: 1rem 0 .25rem; }
 .reference-technical .definition-facts { margin-block: .4rem; }
-@media (max-width: 420px) {
-  .reference-entry-header nav { flex-wrap: wrap; gap: 0 .4rem; }
-  .reference-current-name { max-width: 100%; }
-}
 
 .reference-detail .definition-row dt { font-size: .875rem; line-height: 1.4; }
 .reference-detail dt:has(> .field-help) { display: flex; align-items: baseline; }
