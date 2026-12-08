@@ -108,5 +108,6 @@ export function Dropdown({ open, id, title, anchorRef, initialFocusRef, onClose,
     }
   }, [anchorRef, initialFocusRef, open, size])
 
-  return open ? <div aria-label={title} aria-modal={role === 'dialog' ? false : undefined} className={`definition-dropdown ${className}`} id={id} popover="manual" ref={popupRef} role={role}>{children}</div> : null
+  // Give clicks on plain dialog text a local focus target so the surrounding workspace does not receive focus and dismiss it mid-selection
+  return open ? <div tabIndex={role === 'dialog' ? -1 : undefined} aria-label={title} aria-modal={role === 'dialog' ? false : undefined} className={`definition-dropdown ${className}`} id={id} popover="manual" ref={popupRef} role={role}>{children}</div> : null
 }

@@ -36,6 +36,33 @@ test('Sources opens by keyboard and restores focus after Escape and Close', asyn
   await expect(trigger).toBeFocused()
 })
 
+test('source citations support native drag selection', async ({ page }) => {
+  await page.goto(referencePath('base:ability:296'))
+  const trigger = page.getByRole('button', { name: 'Sources for Absorb', exact: true })
+  await trigger.click()
+  const popup = page.getByRole('dialog', { name: 'Sources for Absorb', exact: true })
+  const path = 'Database/ability.dat/296'
+  const citation = popup.getByText(path, { exact: false })
+  const bounds = await citation.evaluate((element, text) => {
+    const node = element.firstChild!
+    const start = node.textContent!.indexOf(text)
+    const range = document.createRange()
+    range.setStart(node, start)
+    range.setEnd(node, start + text.length)
+    return range.getBoundingClientRect().toJSON()
+  }, path)
+  const y = bounds.y + bounds.height / 2
+  await page.mouse.move(bounds.left + 1, y)
+  await page.mouse.down()
+  await expect(popup).toBeVisible()
+  await page.mouse.move(bounds.right - 1, y, { steps: 8 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(path)
+  await expect(popup).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})
+
 test('field Sources supports click-away, Tab-out and switching disclosures', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(referencePath('base:job:0'))
   const trigger = page.getByRole('button', { name: 'Sources for Class master', exact: true })
