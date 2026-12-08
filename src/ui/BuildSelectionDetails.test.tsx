@@ -1,3 +1,4 @@
+import { markupText } from './markup-text.test-helpers'
 import { renderToStaticMarkup as renderMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CATALOG } from '../catalog/bundled'
@@ -131,7 +132,7 @@ describe('selection inspector facts', () => {
   it('shows native stats consistently in facts and comparisons', () => {
     const shoes = options.find(option => option.name === 'Acrobat Shoes')!
     const markup = renderToStaticMarkup(<BuildSelectionFacts option={shoes}/>)
-    const facts = markup.replace(/<[^>]+>/g, '')
+    const facts = markupText(markup)
     expect(facts).toContain('Dexterity: +14')
     expect(markup).toContain('<span style="color:rgb(192, 128, 255)">Dexterity</span>')
     expect(facts).not.toMatch(/Dexterity: \+16|Dexterity \+6/)
@@ -140,8 +141,9 @@ describe('selection inspector facts', () => {
     expect(inspector).not.toContain('Sources for Acrobat Shoes')
     expect(inspector).not.toContain('equipment 320')
     const comparison = renderToStaticMarkup(<BuildSelectionDetails comparedWith={options.find(option => option.name === 'Beads of Defense')} option={shoes}/>)
-    expect(comparison.replace(/<[^>]+>/g, '')).toContain('Dexterity: +14')
-    expect(comparison.replace(/<[^>]+>/g, '')).not.toMatch(/Dexterity: \+16|Dexterity \+6/)
+    const comparisonText = markupText(comparison)
+    expect(comparisonText).toContain('Dexterity: +14')
+    expect(comparisonText).not.toMatch(/Dexterity: \+16|Dexterity \+6/)
   })
 
   it('shows each passive cost once in its own comparison column', () => {
