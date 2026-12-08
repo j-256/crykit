@@ -24,6 +24,7 @@ function render(selected: DefinitionOption, catalogs: readonly CatalogSnapshot[]
 }
 
 const button = (container: HTMLElement, name: string) => container.querySelector<HTMLButtonElement>(`[aria-label="${name} details"]`)!
+const summaryRow = (container: HTMLElement, name: string) => [...container.querySelectorAll('.ability-preview__trigger')].find(row => row.querySelector(':scope > span:nth-child(2)')?.textContent === name)!
 const preview = (container: HTMLElement, name: string) => button(container, name).parentElement!.querySelector('[role="tooltip"]')!
 
 describe('command ability lists', () => {
@@ -56,8 +57,10 @@ describe('command ability lists', () => {
     const cure = CURRENT_CATALOG.entities['base:ability:7']!
     const unknownCost = { ...CURRENT_CATALOG, entities: { ...CURRENT_CATALOG.entities, [cure.id]: { ...cure, fields: { ...cure.fields, Cost: { state: 'unknown' as const, sources: cure.sources } } } } }
     const container = render(option('Cleric', [unknownCost]), [unknownCost])
-    expect(button(container, 'Cure').textContent).toContain('Cost: Unknown')
-    expect(button(container, 'Cure').textContent).not.toContain('6 MP')
+    const cureRow = summaryRow(container, 'Cure')
+    expect(cureRow.textContent).toContain('Cost: Unknown')
+    expect(cureRow.textContent).not.toContain('6 MP')
+    expect(cureRow.closest('li')?.querySelector('button, [role="tooltip"]')).toBeNull()
     expect(container.querySelector('[aria-label="Sources for Synthetic command abilities"]')).not.toBeNull()
   })
 
@@ -80,8 +83,8 @@ describe('command ability lists', () => {
     const variant = nativeTarget(CURRENT_CATALOG, 'ability', 388, 'Vanilla')!
     const catalog = { ...CURRENT_CATALOG, entities: { ...CURRENT_CATALOG.entities, [variant.id]: { ...variant, fields: { ...variant.fields, Cost: { state: 'known' as const, value: '99 MP', sources: [{ sourceId: 'synthetic-mode-cost' }] } } } } }
     const container = render(option('Beatsmith', [catalog]), [catalog, DEFAULT_CATALOG], gameSetup)
-    expect(button(container, 'Mana Song (Vanilla mode)').textContent).toContain('99 MP')
-    expect(button(container, 'Mana Song (Vanilla mode)').textContent).not.toContain('8 MP')
+    expect(summaryRow(container, 'Mana Song (Vanilla mode)').textContent).toContain('99 MP')
+    expect(summaryRow(container, 'Mana Song (Vanilla mode)').textContent).not.toContain('8 MP')
     expect([...container.querySelectorAll('.ability-preview__trigger > span:nth-child(2)')].slice(-2).map(element => element.textContent)).toEqual(['Attack Style (Vanilla mode)', 'Defense Style (Vanilla mode)'])
   })
 

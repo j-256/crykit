@@ -5,23 +5,23 @@ import { FieldHelp } from './FieldHelp'
 import { KnowledgeValue } from './KnowledgeValue'
 
 const HELP: Readonly<Record<string, string>> = {
-  'Base power': 'The starting power of the ability. Stats, defenses, and battle effects determine the final result.',
-  'Scales with': 'These stats contribute to the ability\'s power before battle modifiers.',
-  Cooldown: 'How many of the user\'s turns the ability takes to recharge after use. Battle effects can change the cooldown.',
-  'Charge time': 'The delay between starting the ability and its effect. Higher charge time means a longer wait.',
-  'Default target': 'The side selected when aiming the ability. Targeting can change when the scope is unlocked.',
-  'Ability modifiers': 'Each row is a game effect. The tag identifies the effect and determines how to read its numbered values.',
-  'Ability costs': 'The costs recorded for this ability before battle effects. A zero means there is no cost of that kind.',
+  'Base power': 'Stat scaling is added to this amount before defenses and other battle effects apply.',
+  Cooldown: "The cooldown counts down on the user's turns.",
+  'Charge time': 'The effect resolves after the charge finishes. Other combatants can act during the wait.',
+  'Default target': 'The cursor starts on this side. You can switch between allies and enemies when aiming.',
+  'Ability modifiers': 'The tag determines what Value1 and Value2 control. The same numbers can mean different things under different tags.',
+  'Ability costs': 'HP costs use a percentage of maximum HP. Flat cost modifiers can add an MP or AP cost even when the base cost is zero.',
+  'Ability scaling inputs': "A 50% rate uses half the stat before scaling power is applied. Each stat's contribution is calculated separately.",
   'Is Sight Learned': 'Whether the ability can be learned from a monster.',
-  'Is PAbil': 'Whether the game treats the ability as a weapon skill.',
-  'Is MAbil': 'Whether the game treats the ability as magic.',
-  'PDef As PAtk': 'Whether physical defense replaces attack in the power formula.',
-  'Scope Locked': 'Whether the game locks the ability to its usual target selection.',
-  Element: 'The base element recorded on the ability. Equipment and battle effects can change its effective element.',
+  'Is PAbil': 'The game classifies this ability as a weapon skill when enabled.',
+  'Is MAbil': 'The game classifies this ability as magic when enabled.',
+  'PDef As PAtk': 'Uses Defense in place of Attack in the power formula.',
+  'Scope Locked': 'Locks targeting to one side of the battle, either allies or enemies.',
+  Element: 'Equipment and battle effects can change the element used when the ability hits.',
 }
 
 export function abilityFactHelp(field: string, scalingHelp?: string) {
-  const text = field === 'Scales with' ? scalingHelp || HELP[field] : HELP[field]
+  const text = field === 'Scales with' ? scalingHelp : HELP[field]
   return text && <FieldHelp iconOnly label={field} text={<StatText>{text}</StatText>}/>
 }
 
@@ -32,9 +32,9 @@ const INPUT_NAMES: Readonly<Record<string, string>> = {
   'Base Power': 'Base power', 'Scaling Power': 'Scaling power',
 }
 const INPUT_HELP: Readonly<Record<string, string>> = {
-  'Scaling Power': 'Determines how strongly the ability scales with stats. An unset value uses base power.',
-  'Scaling PAtk Rate': 'The percentage of attack included in the scaling calculation. An unset value uses the base attack rate.',
-  'Base PAtk Rate': 'The percentage of attack added to base power.',
+  'Scaling Power': 'The fixed part of the multiplier applied to each weighted stat. If unset, the game uses base power.',
+  'Scaling PAtk Rate': 'Adds a percentage of the attack input to scaling power before stat weights are applied.',
+  'Base PAtk Rate': 'Adds this percentage of the attack input to base power before stat scaling.',
   'Base Power': HELP['Base power']!,
 }
 
@@ -43,7 +43,7 @@ function AbilityScalingInputs({ inputs }: { inputs: Readonly<Record<string, unkn
   return <dl className="structured-value__record">{Object.entries(inputs).map(([field, value]) => {
     const stat = ABILITY_STAT_RATES[field.replace(' ', '') as keyof typeof ABILITY_STAT_RATES]
     const label = stat ? `${stat} scaling` : INPUT_NAMES[field] ?? field
-    const explanation = stat ? `The percentage of ${stat} used to calculate power. At 0%, ${stat} contributes no power.` : INPUT_HELP[field]
+    const explanation = INPUT_HELP[field]
     const percent = stat || field === 'Scaling PAtk Rate' || field === 'Base PAtk Rate'
     let display = value
     if (percent && typeof value === 'number') display = `${value}%`

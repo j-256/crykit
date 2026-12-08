@@ -240,7 +240,7 @@ test('reference source options remain readable, bounded, and exact', { tag: MOBI
   // Definition facets use normalized content identity; raw file hashes belong to archive receipts
   const sourceId = `source:${await modContentFingerprint(new TextEncoder().encode(JSON.stringify(SYNTHETIC_LIBRARY_ROOTS[0]!)))}`
   await sourceSearch.fill(sourceId)
-  await expect(sources.getByRole('button', { name: new RegExp(`^${sourceId}\\. Full source: ${sourceId}\\. \\d+ matches$`) })).toBeVisible()
+  await expect(sources.getByRole('button', { name: new RegExp(`^${sourceId} \\(\\d+\\)$`) })).toBeVisible()
   // This facet searches extraction provenance rather than projected gameplay labels
   await sourceSearch.fill(CURRENT_NATIVE_SOURCE_LABEL)
   await expect(nativeSource).toBeVisible()

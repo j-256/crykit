@@ -4,6 +4,9 @@ import { nativeAbilitySummary } from './native-ability-summary'
 
 it('decodes base elements, weapon alternatives, and resource costs on the matching ability', () => {
   const ability = (id: number) => CURRENT_CATALOG.entities[`base:ability:${id}`]!
+  const luckyDice = nativeAbilitySummary(CURRENT_CATALOG, ability(70))!
+  expect(luckyDice.rows).toContainEqual(['Scales with', 'Luck'])
+  expect(luckyDice.scalingHelp).toContain('Every 10 Luck adds 28 power')
   const fire = nativeAbilitySummary(CURRENT_CATALOG, ability(5))!
   expect(fire.rows).toContainEqual(['Element', 'Fire'])
   expect(fire.rows).toContainEqual(['Cost', '6 MP'])

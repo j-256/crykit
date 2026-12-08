@@ -140,7 +140,7 @@ test('gameplay facts lead equipment details while engine fields stay available o
   await expect(facts).not.toContainText('Automatic equipment price disabled')
   const planning = page.getByRole('region', { name: 'Planning fields', exact: true })
   await expect(summary.getByText('Requires light armor proficiency.', { exact: true })).toBeVisible()
-  await summary.getByText('Classes with this proficiency', { exact: true }).click()
+  await summary.getByText('Primary classes with this proficiency', { exact: true }).click()
   const classes = summary.getByRole('list').first()
   await expect(classes).toContainText('Cleric')
   await expect(classes).not.toContainText('Warrior')

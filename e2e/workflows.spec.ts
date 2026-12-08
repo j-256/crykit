@@ -336,7 +336,7 @@ test('reference facets combine alternatives and keep unknown numeric values as p
   const sources = page.getByRole('group', { name: 'Reference source filters', exact: true })
   const sourceId = `source:${await modContentFingerprint(new TextEncoder().encode(JSON.stringify(SYNTHETIC_RESEARCH)))}`
   await page.getByLabel('Search reference sources', { exact: true }).fill(sourceId)
-  await sources.getByRole('button', { name: new RegExp(`^${sourceId}\\. Full source: ${sourceId}\\. \\d+ matches$`) }).click()
+  await sources.getByRole('button', { name: new RegExp(`^${sourceId} \\(\\d+\\)$`) }).click()
   await page.getByRole('button', { name: 'Category', exact: true }).click()
   const categories = page.locator('.facet-group').filter({ has: page.getByRole('heading', { name: 'Category', exact: true }) })
   const categorySearch = page.getByLabel('Search reference categories', { exact: true })
