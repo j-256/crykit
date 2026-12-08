@@ -104,6 +104,7 @@ jobs:
         run: npm ci
       - name: Build application
         env:
+          VITE_CRYKIT_COMPRESS_MOD_ORIGINALS: ${{ github.event_name != 'pull_request' && github.repository == 'j-256/crykit' && github.ref == 'refs/heads/main' && vars.VITE_CRYKIT_COMPRESS_MOD_ORIGINALS || '' }}
           CRYKIT_RUM_SITE_TOKEN: ${{ github.event_name != 'pull_request' && github.repository == 'j-256/crykit' && github.ref == 'refs/heads/main' && vars.CRYKIT_RUM_SITE_TOKEN || '' }}
         run: npm run build
       - name: Validate deployment
