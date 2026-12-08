@@ -41,6 +41,24 @@ it('coalesces within one captured owner and blocks a divergent result at the act
   monitor.dispose()
 })
 
+it('lets a save join the foreground comparison and still rejects a divergent result', async () => {
+  const monitor = createGuestManagedMonitor('coordinator', manifest)
+  await expect(monitor.waitForReady()).rejects.toThrow('complete comparison')
+  const admission = monitor.compare()
+  WorkerStub.instances[0]!.reply(); await admission
+  for (const divergent of [false, true]) {
+    visibility.visibilityState = 'hidden'; visibility.dispatchEvent(new Event('visibilitychange'))
+    visibility.visibilityState = 'visible'; visibility.dispatchEvent(new Event('visibilitychange'))
+    const save = monitor.waitForReady()
+    expect(() => monitor.assertReady()).toThrow()
+    WorkerStub.instances.at(-1)!.reply(divergent ? [{ id: 'retained', status: 'diverged', frozenCaptureId: 'capture' }] : [])
+    if (divergent) await expect(save).rejects.toThrow('complete comparison')
+    else await save
+  }
+  expect(WorkerStub.instances).toHaveLength(3)
+  monitor.dispose()
+})
+
 it('keeps the automatic attempt budget separate and discards late completion after expiry', async () => {
   const monitor = createGuestManagedMonitor('coordinator', manifest)
   const pending = monitor.compare(), failure = expect(pending).rejects.toThrow('expired')

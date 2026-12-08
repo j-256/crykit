@@ -12,6 +12,7 @@ export interface GuestMonitorState {
 }
 export interface GuestManagedMonitor {
   assertReady(): void
+  waitForReady(): Promise<void>
   compare(signal?: AbortSignal): Promise<readonly GuestRecoveryNotice[]>
   observe(listener: (state: GuestMonitorState) => void): () => void
   notifyStorageChange(): void
@@ -125,8 +126,15 @@ export function createGuestManagedMonitor(databaseName: string, manifest: GuestM
     }).finally(() => { pending = undefined })
     return pending
   }
+  const assertReady = () => { check(); if (!ready) throw new Error('Retained local data needs a complete comparison before saving') }
   return {
-    assertReady() { check(); if (!ready) throw new Error('Retained local data needs a complete comparison before saving') },
+    assertReady,
+    async waitForReady() {
+      // A foreground check may still be running when the user saves after Back
+      // Join that attempt without starting a scan or accepting a revoked result
+      if (!ready && pending) await pending
+      assertReady()
+    },
     invalidate, dispose,
     compare(signal) { failures = 0; publish({ ...state, paused: false }); return compare(signal) },
     observe(listener) { check(); listeners.add(listener); listener(state); return () => listeners.delete(listener) },
