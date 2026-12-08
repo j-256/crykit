@@ -285,6 +285,10 @@ test('device replacement survives reload and reviews displaced account data for 
   await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await page.getByRole('button', { name: 'Reconnect', exact: true }).click()
   await expect(page.getByText('Online access reconnected.', { exact: true })).toBeVisible()
+  // Reload proves local durability before reconnect. Publication may still be sending the replacement in batches
+  await expect(sync.getByRole('status')).toHaveText('Synced', { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
+  await expect.poll(() => page.evaluate(async () => (await (window as any).accountBootstrapProof.accountStorage()).pending.length), { timeout: ACCOUNT_PREPARATION_TIMEOUT_MS }).toBe(0)
+  await phase('replacement-synced')
   await page.getByRole('button', { name: 'Refresh recovery points', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Download recovery backup', exact: true }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Review recovery data', exact: true }).first().click()
