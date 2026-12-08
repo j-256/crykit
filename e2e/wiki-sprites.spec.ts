@@ -68,7 +68,9 @@ test('reference results retain names and unmatched definitions use placeholders 
   await expect(page.getByRole('heading', { name: 'Synthetic Class', exact: true })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Synthetic Class artwork placeholder', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Sources for Synthetic Class', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Sources for Synthetic Class', exact: true })).toContainText('No exact artwork linked.')
+  const sources = page.getByRole('dialog', { name: 'Sources for Synthetic Class', exact: true })
+  await expect(sources).toBeVisible()
+  await expect(sources).not.toContainText('No exact artwork linked.')
   await expect(page.locator('.wiki-sprite img')).toHaveCount(0)
 })
 

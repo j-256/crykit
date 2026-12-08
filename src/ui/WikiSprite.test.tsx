@@ -31,14 +31,14 @@ describe('class standing artwork', () => {
     expect(credits).toContain('Named weapon glyph')
   })
 
-  it('keeps native artwork quiet and reports missing exact artwork without borrowing community images', () => {
+  it('omits credits for native and unbound artwork and uses a placeholder for an unbound entry', () => {
     const props = { catalogId: CURRENT_CATALOG.id }
     const warrior = { id: 'base:job:0' as EntityId, kind: 'class' as const, name: 'Warrior' }
     const unbound = { id: 'base:monster:ref-849' as EntityId, kind: 'monster' as const, name: 'Slime' }
     expect(hasExternalCatalogArtwork(props.catalogId, warrior)).toBe(false)
     expect(hasExternalCatalogArtwork(props.catalogId, unbound)).toBe(false)
     expect(renderToStaticMarkup(<CatalogArtworkSource {...props} entity={warrior}/>)).toBe('')
-    expect(renderToStaticMarkup(<CatalogArtworkSource {...props} entity={unbound}/>)).toContain('No exact artwork linked.')
+    expect(renderToStaticMarkup(<CatalogArtworkSource {...props} entity={unbound}/>)).toBe('')
     const fallback = renderToStaticMarkup(<CatalogArtwork {...props} detailed entity={unbound}/>)
     expect(fallback).toContain('Slime artwork placeholder')
     expect(fallback).not.toContain('<img')
