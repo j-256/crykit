@@ -183,7 +183,7 @@ describe('save editor session', () => {
 
   it('offers a saved Build with missing prerequisites and highlights additions through review and export', async () => {
     let localData = createSampleLocalData(DEFAULT_CATALOG, '2026-01-01T00:00:00.000Z')
-    const build = Object.values(localData.builds).find(candidate => candidate.title.startsWith('Mira:'))!
+    const build = Object.values(localData.builds).find(candidate => candidate.title === 'Mira')!
     const revision = localData.buildRevisions[build.latestRevisionId!]!
     const ref = (id: string) => ({ kind: 'catalog' as const, catalogId: DEFAULT_CATALOG.id, catalogRevisionId: DEFAULT_CATALOG.revisionId, entityId: DEFAULT_CATALOG.entities[id]!.id })
     localData = { ...localData, buildRevisions: { ...localData.buildRevisions, [revision.id]: { ...revision, content: {

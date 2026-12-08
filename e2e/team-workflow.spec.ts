@@ -32,7 +32,7 @@ test('edits Team-owned content, retries atomically and leaves the pinned sibling
   await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic member workflow')
   const before = await storedData(page)
-  const original = Object.values(before.buildRevisions).find(revision => before.builds[revision.buildId]?.title.includes('Warrior'))!
+  const original = Object.values(before.buildRevisions).find(revision => before.builds[revision.buildId]?.title === 'Rowan')!
   await chooseTeamCheckpoint(page, 1, original.id); await chooseTeamCheckpoint(page, 2, original.id)
   await failNextSave(page)
   await page.getByRole('button', { name: 'Save Team', exact: true }).click()
@@ -243,7 +243,7 @@ test('searches checkpoint context and hides samples without changing selected re
   await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic searchable Team')
   const before = await storedData(page)
-  const warrior = Object.values(before.builds).find(build => build.title.includes('Warrior'))!
+  const warrior = Object.values(before.builds).find(build => build.title === 'Rowan')!
   await teamCheckpointControl(page, 1).click()
   const dialog = page.getByRole('dialog', { name: 'Choose checkpoint for Team slot 1', exact: true })
   const search = dialog.getByRole('searchbox')
@@ -272,7 +272,7 @@ test('enters lower member edits at the top and bridges equipment details to the 
   await page.getByRole('combobox', { name: /^Choose shared setup/ }).selectOption({ label: 'Starter Game Setup · r1' })
   await page.getByRole('textbox', { name: 'Team name', exact: true }).fill('Synthetic scroll Team')
   const before = await storedData(page)
-  const warrior = Object.values(before.builds).find(build => build.title.includes('Warrior'))!
+  const warrior = Object.values(before.builds).find(build => build.title === 'Rowan')!
   for (let index = 1; index <= 4; index += 1) await chooseTeamCheckpoint(page, index, warrior.latestRevisionId!)
   await page.getByRole('button', { name: 'Save Team', exact: true }).click()
   await expect(page.getByLabel('Team overview')).toContainText('4/4 members')
