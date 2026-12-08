@@ -27,3 +27,23 @@ it('checksSignaturesDecodeAndExactPixelBounds', async () => {
   await expect(validateArtwork(new File([oversized], 'large.png', { type: 'image/png' }))).rejects.toThrow('bounds')
   await expect(validateArtwork(new File([new Uint8Array(maxImageBytes + 1)], 'large.png', { type: 'image/png' }))).rejects.toThrow('16 MiB')
 })
+
+it('applies the larger side limit only to verified Animation textures', async () => {
+  const decode = vi.fn(decoder)
+  vi.stubGlobal('createImageBitmap', decode)
+  const makeSheet = async (width: number, height: number) => new File([
+    await sharp({ create: { width, height, channels: 3, background: '#112233' } }).png().toBuffer(),
+  ], 'sheet.png')
+  const path = 'mod/Animation/sheet.png'
+  for (const [width, height] of [[9216, 1], [1, 9216]] as const) {
+    const file = await makeSheet(width, height)
+    await expect(validateArtwork(file, path)).resolves.toMatchObject({ width, height })
+    for (const other of ['Actor', 'Equipment', 'Icon', 'Member', 'Monster']) {
+      await expect(validateArtwork(file, 'mod/' + other + '/sheet.png')).rejects.toThrow('bounds')
+    }
+    await expect(validateArtwork(new File([file], path))).rejects.toThrow('bounds')
+  }
+  await expect(validateArtwork(await makeSheet(9217, 1), path)).rejects.toThrow('bounds')
+  await expect(validateArtwork(await makeSheet(9216, 1821), path)).rejects.toThrow('bounds')
+  expect(decode).toHaveBeenCalledTimes(2)
+})

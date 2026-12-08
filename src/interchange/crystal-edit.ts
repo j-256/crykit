@@ -45,7 +45,7 @@ export function isCrystalEdit(value: JsonValue): boolean {
   return jsonRecord(value) && typeof value.ID === 'string' && (value.EditorVersion === undefined || typeof value.EditorVersion === 'number') && (Object.keys(FAMILIES).some(key => Array.isArray(value[key])) || Array.isArray(value.Entities) || hasRuleData(value))
 }
 
-export async function previewCrystalEdit(bytes: Uint8Array, filename: string, at?: import('../domain/types').Timestamp): Promise<ImportPreview> {
+export async function previewCrystalEdit(bytes: Uint8Array, filename: string, at?: import('../domain/types').Timestamp, inspectSource?: (root: Record<string, JsonValue>) => void): Promise<ImportPreview> {
   const root = parseBoundedJson(bytes, filename, CRYSTAL_EDIT_JSON_LIMITS)
   if (!isCrystalEdit(root) || !jsonRecord(root) || typeof root.ID !== 'string' || !validDeclaredProjectId(root.ID) || root.EditorVersion !== undefined && (!Number.isSafeInteger(root.EditorVersion) || (root.EditorVersion as number) < 0 || (root.EditorVersion as number) > 0x7fffffff)) {
     throw new AppDataError('schema-mismatch', 'Crystal Edit JSON requires a valid project ID, an optional non-negative editor version, and model arrays or calculation settings', { recoverable: true })
@@ -132,6 +132,7 @@ export async function previewCrystalEdit(bytes: Uint8Array, filename: string, at
     rights: { state: 'unknown', reason: 'No content license is established by the project file' },
     legacy: { projectId: root.ID, interpretation: MOD_LIBRARY_IMPORT_REVISION, gameRules: importedGameRules(root), projectTitle: typeof root.Title === 'string' && root.Title.trim() ? root.Title.slice(0, 512) : root.ID, editorVersion, projectVersion: root.Version ?? null, unresolvedReferences: [...missing], crystalEditIdentities: identities, contentFingerprint, ...(steamWorkshopFileId(root.SteamWorkshopFileID) ? { steamWorkshopFileId: steamWorkshopFileId(root.SteamWorkshopFileID)! } : {}) },
   })
+  inspectSource?.(root)
   const base = createBlankLocalData('Imported Crystal Edit references', importedAt)
   const receiptId = asImportReceiptId(`import:${digest}:${MOD_LIBRARY_IMPORT_REVISION}`)
   const localData: LocalData = { ...base, importReceipts: { [receiptId]: { id: receiptId, sourceFormat: CRYSTAL_EDIT_FORMAT, sourceIdentity: `sha256:${digest}`, catalogs: [{ catalogId: catalog.id, catalogRevisionId: catalog.revisionId }], importedAt, localDataRevision: 0 } } }

@@ -14,17 +14,16 @@ it('previewsOnlyRecognizedProjectsAndSelectedAssets', async () => {
   const preview = await previewModFolder([
     { relativePath: 'mods/a.json', file: project('project-a') },
     { relativePath: 'mods/b.json', file: project('project-b') },
-    { relativePath: 'mods/icon.png', file: png },
-    { relativePath: 'mods/invalid.png', file: new File(['not an image'], 'invalid.png') },
+    { relativePath: 'mods/a/Icon/icon.png', file: png },
+    { relativePath: 'mods/a/Icon/invalid.png', file: new File(['not an image'], 'invalid.png') },
     secretFile,
   ])
-  expect(preview.selectedArtwork).toEqual([])
   expect(preview.projects.map(p => p.projectId)).toEqual(['project-a', 'project-b'])
   expect(preview.uploadCandidates).not.toContain(secretFile)
   expect(preview.uploadCandidates).toHaveLength(1)
   expect(preview.excludedFiles.map(file => file.relativePath)).toContain('private/notes.txt')
-  expect(preview.excludedFiles.map(file => file.relativePath)).toContain('mods/invalid.png')
-  expect(preview.unresolvedAssociations).toEqual(['mods/icon.png'])
+  expect(preview.excludedFiles.map(file => file.relativePath)).toContain('mods/a/Icon/invalid.png')
+  expect(preview.uploadCandidates[0]?.projectRelativePath).toBe('mods/a.json')
   expect(preview.projects[0]?.originalRelativePath).toBe('mods/a.json')
   expect(request).not.toHaveBeenCalled()
   expect(decode).toHaveBeenCalledOnce()
@@ -48,19 +47,57 @@ it('rejects an oversized image header before decode while keeping valid JSON', a
   vi.stubGlobal('createImageBitmap', decode)
   const bytes = new Uint8Array(await png.arrayBuffer())
   new DataView(bytes.buffer).setUint32(16, 9000)
-  const preview = await previewModFolder([{ relativePath: 'project.json', file: project('bounded') }, { relativePath: 'huge.png', file: new File([bytes], 'huge.png') }])
+  const preview = await previewModFolder([{ relativePath: 'project.json', file: project('bounded') }, { relativePath: 'project/Icon/huge.png', file: new File([bytes], 'huge.png') }])
   expect(preview.projects).toHaveLength(1)
   expect(preview.uploadCandidates).toEqual([])
   expect(preview.excludedFiles[0]?.reason).toMatch(/dimensions exceed/)
   expect(decode).not.toHaveBeenCalled()
 })
 
-it('recognizes decoded JPEG and WebP images by signature', async () => {
+it('admits both JPEG extensions and excludes WebP from new packages', async () => {
   vi.stubGlobal('createImageBitmap', async () => ({ width: 20, height: 16, close: () => {} }))
   const image = sharp({ create: { width: 20, height: 16, channels: 3, background: '#99ccff' } })
   const jpeg = new File([new Uint8Array(await image.jpeg().toBuffer())], 'preview.jpg')
   const webp = new File([new Uint8Array(await image.webp().toBuffer())], 'preview.webp')
-  const preview = await previewModFolder([{ relativePath: 'preview.jpg', file: jpeg }, { relativePath: 'preview.webp', file: webp }])
-  expect(preview.uploadCandidates.map(candidate => candidate.mediaType)).toEqual(['image/jpeg', 'image/webp'])
-  expect(preview.excludedFiles).toEqual([])
+  const preview = await previewModFolder([{ relativePath: 'pack.json', file: project('pack') }, { relativePath: 'pack/Icon/preview.jpg', file: jpeg }, { relativePath: 'pack/Icon/other.jpeg', file: new File([jpeg], 'other.jpeg') }, { relativePath: 'pack/Icon/preview.webp', file: webp }])
+  expect(preview.uploadCandidates.map(candidate => candidate.mediaType)).toEqual(['image/jpeg', 'image/jpeg'])
+  expect(preview.excludedFiles.map(file => file.relativePath)).toEqual(['pack/Icon/preview.webp'])
+})
+
+it('associates textures by companion directory even when images precede sources', async () => {
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }))
+  const preview = await previewModFolder([
+    { relativePath: 'pack/mod/Actor/icon.png', file: png },
+    { relativePath: 'pack/mod/Other/icon.png', file: png },
+    { relativePath: 'pack/mod/Actor/deeper/icon.png', file: png },
+    { relativePath: 'pack/mod.json', file: project('one') },
+  ])
+  expect(preview.uploadCandidates.map(candidate => candidate.relativePath)).toEqual(['pack/mod/Actor/icon.png'])
+  expect(preview.uploadCandidates[0]).toMatchObject({ projectRelativePath: 'pack/mod.json', references: [] })
+})
+
+it('excludes a future editor version from new library imports', async () => {
+  const file = new File([JSON.stringify({ ID: 'future', EditorVersion: 99, Items: [] })], 'future.json')
+  const preview = await previewModFolder([{ relativePath: file.name, file }])
+  expect(preview.projects).toHaveLength(0)
+  expect(preview.excludedFiles[0]?.reason).toMatch(/editor format/i)
+})
+
+it('rejects ambiguous keys across different image extensions', async () => {
+  await expect(previewModFolder([{ relativePath: 'mod.json', file: project('mod') }, { relativePath: 'mod/Icon/icon.png', file: png }, { relativePath: 'mod/Icon/Icon.jpeg', file: png }])).rejects.toThrow(/ambiguous game texture/)
+})
+
+it('accepts legacy projects with no declared editor version', async () => {
+  const file = new File(['{"ID":"legacy","Items":[]}'], 'legacy.json')
+  const preview = await previewModFolder([{ file, relativePath: file.name }])
+  expect(preview.projects.map(project => project.projectId)).toEqual(['legacy'])
+})
+
+it('reports signature disagreement with the selected path before decoding', async () => {
+  const decode = vi.fn()
+  vi.stubGlobal('createImageBitmap', decode)
+  const preview = await previewModFolder([{ relativePath: 'pack.json', file: project('pack') }, { relativePath: 'pack/Member/icon.jpeg', file: png }])
+  expect(preview.uploadCandidates).toEqual([])
+  expect(preview.excludedFiles[0]?.reason).toMatch(/signature/i)
+  expect(decode).not.toHaveBeenCalled()
 })
