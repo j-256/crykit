@@ -115,7 +115,7 @@ describe('quiet game export presentation', () => {
     expect(unverified).toContain('Sources for Resistance')
     const verified = renderToStaticMarkup(<DefinitionPlanningPanel definition={entity} verifiedNativeFacts={receipts}/>)
     for (const [field, value] of [['Defense', 19], ['Resistance', 78]]) {
-      expect(verified).toContain(`<dt>${field}</dt>`)
+      expect(verified).toMatch(new RegExp(`<dt(?: style="[^"]*")?>${field}</dt>`))
       expect(verified).toContain(`>${value}<`)
       expect(verified).not.toContain(`Sources for ${field}`)
     }
