@@ -6,6 +6,8 @@ import { isPCPlatform, supportsNativeGameplayScope } from './gameplay-compatibil
 export const NATIVE_GAME_CATALOG_ID = 'crystal-project-windows' as CatalogId
 export const NATIVE_RECORD_FIELD = 'Native source record'
 export const NATIVE_SOURCE_PREFIX = 'native-game:'
+// Preserve the original applicability text in catalog records and exported source receipts
+export const NATIVE_EXTRACTION_APPLICABILITY = 'Installed Windows game data; Switch 1.6.6 and optional-mod equivalence are unresolved'
 export const NATIVE_SCOPE_UNVERIFIED = 'NATIVE_SCOPE_UNVERIFIED'
 export const NATIVE_SNAPSHOT_SCHEMA = 1
 const MAX_NATIVE_JSON_NODES = 2_000_000
@@ -227,7 +229,7 @@ export function buildNativeCatalog(snapshot: NativeGameSnapshot): CatalogSnapsho
   validateNativeSnapshot(snapshot)
   const entities: Record<string, CatalogEntity> = {}
   const version = snapshot.source.gameVersion
-  const sourceFor = (database: string, id: number, mode: string, locator: string): SourceRef => ({ sourceId: `native-game:windows:${version}`, locator: `${locator}; native ${database} ID ${id}`, snapshot: `Windows ${version}; ${mode === 'base' ? 'base database' : `${mode} patch`}; executable SHA-256 ${snapshot.source.executable.sha256}`, applicability: 'Installed Windows game data; Switch 1.6.6 and optional-mod equivalence are unresolved' })
+  const sourceFor = (database: string, id: number, mode: string, locator: string): SourceRef => ({ sourceId: `native-game:windows:${version}`, locator: `${locator}; native ${database} ID ${id}`, snapshot: `Windows ${version}; ${mode === 'base' ? 'base database' : `${mode} patch`}; executable SHA-256 ${snapshot.source.executable.sha256}`, applicability: NATIVE_EXTRACTION_APPLICABILITY })
   const add = (family: NativeFamily, record: NativeRecord, mode: string, locator: string) => {
     const id = (mode === 'base' ? snapshot.identityBindings[`${family}:${record.ID}`] : undefined) as EntityId | undefined ?? nativeEntityId(family, record.ID as number, mode)
     if (entities[id]) throw new Error(`Duplicate native entity ${id}`)

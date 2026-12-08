@@ -10,7 +10,7 @@ import { entityName, formatRelativeDate, ownRecordValue, resolveEntity } from '.
 import { useNavigation, type AppRoute } from './navigation'
 import { ModBadge } from './DefinitionModLabel'
 import { Sources } from './Sources'
-import { externalSources } from './source-display'
+import { displayedApplicability, externalSources } from './source-display'
 import { battleCalculationSummary } from './battle-calculation-summary'
 
 const GAME_SETUP_SETTINGS_ROUTE: AppRoute = { page: { page: 'settings', section: 'playthrough' }, overlays: [], query: {} }
@@ -28,7 +28,7 @@ interface RecordedContext {
 }
 
 function sourceLabel(source: SourceRef): string {
-  return [source.sourceId, source.locator, source.snapshot, source.applicability, source.checkedAt].filter(Boolean).join(' · ')
+  return [source.sourceId, source.locator, source.snapshot, displayedApplicability(source), source.checkedAt].filter(Boolean).join(' · ')
 }
 
 export function RecordedModStatus({ availability, className = '' }: { readonly availability: DefinitionModAvailability; readonly className?: string }) {

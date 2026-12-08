@@ -4,7 +4,7 @@ import { Money, MoneyText } from './MoneyText'
 import { NATIVE_RECORD_FIELD } from '../domain/native-game'
 import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS } from '../domain/crystal-edit'
 import type { Knowledge, KnowledgeClaim, SourceRef } from '../domain/types'
-import { externalSources, sourceDisplay, visibleSources } from './source-display'
+import { displayedApplicability, externalSources, sourceDisplay, visibleSources } from './source-display'
 import { fieldIconKey, isEquipmentPermissionField } from '../catalog/menu-icons'
 import { GameIcon } from './GameIcon'
 import { isStatRatingField } from '../domain/stat-ratings'
@@ -60,7 +60,7 @@ function sourceHref(source: SourceRef): string | undefined {
 export function SourceSummary({ source }: { source: SourceRef }) {
   const href = sourceHref(source)
   const display = sourceDisplay(source.sourceId)
-  return <div className="source-summary"><strong>{href ? <a href={href} rel="noreferrer noopener" target="_blank">{display.label}</a> : display.label}</strong><p>{source.locator ?? source.sourceId}</p><small>{[source.snapshot, source.checkedAt ? `Checked ${source.checkedAt}` : undefined, display.detail, source.applicability ?? 'Applicability not stated'].filter(Boolean).join(' · ')}</small></div>
+  return <div className="source-summary"><strong>{href ? <a href={href} rel="noreferrer noopener" target="_blank">{display.label}</a> : display.label}</strong><p>{source.locator ?? source.sourceId}</p><small>{[source.snapshot, source.checkedAt ? `Checked ${source.checkedAt}` : undefined, display.detail, displayedApplicability(source)].filter(Boolean).join(' · ')}</small></div>
 }
 
 export function SourceReferences({ sources, includeGameExports = false }: { sources: readonly SourceRef[]; includeGameExports?: boolean }) {

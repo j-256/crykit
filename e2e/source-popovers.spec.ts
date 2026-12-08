@@ -41,6 +41,7 @@ test('source citations support native drag selection', async ({ page }) => {
   const trigger = page.getByRole('button', { name: 'Sources for Absorb', exact: true })
   await trigger.click()
   const popup = page.getByRole('dialog', { name: 'Sources for Absorb', exact: true })
+  await expect(popup).not.toContainText('optional-mod equivalence')
   const path = 'Database/ability.dat/296'
   const citation = popup.getByText(path, { exact: false })
   const bounds = await citation.evaluate((element, text) => {

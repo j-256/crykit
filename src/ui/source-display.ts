@@ -1,6 +1,6 @@
 import { starterSourceLabel } from '../catalog/provenance'
 import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS, CRYSTAL_EDIT_SCHEMA_SOURCE } from '../domain/crystal-edit'
-import { NATIVE_RECORD_FIELD, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
+import { NATIVE_EXTRACTION_APPLICABILITY, NATIVE_RECORD_FIELD, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
 import type { CatalogEntity, Knowledge, SourceRef } from '../domain/types'
 
 const EXPORT_INTERNAL_FIELDS = new Set([NATIVE_RECORD_FIELD, CLASS_FIELDS.tree, CLASS_FIELDS.abilities, CLASS_FIELDS.passives, CRYSTAL_EDIT_FIELDS.tree, CRYSTAL_EDIT_FIELDS.abilities, CRYSTAL_EDIT_FIELDS.passives, 'Crystal Edit copied job ID', 'Crystal Edit model ID', 'Crystal Edit model type', 'Crystal Edit source record'])
@@ -55,6 +55,12 @@ export function visibleSources(sources: readonly SourceRef[]): readonly SourceRe
 
 export function isNativeGameSource(source: SourceRef): boolean {
   return NATIVE_GAME_SOURCE_ID.test(source.sourceId)
+}
+
+export function displayedApplicability(source: SourceRef): string | undefined {
+  // The bundled extraction predates the Switch comparison. Keep its receipt intact and omit the superseded caveat
+  if (isNativeGameSource(source) && source.applicability === NATIVE_EXTRACTION_APPLICABILITY) return undefined
+  return source.applicability
 }
 
 export function externalSources(sources: readonly SourceRef[]): readonly SourceRef[] {
