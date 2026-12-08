@@ -243,6 +243,22 @@ This is a reasoning review requirement, not a comment quota. Comments on every f
 
 During implementation, run focused checks for the affected flows. When changing shared routes, presentation, catalog interpretation, or persistence, review assertions in every consumer and tests introduced by synchronization. Establish the intended behavior before updating an expectation: a failing assertion may identify a regression rather than an obsolete test.
 
+For a change to a shared label, search the old text and its fixture identifier in `src` and `e2e`. Include the screens that display the same record. A starter Build rename, for example, can affect the Build Library, Team editor, and Save Editor. Run the affected specs together against a fresh build so failures in different flows surface on the same revision.
+
+For sidebar and history changes, this focused desktop check covers modified clicks, the destination in the new tab, the original tab's location, and editing and saving immediately after browser Back.
+
+```sh
+npm run build
+npm run test:e2e -- --project=desktop e2e/planning-navigation.spec.ts e2e/build-page-return.spec.ts
+```
+
+For account recovery changes, exercise the immediate reload with pending local work. Before inspecting the published recovery point, assert that the sync status is `Synced` and the pending mutation count is zero. The focused WebKit check uses the prepared account fixture.
+
+```sh
+npm run prepare:verification
+npm run test:e2e:accounts:remaining -- --project=webkit e2e/accounts/signin-reconciliation.spec.ts -g 'device replacement survives reload'
+```
+
 Feature tests use `referencePath` and `referenceUrlPattern` from `e2e/reference-helpers.ts`; these delegate formatting to the application's route formatter. Explicit URL strings and regexes remain in `e2e/entity-urls.spec.ts` and the navigation unit contracts, so a shared formatter bug can still fail independent expectations. `npm run check:e2e-contracts` rejects duplicated catalog paths and colon-based identity serialization in ordinary E2E source. It runs in deterministic checks, CI, and the pre-push hook. The reviewed contract-file exception is narrow; expanding it requires treating the new tests as independent format contracts.
 
 Canonical Reference routes start with `#/reference/crystal-project/`: vanilla uses `vanilla/<revision>/<family>/<key>/<slug>`, guides use `guide/<key>/<revision>/entries/<record>/<slug>`, and imported or future bundled mod sources include their source key before the revision. Native mode variants insert `mode/<mode>` before the family. Personal definitions use `#/reference/personal/<definition>`, and local compositions use `#/reference/local/catalog/<catalog>/<revision>/entries/<record>/<slug>`. Slugs describe identity and normalize without adding history. Prelaunch aliases are rejected. Literal format expectations belong in the dedicated route contracts.
