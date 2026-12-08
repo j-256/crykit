@@ -61,7 +61,7 @@ function ClassSummaryFact({ label, value, interactiveHelp }: ReturnType<typeof d
     const entries = typeof value.value === 'string' ? value.value.split(',').map(part => part.trim()).filter(Boolean) : Array.isArray(value.value) && value.value.every(part => typeof part === 'string') ? value.value as readonly string[] : undefined
     if (entries?.length) return <span className="build-class-facts__types">{entries.map((name, index) => {
       const iconKey = fieldIconKey(label, name)
-      return iconKey ? <span aria-label={`${label}: ${name}`} className="build-class-facts__equipment" data-tooltip={name} key={`${name}:${index}`} role="img" tabIndex={interactiveHelp ? 0 : undefined} title={name}><GameIcon iconKey={iconKey}/></span> : <span key={`${name}:${index}`}>{name}</span>
+      return iconKey ? <span aria-label={`${label}: ${name}`} className="build-class-facts__equipment" data-tooltip={name} key={`${name}:${index}`} role="img" tabIndex={interactiveHelp ? 0 : undefined}><GameIcon iconKey={iconKey}/></span> : <span key={`${name}:${index}`}>{name}</span>
     })}</span>
   }
   return <span>{label}: {text}</span>

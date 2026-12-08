@@ -131,7 +131,7 @@ function CharacterCard({ character, localData, catalogs }: { readonly character:
   const recordedLearning = <section aria-label={`${character.name}: character learning`} className="roster-learning"><h3>Learning records</h3><dl>
           <div><dt>Primary class LP</dt><dd><RecordedNumber value={progress?.observedLp ?? UNKNOWN}/></dd></div>
           <div><dt>Primary class mastered</dt><dd data-state={progress?.mastered.state ?? 'unknown'}>{knowledgeLabel(progress?.mastered ?? UNKNOWN, mastered => mastered ? 'Yes' : 'No')}</dd></div>
-          <div><dt>Learned skills</dt><dd title={learnedSummary(Object.values(character.learnedNodes))}>{learnedSummary(Object.values(character.learnedNodes))}</dd></div>
+          <div><dt>Learned skills</dt><dd>{learnedSummary(Object.values(character.learnedNodes))}</dd></div>
         </dl></section>
 
   return <article aria-labelledby={headingId} className="roster-card">

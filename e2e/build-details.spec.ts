@@ -57,7 +57,10 @@ test('build details separate fixed class ratings from level stats and keep editi
   await expect(classField.locator('.build-field__artwork .wiki-sprite')).toBeVisible()
   const classFacts = classField.locator('.build-class-facts')
   await expect(classFacts.locator(':scope > span').first()).toHaveText('Command: Battle Skill')
-  await expect(classFacts.getByRole('img', { name: 'Weapons: Swords', exact: true })).toHaveAttribute('title', 'Swords')
+  const swords = classFacts.getByRole('img', { name: 'Weapons: Swords', exact: true })
+  await swords.focus()
+  await expect.poll(() => swords.evaluate(icon => getComputedStyle(icon, '::after').content)).toBe('"Swords"')
+  await expect.poll(() => swords.evaluate(icon => getComputedStyle(icon, '::after').opacity)).toBe('1')
   await expect(classFacts.getByRole('img', { name: 'Accessories: Shields', exact: true })).toHaveAttribute('tabindex', '0')
   const body = page.locator('.build-field').filter({ has: page.getByRole('combobox', { name: 'Body', exact: true }) })
   await expect(body.locator('.build-selection-facts')).toContainText('Defense')
@@ -269,7 +272,7 @@ test('class choices show medium armor icons and identify Synthetic Class as Synt
   const assassin = results.getByRole('option').filter({ hasText: CURRENT_NATIVE_LABEL }).filter({ has: page.locator('strong', { hasText: /^Assassin$/ }) })
   for (const type of ['Medium headgear', 'Medium armor']) {
     const icon = assassin.getByRole('img', { name: `Armor: ${type}`, exact: true })
-    await expect(icon).toHaveAttribute('title', type)
+    await expect(icon).toHaveAttribute('data-tooltip', type)
     await expect.poll(() => icon.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
   }
   await expect(assassin.locator('.build-class-facts')).not.toContainText('Medium')

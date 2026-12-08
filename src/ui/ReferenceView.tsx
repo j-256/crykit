@@ -46,7 +46,6 @@ import { BundledModSourceDetails } from './BundledModSourceDetails'
 import { ENEMY_MODE_QUERY, isNativeEnemy, NativeEnemyHero, NativeEnemyStats, useEnemySettings } from './NativeEnemyDetails'
 import { resolveReferenceEnemyMode } from '../domain/enemy-difficulty'
 import { Dropdown } from './Dropdown'
-import { FieldHelp } from './FieldHelp'
 import { DefinitionLink, NavigationLink } from './NavigationLink'
 import { routeForSearchTarget } from './search-navigation'
 import { ReferenceCategoryFilters, ReferenceFacetSection } from './ReferenceFacets'
@@ -151,8 +150,8 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
       {ability?.effects.map(effect => <p className="reference-ability-effect" key={effect}><StatText>{effect}</StatText></p>)}
       <ReferenceDescription catalog={item.catalog} entity={item.entity} omitGeneratedLines={ability && [ability.costLine, ability.scopeLine]} hideGeneratedSummary/>
       {summary?.hasProficiency && <div className="equipment-proficiency">
-        <p>Requires {summary.type.toLowerCase()} proficiency. <FieldHelp iconOnly label="equipment proficiency" text="Proficiency lets a character equip this type of gear. The class list shows which primary classes grant it."/></p>
-        {summary.classes.length > 0 && <details><summary>Classes with this proficiency</summary><ul className="proficient-classes">{summary.classes.map(job => <li key={job.name}><GameIcon iconKey={job.iconKey} placeholderKind="class"/>{job.name}</li>)}</ul></details>}
+        <p>Requires {summary.type.toLowerCase()} proficiency.</p>
+        {summary.classes.length > 0 && <details><summary>Primary classes with this proficiency</summary><ul className="proficient-classes">{summary.classes.map(job => <li key={job.name}><GameIcon iconKey={job.iconKey} placeholderKind="class"/>{job.name}</li>)}</ul></details>}
       </div>}
       {item.entity.aliases.length > 0 && <small>Aliases: {item.entity.aliases.join(', ')}</small>}
     </div>}
@@ -365,7 +364,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
   return <>
     <ScreenHeader breadcrumb={resultsBreadcrumb} className={selectedRef ? 'reference-entry-header' : undefined} actions={selectedRef || temporary ? undefined : <><Button icon="upload" onClick={onOpenData} tone="secondary">Import reference</Button>{collectionAction && <WorkspaceMoreActions title="Reference actions"><p className="definition-scope">Use your custom definitions in a reusable Game Setup.</p>{collectionAction}</WorkspaceMoreActions>}</>} description={temporary ? `Search only ${scopedMod?.title ?? 'this mod'}'s catalog.` : 'Browse native definitions and the mods you add to Reference.'} eyebrow="Game reference" title={selectedRef ? <span className="sr-only">Reference</span> : 'Reference'}/>
     {temporary && <InlineNotice title="Temporary mod catalog"><p>Browsing this catalog does not add it to Reference or change any Game Setup.</p><div className="cluster">{temporaryAction}<Button onClick={() => navigation.navigate({ page: { page: 'reference', view: 'list' }, overlays: [], query: {} })} tone="secondary">Return to Reference</Button></div></InlineNotice>}
-    {!selectedRef && activeFilters.length > 0 && <div aria-label="Active reference filters" className="reference-active-filters" role="group">{activeFilters.map(filter => <button aria-label={`Remove ${filter.label} filter`} className="filter-chip" key={filter.key} onClick={() => updateFilter(filter.clear, 'push')} title={filter.label} type="button"><span>{filter.label}</span><Icon name="close"/></button>)}<Button onClick={clearFilters} tone="quiet">Clear all filters</Button></div>}
+    {!selectedRef && activeFilters.length > 0 && <div aria-label="Active reference filters" className="reference-active-filters" role="group">{activeFilters.map(filter => <button aria-label={`Remove ${filter.label} filter`} className="filter-chip" key={filter.key} onClick={() => updateFilter(filter.clear, 'push')} title="Remove filter" type="button"><span>{filter.label}</span><Icon name="close"/></button>)}<Button onClick={clearFilters} tone="quiet">Clear all filters</Button></div>}
     {missingDetail && <MissingSourceNotice reference={page.view === 'detail' ? page.ref : undefined} catalogs={catalogs} onImport={onOpenData}/>}
     {catalogs.length === 0 && personalOptions.length === 0 ? <EmptyState aside={<>Your saved plans and records are still available.</>} description="Import a reference pack to browse definitions." icon="book" title="Reference library is empty"><Button icon="upload" onClick={onOpenData}>Import a reference pack</Button></EmptyState> : <div className={`reference-layout${selectedRef ? ' reference-layout--detail' : ''}`}>
       {!selectedRef && <aside aria-label="Reference filters" className="panel facet-panel">

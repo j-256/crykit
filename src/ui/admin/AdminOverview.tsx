@@ -126,7 +126,7 @@ export default function AdminOverview({ client }: { client: AdminClient }) {
                 <div>
                   <span>
                     <i className="admin-distribution-key admin-distribution__payload" aria-hidden="true" />
-                    <AdminHelp label="Encrypted payload" text="Encrypted account content and its chunk-control reservation. Cleanup and accounting depend on the content lifecycle." />
+                    <AdminHelp label="Encrypted payload" text="Encrypted account content and its chunk-control reservation." />
                   </span>
                   <strong>{size(value.counters?.payload_bytes)}</strong>
                 </div>
@@ -161,7 +161,7 @@ export default function AdminOverview({ client }: { client: AdminClient }) {
                 <ul className="admin-bars">
                   {value.email.states.map((row) => (
                     <li key={row.state}>
-                      <StatusBadge value={row.state} helpText={row.state === 'accepted' ? 'The provider accepted transport. Recipient delivery is not confirmed.' : row.state === 'uncertain' ? 'Provider acceptance cannot be established. Automatic resend is not safe without further evidence.' : 'An application job state, not proof of recipient delivery.'} />
+                      <StatusBadge value={row.state} helpText={row.state === 'accepted' ? 'The provider accepted transport. Recipient delivery is not confirmed.' : row.state === 'uncertain' ? 'Provider acceptance cannot be established. Automatic resend is not safe without further evidence.' : undefined} />
                       <div
                         className="admin-meter"
                         role="img"

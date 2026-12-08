@@ -20,7 +20,7 @@ function IconImage({ icon, iconKey, placeholderKind = 'other' }: { icon: MenuIco
   const width = region?.width ?? icon.asset.width
   const height = region?.height ?? icon.asset.height
   const scale = Math.min(ICON_SIZE / width, ICON_SIZE / height)
-  return <span aria-hidden="true" className="game-icon" data-game-icon={iconKey} title={`${icon.binding.name} icon`}>
+  return <span aria-hidden="true" className="game-icon" data-game-icon={iconKey}>
     <span className="game-icon__crop" style={{ width: width * scale, height: height * scale }}><img alt="" decoding="async" draggable={false} height={icon.asset.height * scale} onError={() => setFailed(true)} src={icon.url} style={{ left: -(region?.x ?? 0) * scale, top: -(region?.y ?? 0) * scale }} width={icon.asset.width * scale}/></span>
   </span>
 }

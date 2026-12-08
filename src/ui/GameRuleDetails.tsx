@@ -40,7 +40,7 @@ export function GameRuleDetails({ rules, draft, legacyRules, calculation }: { re
       <ul aria-label="Mod rule changes" className="game-rule-changes">{rules.changes.map(change => {
         const field = gameRuleLabel(change)
         return <li key={change.field}>
-          <div className="game-rule-change__heading"><strong>{field.label}</strong><TechnicalFieldInfo field={change.field} label={field.label}/></div>
+          <div className="game-rule-change__heading"><strong>{field.label}</strong>{field.label !== change.field && <TechnicalFieldInfo field={change.field} label={field.label}/>}</div>
           <Sources anchor={<p>{gameRuleValue(change.baseline, field.unit)} to <strong>{gameRuleValue(change.value, field.unit)}</strong></p>} label={`Sources for ${field.label}`}><p>{change.source}</p></Sources>
           <p className="field__hint">{field.description}</p>
           <small>{gameRuleScope(change)}</small>
