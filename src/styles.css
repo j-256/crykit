@@ -927,7 +927,7 @@ select[multiple] option { padding: 6px 8px; border-radius: 3px; }
 .picker-result__heading .mod-badge > .badge, .definition-badge-heading > .mod-badge > .badge { white-space: nowrap; }
 .list-row__primary .definition-badge-heading > strong { margin-bottom: 0; }
 .definition-picker-trigger > .wiki-sprite, .definition-picker-trigger > .game-icon { margin-right: 8px; }
-.wiki-sprite-source, .menu-icon-sources, .wiki-sprite-missing { color: var(--text-dim); font-size: .75rem; }
+.wiki-sprite-source, .menu-icon-sources { color: var(--text-dim); font-size: .75rem; }
 .wiki-sprite-source summary, .menu-icon-sources summary { width: fit-content; cursor: pointer; }
 .wiki-sprite-source p, .wiki-sprite-source ul, .menu-icon-sources ul { margin-block: 8px; }
 .wiki-sprite-source code { overflow-wrap: anywhere; }

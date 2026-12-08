@@ -78,7 +78,6 @@ export function hasExternalCatalogArtwork(catalogId: string, entity: Props['enti
 
 export function CatalogArtworkSource({ catalogId, entity }: Props) {
   const artwork = catalogArtwork(catalogId, entity)
-  if (!artwork) return <small className="wiki-sprite-missing">No exact artwork linked.</small>
   if (!isExternalArtwork(artwork)) return null
   const provenance = 'Bundled from the supplied PC mod export; Nintendo Switch appearance is unverified.'
   return <Sources label={`Sources for ${entity.name} artwork`}><p>{artwork.asset.title}<br/>{artwork.asset.license}</p><ul>{artwork.binding.sources.map((source, index) => <li key={`${source.url ?? source.locator}:${index}`}>{source.url ? <a href={source.url} rel="noreferrer" target="_blank">{source.title}</a> : <strong>{source.title}</strong>} · {source.locator}{source.applicability ? <> · {source.applicability}</> : null}</li>)}</ul><p>{provenance}</p></Sources>
