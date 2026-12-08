@@ -150,7 +150,7 @@ export async function openGuestManagedRepository(database: GuestCoordinatorDatab
       const input = captureManagedPlannerInput(proposed), before = snapshot, expected = captured
       pendingPlannerSaves++
       try {
-        await assertCurrent(); assertMayWrite()
+        await assertCurrent(); await monitor.waitForReady()
         if (expectedRevision !== before.state.planner.localData.revision || snapshot !== before) throw new WorkspaceError('LOCAL_REVISION_CONFLICT', 'The local workspace changed. Keep your draft and reload.')
         const planner = await prepareManagedPlannerSave(before.state.planner, input, before.destinationChanges)
         const operationId = crypto.randomUUID()
