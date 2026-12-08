@@ -84,25 +84,27 @@ test('home opens the build library and separates tracking on desktop and touch',
   await expect(page.getByRole('button', { name: /^Playthrough:/ })).toHaveCount(0)
 })
 
-test('sidebar links open another tab while the original page stays in place', async ({ page, context, isMobile }) => {
-  test.skip(isMobile, 'The desktop sidebar is replaced by bottom navigation')
-  await page.goto('/')
-  await skipInitialModSetup(page)
-  const rail = page.getByRole('complementary', { name: 'CryKit sidebar' })
-  const original = page.url()
-  await rail.getByRole('button', { name: 'Mods', exact: true }).click()
-  for (const name of ['Reference', 'Mod Library', 'Account']) {
+for (const name of ['Reference', 'Mod Library', 'Account']) {
+  test(`the ${name} sidebar link opens another tab while the original page stays in place`, async ({ page, context, isMobile }) => {
+    test.skip(isMobile, 'The desktop sidebar is replaced by bottom navigation')
+    await page.goto('/')
+    await skipInitialModSetup(page)
+    const rail = page.getByRole('complementary', { name: 'CryKit sidebar' })
+    const original = page.url()
+    if (name === 'Mod Library') await rail.getByRole('button', { name: 'Mods', exact: true }).click()
     const link = rail.getByRole('link', { name, exact: true })
     const destination = await link.evaluate((anchor: HTMLAnchorElement) => anchor.href)
     const opened = context.waitForEvent('page')
     await link.click({ modifiers: ['ControlOrMeta'] })
     const tab = await opened
-    await expect(tab).toHaveURL(destination)
-    await expect(tab.getByRole('heading', { name: name === 'Mod Library' ? 'Mods' : name, exact: true }).first()).toBeVisible()
+    // Chromium can render the new tab while Playwright still tracks its initial navigation as pending
+    await expect(tab).toHaveURL(url => url.href === destination)
+    const heading = tab.getByRole('heading', { name: name === 'Mod Library' ? 'Mods' : name, exact: true }).first()
+    await expect.poll(() => heading.isVisible()).toBe(true)
     await tab.close()
     await expect(page).toHaveURL(original)
-  }
-})
+  })
+}
 
 test('direct settings return to Builds and saved build tracking requires an explicit choice', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
   await page.goto('/#/settings/data')
