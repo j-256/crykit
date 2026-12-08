@@ -28,7 +28,7 @@ export function isTechnicalReferenceFact(field: string): boolean {
 
 type Props = Omit<ComponentProps<typeof DefinitionFactsPanel>, 'label' | 'embedded' | 'readableBooleans'> & { readonly definition: CatalogEntity | PersonalDefinition; readonly ability?: ReturnType<typeof nativeAbilitySummary>; readonly requirementsInSummary?: boolean; readonly planningFacts?: readonly NativeFieldFact[] }
 
-export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedNativeFacts = [], planningFacts = [], requirementsInSummary, ...props }: Props) {
+export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedNativeFacts = [], planningFacts = [], requirementsInSummary, children, ...props }: Props) {
   const equipmentType = definition.kind === 'item' && equipmentFacts(definition).type
   const technicalField = ([field, value]: typeof facts[number]) => ability?.technical.has(field) || isTechnicalReferenceFact(field)
     || (field === 'Is Two Handed' && equipmentType && !isWeapon(equipmentType) && value.state === 'known' && value.value === false)
@@ -43,6 +43,7 @@ export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedN
     {gameplay.length > 0 && <DefinitionFactsPanel {...props} fieldHelp={ability ? field => abilityFactHelp(field, ability.scalingHelp) : undefined} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
     {/* Selection costs and restrictions are gameplay information even when their values are unknown */}
     <DefinitionPlanningPanel requirementsInSummary={requirementsInSummary} definition={definition} verifiedNativeFacts={planningFacts}/>
+    {children}
     {technical.length > 0 && <details className="reference-technical">
       <summary><Icon name="chevron-down"/>Technical details</summary>
       <section aria-label="Technical facts">{groups.map(({ label: group, members }) => <div key={group}>

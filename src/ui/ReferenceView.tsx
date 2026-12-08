@@ -137,6 +137,9 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
   const artwork = <CatalogArtwork catalogId={item.catalog.id} detailed entity={item.entity}/>
   const actions = <><a className="button button--quiet" href="https://github.com/j-256/crykit/issues" rel="noreferrer" target="_blank">Report a data issue</a>{collectionAction}</>
   const monsterList = ability && ability.monsters.length > 0 && <ul>{ability.monsters.map(monster => <li key={monster.id}><DefinitionLink definitionRef={{ ...target, entityId: monster.id }} onOpenDefinition={onOpenDefinition}><CatalogArtwork catalogId={item.catalog.id} compact entity={monster}/>{nativeDisplayName(monster)}</DefinitionLink></li>)}</ul>
+  const factSections = !enemy && <ReferenceDefinitionFacts ability={ability} corroboration={{ catalog: item.catalog, entity: item.entity }} definition={item.entity} facts={summary ? facts.filter(([field]) => !summary.summaryFields.has(field)) : facts} requirementsInSummary={summary?.hasProficiency} planningFacts={nativeFacts} verifiedNativeFacts={verifiedNativeFacts}>
+    {monsterList && <section aria-label="Used by" className="ability-users"><h3>Used by</h3>{ability.monsters.length > INLINE_MONSTER_LIMIT ? <details><summary>{ability.monsters.length} monsters</summary>{monsterList}</details> : monsterList}</section>}
+  </ReferenceDefinitionFacts>
   const classIconKeys = summary?.classes.map(job => job.iconKey)
   const sourcePanel = <DefinitionSourcesPanel key={referenceDefinitionKey(item)} label={`Sources for ${nativeDisplayName(item.entity)}`} sources={sourceRefs} uncertain={uncertain} hasExternalContent={hasExternalCatalogArtwork(item.catalog.id, item.entity) || hasExternalFieldIcons(item.entity.fields, classIconKeys)}>{uncertain && <NativeClassSourceDetails catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}<BundledModSourceDetails entity={item.entity}/><CatalogArtworkSource catalogId={item.catalog.id} entity={item.entity}/><FieldIconSources fields={item.entity.fields} additionalKeys={classIconKeys}/>{item.claims.length > 0 && <DefinitionClaimsPanel claims={item.claims}/>}</DefinitionSourcesPanel>
   return <div className={`panel__body stack reference-detail${enemy ? ' reference-detail--enemy' : ''}`}>
@@ -153,12 +156,12 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
       </div>}
       {item.entity.aliases.length > 0 && <small>Aliases: {item.entity.aliases.join(', ')}</small>}
     </div>}
+    {ability && factSections}
     {item.entity.kind === 'item' && <ItemAcquisition key={`acquisition:${referenceDefinitionKey(item)}`} catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}
     {enemy && <NativeEnemyStats entity={item.entity} preview={settings.preview}/>}
     <NativeDefinitionDetails catalog={item.catalog} enemyMode={settings.nativeMode} entity={item.entity} onOpenDefinition={onOpenDefinition} technicalDetails={enemy ? <><DefinitionFactsPanel moneyFormat="integer" corroboration={{ catalog: item.catalog, entity: item.entity }} verifiedNativeFacts={nativeFacts} facts={facts}/><DefinitionPlanningPanel definition={item.entity} verifiedNativeFacts={nativeFacts}/></> : undefined}/>
-    {monsterList && <section aria-label="Used by" className="ability-users"><h3>Used by</h3>{ability.monsters.length > INLINE_MONSTER_LIMIT ? <details><summary>{ability.monsters.length} monsters</summary>{monsterList}</details> : monsterList}</section>}
     <ClassResearch catalog={item.catalog} definitionRef={target} entity={item.entity} key={referenceDefinitionKey(item)}/>
-    {!enemy && <ReferenceDefinitionFacts ability={ability} corroboration={{ catalog: item.catalog, entity: item.entity }} definition={item.entity} facts={summary ? facts.filter(([field]) => !summary.summaryFields.has(field)) : facts} requirementsInSummary={summary?.hasProficiency} planningFacts={nativeFacts} verifiedNativeFacts={verifiedNativeFacts}/>}
+    {!ability && factSections}
   </div>
 }
 
@@ -335,7 +338,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
 
   const navigate = (next: ReferencePageRoute, replace = false) => navigation.navigate({ ...navigation.route, page: next, overlays: [] }, { replace })
   const resultsRoute = { page: { page: 'reference', view: 'list' }, overlays: [], query: navigation.route.query } as const
-  const resultsBreadcrumb = selectedRef && <nav aria-label="Breadcrumb"><NavigationLink className="button button--quiet reference-results-link" route={resultsRoute} onNavigate={navigation.navigate}><Icon name="arrow-left"/>Reference results</NavigationLink><span className="reference-current-name" aria-current="page">{selected ? nativeDisplayName(selected.entity) : selectedPersonal?.name}</span></nav>
+  const resultsBreadcrumb = selectedRef && <nav aria-label="Breadcrumb"><NavigationLink className="button button--quiet reference-results-link" route={resultsRoute} onNavigate={navigation.navigate}><Icon name="arrow-left"/>Reference results</NavigationLink></nav>
   const openDetail = (ref: EntityRef) => navigate({ page: 'reference', view: 'detail', ref })
 
   const promote = async () => {

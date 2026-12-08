@@ -120,7 +120,7 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
       // damageReturn uses damage before the target's remaining resource cap only for the overflow tag
       if ((tag === 'DamageReturnRateOverflow_100' || tag === 'DamageReturnRateNoOverflow_100') && !calculateCombat('heals', [record as CombatValue])) {
         if (resource === 'HP' && attribute === 'HP' && scope === 'Single' && !record.HideScopeFromDescription && !record.HideDamageFromDescription && mod.Value2 === -100 && tag === 'DamageReturnRateOverflow_100') {
-          effects.push("Damages one target and heals the user for the full damage dealt, even if it exceeds the target's remaining HP.")
+          effects.push("Damages one target and heals the user by the same amount. Damage beyond the target's remaining HP still counts toward healing.")
           scopeLine = 'Single target ability.'
           continue
         }
