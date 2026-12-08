@@ -29,7 +29,7 @@ function fixture(t) {
   writeFileSync(join(cwd, 'fixture.txt'), 'Initial source\n')
   git(['add', 'fixture.txt'])
   git(['commit', '--quiet', '-m', 'Initial fixture', '--', 'fixture.txt'])
-  const options = { cwd, env, run: async () => {}, report: () => {}, readInstalled: () => 'synthetic-installation', readPrepared: () => 'synthetic-build',
+  const options = { cwd, env, run: async () => {}, report: () => {}, validateHost: async () => {}, readInstalled: () => 'synthetic-installation', readPrepared: () => 'synthetic-build',
     createPlan: ({ cwd, env, run }) => Object.fromEntries(VERIFICATION_COMMANDS.slice(1).map(command => [command, { execute: async () => run(command, { cwd, env }) }])),
   }
   const input = (oid = git(['rev-parse', 'HEAD']), ref = 'main') => `refs/heads/${ref} ${oid} refs/heads/${ref} ${ZERO_OID}\n`
@@ -46,6 +46,18 @@ test('only complete successful verification creates a record for the exact tree'
   checkPushVerification(f.input(), f.options)
   f.git(['commit', '--quiet', '--allow-empty', '-m', 'Metadata only'])
   checkPushVerification(f.input(), f.options)
+})
+
+test('host validation precedes fingerprinting and a failed preflight revokes previous publication evidence', async t => {
+  const f = fixture(t)
+  let validated = false
+  await verifyIntegration({ ...f.options, validateHost: async () => { validated = true }, readInstalled: () => {
+    assert.ok(validated)
+    return 'validated-installation'
+  } })
+  await assert.rejects(verifyIntegration({ ...f.options, ifNeeded: true, validateHost: async () => { throw new Error('missing browser dependency') },
+    run: () => assert.fail('Preparation ran after failed host validation') }), /missing browser dependency/)
+  assert.throws(() => checkPushVerification(f.input(), f.options), /missing or stale/)
 })
 
 test('publication account phases partition the complete matrix and preserve separate evidence', () => {
@@ -174,6 +186,7 @@ test('a failed prerequisite check prevents Vitest and browser startup and invali
 test('prerequisites and exclusive saves finish before Vitest and browser siblings overlap without publishing partial success', async t => {
   const f = fixture(t)
   const preparation = Promise.withResolvers()
+  const preparationStarted = Promise.withResolvers()
   const checks = Promise.withResolvers()
   const saves = Promise.withResolvers()
   const savesStarted = Promise.withResolvers()
@@ -185,8 +198,10 @@ test('prerequisites and exclusive saves finish before Vitest and browser sibling
   const commands = []
   const pending = verifyIntegration({ ...f.options, run: async command => {
     commands.push(command)
-    if (command === VERIFICATION_COMMANDS[0]) await preparation.promise
-    else if (command === 'check:deterministic:base') {
+    if (command === VERIFICATION_COMMANDS[0]) {
+      preparationStarted.resolve()
+      await preparation.promise
+    } else if (command === 'check:deterministic:base') {
       checksStarted.resolve()
       await checks.promise
     } else if (command === 'test:e2e:saves:prepared') {
@@ -201,6 +216,7 @@ test('prerequisites and exclusive saves finish before Vitest and browser sibling
     }
   } })
   try {
+    await preparationStarted.promise
     assert.deepEqual(commands, VERIFICATION_COMMANDS.slice(0, 1))
     preparation.resolve()
     await checksStarted.promise

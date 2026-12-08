@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { acquireVerificationOwnership, createCheckpointSession, digest, readJson as readRecord, writeJson as writeRecord } from './verification-checkpoints.mjs'
 import { runLogged } from './verification-playwright.mjs'
-import { VERIFICATION_STEPS, VERIFICATION_COMMANDS, createVerificationPlan, readInstalled, readPrepared } from './verification-plan.mjs'
+import { VERIFICATION_STEPS, VERIFICATION_COMMANDS, createVerificationPlan, readInstalled, readPrepared, validateBrowserHost } from './verification-plan.mjs'
 import { VerificationError } from './verification-error.mjs'
 import { assertCoordinatedOwnership } from './verification-coordination.mjs'
 
@@ -86,7 +86,7 @@ async function runNpm(command, { cwd, env, log }) {
 }
 
 export async function verifyIntegration({ cwd = process.cwd(), env = process.env, run = runNpm, ifNeeded = false, resume = false,
-  readInstalled: installedIdentity = readInstalled, readPrepared: preparedIdentity = readPrepared, createPlan = createVerificationPlan,
+  validateHost = validateBrowserHost, readInstalled: installedIdentity = readInstalled, readPrepared: preparedIdentity = readPrepared, createPlan = createVerificationPlan,
   report = message => process.stderr.write(message + '\n') } = {}) {
   const concurrency = browserPhaseConcurrency(env)
   const before = verificationContext(cwd, env)
@@ -113,6 +113,7 @@ export async function verifyIntegration({ cwd = process.cwd(), env = process.env
     // Rebuild even on resume: a path or old successful receipt does not certify ignored build output
     // Invalidate publication immediately so failed preparation cannot leave a reusable full proof
     if (before.clean) writeRecord(path, record)
+    await validateHost(options)
     const installed = installedIdentity(options)
     // Preparation must not switch the installation whose identity will label later checkpoints
     const installationStamp = installedIdentity({ ...options, metadata: true })
