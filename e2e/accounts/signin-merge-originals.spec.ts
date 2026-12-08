@@ -70,7 +70,7 @@ test('small retained-source Merge preserves originals across devices and checks 
   await page.getByRole('button', { name: 'Account', exact: true }).first().click()
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByLabel('Remember this device', { exact: true }).first().check()
+  await page.getByRole('form', { name: 'Sign in', exact: true }).getByLabel('Remember this device').check()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Choose what to keep', exact: true })).toBeVisible({ timeout: ACCOUNT_PREPARATION_TIMEOUT_MS })
   await expect(page.getByRole('region', { name: `Account: ${username}`, exact: true })).toContainText('1 Progress record')

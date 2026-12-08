@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AccountView } from './AccountView'
-import { SignInForm } from './SignInForm'
+import * as readinessHook from './useAccountServiceStatus'
 import * as device from '../../account/device-store'
 import * as lifecycle from '../../account/lifecycle'
 import * as management from '../../account/management'
@@ -74,7 +74,7 @@ it('hides online account forms when accounts are closed while preserving local c
   await render()
   expect(container.textContent).toContain('Online accounts are unavailable')
   expect(container.querySelector('form')).toBeNull()
-  expect(button('Create account')).toBeUndefined()
+  expect(button('Create account and send email')).toBeUndefined()
   expect(button('Request approval')).toBeUndefined()
   expect(button('Continue using this device')).toBeDefined()
   expect(container.querySelector('a[href$="privacy/"]')).not.toBeNull()
@@ -94,25 +94,39 @@ it('allows existing sign-in without offering registration when signup is paused'
   await render()
   expect(container.querySelector('input[aria-label="Email"]')).not.toBeNull()
   expect(button('Sign in')).toBeDefined()
-  expect(button('Create account')).toBeUndefined()
+  expect(button('Create account and send email')).toBeUndefined()
   expect(container.textContent).toContain('New account registration is unavailable')
 })
 
-it('offers registration when both service gates are open', async () => {
+it('shows the signup form above sign-in when registration is open', async () => {
   vi.mocked(fetch).mockResolvedValue(readiness(true))
   await render()
-  await act(async () => button('Create account')!.click())
-  expect(container.querySelector('input[aria-label="Public screen name"]')).not.toBeNull()
+  const signup = button('Create account and send email')?.form
+  const signin = button('Sign in')?.form
+  expect(signup).toBeInstanceOf(HTMLFormElement)
+  expect(signin).toBeInstanceOf(HTMLFormElement)
+  expect(signup!.compareDocumentPosition(signin!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(signup!.elements.namedItem('username')).toBeInstanceOf(HTMLInputElement)
+  expect(signin!.elements.namedItem('username')).toBeNull()
+  expect(button('Check account availability')).toBeUndefined()
+  expect(container.querySelector('[aria-label="Online account availability"]')).toBeNull()
+  expect(container.textContent).not.toContain('Online accounts are available.')
 })
 
-it('returns an open signup form to sign-in when registration closes', async () => {
-  const submit = vi.fn(async () => {})
-  await act(async () => root.render(<SignInForm busy={false} signupAvailable={true} onSubmit={submit}/>))
-  await act(async () => button('Create account')!.click())
-  await act(async () => root.render(<SignInForm busy={false} signupAvailable={false} onSubmit={submit}/>))
+it('removes the signup form when registration closes and preserves the sign-in draft', async () => {
+  const open = { state: 'ready' as const, accountsAvailable: true, signupAvailable: true, retry: vi.fn() }
+  const status = vi.spyOn(readinessHook, 'useAccountServiceStatus').mockReturnValue(open)
+  await render()
+  expect(button('Create account and send email')).toBeDefined()
+  const signin = button('Sign in')!.form!
+  const email = signin.elements.namedItem('email') as HTMLInputElement
+  email.value = 'existing@example.org'
+  status.mockReturnValue({ ...open, signupAvailable: false })
+  await render()
   expect(container.querySelector('input[aria-label="Public screen name"]')).toBeNull()
   expect(button('Create account and send email')).toBeUndefined()
-  expect(button('Sign in')).toBeDefined()
+  expect(button('Sign in')?.form).toBe(signin)
+  expect(email.value).toBe('existing@example.org')
 })
 
 it.each(['network', 'http', 'invalid'] as const)('keeps online forms closed after a %s readiness failure and permits retry', async kind => {
@@ -124,7 +138,7 @@ it.each(['network', 'http', 'invalid'] as const)('keeps online forms closed afte
   vi.mocked(fetch).mockResolvedValue(readiness(true))
   await act(async () => button('Check account availability')!.click())
   expect(button('Sign in')).toBeDefined()
-  expect(button('Create account')).toBeDefined()
+  expect(button('Create account and send email')).toBeDefined()
 })
 
 it('can recheck a closed service without reloading the application', async () => {

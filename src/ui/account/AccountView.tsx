@@ -6,14 +6,14 @@ import { DeletionPanel } from './DeletionPanel'
 import { LocalCopyPreview, type LocalCopyService } from './LocalCopyPreview'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { registerAccount } from '../../account/auth-client'
-import { hasEmailTag, usernamePattern } from '../../account/protocol'
+import { usernamePattern } from '../../account/protocol'
 import * as lifecycle from '../../account/lifecycle'
 import * as management from '../../account/management'
 import * as credentials from '../../account/credential-workflow'
 import { listCachedProfiles } from '../../account/device-store'
 import { assertActiveProfile, captureProfileEpoch, currentProfileToken, invalidateProfile, onProfileSessionChange, onProfileTransition, profileAccess, profileOnlineStatus, type ProfileToken } from '../../account/profile'
 import { clearEmailCapability, confirmPendingEmail, emailConfirmationKind, resendVerification } from '../../account/email-capability'
-import { newAccountEmailHint, SignInForm } from './SignInForm'
+import { AccountAccessForm, AccountEmailChangeForm, emailNotAllowedMessage } from './AccountAccessForm'
 import { useAccountServiceStatus } from './useAccountServiceStatus'
 import { PrivacyTermsLink } from '../PrivacyTermsLink'
 import { RecoveryPanel } from './RecoveryPanel'
@@ -25,7 +25,7 @@ import './account.css'
 
 const messages: Record<string, string> = {
   WORKSPACE_PENDING_CHANGES: 'Finish saving or save or discard open drafts before signing in. Your work stays on this device.',
-  EMAIL_NOT_ALLOWED: newAccountEmailHint,
+  EMAIL_NOT_ALLOWED: emailNotAllowedMessage,
   INVALID_PASSWORD: 'Use at least 15 Unicode characters and at most 1024 UTF-8 bytes for your password.',
   FORBIDDEN: 'Confirm your identity below, then retry this action.',
   AUTH_FAILED: 'Sign-in failed. Check your email and password or use your recovery code.',
@@ -109,7 +109,13 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
     return () => { active = false }
   }, [token, accountsAvailable])
   // Access and sign-out intentionally transition generations; ordinary requests must discard stale errors
-  async function execute(work: () => Promise<void>, transitions = false, localBackup = false, ownsPendingAccess = true) {
+  async function execute(work: () => Promise<void>, options: {
+    transitions?: boolean
+    localBackup?: boolean
+    ownsPendingAccess?: boolean
+    onEmailRejected?: () => void
+  } = {}) {
+    const { transitions = false, localBackup = false, ownsPendingAccess = true, onEmailRejected } = options
     const id = ++operation.current
     const version = profileVersion.current
     setBusy(true); setError('')
@@ -128,6 +134,7 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
     catch (reason) {
       if (!mounted.current || (id !== operation.current || (!transitions && version !== profileVersion.current)) || (reason instanceof Error && reason.message === 'PROFILE_CHANGED')) return
       const key = reason instanceof Error ? reason.message : ''
+      if (key === 'EMAIL_NOT_ALLOWED' && onEmailRejected) { onEmailRejected(); return }
       setError(localBackup ? formatAppError(reason, 'The private backup could not be prepared. Saved data stays in place.') : messages[key] ?? 'The action could not be completed. Retry when connected. Saved data stays in place.')
     } finally {
       // Visiting Account settings owns no cancellation, and settled work owns none afterward
@@ -136,7 +143,7 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
       if (mounted.current && id === operation.current) setBusy(false)
     }
   }
-  function run(work: () => Promise<void>, transitions = false, ownsPendingAccess = true) { void execute(work, transitions, false, ownsPendingAccess) }
+  function run(work: () => Promise<void>, transitions = false, ownsPendingAccess = true) { void execute(work, { transitions, ownsPendingAccess }) }
   async function openAuthenticated(next: ProfileToken) {
     assertActiveProfile(next)
     try { await onOpenWorkspace(next); setOpeningFailed(false) }
@@ -180,6 +187,7 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
     await refreshRecovery()
   }
   const connected = online === 'connected'
+  const showAccessForms = accountsAvailable && !connected
   // A profile can be unlocked while account workspace selection is still pending
   const accountWorkspaceOpen = !!token && repository?.kind === 'account'
   const accountError = error || (accountsAvailable && online === 'expired' ? messages.AUTH_REQUIRED : '')
@@ -197,14 +205,19 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
     {!accountWorkspaceOpen && <button onClick={continueOnDevice}>Continue using this device</button>}
     <p>Read the <PrivacyTermsLink/>.</p>
     <CloudServiceNotice/>
-    {(!connected || !accountsAvailable) && <section aria-label="Online account availability" aria-live="polite">
-      <p>{service.state === 'checking' ? 'Checking account availability...' : service.state === 'failed' ? 'Account availability could not be checked. Check again when connected.' : !accountsAvailable ? 'Online accounts are unavailable. You can keep using CryKit on this device and unlock accounts saved here.' : !signupAvailable ? 'New account registration is unavailable. Existing accounts can still sign in.' : 'Online accounts are available.'}</p>
+    {(!accountsAvailable || (!connected && !signupAvailable)) && <section aria-label="Online account availability" aria-live="polite">
+      <p>{service.state === 'checking' ? 'Checking account availability...' : service.state === 'failed' ? 'Account availability could not be checked. Check again when connected.' : !accountsAvailable ? 'Online accounts are unavailable. You can keep using CryKit on this device and unlock accounts saved here.' : 'New account registration is unavailable. Existing accounts can still sign in.'}</p>
       <button disabled={busy || service.state === 'checking'} onClick={service.retry}>Check account availability</button>
     </section>}
     {accountError && (!serviceNotice || accountError !== messages[serviceNotice.code]) && <div className="account-error" role="alert" ref={alert} tabIndex={-1}><strong>Action needs attention</strong><p>{accountError}</p></div>}{status && <p role="status">{status}</p>}
     {confirmation && <section><h2>Confirm email</h2><p>{confirmation === 'verify' ? 'Confirm your account email, then sign in. Links expire after 30 minutes and work once.' : 'Sign in to the account that requested this new email, then confirm.'}</p><button disabled={busy || !accountsAvailable || (confirmation === 'confirm-email' && !connected)} onClick={() => run(async () => { await confirmPendingEmail(token); setConfirmation(undefined); setStatus('Email confirmed. You can sign in.'); if (token) await refresh() })}>Confirm email</button><button onClick={() => { clearEmailCapability(); setConfirmation(undefined) }}>Discard link</button></section>}
-    {accountsAvailable && (!token || !connected) && <SignInForm busy={busy} signupAvailable={signupAvailable} onSubmit={(input, signup) => execute(async () => { if (signup) { await registerAccount(input); setPendingEmail(input.email); setStatus('Check your email to verify your account before signing in or uploading. Pending signup expires after 24 hours.'); } else await authenticate(() => lifecycle.signInProfile(input)) }, true)}/>}
+    {showAccessForms && signupAvailable && <AccountAccessForm mode="signup" busy={busy} onSubmit={(input, onEmailRejected) => execute(async () => {
+      await registerAccount(input)
+      setPendingEmail(input.email)
+      setStatus('Check your email to verify your account before signing in or uploading. Pending signup expires after 24 hours.')
+    }, { transitions: true, onEmailRejected })}/>}
     {signupAvailable && pendingEmail && <section><h2>Check your email</h2><p>Links expire after 30 minutes. If signup expires after 24 hours, create the account again.</p><button disabled={busy} onClick={() => run(async () => { await resendVerification(pendingEmail); setStatus('If signup is still pending, a new verification email has been requested.') })}>Resend verification email</button></section>}
+    {showAccessForms && <AccountAccessForm mode="signin" busy={busy} onSubmit={input => execute(() => authenticate(() => lifecycle.signInProfile(input)), { transitions: true })}/>}
     {cached.some(profile => profile.revocationPending) && <p role="status">An earlier sign-out is pending. Sign in to its account to finish revoking that session. Other accounts cannot clear it.</p>}
     {!token && cached.map(profile => <section key={profile.accountId}><h2>Saved account ending {profile.accountId.slice(-6)}</h2>{profile.remembered && <button disabled={busy} onClick={() => run(async () => authenticate(() => lifecycle.unlockRememberedProfile(profile.accountId)), true)}>Unlock remembered account</button>}{profile.passwordAvailable && <form onSubmit={event => { event.preventDefault(); const input = event.currentTarget.elements.namedItem('password') as HTMLInputElement; const password = input.value; input.value = ''; run(async () => authenticate(() => lifecycle.unlockCachedProfile(profile.accountId, password)), true) }}><label>Local password<input aria-label="Local password" type="password" name="password" autoComplete="current-password" required/></label><button disabled={busy}>Unlock on this device</button></form>}</section>)}
     {token && <section aria-label="Account access actions">{openingFailed && <button disabled={busy} onClick={() => run(() => openAuthenticated(token))}>Retry opening</button>}{awaitingContinuation && <section aria-label="Security acknowledgment"><p>Save any recovery code privately and finish reviewing device approval before continuing.</p><button disabled={busy} onClick={() => run(async () => { await openAuthenticated(token); setAwaitingContinuation(false) })}>I have saved my security information. Continue</button></section>}<button onClick={() => run(async () => { await lifecycle.lockProfile(token); setStatus('Account locked on this device.') }, true)}>Lock</button><button onClick={() => run(async () => { const result = await lifecycle.signOutProfile(token); setCached(await listCachedProfiles()); setStatus(result.revocationPending ? 'Signed out locally. Online revocation is pending; sign in to this account to retry.' : 'Signed out.'); }, true)}>Sign out</button>{accountsAvailable && <><button disabled={busy} onClick={() => run(async () => { await lifecycle.reconnectProfile(token); await refresh(); setStatus('Online access reconnected.') })}>Reconnect</button><button disabled={busy || !connected} onClick={() => run(async () => { await lifecycle.renewProfile(token); await refresh(); setStatus('Online session renewed.') })}>Renew session</button><button disabled={busy || !connected} onClick={() => run(async () => { const result = await lifecycle.reconcilePendingRevocations(token); setCached(await listCachedProfiles()); setStatus(result.revocationPending ? 'Earlier sign-out is still pending.' : 'Earlier sign-outs reconciled for this account.') })}>Retry pending sign-out</button></>}</section>}
@@ -219,19 +232,10 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
       {pending && <div><p>The exact submitted change is saved temporarily. Checking it cannot change the password to a newly typed value.</p><button disabled={busy} onClick={() => run(async () => { const receipt = await credentials.resumeCredentialWorkflow(token); if (receipt.role === 'recovery') { await refreshRecovery() } else { setStatus('Online password change confirmed. Verify your new password to repair local unlocking.') } })}>Check pending change</button><button disabled={busy} onClick={() => { credentials.clearCredentialRetry(token); setStatus('Saved retry cleared. This does not undo a server change. Sign in again to establish access.') }}>Clear saved retry</button></div>}
       {repair && <form onSubmit={event => { event.preventDefault(); const input = event.currentTarget.elements.namedItem('password') as HTMLInputElement; const password = input.value; input.value = ''; run(async () => { await credentials.repairCredentialPassword(token, password); setStatus('New password verified. Local unlocking repaired.') }) }}><label>Verify new password<input aria-label="Verify new password" name="password" type="password" autoComplete="current-password" required/></label><button disabled={busy}>Repair local unlocking</button></form>}
       {metadata && <><form onSubmit={event => { event.preventDefault(); const name = String(new FormData(event.currentTarget).get('username')); run(async () => { await management.renameProfile(token, name, metadata.revision); await refresh(); setStatus('Public screen name changed.') }) }}><label>Public screen name<input aria-label="Public screen name" name="username" defaultValue={metadata.username} pattern={usernamePattern.source} required/></label><button disabled={busy}>Change screen name</button></form>
-        <form onSubmit={event => {
-          event.preventDefault()
-          const email = String(new FormData(event.currentTarget).get('email'))
-          run(async () => {
-            if (hasEmailTag(email)) throw new Error('EMAIL_NOT_ALLOWED')
-            await management.changeProfileEmail(token, email, metadata.revision)
-            setStatus('Check your new email address. Your existing address stays in use until you confirm.')
-          })
-        }}>
-          <label>New email<input aria-label="New email" aria-describedby="new-email-hint" name="email" type="email" required autoComplete="email"/></label>
-          <p id="new-email-hint">{newAccountEmailHint}</p>
-          <button disabled={busy}>Send email confirmation</button>
-        </form></>}
+        <AccountEmailChangeForm busy={busy} onSubmit={(email, onEmailRejected) => execute(async () => {
+          await management.changeProfileEmail(token, email, metadata.revision)
+          setStatus('Check your new email address. Your existing address stays in use until you confirm.')
+        }, { onEmailRejected })}/></>}
     </section>}
     {/* A generated code replaces its predecessor, so its local download must survive service outages */}
     {(accountsAvailable || (token && code)) && <RecoveryPanel
@@ -242,11 +246,11 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
       busy={busy || !!pending || repair}
       onDismiss={() => { if (token) credentials.dismissCredentialDisplay(token) }}
       onIssue={token && accountsAvailable && connected ? revision => run(() => issueRecovery(token, revision)) : undefined}
-      onRecover={(email, code, remember) => execute(async () => authenticate(() => lifecycle.recoverProfile(email, code, remember), true), true)}
+      onRecover={(email, code, remember) => execute(async () => authenticate(() => lifecycle.recoverProfile(email, code, remember), true), { transitions: true })}
     />}
     {accountsAvailable && <DeviceApprovalPanel key={`devices-${token?.generation ?? 'guest'}`} token={connected ? token : undefined} busy={busy} run={work => run(work, !token)} beforeAuthentication={beforeAuthentication} onAccess={next => accessed(next, true)}/>}
     {accountsAvailable && <DeletionPanel token={connected ? token : undefined} busy={busy}/>}
-    {!storage && onBackup && <button disabled={busy} onClick={() => void execute(onBackup, false, true)}>Account backup</button>}
+    {!storage && onBackup && <button disabled={busy} onClick={() => void execute(onBackup, { localBackup: true })}>Account backup</button>}
     {storage ? <StoragePanel key={`storage-${token!.generation}`} service={storage} onlineAvailable={accountsAvailable}/> : token && <p>Open the account workspace to review storage, export a backup or remove this device copy.</p>}
   </article>
 }

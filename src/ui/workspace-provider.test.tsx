@@ -179,9 +179,10 @@ async function accountNavigationFixture(strict: boolean) {
   return { selected: () => selected, mounts: () => mounts, input: () => input, click }
 }
 async function submitAccountSignIn() {
-  container.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
-  container.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic long password'
-  await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+  const form = [...container.querySelectorAll('button')].find(button => button.textContent === 'Sign in')!.form!
+  form.querySelector<HTMLInputElement>('input[name="email"]')!.value = 'synthetic@example.org'
+  form.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'synthetic long password'
+  await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
 }
 
 it('keeps account startup navigable and opens the selected destination only after admission', async () => {

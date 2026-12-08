@@ -11,12 +11,12 @@ export async function uiSignup(page: Page, path = uiPath) {
   const username = `ui_${crypto.randomUUID().replaceAll('-', '').slice(0, 15)}`
   const email = `${username}@example.org`
   await page.goto(path)
-  await page.getByRole('button', { name: 'Create account', exact: true }).click()
-  await page.getByLabel('Email', { exact: true }).fill(email)
-  await page.getByLabel('Public screen name', { exact: true }).fill(username)
-  await page.getByLabel('Password', { exact: true }).fill(uiPassword)
-  await expect(page.getByLabel('Remember this device').first()).not.toBeChecked()
-  await page.getByRole('button', { name: 'Create account and send email' }).click()
+  const signup = page.getByRole('form', { name: 'Create account', exact: true })
+  await signup.getByLabel('Email for new account', { exact: true }).fill(email)
+  await signup.getByLabel('Public screen name', { exact: true }).fill(username)
+  await signup.getByLabel('Create password', { exact: true }).fill(uiPassword)
+  await expect(signup.getByLabel('Remember this device')).not.toBeChecked()
+  await signup.getByRole('button', { name: 'Create account and send email' }).click()
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
   await page.request.post('/__accounts/jobs')
   const emails = await (await page.request.get('/__accounts/emails')).json() as { recipient: string; capability: string }[]
@@ -29,8 +29,6 @@ export async function uiSignup(page: Page, path = uiPath) {
   expect(verifies).toBe(0)
   await page.getByRole('button', { name: 'Confirm email', exact: true }).click()
   await expect(page.getByRole('status')).toHaveText('Email confirmed. You can sign in.')
-  const back = page.getByRole('button', { name: 'Back to sign in' })
-  if (await back.count()) await back.click()
   return { email, username }
 }
 export async function uiSignin(page: Page, email: string, username: string) {

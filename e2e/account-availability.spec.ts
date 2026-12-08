@@ -10,7 +10,7 @@ test(`closed accounts hide online forms and preserve local continuation ${MOBILE
   await page.goto(`/${accountRoute}`)
   await expect(page.getByText('Online accounts are unavailable.', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Create account', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('form', { name: 'Create account', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Request approval', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Use recovery code', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Privacy, upload, and recovery terms (opens in a new tab)' })).toBeVisible()
@@ -28,9 +28,12 @@ test(`account availability failures keep forms closed and allow a live recheck $
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0)
   available = true
   await page.getByRole('button', { name: 'Check account availability' }).click()
-  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Create account', exact: true }).click()
-  await expect(page.getByRole('textbox', { name: 'Public screen name', exact: true })).toBeVisible()
+  const signup = page.getByRole('form', { name: 'Create account', exact: true })
+  const signin = page.getByRole('form', { name: 'Sign in', exact: true })
+  await expect(signup.getByRole('textbox', { name: 'Public screen name' })).toBeVisible()
+  await expect(signin.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  expect((await signup.boundingBox())!.y).toBeLessThan((await signin.boundingBox())!.y)
+  await expect(page.getByRole('button', { name: 'Check account availability' })).toHaveCount(0)
 })
 
 test(`paused registration retains sign-in for existing accounts ${MOBILE_TEST_TAG}`, async ({ page }) => {
@@ -38,5 +41,5 @@ test(`paused registration retains sign-in for existing accounts ${MOBILE_TEST_TA
   await page.goto(`/${accountRoute}`)
   await expect(page.getByText('New account registration is unavailable.', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Create account', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('form', { name: 'Create account', exact: true })).toHaveCount(0)
 })

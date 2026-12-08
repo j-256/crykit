@@ -21,7 +21,7 @@ test('publishesInitialAccountThroughActualRoutes', async () => {
   await page.goto(workspacePath)
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByLabel('Remember this device').first().check()
+  await page.getByRole('form', { name: 'Sign in', exact: true }).getByLabel('Remember this device').check()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const initialPublication = page.waitForResponse(async response => { const request = response.request(); if (!response.url().endsWith('/sync/commits') || !response.ok()) return false; const value = request.postDataJSON(); return value.heads.length > 0 })
   await finishAccountSignin(page)
