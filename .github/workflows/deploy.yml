@@ -39,12 +39,13 @@ jobs:
           - { name: 'persistence 7/9', script: 'test:persistence -- --exclude="src/persistence/sync-integration*.test.ts" --shard=7/9' }
           - { name: 'persistence 8/9', script: 'test:persistence -- --exclude="src/persistence/sync-integration*.test.ts" --shard=8/9' }
           - { name: 'persistence 9/9', script: 'test:persistence -- --exclude="src/persistence/sync-integration*.test.ts" --shard=9/9' }
-          - { name: 'worker 1/6', script: 'test:worker -- --shard=1/6' }
-          - { name: 'worker 2/6', script: 'test:worker -- --shard=2/6' }
-          - { name: 'worker 3/6', script: 'test:worker -- --shard=3/6' }
-          - { name: 'worker 4/6', script: 'test:worker -- --shard=4/6' }
-          - { name: 'worker 5/6', script: 'test:worker -- --shard=5/6' }
-          - { name: 'worker 6/6', script: 'test:worker -- --shard=6/6' }
+          - { name: 'worker recovery browser', script: 'test:worker -- worker/jobs/service-recovery-browser.test.ts' }
+          - { name: 'worker 1/6', script: 'test:worker -- --exclude=worker/jobs/service-recovery-browser.test.ts --shard=1/6' }
+          - { name: 'worker 2/6', script: 'test:worker -- --exclude=worker/jobs/service-recovery-browser.test.ts --shard=2/6' }
+          - { name: 'worker 3/6', script: 'test:worker -- --exclude=worker/jobs/service-recovery-browser.test.ts --shard=3/6' }
+          - { name: 'worker 4/6', script: 'test:worker -- --exclude=worker/jobs/service-recovery-browser.test.ts --shard=4/6' }
+          - { name: 'worker 5/6', script: 'test:worker -- --exclude=worker/jobs/service-recovery-browser.test.ts --shard=5/6' }
+          - { name: 'worker 6/6', script: 'test:worker -- --exclude=worker/jobs/service-recovery-browser.test.ts --shard=6/6' }
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,7 +59,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Install native recovery test browser
-        if: startsWith(matrix.check.name, 'worker ')
+        if: matrix.check.name == 'worker recovery browser'
         run: |
           # The Azure apt mirror can stall on hosted runners before Playwright installs its browsers
           if [ -f /etc/apt/apt-mirrors.txt ]; then

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfigFromFile } from 'vite'
@@ -78,6 +79,30 @@ test('hosted persistence balances nine bins independently of discovery order and
 })
 
 const readHostedWorkflow = () => readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8')
+
+test('the hosted worker matrix assigns every file once and installs Chromium only for recovery', async () => {
+  const workflow = readHostedWorkflow()
+  const recovery = 'worker/jobs/service-recovery-browser.test.ts'
+  const list = (...filters) => JSON.parse(execFileSync(process.execPath, [
+    'node_modules/vitest/vitest.mjs', 'list', '--project', 'worker', ...filters, '--filesOnly', '--json',
+  ], { encoding: 'utf8' })).map(entry => entry.file)
+  const all = list()
+  const regular = list('--exclude=' + recovery).map(file => ({ moduleId: file }))
+  const covered = list(recovery)
+  assert.deepEqual(covered, [join(process.cwd(), recovery)])
+  const rows = [...workflow.matchAll(/name: '([^']+)', script: 'test:worker -- ([^']+)'/g)]
+  assert.deepEqual(rows.filter(row => row[2] === recovery).map(row => row[1]), ['worker recovery browser'])
+  assert.match(workflow, /name: Install native recovery test browser\n\s+if: matrix\.check\.name == 'worker recovery browser'\n/)
+  for (const [, name, command] of rows.filter(row => row[2] !== recovery)) {
+    const shard = /^(\d+)\/(\d+)$/.exec(name.replace(/^worker /, ''))
+    assert.ok(shard, name)
+    assert.equal(command, '--exclude=' + recovery + ' --shard=' + shard[0])
+    // Vitest list discovers the files before sharding; use the hosted runner's default sequencer on that inventory
+    const sequencer = new BaseSequencer({ config: { root: process.cwd(), shard: { index: Number(shard[1]), count: Number(shard[2]) } } })
+    covered.push(...(await sequencer.shard(regular)).map(spec => spec.moduleId))
+  }
+  assert.deepEqual(covered.sort(), all.sort())
+})
 
 function assertNumberedPersistenceMatrix(workflow, shardCount) {
   const numbered = [...workflow.matchAll(/^\s*- \{ name: 'persistence (\d+)\/(\d+)', script: '([^']+)' \}$/gm)]
