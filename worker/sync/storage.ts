@@ -11,7 +11,7 @@ import { admitObjectTransfer } from './object-admission'
 export const controlBodyBytes = 32
 export const controlReservationBytes = controlBodyBytes * 2
 export const cleanupPageSize = 32
-export const cleanupGenerationsPerCall = 1
+export const cleanupGenerationScanSize = 32
 export const encoder = new TextEncoder()
 export function encodedBytes(value: unknown): number { return encoder.encode(JSON.stringify(value)).length }
 export async function digest(bytes: Uint8Array): Promise<string> { return encode(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))) }
@@ -164,10 +164,43 @@ export async function fenceGeneration(generation: string, context: ServiceContex
   return !pending
 }
 export async function cleanupExpiredUploads(context: ServiceContext): Promise<number> {
-  const rows = await context.env.DB!.prepare(`SELECT g.id,g.account_id,g.state FROM storage_generations g WHERE g.state = 'closing' OR (g.state IN ('staging','ready') AND g.expires_at <= ? AND ${generationUnpinnedSql}) ORDER BY g.expires_at,g.id LIMIT ?`).bind(context.now(), context.now(), cleanupGenerationsPerCall).all<{ id: string; account_id: string; state: string }>()
-  let complete = 0
-  for (const row of rows.results) if (row.state === 'closing' || await claimGenerationCleanup(row.account_id, row.id, context)) if (await fenceGeneration(row.id, context)) complete++
-  return complete
+  const db = context.env.DB!
+  // Finish an interrupted fence before starting another generation; each call still fences at most one chunk page
+  const closing = await db.prepare("SELECT id FROM storage_generations WHERE state='closing' ORDER BY expires_at,id LIMIT 1").first<string>('id')
+  if (closing !== null) return Number(await fenceGeneration(closing, context))
+
+  const cursor = await db.prepare('SELECT sweep_until,expires_at,generation_id FROM generation_cleanup_cursor WHERE singleton=1')
+    .first<{ sweep_until: number | null; expires_at: number | null; generation_id: string | null }>()
+  if (!cursor) throw new ApiFailure('SERVICE_UNAVAILABLE')
+  const now = context.now()
+  // Freeze the horizon so later expirations cannot postpone revisiting earlier pins forever
+  const until = cursor.sweep_until ?? now
+  const resume = cursor.sweep_until !== null
+  // Limit *examined* generations before testing pins; a LIMIT on the first unpinned result can scan the entire expired backlog
+  const page = await db.prepare(`WITH candidates AS MATERIALIZED (
+    SELECT id,account_id,expires_at FROM storage_generations INDEXED BY generations_due_by_expiry
+    WHERE state IN ('staging','ready') AND expires_at<=? ${resume ? 'AND (expires_at,id)>(?,?)' : ''}
+    ORDER BY expires_at,id LIMIT ?
+  ) SELECT g.*, (${generationUnpinnedSql}) AS eligible FROM candidates g ORDER BY g.expires_at,g.id`)
+    .bind(until, ...(resume ? [cursor.expires_at, cursor.generation_id] : []), cleanupGenerationScanSize, now)
+    .all<{ id: string; account_id: string; expires_at: number; eligible: number }>()
+  const candidate = page.results.find(row => row.eligible)
+  const last = page.results.at(-1)
+  // Advance only through the first eligible generation so later candidates remain reachable on the next tick
+  const visited = candidate ?? last
+  const more = visited && (visited !== last || page.results.length === cleanupGenerationScanSize)
+  let completed = false
+  if (candidate && await claimGenerationCleanup(candidate.account_id, candidate.id, context)) {
+    completed = await fenceGeneration(candidate.id, context)
+  }
+  if (more || resume) {
+    // A delayed tick may only advance the pass it read. An idle scan of a short protected page needs no cursor write
+    await db.prepare(`UPDATE generation_cleanup_cursor SET sweep_until=?,expires_at=?,generation_id=?
+      WHERE singleton=1 AND sweep_until IS ? AND expires_at IS ? AND generation_id IS ?`)
+      .bind(more ? until : null, more ? visited.expires_at : null, more ? visited.id : null,
+        cursor.sweep_until, cursor.expires_at, cursor.generation_id).run()
+  }
+  return Number(completed)
 }
 
 export function generationCleanupStatements(generation: string, context: ServiceContext): D1PreparedStatement[] {
