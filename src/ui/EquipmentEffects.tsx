@@ -8,8 +8,11 @@ import { SourceReferences } from './KnowledgeValue'
 import { MoneyText } from './MoneyText'
 import { DefinitionLink } from './NavigationLink'
 import { StatLabel } from './StatRatings'
+import { statColorStyle } from './stat-colors'
 import { StatText } from './StatText'
 import { CatalogArtwork } from './WikiSprite'
+
+const SIGNED_STAT = /^([^:\n]+):\s+([+-]\d+%?)$/
 
 type Lines = readonly (string | BattleStartStatus)[]
 interface EquipmentProps { catalog: CatalogSnapshot; entity: CatalogEntity; lines: Lines }
@@ -34,14 +37,15 @@ function StatusLink({ status, catalog, onOpenDefinition }: { status: CatalogEnti
 export function EquipmentEffects({ catalog, entity, lines, onOpenDefinition }: EquipmentProps & { onOpenDefinition?: (ref: EntityRef) => void }) {
   return <div className="equipment-effects">{lines.map((line, index) => {
     if (typeof line === 'string') {
-      const stat = /^([^:\n]+):\s+([+-]\d+%?)$/.exec(line)
+      const stat = SIGNED_STAT.exec(line)
       return stat ? <dl className="equipment-stat" key={index}><dt><StatLabel label={stat[1]!}/></dt><dd>{stat[2]}</dd></dl> : <p key={index}><MoneyText stats>{line}</MoneyText></p>
     }
     const status = onOpenDefinition && statusTarget(catalog, entity, line)
-    return <div className="equipment-trigger" key={index}><strong>Battle start</strong><div>
-      {status && onOpenDefinition ? <StatusLink catalog={catalog} status={status} onOpenDefinition={onOpenDefinition}/> : line.name}{line.durationAndChance}
-      {line.effects.map((effect, i) => <p key={i}><StatText>{effect}</StatText></p>)}
-    </div></div>
+    const bonus = line.effects.length === 1 ? SIGNED_STAT.exec(line.effects[0]!) : null
+    return <div className="equipment-trigger" key={index}>
+      <p>At battle start, gain {status && onOpenDefinition ? <StatusLink catalog={catalog} status={status} onOpenDefinition={onOpenDefinition}/> : line.name}{line.durationAndChance}{bonus && <> (<span style={statColorStyle(bonus[1]!)}>{bonus[2]} {bonus[1]}</span>)</>}.</p>
+      {!bonus && line.effects.map((effect, i) => <p key={i}><StatText>{effect}</StatText></p>)}
+    </div>
   })}</div>
 }
 
