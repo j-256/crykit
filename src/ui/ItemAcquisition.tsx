@@ -29,11 +29,13 @@ function Materials({ items, onOpenDefinition }: { items: readonly AcquisitionMat
 function Route({ route, directions, onOpenDefinition }: { route: AcquisitionRoute; directions: readonly ReferenceGuidanceRecord[]; onOpenDefinition: (ref: EntityRef) => void }) {
   const navigation = useNavigation()
   const shop = route.kind === 'shop'
+  const chest = route.chestEntityId !== undefined
+  const markerId = route.chestEntityId ?? route.shopEntityId
   return <li className="acquisition-route">
     <div className="acquisition-route__title">
-      {route.ref ? <AcquisitionLink definitionRef={route.ref} onOpenDefinition={onOpenDefinition}>{route.label}</AcquisitionLink> : <strong>{route.label}</strong>}
+      {route.ref ? <AcquisitionLink definitionRef={route.ref} onOpenDefinition={onOpenDefinition}>{route.label}</AcquisitionLink> : <strong>{chest ? route.location ?? route.label : route.label}</strong>}
       {route.station && <span>at {route.station}</span>}
-      {route.shopEntityId !== undefined ? <NavigationLink className="acquisition-map-link" aria-label={`Show ${route.label}${route.location ? ` in ${route.location}` : ''} on World Map`} route={{ page: { page: 'map' }, overlays: [], query: { marker: [`base:entity:${route.shopEntityId}`], mods: ['none'] } }} onNavigate={navigation.navigate}><Icon name="compass"/>{route.location ?? 'World Map'}</NavigationLink> : route.location && <span className="acquisition-location">{route.location}</span>}
+      {markerId !== undefined ? <NavigationLink className="acquisition-map-link" aria-label={`Show ${chest ? 'chest' : route.label}${route.location ? ` in ${route.location}` : ''} on World Map`} route={{ page: { page: 'map' }, overlays: [], query: { marker: [`base:entity:${markerId}`], mods: ['none'] } }} onNavigate={navigation.navigate}><Icon name="compass"/>{chest ? 'Show chest on map' : route.location ?? 'World Map'}</NavigationLink> : route.location && <span className="acquisition-location">{route.location}</span>}
       {shop && route.price !== undefined && <Money copper={route.price}/>}
     </div>
     {directions.map(record => <div className="acquisition-shop-directions" key={record.text}><GuidanceText record={record}/></div>)}

@@ -1,5 +1,5 @@
 import { nativeRecord, type NativeGameSnapshot, type NativeRecord } from './native-game'
-import type { NativeDescription } from './native-description/model.ts'
+import type { BattleStartStatus, NativeDescription } from './native-description/model.ts'
 import { createNativeDescriptionContext } from './native-description/context.ts'
 import { describeStatModifiers } from './native-description/stats.ts'
 import { describeStatus } from './native-description/statuses.ts'
@@ -21,5 +21,14 @@ export function describeNativeRecord(snapshot: NativeGameSnapshot, family: strin
   if (family === 'ability') describeAbility(context, record, isItem)
   if (family === 'item') describeItem(context, record)
   if (!['ability', 'equipment', 'passive', 'status', 'item'].includes(family)) unresolved.push('Definition family')
-  return { lines: [...new Set(lines)], complete: unresolved.length === 0 && lines.length > 0, unresolved: [...new Set(unresolved)] }
+  const equipmentLines: (string | BattleStartStatus)[] = []
+  if (context.battleStarts.size) {
+    for (let index = 0; index < lines.length; index++) {
+      const trigger = context.battleStarts.get(index)
+      equipmentLines.push(trigger ?? lines[index]!)
+      // The native description puts the child lines immediately before the application sentence
+      if (trigger) index += trigger.effects.length
+    }
+  }
+  return { ...(equipmentLines.length ? { equipmentLines } : {}), lines: [...new Set(lines)], complete: unresolved.length === 0 && lines.length > 0, unresolved: [...new Set(unresolved)] }
 }

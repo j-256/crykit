@@ -188,6 +188,14 @@ export function validateNativeSnapshot(snapshot: NativeGameSnapshot): void {
   }
 }
 
+export function nativeCatalogTarget(catalog: CatalogSnapshot, database: NativeFamily, id: number, mode: string): CatalogEntity | undefined {
+  const bindings = nativeRecord(catalog.legacy) && nativeRecord(catalog.legacy.nativeIdentityBindings) ? catalog.legacy.nativeIdentityBindings : {}
+  const modeBindings = nativeRecord(catalog.legacy) && nativeRecord(catalog.legacy.nativeModeIdentityBindings) ? catalog.legacy.nativeModeIdentityBindings : {}
+  const baseId = bindings[`${database}:${id}`]
+  const modeId = modeBindings[`${mode}:${database}:${id}`]
+  return catalog.entities[typeof modeId === 'string' ? modeId : nativeEntityId(database, id, mode)] ?? catalog.entities[typeof baseId === 'string' ? baseId : nativeEntityId(database, id)]
+}
+
 export function nativeRelationships(catalog: CatalogSnapshot, entity: Pick<CatalogEntity, 'fields'> & Partial<Pick<CatalogEntity, 'legacy'>>, mode?: string): readonly NativeRelationship[] {
   const identity = nativeIdentity(entity)
   const record = nativeSourceRecord(entity)
@@ -195,12 +203,7 @@ export function nativeRelationships(catalog: CatalogSnapshot, entity: Pick<Catal
   const result: NativeRelationship[] = []
   const add = (database: NativeFamily, id: JsonValue | undefined, path: string) => {
     if (id === null || id === undefined || !Number.isSafeInteger(id) || (id as number) < 0) return
-    const bindings = nativeRecord(catalog.legacy) && nativeRecord(catalog.legacy.nativeIdentityBindings) ? catalog.legacy.nativeIdentityBindings : {}
-    const modeBindings = nativeRecord(catalog.legacy) && nativeRecord(catalog.legacy.nativeModeIdentityBindings) ? catalog.legacy.nativeModeIdentityBindings : {}
-    const baseId = bindings[`${database}:${id}`]
-    const activeMode = mode ?? identity.mode
-    const modeId = modeBindings[`${activeMode}:${database}:${id}`]
-    const target = catalog.entities[typeof modeId === 'string' ? modeId : nativeEntityId(database, id as number, activeMode)] ?? catalog.entities[typeof baseId === 'string' ? baseId : nativeEntityId(database, id as number)]
+    const target = nativeCatalogTarget(catalog, database, id as number, mode ?? identity.mode)
     result.push({ label: path, database, databaseId: id as number, ...(target ? { targetId: target.id, name: target.name } : {}) })
   }
   const visit = (value: JsonValue, path: string) => {

@@ -48,12 +48,19 @@ export function describeStatModifiers(context: NativeDescriptionContext, family:
       else if (tag === 'StatusAuto' || tag === 'PStatusApply') {
         const status = nativeDescriptionRecord(snapshot, 'status', value1, mode)
         if (status && typeof value3 === 'number' && value3 > 0) {
-          text = statusApplication(context, status, value3, value2, tag === 'StatusAuto' ? vocab('DESC_STATUS_ON_BATTLE_START') : vocab(enumName('SangStatusCategory', status.Category) === 'Debuff' ? 'DESC_STATUS_ON_HIT_INFLICT' : 'DESC_STATUS_ON_HIT_APPLY'))
+          const application = statusApplication(context, status, value3, value2, tag === 'StatusAuto' ? vocab('DESC_STATUS_ON_BATTLE_START') : vocab(enumName('SangStatusCategory', status.Category) === 'Debuff' ? 'DESC_STATUS_ON_HIT_INFLICT' : 'DESC_STATUS_ON_HIT_APPLY'))
+          text = application?.text
           const effects = child('status', value1)
           // An on-hit status is conditional, not an unconditional equipment modifier
           // Keep its explanation with the trigger and chance even in truncated summaries
           if (tag === 'PStatusApply') text = text && (effects.length ? `${text} ${status.Name} effect: ${effects.join(' ')}` : text)
-          else lines.push(...effects)
+          else {
+            // Capture the source position before flattening: an equipped stat can have the same text as a status effect
+            if (family === 'equipment' && application) {
+              context.battleStarts.set(lines.length, { statusId: value1, name: application.name, durationAndChance: application.qualifier, effects })
+            }
+            lines.push(...effects)
+          }
         }
       } else if (tag === 'ImmuneToStatusCategory') {
         const category = enumName('SangStatusCategory', value1)

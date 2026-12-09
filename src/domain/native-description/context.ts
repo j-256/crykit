@@ -1,11 +1,12 @@
 import { nativeRecord, type NativeGameSnapshot, type NativeRecord } from '../native-game'
 import type { JsonValue } from '../types'
-import { MAX_TEXT_LENGTH, MAX_REFERENCE_DEPTH, PERCENT, type NativeDescription } from './model.ts'
+import { MAX_TEXT_LENGTH, MAX_REFERENCE_DEPTH, PERCENT, type NativeDescription, type BattleStartStatus } from './model.ts'
 import { nativeDescriptionRecord } from './records.ts'
 import { nativeVocabularyText } from './templates.ts'
 
 export function createNativeDescriptionContext(snapshot: NativeGameSnapshot, mode: string, depth: number, describeChild: (family: string, record: NativeRecord, depth: number, isItem: boolean) => NativeDescription) {
   const lines: string[] = []
+  const battleStarts = new Map<number, BattleStartStatus>()
   const unresolved: string[] = []
   const system = snapshot.databases.system
   const vocabulary = nativeRecord(system) && nativeRecord(system.Vocab) ? system.Vocab : {}
@@ -51,7 +52,7 @@ export function createNativeDescriptionContext(snapshot: NativeGameSnapshot, mod
     unresolved.push(...result.unresolved)
     return result.lines
   }
-  return { snapshot, mode, depth, lines, unresolved, vocabulary, general, sourceText, add, vocab, join, name, enumName, listName, child }
+  return { snapshot, mode, depth, lines, battleStarts, unresolved, vocabulary, general, sourceText, add, vocab, join, name, enumName, listName, child }
 }
 
 export type NativeDescriptionContext = ReturnType<typeof createNativeDescriptionContext>

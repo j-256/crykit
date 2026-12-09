@@ -28,6 +28,13 @@ describe('native description templates', () => {
     expect(nativeVocabularyText('@VxHP', general)).toBeUndefined()
   })
 
+  it('preserves identical equipped and status bonuses before deduplicating native description text', () => {
+    const equipment = { ...record('equipment', 184), StatMods: [stat('Flat_PAtk', 50), stat('StatusAuto', 61, 100, 1)] }
+    const description = describeNativeRecord(snapshot, 'equipment', equipment)
+    expect(description.lines).toEqual(['Attack:  +50', 'At battle start, get: Ambush for 1 turn.'])
+    expect(description.equipmentLines).toEqual(['Attack:  +50', { statusId: 61, name: 'Ambush', durationAndChance: ' for 1 turn', effects: ['Attack:  +50'] }])
+  })
+
   it('renders native equipment modifier facts even when the authored Description is null', () => {
     expect(describeNativeRecord(snapshot, 'equipment', record('equipment', 0))).toEqual({ lines: ['Attack:  +30'], complete: true, unresolved: [] })
     expect(describeNativeRecord(snapshot, 'equipment', record('equipment', 320))).toMatchObject({ lines: ['Dexterity:  +14', 'Agility:  +16', 'Only one can be equipped at a time.'], complete: true })

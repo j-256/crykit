@@ -29,7 +29,7 @@ export function statusConditions(context: NativeDescriptionContext, status: Nati
   }
   return conditions.length ? conditions.join(vocab('DESC_STATUS_DELIM_B') ?? ', or ') : undefined
 }
-export function statusApplication(context: NativeDescriptionContext, status: NativeRecord, count: number, chance: number, label: string | undefined): string | undefined {
+export function statusApplication(context: NativeDescriptionContext, status: NativeRecord, count: number, chance: number, label: string | undefined) {
   const { enumName } = context
   if (!Number.isSafeInteger(count) || !Number.isSafeInteger(chance) || chance < 0 || chance > PERCENT || count <= 0 || !label || typeof status.Name !== 'string') return undefined
   const instantKill = Array.isArray(status.StatMods) && status.StatMods.some(modifier => nativeRecord(modifier) && enumName('SangStatModTag', modifier.Tag) === 'InstantKill')
@@ -41,7 +41,8 @@ export function statusApplication(context: NativeDescriptionContext, status: Nat
     if (!conditions) return undefined
     duration = ` for ${count} ${conditions}`
   }
-  return `${label}: ${status.Name}${duration}${permanent && !instantKill ? ' (permanent)' : ''}${chance !== PERCENT ? ` (${chance}% chance)` : ''}.`
+  const qualifier = `${duration}${permanent && !instantKill ? ' (permanent)' : ''}${chance !== PERCENT ? ` (${chance}% chance)` : ''}`
+  return { name: status.Name, qualifier, text: `${label}: ${status.Name}${qualifier}.` }
 }
 
 export function describeStatus(context: NativeDescriptionContext, record: NativeRecord): void {

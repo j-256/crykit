@@ -12,6 +12,8 @@ export function NavigationLink({ route, onNavigate, children, ...props }: PropsW
   }}>{children}</a>
 }
 
-export function DefinitionLink({ definitionRef, onOpenDefinition, className = '', ...props }: PropsWithChildren<Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick'> & { definitionRef: EntityRef; onOpenDefinition: (ref: EntityRef) => void }>) {
-  return <NavigationLink {...props} className={`button button--quiet ${className}`} route={routeForSearchTarget({ kind: 'definition', ref: definitionRef })} onNavigate={() => onOpenDefinition(definitionRef)}/>
+export function DefinitionLink({ definitionRef, onOpenDefinition, preserveQuery = false, className = '', ...props }: PropsWithChildren<Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick'> & { definitionRef: EntityRef; preserveQuery?: boolean; onOpenDefinition: (ref: EntityRef) => void }>) {
+  const navigation = useNavigation()
+  const route = routeForSearchTarget({ kind: 'definition', ref: definitionRef })
+  return <NavigationLink {...props} className={`button button--quiet ${className}`} route={preserveQuery ? { ...route, query: navigation.route.query } : route} onNavigate={() => onOpenDefinition(definitionRef)}/>
 }
