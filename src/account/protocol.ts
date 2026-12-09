@@ -150,7 +150,7 @@ export interface LimitDiagnostic {
   readonly limit?: number
   readonly windowMs?: number
   readonly observedCount?: number
-  readonly counter?: 'admitted' | 'work-units' | 'unavailable'
+  readonly counter?: 'admitted' | 'work-units' | 'object-operations' | 'object-bytes' | 'unavailable'
   readonly retryAfterSeconds?: number
   readonly route?: string
   readonly method?: string

@@ -5,7 +5,7 @@ import * as opaque from '../../src/account/crypto/opaque'
 import { deriveWrappingKey, wrapSecret } from '../../src/account/crypto/envelopes'
 import { credentialIdForRole } from '../../src/account/protocol'
 import { parseRecoveryCode, recoveryCredentialSecret } from '../../src/account/recovery'
-import { createServiceFixture, type ServiceFixture } from '../testing/service-fixture'
+import { createServiceFixture, mailAdmissionMigration, type ServiceFixture } from '../testing/service-fixture'
 import { customer, post as postService } from '../sync/testing'
 import { keyedHash } from './identity'
 
@@ -16,7 +16,7 @@ const email = 'person@example.org'
 const id = () => randomBytes(16).toString('base64url')
 afterEach(async () => { clearPendingCredentialChanges(); vi.unstubAllGlobals(); await Promise.all(fixtures.splice(0).map(f => f.dispose())) })
 async function fixture(production = false, migrationThrough?: string) {
-  const f = await createServiceFixture({ now: production ? Date.now() : 1_800_000_000_000, runtimeProbes: production, migrationThrough }); fixtures.push(f)
+  const f = await createServiceFixture({ now: production ? Date.now() : 1_800_000_000_000, runtimeProbes: production, migrationThrough, additionalMigrations: [mailAdmissionMigration] }); fixtures.push(f)
   let cookie = ''
   let useProduction = false
   const bodies: string[] = []

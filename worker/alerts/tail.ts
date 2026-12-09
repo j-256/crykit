@@ -15,8 +15,8 @@ export interface AlertEnv {
 }
 export const observationSchema = z.strictObject({
   ...limitDiagnosticSchema.shape,
-  code: z.enum(['RATE_LIMITED', 'SERVICE_PAUSED']),
-  stage: z.enum(['ingress', 'account', 'cloud-budget', 'cloud-work-budget', 'route', 'unspecified']),
+  code: z.enum(['RATE_LIMITED', 'SERVICE_PAUSED', 'BUDGET_WARNING']),
+  stage: z.enum(['ingress', 'account', 'cloud-budget', 'cloud-work-budget', 'object-budget', 'route', 'unspecified']),
   requestId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
   occurredAt: z.number().int().min(0).max(8_640_000_000_000_000),
   observations: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),

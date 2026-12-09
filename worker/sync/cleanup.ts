@@ -58,7 +58,7 @@ export async function executeCleanup(principal: CustomerPrincipal, input: Cleanu
     } catch (error) { if (String(error).includes('transaction_guard_passed')) return blocked; throw error }
   } else if (!['closing', 'closed', 'unsafe'].includes(row.state)) return blocked
   // A won exact-generation claim remains recoverable after a lost response; never fence a replacement
-  const complete = row.state === 'closed' || await fenceGeneration(input.generation, context)
+  const complete = row.state === 'closed' || await fenceGeneration(input.generation, context, principal)
   context.emit({ operation: 'sync', stage: 'cleanup', code: complete ? undefined : 'SERVICE_UNAVAILABLE' })
   return { version: 1 as const, state: complete ? 'complete' as const : 'pending' as const, releasedBytes: complete ? row.reclaimableBytes : 0 }
 }

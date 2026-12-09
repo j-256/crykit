@@ -3,6 +3,7 @@ import { base64urlSchema, digestBytes, OpaqueFieldSchemas, type SafeEvent } from
 import type { SendEmail } from '@cloudflare/workers-types/experimental'
 import type { EmailTransport } from './email/types'
 import { requireAdmissionBindings } from './admission'
+import type { MailBudgetSample } from './email/budget'
 import type { CapacitySample } from './capacity/measurement'
 import type { CapacityAlertReceipt } from './alerts/capacity'
 import { requestDiagnostic, safeLimitDiagnostic } from './diagnostics'
@@ -16,7 +17,7 @@ export interface ServiceRuntime {
   emailTransport?: EmailTransport
 }
 export interface ServiceEnv {
-  CAPACITY_ALERTS?: { observe(sample: CapacitySample): Promise<CapacityAlertReceipt> }
+  CAPACITY_ALERTS?: { observe(sample: CapacitySample): Promise<CapacityAlertReceipt>; observeMail(sample: MailBudgetSample): Promise<CapacityAlertReceipt> }
   CLOUD_NETWORK_LIMITER?: RateLimit
   CLOUD_ACCOUNT_LIMITER?: RateLimit
   CLOUD_AUTH_LIMITER?: RateLimit
@@ -25,6 +26,7 @@ export interface ServiceEnv {
   CLOUD_MONTHLY_REQUEST_BUDGET?: string
   CLOUD_DAILY_WORK_BUDGET?: string
   CLOUD_MONTHLY_WORK_BUDGET?: string
+  CLOUD_OBJECT_BUDGETS?: string
   PREVIEW_SIGNUP_AUDIENCE?: string
   ADMIN_ACCESS_CONFIG?: string
   SERVICE_BACKUP_KEY?: string
@@ -38,6 +40,8 @@ export interface ServiceEnv {
   EMAIL_FROM?: string
   EMAIL_STATE_SECRET?: string
   EMAIL_SENDING_ACTIVE?: string
+  EMAIL_DAILY_ATTEMPT_BUDGET?: string
+  EMAIL_MONTHLY_ATTEMPT_BUDGET?: string
   EMAIL_HEADROOM?: string
   ASSETS?: Fetcher
   ACCOUNTS_ACTIVE?: string

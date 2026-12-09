@@ -431,7 +431,11 @@ it('measures starter storage after importing a private mod', async () => {
     expect(after).toBeGreaterThanOrEqual(source.byteLength)
     expect(after).toBeLessThanOrEqual(account!.capacity_bytes)
     expect(await db.outbox.count()).toBe(0)
-    if (measureLaunchSize) console.info('Private mod storage in bytes', { source: source.byteLength, before, after, allowance: account!.capacity_bytes })
+    if (measureLaunchSize) {
+      const { results: objectAllowanceUsed } = await fixture.db.prepare("SELECT id,attempts FROM rate_counters WHERE id IN ('object-bytes-service-daily:shared','object-operations-service-daily:shared') ORDER BY id").all()
+      expect(objectAllowanceUsed).toHaveLength(2)
+      console.info('Private mod storage in bytes', { source: source.byteLength, before, after, allowance: account!.capacity_bytes, objectAllowanceUsed })
+    }
   } finally { await db.delete() }
 }, 180_000)
 

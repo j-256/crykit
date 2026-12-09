@@ -22,8 +22,9 @@ export function useAccountServiceStatus() {
     }, accountAvailabilityTimeoutMs)
     void (async () => {
       try {
-        // Readiness is public and transient; cached success must not reopen disabled controls
-        const response = await fetch('/api/v1/service', { credentials: 'omit', cache: 'no-store', signal: controller.signal })
+        // Same-origin cookies preserve the authenticated allowance during public pressure
+        // Cached success must never reopen controls after an operator pause
+        const response = await fetch('/api/v1/service', { mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
         controller.signal.throwIfAborted()
         if (!response.ok) throw new Error('SERVICE_UNAVAILABLE')
         const status = ServiceStatusSchema.parse(await response.json())

@@ -6,6 +6,7 @@ import type { ServiceContext } from '../context'
 import { runGuardedBatch } from '../db/guarded-batch'
 import { isStorageQuotaFailure, withStorageAllocationCheck } from '../db/storage-allocation'
 import { ApiFailure } from '../http'
+import { admitObjectTransfer } from './object-admission'
 
 export const controlBodyBytes = 32
 export const controlReservationBytes = controlBodyBytes * 2
@@ -43,7 +44,7 @@ export async function chunkRow(generation: string, index: number, context: Servi
   if (!row) throw new ApiFailure('NOT_FOUND')
   return row
 }
-export async function readReadyChunk(row: Pick<FencedChunk, 'object_key' | 'cipher_bytes' | 'cipher_digest'>, context: ServiceContext): Promise<Uint8Array<ArrayBuffer>> {
+async function readReadyObject(row: Pick<FencedChunk, 'object_key' | 'cipher_bytes' | 'cipher_digest'>, context: ServiceContext): Promise<Uint8Array<ArrayBuffer>> {
   const object = await context.env.OBJECTS!.get(row.object_key)
   if (!object) throw new ApiFailure('NOT_FOUND')
   if (object.size !== row.cipher_bytes) throw new ApiFailure('INTEGRITY_FAILED')
@@ -51,6 +52,27 @@ export async function readReadyChunk(row: Pick<FencedChunk, 'object_key' | 'ciph
   if (bytes.length !== row.cipher_bytes || await digest(bytes) !== row.cipher_digest) throw new ApiFailure('INTEGRITY_FAILED')
   return bytes
 }
+type ReadableChunk = Pick<FencedChunk, 'object_key' | 'cipher_bytes' | 'cipher_digest'>
+
+export async function readReadyChunk(principal: CustomerPrincipal, row: ReadableChunk, context: ServiceContext) {
+  await admitObjectTransfer(principal, 1, row.cipher_bytes, context)
+  return readReadyObject(row, context)
+}
+
+// Reserve the entire selected window before starting any optional reads so admission failures
+// propagate to the client and cannot be mistaken for missing parts eligible for fallback
+export async function readReadyWindow(principal: CustomerPrincipal, rows: ReadableChunk[], context: ServiceContext) {
+  const reads: PromiseSettledResult<Uint8Array<ArrayBuffer>>[] = []
+  if (rows.length) {
+    await admitObjectTransfer(principal, rows.length, rows.reduce((sum, row) => sum + row.cipher_bytes, 0), context)
+    const concurrentPartReads = 4
+    for (let offset = 0; offset < rows.length; offset += concurrentPartReads) {
+      reads.push(...await Promise.allSettled(rows.slice(offset, offset + concurrentPartReads).map(row => readReadyObject(row, context))))
+    }
+  }
+  return reads
+}
+
 const writableGeneration = `EXISTS (SELECT 1 FROM storage_generations g JOIN upload_reservations u ON u.generation = g.id AND u.account_id = g.account_id WHERE g.id = ? AND g.account_id = ? AND g.state IN ('staging','ready') AND (g.expires_at > ? OR g.state = 'ready'))`
 export async function writeFencedChunk(principal: CustomerPrincipal, generation: string, index: number, bytes: Uint8Array, context: ServiceContext): Promise<void> {
   const db = context.env.DB!, objects = context.env.OBJECTS!
@@ -59,6 +81,13 @@ export async function writeFencedChunk(principal: CustomerPrincipal, generation:
   if (bytes.length !== row.cipher_bytes || await digest(bytes) !== row.cipher_digest) throw new ApiFailure('IDEMPOTENCY_MISMATCH')
   const guard = `${writableGeneration} AND EXISTS (SELECT 1 FROM upload_chunks WHERE generation = ? AND chunk_index = ? AND state = ?)`
   const bindings = (state: string) => [generation, principal.accountId, context.now(), generation, index, state]
+  // Reserve the maximum remaining R2 work for the observed monotone state before taking
+  // the one-shot initializer right. A denial must leave a fresh generation retryable
+  if (row.state === 'allocated') await admitObjectTransfer(principal, 4, 2 * (controlBodyBytes + bytes.length), context)
+  else if (row.state === 'initializing') await admitObjectTransfer(principal, 3, controlBodyBytes + 2 * bytes.length, context)
+  else if (row.state === 'seeded' || row.state === 'writing') await admitObjectTransfer(principal, 2, 2 * bytes.length, context)
+  else if (row.state === 'ready') await admitObjectTransfer(principal, 1, bytes.length, context)
+  else throw new ApiFailure('INTEGRITY_FAILED')
   if (row.state === 'allocated') {
     await syncBatch(principal, guard, bindings('allocated'), [db.prepare("UPDATE upload_chunks SET state = 'initializing' WHERE generation = ? AND chunk_index = ?").bind(generation, index)], context)
     context.checkpoint('sync.seed.claimed')
@@ -69,7 +98,7 @@ export async function writeFencedChunk(principal: CustomerPrincipal, generation:
   }
   if (row.state === 'initializing') {
     const object = await objects.get(row.object_key)
-    if (!object || await digest(new Uint8Array(await object.arrayBuffer())) !== await digest(decode(row.seed))) throw new ApiFailure('SERVICE_UNAVAILABLE', 1)
+    if (!object || object.size !== controlBodyBytes || await digest(new Uint8Array(await object.arrayBuffer())) !== await digest(decode(row.seed))) throw new ApiFailure('SERVICE_UNAVAILABLE', 1)
     await syncBatch(principal, guard, bindings('initializing'), [db.prepare("UPDATE upload_chunks SET state = 'seeded', seed_etag = ? WHERE generation = ? AND chunk_index = ?").bind(object.etag, generation, index)], context)
     row = await chunkRow(generation, index, context)
   }
@@ -98,10 +127,13 @@ export async function claimGenerationCleanup(accountId: string, generation: stri
     return true
   } catch (error) { if (String(error).includes('transaction_guard_passed')) return false; throw error }
 }
-export async function fenceGeneration(generation: string, context: ServiceContext): Promise<boolean> {
+export async function fenceGeneration(generation: string, context: ServiceContext, principal?: CustomerPrincipal): Promise<boolean> {
   const db = context.env.DB!, objects = context.env.OBJECTS!
   if (await db.prepare("SELECT 1 FROM storage_generations WHERE id = ? AND state = 'unsafe'").bind(generation).first()) return false
   const rows = await db.prepare("SELECT * FROM upload_chunks WHERE generation = ? AND state = 'closing' ORDER BY chunk_index LIMIT ?").bind(generation, cleanupPageSize).all<FencedChunk>()
+  // Customer-initiated reclamation spends its own allowance. Scheduled maintenance
+  // and deletion must still be able to finish closing a generation after exhaustion
+  if (principal && rows.results.length) await admitObjectTransfer(principal, 2 * rows.results.length, 2 * controlBodyBytes * rows.results.length, context)
   for (const row of rows.results) {
     context.checkpoint('sync.marker.before')
     await objects.put(row.object_key, decode(row.marker))

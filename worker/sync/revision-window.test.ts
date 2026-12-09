@@ -145,7 +145,7 @@ it('bounds the aggregate descriptor JSON across a deep metadata-only chain', asy
 })
 
 it('charges declared lookup and chunk work before opening an otherwise empty window', async () => {
-  const f = await createServiceFixture({ now: 1_800_000_000_000, cloudWorkBudget: { daily: 10, monthly: 100 } })
+  const f = await createServiceFixture({ now: 1_800_000_000_000, cloudWorkBudget: { daily: 40, monthly: 100 } })
   try {
     const owner = await customer(f)
     const input = { version: 1, roots: [{ documentId: id(), revisionId: id(), payload: true }], descriptors: 1, chunks: 0 }

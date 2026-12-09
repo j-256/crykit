@@ -4,7 +4,7 @@ import type { ServiceContext } from '../context'
 import { ApiFailure } from '../http'
 import { RecoverySupersessionSchema, type RecoverySupersession, type RecoveryOperationStatus, MAX_RECOVERY_BYTES, MAX_RECOVERY_POINTS, RECOVERY_RETENTION_MS, RecoveryBindingSchema, type RecoveryBinding, RECOVERY_CONTROL_BYTES, RECOVERY_REVISION_CONTROL_BYTES, RecoveryReserveSchema, type RecoveryPoint, type RecoveryReserve } from '../../src/account/recovery-protocol'
 import type { CommitRequest, RevisionDescriptor } from '../../src/account/protocol'
-import { claimGenerationCleanup, fenceGeneration, chunkRow, controlReservationBytes, digest, encodedBytes, encoder, syncBatch } from './storage'
+import { claimGenerationCleanup, fenceGeneration, readReadyChunk, chunkRow, controlReservationBytes, digest, encodedBytes, encoder, syncBatch } from './storage'
 
 interface RecoveryRow {
   account_id: string; operation_id: string; request_digest: string; state: RecoveryPoint['state']; sealed: number
@@ -163,10 +163,7 @@ export async function recoveryChunk(principal: CustomerPrincipal, operationId: s
   if (!row) throw new ApiFailure('NOT_FOUND')
   const chunk = await chunkRow(row.generation, index, context)
   if (chunk.account_id !== principal.accountId || chunk.state !== 'ready') throw new ApiFailure('NOT_FOUND')
-  const object = await context.env.OBJECTS!.get(chunk.object_key)
-  if (!object) throw new ApiFailure('NOT_FOUND')
-  const bytes = new Uint8Array(await object.arrayBuffer())
-  if (bytes.length !== chunk.cipher_bytes || await digest(bytes) !== chunk.cipher_digest) throw new ApiFailure('INTEGRITY_FAILED')
+  const bytes = await readReadyChunk(principal, chunk, context)
   await syncBatch(principal, "EXISTS(SELECT 1 FROM recovery_revisions r JOIN account_recoveries p ON p.account_id=r.account_id AND p.operation_id=r.operation_id JOIN upload_chunks c ON c.generation=r.generation WHERE r.account_id=? AND r.operation_id=? AND r.revision_id=? AND r.generation=? AND c.chunk_index=? AND c.state='ready' AND p.sealed=1 AND p.state IN ('pending','completed'))", [principal.accountId, operationId, revisionId, row.generation, index], [], context, 'NOT_FOUND', false, false)
   return bytes
 }
@@ -197,7 +194,7 @@ async function retireRecovery(accountId: string, operationId: string, context: S
   // Bound each call; remaining generations retain their full charge for the ordinary cleanup job
   let pending = generations.results.length > 1
   for (const { generation } of generations.results.slice(0, 1)) {
-    if (await claimGenerationCleanup(accountId, generation, context)) pending = !await fenceGeneration(generation, context) || pending
+    if (await claimGenerationCleanup(accountId, generation, context)) pending = !await fenceGeneration(generation, context, principal) || pending
     else pending = true
   }
   context.emit({ operation: 'sync', stage: pending ? 'recovery-retired-payload-retained' : 'recovery-retired' })

@@ -53,7 +53,7 @@ export function command(revisions: readonly import('../../src/account/protocol')
 }
 export async function direct(f: ServiceFixture, signed: Awaited<ReturnType<typeof customer>>, now = 1_800_000_000_000) {
   const row = await f.db.prepare('SELECT id,device_id,authenticated_at,absolute_expires_at FROM customer_sessions WHERE account_id = ? ORDER BY authenticated_at DESC LIMIT 1').bind(signed.accountId).first<{id:string;device_id:string;authenticated_at:number;absolute_expires_at:number}>()
-  const context: import('../context').ServiceContext = { env: {DB:f.db,OBJECTS:f.objects as unknown as R2Bucket,STORAGE_CAP_BYTES:f.env.STORAGE_CAP_BYTES}, now:()=>now,requestId:id(),emit:()=>{},checkpoint:()=>{} }
+  const context: import('../context').ServiceContext = { env: {DB:f.db,OBJECTS:f.objects as unknown as R2Bucket,STORAGE_CAP_BYTES:f.env.STORAGE_CAP_BYTES,SESSION_SECRET:f.env.SESSION_SECRET}, now:()=>now,requestId:id(),emit:()=>{},checkpoint:()=>{} }
   const principal: import('../auth/session').CustomerPrincipal = {accountId:signed.accountId,sessionId:row!.id,deviceId:row!.device_id,authenticatedAt:row!.authenticated_at,absoluteExpiresAt:row!.absolute_expires_at,access:'active'}
   return {context,principal}
 }

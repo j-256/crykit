@@ -37,22 +37,44 @@ export async function incomingSessionHash(request: Request, context: ServiceCont
   return keyedHash(context.env.SESSION_SECRET, 'customer-session', token)
 }
 export async function sessionCsrf(sessionId: string, context: ServiceContext): Promise<string> { return keyedHash(context.env.SESSION_SECRET, 'customer-csrf', sessionId) }
-export async function requireCustomer(request: Request, context: ServiceContext): Promise<CustomerPrincipal> {
+type SessionAccess = SessionRow & { access: 'active' | 'read-only' }
+type SessionCheck = { row: SessionAccess } | { error: 'AUTH_REQUIRED' | 'ACCOUNT_RESTRICTED' | 'CSRF_FAILED'; missingHash?: string }
+const admittedSessions = new WeakMap<ServiceContext, SessionCheck>()
+
+async function checkSession(request: Request, context: ServiceContext): Promise<SessionCheck> {
   const hash = await incomingSessionHash(request, context)
-  if (!hash) throw new ApiFailure('AUTH_REQUIRED')
+  if (!hash) return { error: 'AUTH_REQUIRED' }
   const now = context.now()
   const row = await context.env.DB!.prepare(`SELECT s.*, a.access FROM customer_sessions s JOIN accounts a ON a.id = s.account_id JOIN devices d ON d.id = s.device_id AND d.account_id = a.id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND d.revoked_at IS NULL AND s.idle_expires_at > ? AND s.absolute_expires_at > ?`).bind(hash, now, now).first<SessionRow & { access: string }>()
-  if (!row) {
-    // Retained revoked cookies receive a restricted response while destruction is pending
-    const deleting = await context.env.DB!.prepare("SELECT 1 FROM customer_sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ? AND a.access = 'deleting'").bind(hash).first()
-    throw new ApiFailure(deleting ? 'ACCOUNT_RESTRICTED' : 'AUTH_REQUIRED')
-  }
-  if (row.access !== 'active' && row.access !== 'read-only') throw new ApiFailure('ACCOUNT_RESTRICTED')
+  if (!row) return { error: 'AUTH_REQUIRED', missingHash: hash }
+  if (row.access !== 'active' && row.access !== 'read-only') return { error: 'ACCOUNT_RESTRICTED' }
   if (!['GET', 'HEAD'].includes(request.method)) {
-    assertOrigin(request, context)
-    if (request.headers.get('x-csrf-token') !== await sessionCsrf(row.id, context)) throw new ApiFailure('CSRF_FAILED')
-  } else if (request.headers.has('origin') && request.headers.get('origin') !== context.env.SERVICE_ORIGIN) throw new ApiFailure('CSRF_FAILED')
-  await admitAccount(row.account_id, context)
+    if (request.headers.get('origin') !== context.env.SERVICE_ORIGIN || request.headers.get('x-csrf-token') !== await sessionCsrf(row.id, context)) return { error: 'CSRF_FAILED' }
+  } else if (request.headers.has('origin') && request.headers.get('origin') !== context.env.SERVICE_ORIGIN) return { error: 'CSRF_FAILED' }
+  return { row: { ...row, access: row.access } }
+}
+
+export async function sessionAdmissionGuard(request: Request, context: ServiceContext): Promise<SqlGuard | undefined> {
+  const checked = await checkSession(request, context)
+  // The context belongs to one invocation; reusing this lookup avoids reading the token index twice
+  admittedSessions.set(context, checked)
+  if (!('row' in checked)) return
+  await admitAccount(checked.row.account_id, context)
+  const now = context.now()
+  return { sql: liveSessionSql, bindings: [checked.row.id, checked.row.account_id, now, now] }
+}
+
+export async function requireCustomer(request: Request, context: ServiceContext): Promise<CustomerPrincipal> {
+  const admission = admittedSessions.get(context)
+  const checked = admission ?? await checkSession(request, context)
+  if (!('row' in checked)) {
+    // Only an admitted route may probe whether a retained revoked cookie belongs to a deleting account
+    if (checked.missingHash && await context.env.DB!.prepare("SELECT 1 FROM customer_sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ? AND a.access = 'deleting'").bind(checked.missingHash).first()) throw new ApiFailure('ACCOUNT_RESTRICTED')
+    throw new ApiFailure(checked.error)
+  }
+  const { row } = checked
+  if (!admission) await admitAccount(row.account_id, context)
+  const now = context.now()
   const policy = row.remembered ? sessionPolicy.remembered : sessionPolicy.ordinary
   await guarded(context, { sql: liveSessionSql, bindings: [row.id, row.account_id, now, now] }, [
     context.env.DB!.prepare('UPDATE customer_sessions SET idle_expires_at = MIN(?, absolute_expires_at) WHERE id = ?').bind(now + policy.idleMs, row.id),

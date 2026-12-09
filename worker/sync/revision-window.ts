@@ -7,7 +7,7 @@ import { encode } from '../auth/identity'
 import type { CustomerPrincipal } from '../auth/session'
 import type { ServiceContext } from '../context'
 import { ApiFailure } from '../http'
-import { encodedBytes, readReadyChunk, syncBatch } from './storage'
+import { encodedBytes, readReadyWindow, syncBatch } from './storage'
 
 type Visit = RevisionWindowRequest['roots'][number]
 type WindowEntry = RevisionWindowResponse['entries'][number]
@@ -21,7 +21,6 @@ const maxDiscoveryQueries = 24
 const discoveryBatchSize = 8
 // The shared base64 helper spreads bytes onto the stack; aligned blocks preserve canonical unpadded output
 const encodingBlockBytes = 24 * 1024
-const concurrentPartReads = 4
 const identity = ({ documentId, revisionId }: Pick<Visit, 'documentId' | 'revisionId'>) => `${documentId}:${revisionId}`
 
 function encodePart(bytes: Uint8Array): string {
@@ -135,20 +134,18 @@ export async function revisionWindow(principal: CustomerPrincipal, input: Revisi
   const ready = await readyParts(principal, parts, context)
   const delivered: ReadyPart[] = []
   let omittedParts = parts.length - ready.length
-  for (let offset = 0; offset < ready.length; offset += concurrentPartReads) {
-    const batch = ready.slice(offset, offset + concurrentPartReads)
-    const reads = await Promise.allSettled(batch.map(part =>
-      readReadyChunk({ object_key: part.objectKey, cipher_bytes: part.cipherBytes, cipher_digest: part.cipherDigest }, context)))
-    for (const [index, read] of reads.entries()) {
-      if (read.status === 'rejected') {
-        // An optional failed read leaves the canonical single request to reproduce its own outcome
-        omittedParts++
-        continue
-      }
-      const part = batch[index]
-      selected.get(identity(part))!.wire.chunks.push({ index: part.index, ciphertext: encodePart(read.value) })
-      delivered.push(part)
+  const reads = await readReadyWindow(principal, ready.map(part => ({
+    object_key: part.objectKey, cipher_bytes: part.cipherBytes, cipher_digest: part.cipherDigest,
+  })), context)
+  for (const [index, read] of reads.entries()) {
+    if (read.status === 'rejected') {
+      // An optional failed read leaves the canonical single request to reproduce its own outcome
+      omittedParts++
+      continue
     }
+    const part = ready[index]
+    selected.get(identity(part))!.wire.chunks.push({ index: part.index, ciphertext: encodePart(read.value) })
+    delivered.push(part)
   }
 
   const response: RevisionWindowResponse = { version: 1, entries: [...selected.values()].map(({ wire }) => wire) }
