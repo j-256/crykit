@@ -11,6 +11,12 @@ A fresh ciphertext chunk reserves four operations for its seed write, seed verif
 
 A failed, partial or repeated attempt retains the amount reserved for that attempt. The byte count covers R2 bodies in both directions, including verification reads. HTTP headers, JSON/base64 expansion, provider-internal work, and service maintenance fall outside this meter. The service operations ceiling counts both reads and writes together. Other Cloudflare applications and service jobs can consume the same provider allowances. See [account capacity and deployment limits](accounts-capacity.md#d1-worker-and-r2).
 
+## What private upload validation establishes
+
+CryKit validates mod imports in the browser before encryption. The sync service checks account ownership, the revision descriptor, chunk lengths and ciphertext digests. A client-supplied file type or manifest is a claim about the plaintext. A plaintext file hash could reveal which accounts store a known file. Private sync therefore accepts the possibility that an account stores unrelated encrypted bytes within its allowance.
+
+A large mod library is a supported workload. Account and shared capacity limits protect space for other players, and transfer budgets bound repeated work even while space is available. Private uploads stay behind authenticated sync. Public Build and Team links publish a separate, schema-validated snapshot. Any future feature that distributes mod packages publicly should validate the exact bytes it serves. See [hosted sharing and privacy](share-links.md#hosted-sharing-and-privacy).
+
 ## Sizing and recovery
 
 An end-to-end local fixture published its initial account workspace and a 64 MiB synthetic Crystal Edit original with compression disabled. It consumed approximately 490 object operations and 128 MiB of object body allowance. Reproduce with `npm run build:account-tests`, then `CRYKIT_STORAGE_MEASUREMENTS=1 npx vitest run --project persistence-service src/persistence/sync-integration-originals.test.ts -t 'measures starter storage' --silent=false`. The fixture prints the service counter totals from its isolated database.
