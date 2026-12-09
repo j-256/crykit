@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { command, customer, direct, fixture, id, loginCustomer, post, prepared } from './testing'
 import type { RevisionDescriptor } from '../../src/account/protocol'
 import { RECOVERY_RETENTION_MS } from '../../src/account/recovery-protocol'
+import { objectBudgetPolicy } from './object-admission'
 
 function snapshot(accountId: string) {
   const bytes = randomBytes(33)
@@ -62,7 +63,12 @@ it('transfersUploadQuotaWithoutLeakingDescriptorReservationsAndProtectsSealedPen
   const { cleanupExpiredUploads } = await import('./storage')
   const { context } = await direct(f, signed, 1_800_000_000_000 + 31 * 86400000)
   expect(await cleanupExpiredUploads(context)).toBe(0)
-  expect((await f.request(`/api/v1/sync/recoveries/${item.input.operationId}/revisions/${item.descriptor.revisionId}/chunks/0`, { headers: signed.headers })).status).toBe(200)
+  const read = () => f.request(`/api/v1/sync/recoveries/${item.input.operationId}/revisions/${item.descriptor.revisionId}/chunks/0`, { headers: signed.headers })
+  expect((await read()).status).toBe(200)
+  const ops = 'object-operations-service-daily:shared'
+  expect(await f.db.prepare('SELECT attempts FROM rate_counters WHERE id=?').bind(ops).first('attempts')).toBe(5)
+  await f.db.prepare('UPDATE rate_counters SET attempts=? WHERE id=?').bind(objectBudgetPolicy().serviceDailyOperations, ops).run()
+  expect(await (await read()).json()).toMatchObject({ error: { code: 'SERVICE_PAUSED' } })
   expect((await post(f, 'sync/commits', command([item.descriptor]), signed.headers)).status).toBe(422)
   expect((await f.db.prepare('SELECT * FROM sync_revisions').all()).results).toHaveLength(0)
 })

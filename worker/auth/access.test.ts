@@ -7,7 +7,7 @@ import { assertCustomerWrite, requireRecent } from './session'
 import { mailboxAvailable } from './identity'
 import type { ServiceContext } from '../context'
 import type { KeyEnvelope } from '../../src/account/protocol'
-import { createServiceFixture, type FixtureOptions, type ServiceFixture } from '../testing/service-fixture'
+import { createServiceFixture, mailAdmissionMigration, type FixtureOptions, type ServiceFixture } from '../testing/service-fixture'
 import { recoveryProjection } from '../jobs/recovery-projection'
 
 const fixtures: ServiceFixture[] = []
@@ -280,7 +280,7 @@ it('rechecks unfinished signup, verification and resend against the mailbox poli
 })
 
 it('indexes legacy Gmail duplicates and tags without changing either existing account login', async () => {
-  const f = await fixture({ migrationThrough: '0025-launch-storage-policy.sql' })
+  const f = await fixture({ migrationThrough: '0025-launch-storage-policy.sql', additionalMigrations: [mailAdmissionMigration] })
   const first = await signup(f, 'one@example.org', 'one')
   await verify(f)
   const second = await signup(f, 'two@example.org', 'two')

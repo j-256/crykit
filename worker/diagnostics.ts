@@ -19,6 +19,7 @@ const dynamicRoutes = [
   [/^\/api\/v1\/sync\/revisions\/[^/]+$/, '/api/v1/sync/revisions/:revisionId'],
   [/^\/api\/v1\/sync\/mutations\/[^/]+\/transition$/, '/api/v1/sync/mutations/:mutationId/transition'],
   [/^\/api\/v1\/sync\/mutations\/[^/]+$/, '/api/v1/sync/mutations/:mutationId'],
+  [/^\/api\/v1\/sync\/recoveries\/[^/]+\/revisions\/[^/]+\/chunks\/[^/]+$/, '/api/v1/sync/recoveries/:operationId/revisions/:revisionId/chunks/:index'],
   [/^\/api\/admin\/v1(?:\/|$)/, '/api/admin/v1/:operation'],
   [/^\/admin(?:\/|$)/, '/admin/:page'],
 ] as const
@@ -30,7 +31,7 @@ const diagnosticFields = {
   limiter: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
   scope: z.enum(['network', 'account', 'target', 'service', 'location']),
   limit: count, windowMs: count, observedCount: count, retryAfterSeconds: count,
-  counter: z.enum(['admitted', 'work-units', 'unavailable']),
+  counter: z.enum(['admitted', 'work-units', 'object-operations', 'object-bytes', 'unavailable']),
   route: z.string().refine(value => routeNames.includes(value)), method: z.enum(methods),
 }
 export const limitDiagnosticSchema = z.object(diagnosticFields).partial()

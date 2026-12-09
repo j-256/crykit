@@ -98,7 +98,7 @@ export async function syncRoute(request: Request, context: ServiceContext): Prom
     if (action === 'chunks' && indexText && Number.isSafeInteger(index)) {
       const upload = await reservation(principal,revision.uploadId,context), row = await chunkRow(upload.generation,index,context)
       if (row.state !== 'ready') throw new ApiFailure('NOT_FOUND')
-      const bytes = await readReadyChunk(row, context)
+      const bytes = await readReadyChunk(principal, row, context)
       await syncBatch(principal,"EXISTS (SELECT 1 FROM upload_chunks WHERE generation = ? AND chunk_index = ? AND state = 'ready')",[upload.generation,index],[],context,'NOT_FOUND',false,false)
       return new Response(bytes,{headers:{'content-type':'application/octet-stream','cache-control':'no-store','x-content-type-options':'nosniff'}})
     }

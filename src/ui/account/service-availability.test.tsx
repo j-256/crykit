@@ -40,7 +40,8 @@ it.each(['connected', 'offline', 'service closed'] as const)('leads an open %s a
   const connected = state !== 'offline'
   const accountsAvailable = state === 'connected'
   profile.installProfile(accountId, new Uint8Array(32), connected ? { accountId, username: 'synthetic', sessionId: 'session', deviceId: 'device', csrf: 'synthetic', authenticatedAt: 1 } : undefined)
-  vi.mocked(fetch).mockResolvedValue(readiness(accountsAvailable))
+  // Reproduce anonymous readiness exhaustion while a live same-origin session can still open its workspace
+  vi.mocked(fetch).mockImplementation(async (_input, options) => readiness(options?.credentials === 'same-origin' && accountsAvailable))
   vi.spyOn(management, 'readAccountView').mockResolvedValue({ username: 'synthetic', email: 'synthetic@example.org', revision: 1, recoveryRevision: null, expiresAt: 10000, access: 'active' })
   const storageService: storage.StorageService = {
     local: async () => ({ observedAt: 1, pendingWork: false, categories: [], contentBytes: 0 }),
@@ -78,7 +79,7 @@ it('hides online account forms when accounts are closed while preserving local c
   expect(button('Request approval')).toBeUndefined()
   expect(button('Continue using this device')).toBeDefined()
   expect(container.querySelector('a[href$="privacy/"]')).not.toBeNull()
-  expect(fetch).toHaveBeenCalledWith('/api/v1/service', expect.objectContaining({ cache: 'no-store', credentials: 'omit' }))
+  expect(fetch).toHaveBeenCalledWith('/api/v1/service', expect.objectContaining({ cache: 'no-store', credentials: 'same-origin', mode: 'same-origin' }))
 })
 
 it('does not flash online forms while readiness is pending', async () => {

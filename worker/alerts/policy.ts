@@ -1,6 +1,6 @@
-export type AlertCode = 'RATE_LIMITED' | 'SERVICE_PAUSED'
+export type AlertCode = 'RATE_LIMITED' | 'SERVICE_PAUSED' | 'BUDGET_WARNING'
 export const alertCooldownMs = 15 * 60_000
-export const dailyAlertLimits = Object.freeze({ RATE_LIMITED: 8, SERVICE_PAUSED: 2 })
+export const dailyAlertLimits = Object.freeze({ RATE_LIMITED: 8, SERVICE_PAUSED: 2, BUDGET_WARNING: 4 })
 const dayMs = 86_400_000
 export interface AlertState {
   readonly version: 1
@@ -27,7 +27,8 @@ export function claimAlert(previous: unknown, code: AlertCode, now: number, obse
   // A clock rollback cannot reopen a spent allowance; cooldown also survives a UTC day boundary
   if (day < state.day) return { state, send: false, observations: 0 }
   if (day > state.day) state = { ...state, day, sentRate: 0, sentPause: 0 }
-  const rate = code === 'RATE_LIMITED'
+  // Warnings use a distinct storage key, preserving both v1 counters and their reserved allowances
+  const rate = code !== 'SERVICE_PAUSED'
   const last = rate ? state.lastRate : state.lastPause
   const count = Math.min(Number.MAX_SAFE_INTEGER, (rate ? state.observedRate : state.observedPause) + observations)
   const send = (last === null || now - last >= alertCooldownMs) && (rate ? state.sentRate : state.sentPause) < dailyAlertLimits[code]

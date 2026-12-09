@@ -14,6 +14,9 @@ import { databaseRequestPath, requestDatabase } from './database-request'
 import { fixtureClockHeader, fixtureEventsPath } from './fixture-control'
 import { nativeFixtureHost } from './native-loopback'
 
+// Legacy auth fixtures exercise the active sender independently of the migration under test
+export const mailAdmissionMigration = '0027-email-attempt-budgets.sql'
+
 export interface FixtureOptions {
   readonly databaseTransport?: 'binding' | 'request'
   readonly cloudRequestBudget?: { readonly daily: number; readonly monthly: number }
@@ -21,6 +24,7 @@ export interface FixtureOptions {
   readonly admissionLimits?: Partial<Record<'network' | 'account' | 'auth' | 'location', number>>
   readonly onLog?: (value: unknown) => void
   readonly migrationThrough?: string
+  readonly additionalMigrations?: readonly string[]
   readonly assets?: { readonly directory: string; readonly run_worker_first: boolean | string[] }
   readonly production?: boolean
   readonly runtimeProbes?: boolean
@@ -139,7 +143,7 @@ export async function createServiceFixture(options: FixtureOptions = {}): Promis
     // Initialization failure disposes the whole fixture, so no partial migration state becomes available to a test
     const migrations = resolve('worker/migrations')
     const queries: string[] = []
-    for (const name of (await readdir(migrations)).filter(name => /^\d+[-\w]*\.sql$/.test(name) && (!options.migrationThrough || name <= options.migrationThrough)).sort()) {
+    for (const name of (await readdir(migrations)).filter(name => /^\d+[-\w]*\.sql$/.test(name) && (!options.migrationThrough || name <= options.migrationThrough || options.additionalMigrations?.includes(name))).sort()) {
       // D1 exec executes individual lines, including standalone comments; Wrangler's splitter retains SQL boundaries
       queries.push(...splitSqlQuery(await readFile(resolve(migrations, name), 'utf8')))
     }

@@ -51,8 +51,9 @@ async function fixture(persistence?: string, uncertain = false, settings: Record
   const receipt = new Promise<void>(resolve => { accepted = resolve })
   const options = convertV4MiniflareOptions({ resourcePersistencePath: persistence, host: nativeFixtureHost(), port: 0, workers: [
     { name: 'producer', compatibilityDate: '2026-09-28', modules: true, serviceBindings: { CAPACITY_ALERTS: { name: 'alerts', entrypoint: 'CapacityAlerts' } }, script: `export default { async fetch(request, env) {
+      if (new URL(request.url).pathname === '/__mail-probe') return Response.json(await env.CAPACITY_ALERTS.observeMail(await request.json()))
       if (new URL(request.url).pathname === '/__capacity-probe') return Response.json(await env.CAPACITY_ALERTS.observe(await request.json()))
-      const code = new URL(request.url).searchParams.get('pause') ? 'SERVICE_PAUSED' : 'RATE_LIMITED'; console.log(JSON.stringify({operation:'admission',stage:code === 'RATE_LIMITED' ? 'account' : 'cloud-budget',code,requestId:'${requestId}',route:'/api/public/v1/shares/:shareId',method:'GET',limiter:'public-share-network',scope:'network',limit:60,windowMs:60000,observedCount:60,counter:'admitted',retryAfterSeconds:42,url:request.url,password:'synthetic-private'})); return new Response(null,{status:code === 'RATE_LIMITED' ? 429 : 503}) } }` },
+      const mode = new URL(request.url).searchParams.get('mode'); const code = mode === 'warning' ? 'BUDGET_WARNING' : mode === 'pause' ? 'SERVICE_PAUSED' : 'RATE_LIMITED'; console.log(JSON.stringify({operation:'admission',stage:code === 'RATE_LIMITED' ? 'account' : 'cloud-budget',code,requestId:'${requestId}',route:'/api/public/v1/shares/:shareId',method:'GET',...(code === 'BUDGET_WARNING' ? {limiter:'cloud-public-request-daily',scope:'service',limit:100,windowMs:86400000,observedCount:80,counter:'admitted'} : {limiter:'public-share-network',scope:'network',limit:60,windowMs:60000,observedCount:60,counter:'admitted',retryAfterSeconds:42}),url:request.url,password:'synthetic-private'})); return new Response(null,{status:code === 'BUDGET_WARNING' ? 200 : code === 'RATE_LIMITED' ? 429 : 503}) } }` },
     { name: 'alerts', compatibilityDate: '2026-09-28', modules: manifest.modules, modulesRoot: resolve('.account-tests/alerts'), bindings: { ALERTS_ENABLED: 'true', DIAGNOSTICS_ENABLED: 'true', ALERT_EMAIL_TO: 'owner@example.org', EMAIL_FROM: 'noreply@example.org', SERVICE_ORIGIN: 'https://example.test', ALERT_SOURCE_WORKER: 'producer', ...settings }, durableObjects: { ALERTS: { className: 'OwnerAlertState', useSQLite: true } }, ratelimits: { ALERT_PROCESSING_LIMITER: { namespace_id: '1', simple: { limit: 1, period: 60 } } }, serviceBindings: { NATIVE_EMAIL: 'email' } },
     { name: 'email', compatibilityDate: '2026-09-28', modules: true, script: `import {WorkerEntrypoint} from 'cloudflare:workers'; export default class extends WorkerEntrypoint { async send(message) { const response = await this.env.CAPTURE.fetch('https://capture.invalid',{method:'POST',body:JSON.stringify(message)}); if(!response.ok) throw new Error('Uncertain provider outcome'); return await response.json() } }`, serviceBindings: { CAPTURE: async request => { emails.push(await request.json() as typeof emails[number]); accepted(); return LocalResponse.json({ messageId: 'synthetic-accepted' }, { status: uncertain ? 503 : 200 }) } } },
   ] })
@@ -77,6 +78,20 @@ async function fixture(persistence?: string, uncertain = false, settings: Record
   }
   return { runtime, emails, diagnostics, alertEvents, notify, observe, observeRpc, receipt, async dispose() { runtimes.splice(runtimes.indexOf(runtime), 1); await runtime.dispose() } }
 }
+it('delivers remaining mail allowances and oldest queued age through the private RPC and retains ambiguous reservations', async () => {
+  const sample = { sampledAt: startedAt, daily: 100, monthly: 2000, dailyRemaining: 18, monthlyRemaining: 800, dailyGeneralRemaining: 8, monthlyGeneralRemaining: 600, oldestQueuedAgeMs: 600_000 }
+  for (const uncertain of [false,true]) {
+    const f = await fixture(undefined, uncertain)
+    const send = async (body: unknown) => (await f.runtime.dispatchFetch('https://example.test/__mail-probe', { method: 'POST', body: JSON.stringify(body) })).json()
+    expect(await send({ ...sample, recipient: 'synthetic-private' })).toEqual({ status: 'invalid' })
+    expect(await send(sample)).toEqual({ status: uncertain ? 'unavailable' : 'accepted' })
+    expect(await send(sample)).toEqual({ status: 'grouped' })
+    expect(f.emails).toHaveLength(1)
+    expect(f.emails[0].text).toContain('18 of 100 attempt slots remain, including 8 available for ordinary mail and 10 protected')
+    expect(f.emails[0].text).toContain('800 of 2000 attempt slots remain')
+    expect(f.emails[0].text).toContain('waited 600 seconds')
+  }
+})
 it('sends one capacity warning at 80 percent including reservations and allows immediate critical escalation', async () => {
   const f = await fixture()
   const below = await f.observe({ ...capacitySample, sampledAt: startedAt - 1, usedBytes: 799 })
@@ -226,10 +241,10 @@ it('reports an uncertain capacity send through RPC and groups its replay', async
   expect(await f.observeRpc(capacitySample)).toEqual({ status: 'grouped' })
   expect(f.emails).toHaveLength(1)
 })
-it.each(['RATE_LIMITED', 'SERVICE_PAUSED'])('deliversReal%sTailEventsWithoutDependingOnTheCustomerDatabaseOrQueue', async code => {
+it.each(['RATE_LIMITED', 'SERVICE_PAUSED', 'BUDGET_WARNING'])('deliversReal%sTailEventsWithoutDependingOnTheCustomerDatabaseOrQueue', async code => {
   const f = await fixture()
-  const response = await f.runtime.dispatchFetch(`https://example.test/?capability=synthetic-private${code === 'SERVICE_PAUSED' ? '&pause=1' : ''}`, { headers: { authorization: 'synthetic-private' } })
-  expect(response.status).toBe(code === 'RATE_LIMITED' ? 429 : 503)
+  const response = await f.runtime.dispatchFetch(`https://example.test/?capability=synthetic-private${code === 'BUDGET_WARNING' ? '&mode=warning' : code === 'SERVICE_PAUSED' ? '&mode=pause' : ''}`, { headers: { authorization: 'synthetic-private' } })
+  expect(response.status).toBe(code === 'BUDGET_WARNING' ? 200 : code === 'RATE_LIMITED' ? 429 : 503)
   let timeout: ReturnType<typeof setTimeout> | undefined
   try { await Promise.race([f.receipt, new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Owner alert was not observed')), 5000) })]) } finally { clearTimeout(timeout) }
   expect(f.emails).toHaveLength(1)
@@ -238,21 +253,34 @@ it.each(['RATE_LIMITED', 'SERVICE_PAUSED'])('deliversReal%sTailEventsWithoutDepe
   expect(f.emails[0].text).toContain("Find this reference in the private diagnostic Worker's Logs")
   expect(f.emails[0].text).not.toContain('Administration:')
   expect(f.emails[0].text).toContain('Affected route: GET /api/public/v1/shares/:shareId')
-  expect(f.emails[0].text).toContain('Blocking policy: public-share-network; scope: network')
-  expect(f.emails[0].text).toContain('60 requests per 60 seconds')
-  expect(f.emails[0].text).toContain('60 admitted requests')
-  expect(f.emails[0].text).toContain('42 seconds')
+  if (code === 'BUDGET_WARNING') {
+    expect(f.emails[0].subject).toContain('budget warning')
+    expect(f.emails[0].text).toContain('Admission policy: cloud-public-request-daily; scope: service')
+    expect(f.emails[0].text).toContain('Remaining allowance: 20 requests')
+  } else {
+    expect(f.emails[0].text).toContain('Blocking policy: public-share-network; scope: network')
+    expect(f.emails[0].text).toContain('60 requests per 60 seconds')
+    expect(f.emails[0].text).toContain('60 admitted requests')
+    expect(f.emails[0].text).toContain('42 seconds')
+  }
   await expect.poll(() => f.diagnostics).toHaveLength(1)
   expect(f.alertEvents.filter(event => event.stage === 'acknowledgment')).toEqual([
     { operation: 'operator-alert', stage: 'acknowledgment', code: 'ACCEPTED', requestId },
   ])
-  expect(f.diagnostics[0]).toMatchObject({ requestId, sourceWorker: 'producer', code, limiter: 'public-share-network', limit: 60 })
+  expect(f.diagnostics[0]).toMatchObject({ requestId, sourceWorker: 'producer', code, ...(code === 'BUDGET_WARNING' ? { limiter: 'cloud-public-request-daily', limit: 100 } : { limiter: 'public-share-network', limit: 60 }) })
   expect(JSON.stringify(f.diagnostics)).not.toContain('synthetic-private')
   expect(f.diagnostics[0]).not.toHaveProperty('url')
   expect(f.diagnostics[0]).not.toHaveProperty('headers')
   expect(JSON.stringify(f.emails)).not.toContain('synthetic-private')
   const helper = await f.runtime.getWorker('alerts')
   expect((await helper.fetch('https://alerts.invalid/notice')).status).toBe(404)
+})
+it('reserves a separate service pause notice after a budget warning', async () => {
+  const f = await fixture()
+  expect(await (await f.notify('BUDGET_WARNING')).json()).toEqual({ status: 'accepted' })
+  expect(await (await f.notify('BUDGET_WARNING')).json()).toEqual({ status: 'grouped' })
+  expect(await (await f.notify('SERVICE_PAUSED')).json()).toEqual({ status: 'accepted' })
+  expect(f.emails).toHaveLength(2)
 })
 it('doesNotAcknowledgeOrLogGroupedNotificationsAsAnotherAcceptedSend', async () => {
   const f = await fixture()

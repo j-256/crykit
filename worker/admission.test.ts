@@ -1,8 +1,9 @@
 import { afterEach, expect, it } from 'vitest'
 import { createServiceFixture, type FixtureOptions, type ServiceFixture } from './testing/service-fixture'
 import { adminFixture } from './testing/admin-fixture'
-import { command, customer, id, post, prepared } from './sync/testing'
+import { command, customer, id, loginCustomer, post, prepared } from './sync/testing'
 import { AdmissionDenied, admitCloudRequest, admitIngress, reportAdmissionDenied } from './admission'
+import { keyedHash } from './auth/identity'
 import { createServiceContext, type SafeEvent } from './context'
 
 const fixtures: ServiceFixture[] = []
@@ -19,12 +20,12 @@ it('reportsTheActualServiceBudgetWithoutLoggingCounterIdentities', async () => {
   const events: SafeEvent[] = []
   const request = new Request('https://example.test/api/v1/account?synthetic-private')
   const context = createServiceContext(request, { DB: f.db, SESSION_SECRET: f.env.SESSION_SECRET, CLOUD_DAILY_REQUEST_BUDGET: '1' }, { now: () => Date.UTC(2026, 9, 21), emit: event => { events.push(event) } })
-  await admitCloudRequest(context)
-  try { await admitCloudRequest(context); expect.fail('The exhausted service allowance must reject') } catch (error) {
+  await admitCloudRequest(context, 'public')
+  try { await admitCloudRequest(context, 'public'); expect.fail('The exhausted service allowance must reject') } catch (error) {
     expect(error).toBeInstanceOf(AdmissionDenied)
     reportAdmissionDenied(error as AdmissionDenied, context)
   }
-  expect(events).toEqual([expect.objectContaining({ code: 'SERVICE_PAUSED', limiter: 'cloud-request-daily', scope: 'service', limit: 1, observedCount: 1, counter: 'admitted', windowMs: dayMs, retryAfterSeconds: dayMs / 1000, route: '/api/v1/account', method: 'GET' })])
+  expect(events).toContainEqual(expect.objectContaining({ code: 'SERVICE_PAUSED', limiter: 'cloud-request-daily', scope: 'service', limit: 1, observedCount: 1, counter: 'admitted', windowMs: dayMs, retryAfterSeconds: dayMs / 1000, route: '/api/v1/account', method: 'GET' }))
   expect(JSON.stringify(events)).not.toContain('synthetic-private')
 })
 
@@ -58,7 +59,7 @@ it('pausesConcurrentCloudRequestsWithoutOverspendingTheServiceBudget', async () 
 })
 
 it('keepsTheMonthlyBudgetWhenTheDailyWindowResets', async () => {
-  const f = await fixture({ now: Date.UTC(2026, 0, 10), cloudRequestBudget: { daily: 1, monthly: 2 } })
+  const f = await fixture({ now: Date.UTC(2026, 0, 10), cloudRequestBudget: { daily: 10, monthly: 14 } })
   expect((await f.request('/api/v1/account')).status).toBe(401)
   expect((await f.request('/api/v1/account')).status).toBe(503)
   f.advance(dayMs)
@@ -128,8 +129,9 @@ it('keepsOwnerAdministrationAvailableDuringAnAutomaticCloudPause', async () => {
   expect((await admin.f.request('/api/admin/v1/session', { headers: admin.headers })).status).toBe(200)
 })
 
-it('pausesScheduledEmailAndResumesItsOriginalQueuedJobAfterTheBudgetWindow', async () => {
-  const f = await fixture({ now: Date.UTC(2026, 0, 10, 23, 59, 30), cloudRequestBudget: { daily: 1, monthly: 3 } })
+it('pausesScheduledEmailOnItsOwnWindowAndResumesItsOriginalQueuedJob', async () => {
+  const f = await fixture({ now: Date.UTC(2026, 0, 10, 23, 59, 30), cloudRequestBudget: { daily: 100, monthly: 300 } })
+  expect((await f.request('/__accounts/scheduled', { method: 'POST' })).status).toBe(200)
   const jobId = id()
   const queued = await f.request('/__accounts/email/enqueue', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jobId, message: { kind: 'security-notice', recipient: 'synthetic@example.org', correlationId: 'budget-regression' } }) })
   expect(queued.status).toBe(200)
@@ -146,7 +148,7 @@ it('pausesScheduledEmailAndResumesItsOriginalQueuedJobAfterTheBudgetWindow', asy
 })
 
 it('chargesAuthenticatedSyncWorkAndPreservesTheMonthlyWorkWindow', async () => {
-  const f = await fixture({ now: Date.UTC(2026, 0, 10, 23, 59, 30), cloudWorkBudget: { daily: 136, monthly: 272 } })
+  const f = await fixture({ now: Date.UTC(2026, 0, 10, 23, 59, 30), cloudWorkBudget: { daily: 182, monthly: 363 } })
   for (let attempt = 0; attempt < 3; attempt++) expect((await post(f, 'sync/commits', command([], [], []))).status).toBe(401)
   const signed = await customer(f)
   const first = await prepared(f, signed)
@@ -168,4 +170,86 @@ it('chargesAuthenticatedSyncWorkAndPreservesTheMonthlyWorkWindow', async () => {
   const paused = await f.request('/api/v1/account', { headers: signed.headers })
   expect(await paused.json()).toMatchObject({ error: { code: 'SERVICE_PAUSED' } })
   expect(await f.db.prepare('SELECT head FROM sync_documents WHERE account_id=? ORDER BY head').bind(signed.accountId).all()).toMatchObject({ results: [first.descriptor.revisionId, second.descriptor.revisionId].sort().map(head => ({ head })) })
+})
+
+it('keeps sign-in, authenticated reads and scheduled work available when anonymous admission fills', async () => {
+  const f = await fixture({ cloudRequestBudget: { daily: 100, monthly: 1000 } })
+  const signed = await customer(f)
+  const privateAccount = '/api/v1/account'
+  // Mix missing, malformed and syntactically valid unknown cookies, ending at the same public ceiling
+  for (const cookie of ['', '__Host-crykit-session=invalid', `__Host-crykit-session=${'A'.repeat(43)}`]) {
+    expect((await f.request(privateAccount, { headers: { cookie } })).status).toBe(401)
+  }
+  // A real cookie with a mismatched origin also lacks authority to spend the session allocation
+  expect((await f.request(privateAccount, { headers: { ...signed.headers, origin: 'https://cross-origin.example' } })).status).toBe(403)
+  const retired = await loginCustomer(f)
+  const retiredHash = await keyedHash(f.env.SESSION_SECRET, 'customer-session', retired.headers.cookie.split('=')[1])
+  await f.db.prepare('UPDATE customer_sessions SET revoked_at=1 WHERE token_hash=?').bind(retiredHash).run()
+  expect((await f.request(privateAccount, { headers: retired.headers })).status).toBe(401)
+  const authCounter = await keyedHash(f.env.SESSION_SECRET, 'cloud-authenticated-request-budget', 'daily')
+  expect(await f.db.prepare('SELECT attempts FROM rate_counters WHERE id=?').bind(authCounter).first()).toBeNull()
+  const invalid = await Promise.all(Array.from({ length: 15 }, () => f.request('/api/public/v1/shares/synthetic')))
+  expect(invalid.some(response => response.status === 503)).toBe(true)
+  const events = await f.events()
+  expect(events).toContainEqual(expect.objectContaining({ code: 'BUDGET_WARNING', limiter: 'cloud-public-request-daily', observedCount: 12, limit: 15 }))
+  expect(events.filter(event => event.code === 'BUDGET_WARNING' && event.limiter === 'cloud-public-request-daily')).toHaveLength(1)
+  expect(events).toContainEqual(expect.objectContaining({ code: 'SERVICE_PAUSED', limiter: 'cloud-public-request-daily' }))
+  expect((await f.request('/api/public/v1/shares/synthetic', { headers: signed.headers })).status).toBe(503)
+  expect(await (await f.request('/api/v1/service')).json()).toMatchObject({ accountsAvailable: true })
+  const login = await loginCustomer(f)
+  expect((await f.request(privateAccount, { headers: login.headers })).status).toBe(200)
+  expect((await f.request('/__accounts/scheduled', { method: 'POST' })).status).toBe(200)
+  expect((await f.events()).filter(event => event.code === 'SERVICE_PAUSED' && event.limiter?.includes('maintenance'))).toHaveLength(0)
+})
+
+it('preserves existing aggregate counters through upgrade, including the maintenance ceiling', async () => {
+  const now = Date.UTC(2026, 9, 24)
+  const f = await fixture({ now })
+  const context = createServiceContext(new Request('https://example.test/api/v1/service'), { DB: f.db, SESSION_SECRET: f.env.SESSION_SECRET, CLOUD_DAILY_REQUEST_BUDGET: '100' }, { now: () => now, emit() {} })
+  const oldDailyId = await keyedHash(f.env.SESSION_SECRET, 'cloud-request-budget', 'daily')
+  await f.db.prepare('INSERT INTO rate_counters(id,attempts,expires_at) VALUES (?,?,?)').bind(oldDailyId, 99, now + dayMs).run()
+  await admitCloudRequest(context, 'public')
+  await expect(admitCloudRequest(context, 'maintenance')).rejects.toMatchObject({ code: 'SERVICE_PAUSED', diagnostics: expect.arrayContaining([expect.objectContaining({ limiter: 'cloud-request-daily', observedCount: 100 })]) })
+  expect(await f.db.prepare('SELECT attempts FROM rate_counters WHERE id=?').bind(oldDailyId).first('attempts')).toBe(100)
+})
+
+it('preserves public and maintenance headroom when authenticated accounts share a full window', async () => {
+  const f = await fixture({ cloudRequestBudget: { daily: 100, monthly: 1000 } })
+  const alice = await customer(f, 'alice'), bob = await customer(f, 'bob')
+  const classId = await keyedHash(f.env.SESSION_SECRET, 'cloud-authenticated-request-budget', 'daily')
+  const aggregateId = await keyedHash(f.env.SESSION_SECRET, 'cloud-request-budget', 'daily')
+  expect((await f.request('/api/v1/account', { headers: alice.headers })).status).toBe(200)
+  await f.db.batch([f.db.prepare('UPDATE rate_counters SET attempts=attempts+73 WHERE id=?').bind(aggregateId), f.db.prepare('UPDATE rate_counters SET attempts=74 WHERE id=?').bind(classId)])
+  expect((await f.request('/api/v1/account', { headers: bob.headers })).status).toBe(200)
+  expect((await f.request('/api/v1/account', { headers: alice.headers })).status).toBe(503)
+  expect((await f.request('/api/v1/account')).status).toBe(401)
+  expect((await f.request('/__accounts/scheduled', { method: 'POST' })).status).toBe(200)
+  expect(await f.db.prepare('SELECT attempts FROM rate_counters WHERE id=?').bind(await keyedHash(f.env.SESSION_SECRET, 'cloud-maintenance-request-budget', 'daily')).first('attempts')).toBe(1)
+})
+
+it('keeps credential admission and authenticated readiness available after anonymous startup fills its reserve', async () => {
+  const f = await fixture({ cloudRequestBudget: { daily: 100, monthly: 1000 } })
+  const original = await customer(f)
+  const status = async (headers?: Record<string, string>) => (await f.request('/api/v1/service', { headers })).json()
+  expect(await status()).toMatchObject({ accountsAvailable: true })
+  expect(await f.events()).toContainEqual(expect.objectContaining({ code: 'BUDGET_WARNING', limiter: 'cloud-readiness-request-daily', observedCount: 1, limit: 2 }))
+  expect(await status()).toMatchObject({ accountsAvailable: true })
+  expect(await status()).toMatchObject({ accountsAvailable: false, signupAvailable: false })
+  expect(await status(original.headers)).toMatchObject({ accountsAvailable: true })
+  const signed = await loginCustomer(f)
+  expect((await f.request('/api/v1/account', { headers: signed.headers })).status).toBe(200)
+})
+
+it('rejects a delayed claim after a newer UTC window has opened without modifying its counters', async () => {
+  const f = await fixture()
+  const midnight = Date.UTC(2026, 10, 1)
+  const contextAt = (now: number) => createServiceContext(new Request('https://example.test/api/v1/service'), { DB: f.db, SESSION_SECRET: f.env.SESSION_SECRET }, { now: () => now, emit() {} })
+  await admitCloudRequest(contextAt(midnight - 2), 'readiness')
+  await admitCloudRequest(contextAt(midnight), 'readiness')
+  const snapshot = () => f.db.prepare('SELECT id,attempts,expires_at FROM rate_counters ORDER BY id').all()
+  const before = (await snapshot()).results
+  await expect(admitCloudRequest(contextAt(midnight - 1), 'readiness')).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' })
+  expect((await snapshot()).results).toEqual(before)
+  await admitCloudRequest(contextAt(midnight + 1), 'readiness')
+  expect((await snapshot()).results).toEqual(before.map(row => ({ ...row, attempts: 2 })))
 })

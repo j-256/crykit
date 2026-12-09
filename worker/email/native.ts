@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { base64urlSchema } from '../../src/account/protocol'
 import type { ServiceContext } from '../context'
 import type { EmailTransport } from './types'
+import { mailLimits } from './budget'
 import { renderServiceEmail } from './templates'
 
 export type EmailFailureDisposition = 'retryable' | 'permanent' | 'suppressed' | 'uncertain'
@@ -48,8 +49,10 @@ export function nativeEmailTransport(binding: SendEmail, sender: string, origin:
 
 export function serviceEmailAvailable(context: ServiceContext): boolean {
   const { env } = context
+  const limits = mailLimits(env)
   // Headroom is an explicit operational gate, never inferred from owning a Paid plan
   return env.ACCOUNTS_ACTIVE === 'true' && env.EMAIL_SENDING_ACTIVE === 'true' && env.EMAIL_HEADROOM === 'available'
+    && limits.daily > 0 && limits.monthly > 0
     && base64urlSchema(serviceEmailSecretBytes).safeParse(env.EMAIL_STATE_SECRET).success
     && ![env.SESSION_SECRET, env.CURSOR_SECRET, env.CAPABILITY_SECRET, env.DUMMY_IDENTITY_SECRET].includes(env.EMAIL_STATE_SECRET)
     && (!!context.emailTransport || !!env.NATIVE_EMAIL && senderSchema.safeParse(env.EMAIL_FROM).success && !!env.SERVICE_ORIGIN)

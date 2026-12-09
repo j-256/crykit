@@ -6,6 +6,8 @@ import { ApiFailure } from '../http'
 import { EmailSendFailure, serviceEmailAvailable, serviceEmailSecretBytes, serviceEmailTransport, validEmailMessageId } from './native'
 import { validateServiceEmail } from './templates'
 import { isAllowedNewAccountEmail } from '../auth/email-policy'
+import { dueEmailIds } from './dispatch'
+import { mailBudgetGuard, mailLimits, mailPeriod, readMailBudgetSample } from './budget'
 import type { ServiceEmail } from './types'
 
 export const maxEmailAttempts = 3
@@ -133,7 +135,7 @@ async function prepareEnqueue(message: ServiceEmail, jobId: string, context: Ser
       db.prepare(`INSERT INTO email_jobs (id, request_digest, request_id, payload, state, delivery, next_attempt_at, expires_at, created_at, updated_at, resend_of) VALUES (?, ?, ?, ?, 'queued', 'pending', ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`).bind(jobId, sealed.digest, context.requestId, sealed.payload, now, expiresAt, now, now, resendOf),
       // Stable queued-audit identity makes exact retries a no-op, including after
       // later send attempts; no changes() dependency can leak from caller SQL
-      db.prepare(`INSERT INTO email_audit (id, job_id, stage, attempt, code, created_at) SELECT ?, ?, 'queued', 0, NULL, ? WHERE EXISTS (SELECT 1 FROM email_jobs WHERE id = ? AND state = 'queued' AND attempts = 0) ON CONFLICT(id) DO NOTHING`).bind(`queued:${jobId}`, jobId, now, jobId),
+      db.prepare(`INSERT INTO email_audit (id, job_id, stage, attempt, code, created_at) SELECT ?, ?, 'queued', 0, ?, ? WHERE EXISTS (SELECT 1 FROM email_jobs WHERE id = ? AND state = 'queued' AND attempts = 0) ON CONFLICT(id) DO NOTHING`).bind(`queued:${jobId}`, jobId, message.kind === 'security-notice' ? 'SECURITY_NOTICE' : null, now, jobId),
     ],
   }
 }
@@ -223,7 +225,7 @@ async function finishUnsent(job: EmailJob, context: ServiceContext, delivery: 'e
   ])
   context.emit({ operation: 'email', stage: delivery, jobId: job.id, attempt: job.attempts })
 }
-async function dispatchOne(job: EmailJob, context: ServiceContext): Promise<void> {
+async function dispatchOne(job: EmailJob & {security: number}, context: ServiceContext): Promise<void> {
   const db = database(context)
   const now = context.now()
   if (job.state === 'running') {
@@ -251,8 +253,13 @@ async function dispatchOne(job: EmailJob, context: ServiceContext): Promise<void
     return
   }
   const token = crypto.randomUUID()
-  const claimed = await guarded(context, `SELECT 1 FROM email_jobs WHERE id = ? AND state IN ('queued', 'waiting') AND ${rootEligible} AND EXISTS (SELECT 1 FROM service_settings WHERE id='service' AND email_paused=0) AND next_attempt_at <= ? AND expires_at > ? AND attempts < ? AND attempts = ?`, [job.id, now, now, maxEmailAttempts, job.attempts], [
-    db.prepare("UPDATE email_jobs SET state = 'running', attempts = attempts + 1, lease_token = ?, lease_until = ?, updated_at = ? WHERE id = ?").bind(token, now + emailLeaseMs, now, job.id),
+  const { day, month, nextDay } = mailPeriod(now)
+  const limits = mailLimits(context.env)
+  // The lease and its durable charge commit together. Midnight ends this lease before another window can be spent
+  const dailyCap = job.security ? limits.daily : limits.dailyGeneral
+  const monthlyCap = job.security ? limits.monthly : limits.monthlyGeneral
+  const claimed = await guarded(context, `SELECT 1 FROM email_jobs WHERE id = ? AND state IN ('queued', 'waiting') AND ${rootEligible} AND EXISTS (SELECT 1 FROM service_settings WHERE id='service' AND email_paused=0) AND next_attempt_at <= ? AND expires_at > ? AND attempts < ? AND attempts = ? AND ${mailBudgetGuard}`, [job.id, now, now, maxEmailAttempts, job.attempts, day, day, dailyCap, month, monthlyCap], [
+    db.prepare("UPDATE email_jobs SET state = 'running', attempts = attempts + 1, lease_token = ?, lease_until = ?, updated_at = ? WHERE id = ?").bind(token, Math.min(nextDay, now + emailLeaseMs), now, job.id),
     db.prepare("INSERT INTO email_attempts (job_id, attempt, lease_token, delivery, started_at) SELECT id, attempts, ?, 'leased', ? FROM email_jobs WHERE id = ?").bind(token, now, job.id),
     audit(db, job.id, 'leased', job.attempts + 1, null, now),
   ])
@@ -312,24 +319,38 @@ export async function dispatchEmailJobs(context: ServiceContext, limit: number):
   const db = database(context)
   const now = context.now()
   const senderAvailable = serviceEmailAvailable(context) && await db.prepare("SELECT 1 FROM service_settings WHERE id='service' AND email_paused=0").first() ? 1 : 0
-  // Safety work must outrank ordinary sends even when an older backlog is paused
-  // Skip unchanged paused rows until readiness returns; expiry/invalidation and
-  // lost leases remain selectable so they cannot wait behind sender availability
-  const jobs = await db.prepare(`SELECT * FROM email_jobs
-    WHERE (state IN ('queued', 'waiting') AND ((next_attempt_at <= ? AND (? = 1 OR delivery != 'paused')) OR expires_at <= ? OR eligible = 0))
-      OR (state = 'running' AND lease_until <= ?)
-    ORDER BY CASE WHEN state = 'running' OR expires_at <= ? OR eligible = 0 THEN 0 ELSE 1 END, created_at, id
-    LIMIT ?`).bind(now, senderAvailable, now, now, now, limit).all<EmailJob>()
-  for (const job of jobs.results) await dispatchOne(job, context)
-  // Payload is no longer useful after expiry, including accepted/uncertain roots
-  // Keep only nonsecret bounded job history; audit retains its independent horizon
-  await db.batch([
-    db.prepare('UPDATE email_jobs SET payload = NULL WHERE id IN (SELECT id FROM email_jobs WHERE expires_at <= ? AND payload IS NOT NULL LIMIT ?)').bind(now, maxEmailDispatchJobs),
-    db.prepare('DELETE FROM email_audit WHERE id IN (SELECT id FROM email_audit WHERE created_at < ? LIMIT ?)').bind(now - emailAuditRetentionMs, maxEmailDispatchJobs * 4),
-    db.prepare("DELETE FROM email_attempts WHERE rowid IN (SELECT a.rowid FROM email_attempts a JOIN email_jobs j ON j.id = a.job_id WHERE j.state IN ('failed', 'complete') AND j.updated_at < ? AND j.expires_at <= ? LIMIT ?)").bind(now - emailJobRetentionMs, now, maxEmailDispatchJobs * maxEmailAttempts),
-    // Keep identity metadata while audit references it, then remove old children
-    // before roots; a newer resend or remaining audit must not fail the whole sweep
-    db.prepare("DELETE FROM email_jobs WHERE id IN (SELECT id FROM email_jobs WHERE resend_of IS NOT NULL AND state IN ('failed', 'complete') AND updated_at < ? AND expires_at <= ? AND NOT EXISTS (SELECT 1 FROM email_audit WHERE job_id = email_jobs.id) AND NOT EXISTS (SELECT 1 FROM email_attempts WHERE job_id = email_jobs.id) LIMIT ?)").bind(now - emailAuditRetentionMs, now, maxEmailDispatchJobs),
-    db.prepare("DELETE FROM email_jobs WHERE id IN (SELECT id FROM email_jobs WHERE resend_of IS NULL AND state IN ('failed', 'complete') AND updated_at < ? AND expires_at <= ? AND NOT EXISTS (SELECT 1 FROM email_audit WHERE job_id = email_jobs.id) AND NOT EXISTS (SELECT 1 FROM email_attempts WHERE job_id = email_jobs.id) AND NOT EXISTS (SELECT 1 FROM email_jobs child WHERE child.resend_of = email_jobs.id) LIMIT ?)").bind(now - emailAuditRetentionMs, now, maxEmailDispatchJobs),
-  ])
+  const sample = await readMailBudgetSample(context)
+  const ids = await dueEmailIds(db, now, limit, Boolean(senderAvailable),
+    Math.min(sample.dailyGeneralRemaining, sample.monthlyGeneralRemaining) > 0,
+    Math.min(sample.dailyRemaining, sample.monthlyRemaining) > 0)
+  if (ids.length) {
+    const rows = await db.prepare(`SELECT email_jobs.*, EXISTS (SELECT 1 FROM email_security_schedule WHERE job_id=email_jobs.id) AS security
+      FROM email_jobs WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<EmailJob & {security: number}>()
+    const byId = new Map(rows.results.map(job => [job.id, job]))
+    for (const id of ids) {
+      const job = byId.get(id)
+      if (job) await dispatchOne(job, context)
+    }
+  }
+  await db.batch(emailRetentionQueries(now).map(({ sql, bindings }) => db.prepare(sql).bind(...bindings)))
+}
+
+export function emailRetentionQueries(now: number) {
+  const terminal = "state IN ('failed','complete')"
+  const purgeable = `${terminal} AND updated_at < ? AND expires_at <= ?
+    AND NOT EXISTS (SELECT 1 FROM email_audit WHERE job_id=email_jobs.id)
+    AND NOT EXISTS (SELECT 1 FROM email_attempts WHERE job_id=email_jobs.id)`
+  const expiredHistory = [now - emailAuditRetentionMs, now, maxEmailDispatchJobs]
+  return [
+    // Erase transport material at expiry even when the audit needs its job identity
+    { sql: 'UPDATE email_jobs SET payload=NULL WHERE id IN (SELECT id FROM email_jobs INDEXED BY email_payload_retention WHERE expires_at<=? AND payload IS NOT NULL LIMIT ?)', bindings: [now, maxEmailDispatchJobs] },
+    { sql: 'DELETE FROM email_audit WHERE id IN (SELECT id FROM email_audit WHERE created_at<? LIMIT ?)', bindings: [now - emailAuditRetentionMs, maxEmailDispatchJobs * 4] },
+    // Drive retention from old terminal jobs. A paused or growing live queue must not increase sweep cost
+    { sql: `DELETE FROM email_attempts WHERE rowid IN (SELECT a.rowid FROM email_jobs j INDEXED BY email_terminal_retention
+      CROSS JOIN email_attempts a ON a.job_id=j.id WHERE j.${terminal} AND j.updated_at<? AND j.expires_at<=? LIMIT ?)`, bindings: [now - emailJobRetentionMs, now, maxEmailDispatchJobs * maxEmailAttempts] },
+    // Keep newer children and remaining audit references from failing an otherwise eligible batch
+    { sql: `DELETE FROM email_jobs WHERE id IN (SELECT id FROM email_jobs INDEXED BY email_terminal_retention WHERE ${purgeable} AND resend_of IS NOT NULL LIMIT ?)`, bindings: expiredHistory },
+    { sql: `DELETE FROM email_jobs WHERE id IN (SELECT id FROM email_jobs INDEXED BY email_terminal_retention WHERE ${purgeable} AND resend_of IS NULL
+      AND NOT EXISTS (SELECT 1 FROM email_jobs child WHERE child.resend_of=email_jobs.id) LIMIT ?)`, bindings: expiredHistory },
+  ]
 }
