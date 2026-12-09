@@ -32,8 +32,9 @@ function encodePart(bytes: Uint8Array): string {
 }
 
 async function readDescriptors(principal: CustomerPrincipal, visits: readonly Visit[], context: ServiceContext) {
+  // Drive exact index lookups from the bounded input even when this account has a long retained history
   return (await context.env.DB!.prepare(`SELECT r.document_id AS documentId,r.revision_id AS revisionId,r.upload_id AS uploadId,r.descriptor AS stored
-    FROM json_each(?) v JOIN sync_revisions r ON r.account_id=? AND r.revision_id=json_extract(v.value,'$.revisionId')
+    FROM json_each(?) v CROSS JOIN sync_revisions r ON r.account_id=? AND r.revision_id=json_extract(v.value,'$.revisionId')
     AND r.document_id=json_extract(v.value,'$.documentId') WHERE length(CAST(r.descriptor AS BLOB)) <= ?`)
     .bind(JSON.stringify(visits), principal.accountId, maxRevisionWindowDescriptorBytes).all<RevisionRow>()).results
 }
@@ -108,12 +109,13 @@ async function discover(principal: CustomerPrincipal, input: RevisionWindowReque
   return { selected, parts }
 }
 
-// Every candidate is tied to the descriptor's upload and to the currently owned ready generation
+// Keep the bounded part list first in both discovery and the post-read guard
+// Reordering from the account prefix of the chunk index visits unrelated retained history
 const readyPartJoins = `FROM json_each(?) p
-  JOIN upload_reservations u ON u.account_id=? AND u.upload_id=json_extract(p.value,'$.uploadId')
+  CROSS JOIN upload_reservations u ON u.account_id=? AND u.upload_id=json_extract(p.value,'$.uploadId')
     AND u.document_id=json_extract(p.value,'$.documentId') AND u.revision_id=json_extract(p.value,'$.revisionId')
-  JOIN storage_generations g ON g.id=u.generation AND g.account_id=u.account_id AND g.upload_id=u.upload_id AND g.state='ready'
-  JOIN upload_chunks c ON c.generation=g.id AND c.account_id=u.account_id
+  CROSS JOIN storage_generations g ON g.id=u.generation AND g.account_id=u.account_id AND g.upload_id=u.upload_id AND g.state='ready'
+  CROSS JOIN upload_chunks c ON c.generation=g.id AND c.account_id=u.account_id
     AND c.chunk_index=json_extract(p.value,'$.index') AND c.cipher_bytes=json_extract(p.value,'$.cipherBytes')
     AND c.cipher_digest=json_extract(p.value,'$.cipherDigest') AND c.state='ready' AND c.released=0`
 

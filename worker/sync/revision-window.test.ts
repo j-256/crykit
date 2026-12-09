@@ -4,7 +4,7 @@ import { maxDependencies, streamOverheadBytes, type RevisionDescriptor } from '.
 import { RevisionWindowResponseSchema, maxRevisionWindowChunkBytes, maxRevisionWindowCiphertextBytes, maxRevisionWindowDescriptorBytes, maxRevisionWindowRoots } from '../../src/account/revision-window-protocol'
 import { createServiceFixture } from '../testing/service-fixture'
 import { revisionWindow } from './revision-window'
-import { command, customer, direct, fixture, id, post, prepared } from './testing'
+import { command, customer, direct, fixture, id, measureFixtureReads, measurement, post, prepared } from './testing'
 
 const endpoint = 'sync/revision-window'
 const ref = ({ documentId, revisionId }: RevisionDescriptor) => ({ documentId, revisionId })
@@ -23,6 +23,32 @@ it('serves an exact depth-first window with metadata-only parents and dependency
     { descriptor: parent.descriptor, chunks: [] },
     { descriptor: dependency.descriptor, chunks: [{ index: 0, ciphertext: dependency.bytes.toString('base64url') }] },
   ] })
+})
+
+it('bounds revision window reads as unrelated history grows in the same account', async () => {
+  const f = await fixture(), owner = await customer(f)
+  const value = await prepared(f, owner)
+  expect((await post(f, 'sync/commits', command([value.descriptor]), owner.headers)).status).toBe(200)
+  const { principal, context } = await direct(f, owner)
+  const measured = measureFixtureReads(f)
+  async function readWindow() {
+    measured.reset()
+    const window = await revisionWindow(principal, { version: 1, roots: [visit(value.descriptor)], descriptors: 1, chunks: 1 },
+      { ...context, env: { ...context.env, DB: measured.db } })
+    expect(window.entries).toEqual([{ descriptor: value.descriptor, chunks: [{ index: 0, ciphertext: value.bytes.toString('base64url') }] }])
+    expect(measured.rowsRead).toBeGreaterThan(0)
+    return measured.rowsRead
+  }
+  // Warm the transfer counters before comparing identical authorized reads
+  await readWindow()
+  const before = await readWindow()
+  const history: RevisionDescriptor[] = []
+  for (let index = 0; index < 12; index++) history.push((await prepared(f, owner)).descriptor)
+  expect((await post(f, 'sync/commits', command(history, [], []), owner.headers)).status).toBe(200)
+  const after = await readWindow()
+  await measurement('revision-window-history', { before, after, additionalRevisions: history.length })
+  // An exact index range may also inspect the next key as the index grows
+  expect(after).toBeLessThanOrEqual(before + 3)
 })
 
 it('rejects malformed or cross-origin requests and scopes missing and mismatched references to the signed-in account', async () => {
