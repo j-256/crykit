@@ -13,7 +13,10 @@ import { sameCatalogLegacy } from '../interchange/native'
 const SCALING_EXAMPLE_POINTS = 10
 const PERCENT = 100
 
-const TARGETS: Readonly<Record<string, string>> = { Enemy: 'Enemy', Ally: 'Ally', SelfOnly: 'Self', OtherOnly: 'Another combatant', DeadAlly: 'Fallen ally', DeadOrAlive: 'Living or fallen target', DeadSelfOnly: 'Self while fallen' }
+const TARGET_SCOPES: Readonly<Record<string, string>> = { Single: 'One target', Multiple: 'All targets on one side', Everything: 'All targets on both sides' }
+const TARGETS: Readonly<Record<string, string>> = { Enemy: 'Enemy', Ally: 'Ally', SelfOnly: 'Self', OtherOnly: 'Another combatant', DeadAlly: 'Fallen target', DeadOrAlive: 'Living or fallen target', DeadSelfOnly: 'Self while fallen' }
+// With ScopeLocked, non-enemy target types are confined to the user's side
+const LOCKED_TARGETS: Readonly<Record<string, string>> = { ...TARGETS, OtherOnly: 'Another ally', DeadAlly: 'Fallen ally', DeadOrAlive: 'Living or fallen ally' }
 export const ABILITY_STAT_RATES = { StrRate: 'Strength', VitRate: 'Vitality', DexRate: 'Dexterity', AgiRate: 'Agility', MndRate: 'Mind', SpiRate: 'Spirit', SpdRate: 'Speed', LckRate: 'Luck' }
 
 function monsterUsers(catalog: CatalogSnapshot, snapshot: CatalogSnapshot, identity: NativeIdentity) {
@@ -41,13 +44,20 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
   const technical = new Set(['Category', 'Scope Locked', 'PDef As PAtk'])
   if (entity.fields.Type?.state === 'known' && entity.fields.Type.value === 'Ability') technical.add('Type')
   const name = (type: string, code: unknown) => typeof code === 'number' ? NATIVE_GAME_DATA.enums[type]?.[code] : undefined
-  const target = TARGETS[name('SangAbilityTarget', record.Target) ?? '']
+  const targetType = name('SangAbilityTarget', record.Target)
+  const target = (record.ScopeLocked ? LOCKED_TARGETS : TARGETS)[targetType ?? '']
+  const defaultTarget = record.ScopeLocked === false && (targetType === 'Enemy' || targetType === 'Ally')
+  const scope = name('SangAbilityScope', record.Scope)
+  // Scope selects one battler, one side, or both sides before battle modifiers. Target controls eligibility
+  const scopeLabel = TARGET_SCOPES[scope ?? '']
+  if (scopeLabel) {
+    technical.add('Scope')
+    if (record.HideScopeFromDescription === false) rows.push(['Targets', scopeLabel])
+  }
   if (target) {
-    rows.push([record.ScopeLocked === false && (target === 'Enemy' || target === 'Ally') ? 'Default target' : 'Target', target])
+    if (!defaultTarget) rows.push(['Target restriction', target])
     technical.add('Target')
   }
-  const scope = name('SangAbilityScope', record.Scope)
-  if (scope && record.HideScopeFromDescription === false && ['Single', 'Multiple', 'Everything'].includes(scope)) technical.add('Scope')
   const attribute = name('SangAbilityAttribute', record.Attribute)
   if (attribute && ['HP', 'MP', 'AP'].includes(attribute)) {
     rows.push(['Affected resource', attribute])
@@ -129,5 +139,5 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
       }
     }
   }
-  return { rows: rows.filter(([label]) => !scopeLine || label !== 'Affected resource'), effects, costLine, scopeLine, scalingHelp, technical, monsters: monsterUsers(catalog, snapshot, identity) }
+  return { rows: rows.filter(([label]) => !scopeLine || label !== 'Affected resource'), effects, costLine, scopeLine, scalingHelp, defaultTarget, technical, monsters: monsterUsers(catalog, snapshot, identity) }
 }

@@ -19,6 +19,18 @@ it('decodes base elements, weapon alternatives, and resource costs on the matchi
   expect(nativeAbilitySummary(CURRENT_CATALOG, { ...ability(296), name: 'Imported ability' })).toBeUndefined()
 })
 
+it('distinguishes one side from both sides and keeps targeting restrictions visible', () => {
+  const summary = (id: number) => nativeAbilitySummary(CURRENT_CATALOG, CURRENT_CATALOG.entities[`base:ability:${id}`]!)!
+  const breeze = summary(109)
+  expect(breeze.rows).toContainEqual(['Targets', 'All targets on one side'])
+  expect(breeze.defaultTarget).toBe(true)
+  expect(summary(138).rows).toContainEqual(['Targets', 'All targets on both sides'])
+  expect(summary(28).rows).toContainEqual(['Target restriction', 'Enemy'])
+  expect(summary(20).rows).toContainEqual(['Target restriction', 'Another ally'])
+  expect(summary(36).rows).toContainEqual(['Target restriction', 'Fallen target'])
+  expect(summary(297).rows.some(([label]) => label === 'Targets')).toBe(false)
+})
+
 it('only links monsters whose recorded actions match the exact catalog definition', () => {
   const ability = CURRENT_CATALOG.entities['base:ability:296']!
   const parasite = CURRENT_CATALOG.entities['base:monster:38']!
