@@ -18,7 +18,20 @@ const BUCKET_BINDINGS = Object.freeze(['OBJECTS', 'LEDGER_BACKUPS', 'REVOCATION_
 const CAPACITY_SERVICE = Object.freeze({ binding: 'CAPACITY_ALERTS', service: 'crykit-alerts', entrypoint: 'CapacityAlerts' })
 const MAINTENANCE_CRON = '*/5 * * * *'
 const LIMITER_BINDINGS = Object.freeze(['CLOUD_NETWORK_LIMITER', 'CLOUD_ACCOUNT_LIMITER', 'CLOUD_AUTH_LIMITER', 'CLOUD_LOCATION_LIMITER'])
-const VAR_NAMES = Object.freeze(['ACCOUNTS_ACTIVE', 'SIGNUP_ACTIVE', 'EMAIL_SENDING_ACTIVE', 'EMAIL_HEADROOM', 'SERVICE_ORIGIN', 'STORAGE_CAP_BYTES', 'EMAIL_FROM', 'ADMIN_ACCESS_CONFIG', 'SERVICE_BACKUP_POLICY'])
+// Release validation owns the allowlist of operator-supplied text bindings
+// Preserve the original text for exact comparison against the uploaded Worker version
+const SCALAR_BUDGET_VARS = Object.freeze([
+  'CLOUD_DAILY_REQUEST_BUDGET', 'CLOUD_MONTHLY_REQUEST_BUDGET',
+  'CLOUD_DAILY_WORK_BUDGET', 'CLOUD_MONTHLY_WORK_BUDGET',
+  'EMAIL_DAILY_ATTEMPT_BUDGET', 'EMAIL_MONTHLY_ATTEMPT_BUDGET',
+])
+const OBJECT_BUDGET_VAR = 'CLOUD_OBJECT_BUDGETS'
+const OBJECT_BUDGET_KEYS = new Set([
+  'accountDailyOperations', 'accountMonthlyOperations', 'serviceDailyOperations', 'serviceMonthlyOperations',
+  'accountDailyBytes', 'accountMonthlyBytes', 'serviceDailyBytes', 'serviceMonthlyBytes',
+])
+
+const VAR_NAMES = Object.freeze(['ACCOUNTS_ACTIVE', 'SIGNUP_ACTIVE', 'EMAIL_SENDING_ACTIVE', 'EMAIL_HEADROOM', 'SERVICE_ORIGIN', 'STORAGE_CAP_BYTES', 'EMAIL_FROM', 'ADMIN_ACCESS_CONFIG', 'SERVICE_BACKUP_POLICY', ...SCALAR_BUDGET_VARS, OBJECT_BUDGET_VAR])
 const CONFIG_KEYS = new Set(['$schema', 'name', 'main', 'compatibility_date', 'workers_dev', 'preview_urls', 'observability', 'alias', 'build', 'assets', 'secrets', 'vars', 'limits', 'ratelimits', 'd1_databases', 'r2_buckets', 'send_email', 'triggers', 'routes', 'tail_consumers', 'services'])
 const MAX_CONFIG_BYTES = 64 * 1024
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -51,6 +64,16 @@ function requireCondition(condition, message, exitCode = 2) {
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const same = (a, b) => isDeepStrictEqual(a, b)
 const sameSet = (a, b) => Array.isArray(a) && a.length === b.length && new Set(a).size === a.length && b.every(value => a.includes(value))
+function validateBudgetVariables(vars) {
+  for (const name of SCALAR_BUDGET_VARS) {
+    if (vars[name] !== undefined) requireCondition(/^[1-9]\d*$/.test(vars[name]) && Number.isSafeInteger(Number(vars[name])), `Invalid budget policy in ${name}`)
+  }
+  if (vars[OBJECT_BUDGET_VAR] === undefined) return
+  let policy
+  try { policy = JSON.parse(vars[OBJECT_BUDGET_VAR]) } catch { throw new ReleaseError(`Invalid budget policy in ${OBJECT_BUDGET_VAR}`) }
+  requireCondition(object(policy) && Object.entries(policy).every(([key, limit]) => OBJECT_BUDGET_KEYS.has(key) && Number.isSafeInteger(limit) && limit > 0), `Invalid budget policy in ${OBJECT_BUDGET_VAR}`)
+}
+
 function parsePrivateJson(text) {
   requireCondition(typeof text === 'string' && Buffer.byteLength(text) <= MAX_CONFIG_BYTES, 'Configuration is missing or exceeds its byte limit')
   try { return JSON.parse(text) } catch { throw new ReleaseError('Configuration must be valid JSON') }
@@ -82,6 +105,7 @@ export function normalizeProductionConfig(input, root) {
   requireCondition(sameSet(input.secrets?.required, SECRET_NAMES) && Object.keys(input.secrets).length === 1, 'Required original secret names differ')
   const vars = input.vars
   requireCondition(object(vars) && Object.keys(vars).every(key => VAR_NAMES.includes(key)) && Object.values(vars).every(value => typeof value === 'string'), 'Runtime variables must contain only supported non-secret fields')
+  validateBudgetVariables(vars)
   requireCondition(vars.SERVICE_ORIGIN === ORIGIN, 'Production service origin differs')
   for (const gate of ['ACCOUNTS_ACTIVE', 'SIGNUP_ACTIVE', 'EMAIL_SENDING_ACTIVE']) requireCondition(['true', 'false'].includes(vars[gate]), 'Activation gates must be explicit')
   requireCondition(vars.ACCOUNTS_ACTIVE === 'true' || (vars.SIGNUP_ACTIVE === 'false' && vars.EMAIL_SENDING_ACTIVE === 'false'), 'Closed accounts require signup and email to remain closed')

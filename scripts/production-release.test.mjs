@@ -84,6 +84,33 @@ test('missing, cross-environment and executable configuration cannot become a pr
   assert.throws(() => normalizeProductionConfig(undefined, ROOT))
 })
 
+test('validates optional transfer, cloud and email budgets and confirms the exact uploaded text', async () => {
+  const input = await fixture()
+  const scalar = ['EMAIL_DAILY_ATTEMPT_BUDGET', 'EMAIL_MONTHLY_ATTEMPT_BUDGET', 'CLOUD_DAILY_REQUEST_BUDGET', 'CLOUD_MONTHLY_REQUEST_BUDGET', 'CLOUD_DAILY_WORK_BUDGET', 'CLOUD_MONTHLY_WORK_BUDGET']
+  for (const name of scalar) input.vars[name] = '100'
+  input.vars.CLOUD_OBJECT_BUDGETS = JSON.stringify({ accountDailyOperations: 3, serviceMonthlyBytes: Number.MAX_SAFE_INTEGER })
+  const config = normalizeProductionConfig(input, ROOT)
+  assert.deepEqual(config.vars, input.vars)
+  assert.doesNotThrow(() => verifyVersion(version(config), config, VERSION))
+  for (const name of [...scalar, 'CLOUD_OBJECT_BUDGETS']) {
+    const stale = version(config)
+    stale.resources.bindings.find(binding => binding.name === name).text = name === 'CLOUD_OBJECT_BUDGETS' ? '{}' : '99'
+    assert.throws(() => verifyVersion(stale, config, VERSION), /binding/)
+    stale.resources.bindings = stale.resources.bindings.filter(binding => binding.name !== name)
+    assert.throws(() => verifyVersion(stale, config, VERSION), /binding/)
+  }
+  for (const name of scalar) {
+    for (const value of ['', '0', '01', '-1', '1.5', '1e4', ' 1', '9007199254740992']) {
+      const vars = { ...input.vars, [name]: value }
+      assert.throws(() => normalizeProductionConfig({ ...input, vars }, ROOT), new RegExp(name))
+    }
+  }
+  for (const value of ['null', '[]', '1', '{', '{"unreviewed":1}', '{"accountDailyBytes":"1"}', '{"serviceMonthlyOperations":0}', '{"accountDailyOperations":9007199254740992}']) {
+    const vars = { ...input.vars, CLOUD_OBJECT_BUDGETS: value }
+    assert.throws(() => normalizeProductionConfig({ ...input, vars }, ROOT), /CLOUD_OBJECT_BUDGETS/)
+  }
+})
+
 test('preserves a reviewed rollback ceiling and rejects a stale capacity binding on launch', async () => {
   const input = await fixture()
   input.vars.STORAGE_CAP_BYTES = '2147483648'

@@ -57,6 +57,18 @@ test('closed qualification keeps the exact entry, secret inventory and resource 
   assert.doesNotThrow(() => verifyVersion(version(c), c, VERSION))
 })
 
+test('qualifies the same optional budget text under closed activation gates', async () => {
+  const input = await fixture()
+  Object.assign(input.vars, { CLOUD_OBJECT_BUDGETS: '{"serviceDailyOperations":50}', EMAIL_DAILY_ATTEMPT_BUDGET: '3', CLOUD_MONTHLY_WORK_BUDGET: '200' })
+  const c = normalize(input), uploaded = version(c)
+  assert.equal(c.vars.ACCOUNTS_ACTIVE, 'false')
+  assert.doesNotThrow(() => verifyVersion(uploaded, c, VERSION))
+  uploaded.resources.bindings.find(binding => binding.name === 'CLOUD_OBJECT_BUDGETS').text = '{}'
+  assert.throws(() => verifyVersion(uploaded, c, VERSION), /binding/)
+  input.vars.CLOUD_OBJECT_BUDGETS = '{"unexpected":1}'
+  assert.throws(() => normalize(input), /CLOUD_OBJECT_BUDGETS/)
+})
+
 test('cross-environment identity, active effects and unsupported executable inputs fail closed', async () => {
   for (const mutate of [
     c => { c.name = 'crykit' }, c => { c.name = 'crykit-preview' },
