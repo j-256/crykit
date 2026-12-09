@@ -18,7 +18,7 @@ export function describeNativeRecord(snapshot: NativeGameSnapshot, family: strin
   if (typeof record.Description === 'string' && record.Description.trim()) add(sourceText(record.Description), 'Authored description contains unsupported vocabulary')
   if (family === 'equipment' || family === 'passive' || family === 'status') describeStatModifiers(context, family, record)
   if (family === 'status') describeStatus(context, record)
-  if (family === 'ability') describeAbility(context, record, isItem)
+  const power = family === 'ability' ? describeAbility(context, record, isItem) : undefined
   if (family === 'item') describeItem(context, record)
   if (!['ability', 'equipment', 'passive', 'status', 'item'].includes(family)) unresolved.push('Definition family')
   const equipmentLines: (string | BattleStartStatus)[] = []
@@ -30,5 +30,5 @@ export function describeNativeRecord(snapshot: NativeGameSnapshot, family: strin
       if (typeof displayLine === 'object') index += displayLine.effects.length
     }
   }
-  return { ...(equipmentLines.length ? { equipmentLines } : {}), lines: [...new Set(lines)], complete: unresolved.length === 0 && lines.length > 0, unresolved: [...new Set(unresolved)] }
+  return { ...(power && { power }), ...(equipmentLines.length ? { equipmentLines } : {}), lines: [...new Set(lines)], complete: unresolved.length === 0 && lines.length > 0, unresolved: [...new Set(unresolved)] }
 }

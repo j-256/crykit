@@ -1,3 +1,4 @@
+import { ABILITY_STAT_RATES } from '../domain/native-description/power'
 import { bundledCatalogForSnapshot } from './bundled'
 import { nativeDescription } from './native-description'
 import { NATIVE_GAME_DATA } from './native-game'
@@ -11,13 +12,14 @@ import type { CatalogEntity, CatalogSnapshot } from '../domain/types'
 import { sameCatalogLegacy } from '../interchange/native'
 
 const SCALING_EXAMPLE_POINTS = 10
+const POWER_EXAMPLE_STAT = 199
 const PERCENT = 100
 
 const TARGET_SCOPES: Readonly<Record<string, string>> = { Single: 'One target', Multiple: 'All targets on one side', Everything: 'All targets on both sides' }
 const TARGETS: Readonly<Record<string, string>> = { Enemy: 'Enemy', Ally: 'Ally', SelfOnly: 'Self', OtherOnly: 'Another combatant', DeadAlly: 'Fallen target', DeadOrAlive: 'Living or fallen target', DeadSelfOnly: 'Self while fallen' }
 // With ScopeLocked, non-enemy target types are confined to the user's side
 const LOCKED_TARGETS: Readonly<Record<string, string>> = { ...TARGETS, OtherOnly: 'Another ally', DeadAlly: 'Fallen ally', DeadOrAlive: 'Living or fallen ally' }
-export const ABILITY_STAT_RATES = { StrRate: 'Strength', VitRate: 'Vitality', DexRate: 'Dexterity', AgiRate: 'Agility', MndRate: 'Mind', SpiRate: 'Spirit', SpdRate: 'Speed', LckRate: 'Luck' }
+
 
 function monsterUsers(catalog: CatalogSnapshot, snapshot: CatalogSnapshot, identity: NativeIdentity) {
   const monsters = new Map<number, CatalogEntity>()
@@ -39,7 +41,9 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
   const record = nativeSourceRecord(entity)
   const snapshot = bundledCatalogForSnapshot(catalog)
   // The description decoder verifies the complete definition and native record before we interpret flags
-  if (identity?.database !== 'ability' || !record || !snapshot || !sameCatalogLegacy(catalog, snapshot) || !nativeDescription(entity)) return undefined
+  if (identity?.database !== 'ability') return undefined
+  const description = nativeDescription(entity)
+  if (!record || !snapshot || !sameCatalogLegacy(catalog, snapshot) || !description) return undefined
   const rows: [string, string][] = []
   const technical = new Set(['Category', 'Scope Locked', 'PDef As PAtk'])
   if (entity.fields.Type?.state === 'known' && entity.fields.Type.value === 'Ability') technical.add('Type')
@@ -83,7 +87,7 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
   const rates = Object.entries(ABILITY_STAT_RATES).filter(([rate]) => typeof record[rate] === 'number' && record[rate] !== 0)
   const stats = rates.map(([, stat]) => stat)
   const scales = Boolean((record.ScalingPower ?? record.BasePower) || scalingAttack)
-  const inputs = scales ? [...stats] : []
+  const inputs: string[] = scales ? [...stats] : []
   if (record.BasePAtkRate || stats.length && scalingAttack) inputs.unshift(record.PDefAsPAtk ? 'Defense' : 'Attack')
   const scalingPower = record.ScalingPower ?? record.BasePower
   const singleRate = rates.length === 1 ? rates[0] : undefined
@@ -106,6 +110,18 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
       scalingHelp = terms.join(' ')
     }
   }
+  const power = description.power && { ...description.power, label: description.power.label === 'Recovery' ? 'Initial heal' : description.power.label }
+  let powerHelp: string | undefined
+  if (power) {
+    const POWER_EXAMPLE_STATs = Object.fromEntries(Object.keys(ABILITY_STAT_RATES).map(key => [key.slice(0, -4), POWER_EXAMPLE_STAT]))
+    const signed = calculateCombat('abilityPower', [POWER_EXAMPLE_STAT, record as CombatValue, 0, { Stats: POWER_EXAMPLE_STATs }]) as number
+    const example = inputs.length ? `With ${inputs.map(stat => `${POWER_EXAMPLE_STAT} ${stat}`).join(' and ')}, ${power.label.toLowerCase()} is ${Math.abs(signed)} ${attribute} before battle modifiers.` : 'Before battle modifiers.'
+    if (power.label === 'Initial heal' && !record.BasePAtkRate && !scalingAttack && typeof scalingPower === 'number' && rates.length) {
+      scalingHelp = `Take ${rates.map(([rate, stat]) => `${record[rate]}% of ${stat}`).join(' and ')}. Round each down, multiply each by ${Math.abs(scalingPower)}%, round down again, and add to the base heal.`
+    }
+    powerHelp = `${scalingHelp ?? 'The fixed amount comes from the ability record.'} ${example} Crystal Project ${NATIVE_GAME_DATA.source.gameVersion}, ability ${identity.databaseId}, Calculator.CalculateBaseAttack.`
+    rows.unshift([power.label, power.expression])
+  }
   // Replace only the matching generated cost line. Exceptional signed costs keep their original facts
   let costLine: string | undefined
   if (ABILITY_COSTS.every(cost => typeof record[`${cost}Cost`] === 'number' && Number(record[`${cost}Cost`]) >= 0)) {
@@ -122,6 +138,7 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
   if (record.JP === 0) technical.add('Learning cost')
   const effects: string[] = []
   let scopeLine: string | undefined
+  const returnLines: string[] = []
   if (record.HideModsFromDescription === false && Array.isArray(record.AbilityMods)) {
     for (const mod of record.AbilityMods.filter(nativeRecord)) {
       const tag = name('SangAbilityModTag', mod.Tag)
@@ -129,6 +146,9 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
       if (!resource || !['HP', 'MP', 'AP'].includes(resource) || typeof mod.Value2 !== 'number' || mod.Value2 >= 0) continue
       // damageReturn uses damage before the target's remaining resource cap only for the overflow tag
       if ((tag === 'DamageReturnRateOverflow_100' || tag === 'DamageReturnRateNoOverflow_100') && !calculateCombat('heals', [record as CombatValue])) {
+        const system = NATIVE_GAME_DATA.databases.system
+        const general = nativeRecord(system) && nativeRecord(system.Vocab) && nativeRecord(system.Vocab.General) ? system.Vocab.General : undefined
+        if (general) returnLines.push(`${general[`${resource}_ABSORB`]}${general.Colon_Sep}${Math.abs(mod.Value2)}${general.Percent}`)
         if (resource === 'HP' && attribute === 'HP' && scope === 'Single' && !record.HideScopeFromDescription && !record.HideDamageFromDescription && mod.Value2 === -100 && tag === 'DamageReturnRateOverflow_100') {
           effects.push("Damages one target and heals the user by the same amount. Damage beyond the target's remaining HP still counts toward healing.")
           scopeLine = 'Single target ability.'
@@ -139,5 +159,5 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
       }
     }
   }
-  return { rows: rows.filter(([label]) => !scopeLine || label !== 'Affected resource'), effects, costLine, scopeLine, scalingHelp, defaultTarget, technical, monsters: monsterUsers(catalog, snapshot, identity) }
+  return { rows: rows.filter(([label]) => !scopeLine || label !== 'Affected resource'), effects, costLine, scopeLine, returnLines, power, powerHelp, scalingHelp, defaultTarget, technical, monsters: monsterUsers(catalog, snapshot, identity) }
 }

@@ -7,7 +7,7 @@ import { nativeIdentity, type NativeIdentity } from '../domain/native-game'
 import { sameCatalogLegacy } from '../interchange/native'
 import type { CatalogEntity, CatalogSnapshot, PersonalDefinition, SourceRef } from '../domain/types'
 
-export type ReferenceGuidanceKind = 'description' | 'directions' | 'master-directions'
+export type ReferenceGuidanceKind = 'destination' | 'directions' | 'master-directions'
 export interface ReferenceGuidanceRecord {
   readonly entityId: string
   readonly nativeIdentity: NativeIdentity
@@ -33,5 +33,5 @@ export function referenceGuidance(catalog: CatalogSnapshot, entity: CatalogEntit
   const identity = nativeIdentity(entity)
   const native = nativeDescription(entity)
   const nativeText = normalizedText(native?.lines.join('\n') ?? '')
-  return candidates.filter(record => (!kind || record.kind === kind) && sameValue(record.nativeIdentity, identity) && (record.kind !== 'description' || !native?.complete && !nativeText.includes(normalizedText(record.text))))
+  return candidates.filter(record => (!kind || record.kind === kind) && sameValue(record.nativeIdentity, identity) && (record.kind !== 'destination' || !nativeText.includes(normalizedText(record.text))))
 }

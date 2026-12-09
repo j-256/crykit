@@ -6,6 +6,7 @@ export interface BattleStartStatus {
 }
 
 export interface NativeDescription {
+  readonly power?: { readonly label: string; readonly expression: string }
   readonly equipmentLines?: readonly (string | BattleStartStatus)[]
   readonly lines: readonly string[]
   readonly complete: boolean

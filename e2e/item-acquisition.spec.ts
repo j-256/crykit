@@ -69,9 +69,9 @@ test('crafting ingredients link to their own acquisition routes and missing rout
   await expect(page.getByRole('region', { name: 'How to obtain', exact: true })).toContainText("No source here says how to obtain this item.")
   await page.goto(referencePath('base:item:50'))
   await expect(page.getByRole('region', { name: 'How to obtain', exact: true })).not.toContainText('Additional acquisition guidance is recorded')
-  await expect(page.locator('.reference-description')).toContainText('Summons an Ibek mount.')
-  await page.getByRole('button', { name: 'Sources for Description', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Sources for Description', exact: true }).getByRole('link', { name: 'Community wiki · Mounts', exact: true })).toHaveAttribute('href', /Mounts\?oldid=5937/)
+  await expect(page.locator('.reference-description')).toContainText('Calls an Ibek.')
+  await page.getByRole('button', { name: 'Sources for Ibek Bell', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Sources for Ibek Bell', exact: true })).toContainText('Database/item.dat/50')
 })
 
 test('item sources and prerequisite navigation work offline', async ({ page, context }) => {

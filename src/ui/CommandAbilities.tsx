@@ -51,7 +51,7 @@ export function CommandAbilities({ option, command, localData, catalogs, gameSet
       const name = nativeDisplayName(definition)
       const details = { ...option, ref, kind: definition.kind, name, description: undefined, record: definition }
       const native = nativeDescription(definition)
-      // Native effect text omits scaling formulas; retain authored descriptions for those gaps with their evidence
+      // Retain authored descriptions when the native decoder flags missing formula or weapon details
       const useDescription = !native || native.unresolved.includes('Ability power formula') || native.unresolved.includes('Weapon type scope details')
       const descriptionField = useDescription ? definition.fields.Description : undefined
       // An absent authored description says nothing about whether an ability's effects apply

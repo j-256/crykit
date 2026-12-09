@@ -58,7 +58,7 @@ export function CombatAbilitySummary({ abilityRef, localData, catalogs, gameSetu
     const sameMode = identity && (mode === 'standard' ? identity.mode === 'base' : identity.mode.toLowerCase() === mode)
     const verifiedNative = definition && record && sameMode && sameValue(record, nativeSourceRecord(definition)) && nativeDescription(definition)
     const effects = verifiedNative ? describeNativeRecord(NATIVE_GAME_DATA, 'ability', {
-      ...record, Description: null, HideScopeFromDescription: true, BasePower: 0,
+      ...record, Description: null, HideScopeFromDescription: true, BasePower: 0, BasePAtkRate: 0, ScalingPower: null, ScalingPAtkRate: null,
       HPCost: 0, MPCost: 0, APCost: 0, CTCost: 0, CDCost: 0,
       BaseAcc: 0, BaseCritChance: 0, BaseCritDmg: 0, BaseVar: 0, Element: null,
     }, nativeIdentity(definition)!.mode).lines : []

@@ -22,7 +22,27 @@ export function describeStatModifiers(context: NativeDescriptionContext, family:
       const format = (first = value1, second = value2, label?: string) => formatNativeTemplate(sourceText(template) ?? '', general, first, second, label)
       let text: string | undefined
       if (family === 'status' && tag === 'InstantKill') continue
-      if (/_PerLevel$/.test(tag)) text = value2 > 0 ? join(format(value1, value2, vocab('WinStatMod_PerLevel_p1')), value2 === 1 ? vocab('WinStatMod_PerLevel_p2') : join(vocab('WinStatMod_PerLevel_p3a'), value2, vocab('WinStatMod_PerLevel_p3b'))) : undefined
+      if (tag === 'Reaction') {
+        // ReactionType indexes the trigger and Value2 identifies the ability, not the parent status
+        const trigger = ['OnPDamageTaken', 'OnMDamageTaken', 'OnNearDeath', 'OnPHitDodged', 'OnPCritTaken', 'OnEachTurn', 'OnKilled', 'OnDamageTaken', 'OnAbilityUsed', 'OnSkipTurn', 'OnHealingTaken', 'OnPAbilityUsed', 'OnMAbilityUsed', 'OnHealingUsed', 'OnPCritGiven', 'OnBasicAbilityUsed'][value1]
+        const ability = nativeDescriptionRecord(snapshot, 'ability', value2, mode)
+        if (snapshot.source.gameVersion === '1.7.0.1' && trigger && ability && typeof ability.Name === 'string') {
+          add(join(vocab(`DESC_REACTION_${trigger}`), ': ', ability.Name), 'Reaction trigger')
+          lines.push(...child('ability', value2))
+          continue
+        }
+      } else if (tag === 'ReplaceAttackWith' || tag === 'ForceTurnAbility') {
+        const abilityName = name('ability', value1)
+        if (abilityName && template) {
+          add(join(sourceText(template), ' ', abilityName), 'Triggered ability')
+          lines.push(...child('ability', value1))
+          continue
+        }
+      } else if (tag === 'SetStatusAfterExpiry') {
+        const status = nativeDescriptionRecord(snapshot, 'status', value1, mode)
+        const trigger = status && vocab(enumName('SangStatusCategory', status.Category) === 'Debuff' ? 'DESC_STATUS_ON_EXPIRY_INFLICT' : 'DESC_STATUS_ON_EXPIRY_APPLY')
+        if (status) text = statusApplication(context, status, value2, PERCENT, trigger)?.text
+      } else if (/_PerLevel$/.test(tag)) text = value2 > 0 ? join(format(value1, value2, vocab('WinStatMod_PerLevel_p1')), value2 === 1 ? vocab('WinStatMod_PerLevel_p2') : join(vocab('WinStatMod_PerLevel_p3a'), value2, vocab('WinStatMod_PerLevel_p3b'))) : undefined
       else if (/_PerTurn$/.test(tag)) text = join(format(value1, value2, vocab('WinStatMod_PerTurn_p1')), vocab('WinStatMod_PerTurn_p2'), vocab(value1 * value2 > 0 ? 'WinStatMod_PerTurn_p3a' : 'WinStatMod_PerTurn_p3b'), value1 * value2, vocab('WinStatMod_PerTurn_p4'))
       else if (tag === 'PElement') text = format(0, 0, listName('ElementNames', value1))
       else if (tag === 'Mult_ElementDmg_Taken' || tag === 'Mult_ElementDmg_Given') {
@@ -37,11 +57,11 @@ export function describeStatModifiers(context: NativeDescriptionContext, family:
       else if (tag === 'Mult_Healing_Taken_100' && value1 === -PERCENT) text = vocab('WinStatMod_HealingTakenDamages')
       else if (['Addi_PDmgReturn', 'Addi_PDmgReturn_OnKill', 'Flat_PDmgReturn', 'Addi_MDmgReturn', 'Addi_MDmgReturn_OnKill', 'Addi_HealingReturn'].includes(tag)) {
         const attribute = enumName('SangAbilityAttribute', value1)
-        if (attribute && Object.hasOwn(ATTRIBUTES, attribute)) {
+        if (attribute && (Object.hasOwn(ATTRIBUTES, attribute) || attribute === 'Match' && tag === 'Addi_HealingReturn')) {
           const healing = tag === 'Addi_HealingReturn'
           const kind = healing ? 'HEAL' : tag.includes('PDmg') ? 'PHYS' : 'MAGI'
           const direction = (healing ? value2 < 0 : value2 >= 0) ? 'RECOIL' : 'ABSORB'
-          text = format(Math.abs(value2), 0, vocab(`${attribute}_${direction}_${kind}`))
+          text = format(Math.abs(value2), 0, vocab(`${attribute === 'Match' ? 'HP' : attribute}_${direction}_${kind}`))
         }
       }
       else if (tag === 'StatusImmunity') text = join(vocab('DESC_STATUS_IMMUNE_TO_'), name('status', value1))

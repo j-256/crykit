@@ -90,11 +90,11 @@ describe('reference search projection', () => {
     const shard = CURRENT_CATALOG.entities['base:item:22']!
     const before = JSON.stringify(shard)
     const item = projectReferenceEntity(CURRENT_CATALOG, shard)
-    expect(item.projection.text).toMatchObject({ state: 'known', value: expect.stringContaining('teleports the party to the roof of the Gaea Shrine') })
+    expect(item.projection.text).toMatchObject({ state: 'known', value: expect.stringContaining('The roof of the Gaea Shrine') })
     const sword = projectReferenceEntity(CURRENT_CATALOG, CURRENT_CATALOG.entities['base:equipment:0']!)
     expect(sword.projection.text).toMatchObject({ state: 'known', value: expect.stringContaining("Nan's Knick Knacks") })
     const imported = projectReferenceEntity({ ...CURRENT_CATALOG, checksum: 'synthetic-import' }, shard)
-    expect(imported.projection.text).toMatchObject({ state: 'known', value: expect.not.stringContaining('teleports the party') })
+    expect(imported.projection.text).toMatchObject({ state: 'known', value: expect.not.stringContaining('The roof of the Gaea Shrine') })
     expect(JSON.stringify(shard)).toBe(before)
     for (const source of shard.sources) expect(source.sourceId).not.toContain('fandom.com')
   })

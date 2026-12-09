@@ -1,3 +1,4 @@
+import { StatText } from './StatText'
 import type { ComponentProps } from 'react'
 import type { nativeAbilitySummary } from '../catalog/native-ability-summary'
 import { equipmentFacts, isWeapon } from '../domain/mechanics-facts'
@@ -40,13 +41,15 @@ export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedN
   // Only corroborated ability definitions can replace their generated cost aliases with the native group
   const technical = facts.filter(fact => technicalField(fact) && !(groupedCosts && fact[1].state === 'known' && COST_ALIASES.has(fact[0])))
   const groups = ability ? ABILITY_GROUPS.map(label => ({ label, members: technical.filter(([field]) => abilityGroup(field) === label) })).filter(group => group.members.length) : [{ label: '', members: technical }]
+  const powerLabel = ability?.power?.label
   const gameplayFieldHelp = (field: string) => {
     // The native comparison uses equipment level; the equip check tests proficiency and slot restrictions
     if (field === 'Level' && requirementsInSummary) return <FieldHelp iconOnly label="Equipment level" text="The game uses equipment level to compare gear. You can equip gear above your character's level."/>
+    if (ability?.powerHelp && field === powerLabel) return <FieldHelp iconOnly label={field} text={<StatText>{ability.powerHelp}</StatText>}/>
     return ability && abilityFactHelp(field, ability.scalingHelp)
   }
   return <div className="stack definition-detail-sections">
-    {gameplay.length > 0 && <DefinitionFactsPanel {...props} fieldHelp={gameplayFieldHelp} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
+    {gameplay.length > 0 && <DefinitionFactsPanel {...props} fieldHelp={gameplayFieldHelp} formatKnownValue={(field, value) => field === powerLabel && typeof value === 'string' ? <StatText>{value}</StatText> : undefined} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
     {/* Selection costs and restrictions are gameplay information even when their values are unknown */}
     <DefinitionPlanningPanel requirementsInSummary={requirementsInSummary} definition={definition} verifiedNativeFacts={planningFacts}/>
     {children}

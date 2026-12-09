@@ -126,13 +126,12 @@
   ],
   "supplements": {
     "guidance": {
-      "records": 289,
+      "records": 124,
       "sourceIds": [
         "https://crystal-project.fandom.com/wiki/Aegis?oldid=13290",
         "https://crystal-project.fandom.com/wiki/Art_of_War?oldid=11872",
         "https://crystal-project.fandom.com/wiki/Artemis?oldid=12870",
         "https://crystal-project.fandom.com/wiki/Ash_Wand?oldid=11918",
-        "https://crystal-project.fandom.com/wiki/Assassin?oldid=13302",
         "https://crystal-project.fandom.com/wiki/Beastmaster?oldid=13307",
         "https://crystal-project.fandom.com/wiki/Beatsmith?oldid=13298",
         "https://crystal-project.fandom.com/wiki/Boomer_Shield?oldid=13134",
@@ -196,7 +195,6 @@
         "https://crystal-project.fandom.com/wiki/Mercury_Stone?oldid=10927",
         "https://crystal-project.fandom.com/wiki/Mimic?oldid=13310",
         "https://crystal-project.fandom.com/wiki/Monk?oldid=13278",
-        "https://crystal-project.fandom.com/wiki/Mounts?oldid=5937",
         "https://crystal-project.fandom.com/wiki/Muramasa?oldid=12831",
         "https://crystal-project.fandom.com/wiki/Neptune_Shard?oldid=12270",
         "https://crystal-project.fandom.com/wiki/Neptune_Stone?oldid=12271",
@@ -216,7 +214,6 @@
         "https://crystal-project.fandom.com/wiki/Red_Headgear?oldid=11845",
         "https://crystal-project.fandom.com/wiki/Ribbon?oldid=13100",
         "https://crystal-project.fandom.com/wiki/Rogue?oldid=13280",
-        "https://crystal-project.fandom.com/wiki/Salmon_Violin?oldid=13160",
         "https://crystal-project.fandom.com/wiki/Samurai?oldid=13299",
         "https://crystal-project.fandom.com/wiki/Scholar?oldid=13288",
         "https://crystal-project.fandom.com/wiki/Scope_Specs?oldid=8194",
@@ -242,7 +239,6 @@
         "https://crystal-project.fandom.com/wiki/Summoner?oldid=13305",
         "https://crystal-project.fandom.com/wiki/Swords/table?oldid=11969",
         "https://crystal-project.fandom.com/wiki/Tall_Stand_Ring?oldid=13105",
-        "https://crystal-project.fandom.com/wiki/Tools?oldid=7601",
         "https://crystal-project.fandom.com/wiki/Treasure_Finder?oldid=7702",
         "https://crystal-project.fandom.com/wiki/Triton_Shard?oldid=7594",
         "https://crystal-project.fandom.com/wiki/Triton_Stone?oldid=7295",

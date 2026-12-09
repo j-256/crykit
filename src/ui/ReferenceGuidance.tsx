@@ -4,12 +4,13 @@ import { MoneyText } from './MoneyText'
 import { SourceReferences } from './KnowledgeValue'
 import { Sources } from './Sources'
 
-const LABELS: Readonly<Record<ReferenceGuidanceKind, string>> = Object.freeze({ description: 'Description', directions: 'Directions', 'master-directions': 'Class master' })
+const LABELS: Readonly<Record<ReferenceGuidanceKind, string>> = Object.freeze({ destination: 'Arrival location', directions: 'Directions', 'master-directions': 'Class master' })
 
 export function ReferenceGuidance({ catalog, entity, kind, compact = false }: { catalog: CatalogSnapshot; entity: CatalogEntity | PersonalDefinition; kind: ReferenceGuidanceKind; compact?: boolean }) {
   const records = referenceGuidance(catalog, entity, kind)
   if (!records.length) return null
   return <div className="reference-guidance">
+    {kind === 'destination' && <h4>Arrival location</h4>}
     {kind === 'master-directions' && <h4>Class master</h4>}
     {records.map(record => <GuidanceText compact={compact} key={record.text} record={record}/>)}
   </div>

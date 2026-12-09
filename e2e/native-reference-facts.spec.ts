@@ -3,6 +3,18 @@ import { referencePath, referenceUrlPattern } from './reference-helpers'
 import { CONFLICTING_LOCATIONS, IMPORTED_DESCRIPTION, ORIGINAL_EFFECTS, REFERENCE_EVIDENCE_ENTITIES, REFERENCE_EVIDENCE_SOURCES, evidenceReferencePath, installReferenceEvidence } from './reference-evidence-fixtures'
 import { MOBILE_TEST_TAG } from './test-tags'
 
+test('Healing Breeze separates initial recovery from Regen and explains integer rounding', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto(referencePath('base:ability:109'))
+  const facts = page.getByRole('region', { name: 'Ability details' })
+  const help = page.getByRole('button', { name: 'About Initial heal', exact: true })
+  await expect(facts.locator('.definition-row').filter({ has: help }).locator('dd')).toHaveText('≈ 100 + 0.55 Vitality + 0.55 Spirit')
+  await expect(page.locator('.reference-description')).toContainText(/Healing per turn:\s*15%/)
+  await expect(page.locator('.reference-description')).not.toContainText('Recovery:')
+  await help.click()
+  await expect(page.getByRole('tooltip')).toContainText('With 199 Vitality and 199 Spirit, initial heal is 316 HP')
+  await expect(page.getByRole('tooltip')).toContainText('Calculator.CalculateBaseAttack')
+})
+
 test('Absorb explains its drain and scaling while preserving unset fields for inspection', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(referencePath('base:ability:296'))
   const detail = page.locator('.reference-detail')
@@ -115,9 +127,9 @@ test('native effects stay quiet while retained route guidance cites its own sour
   await expect(facts.locator('dt').filter({ hasText: /^(Type|Equipment Type|Max MP)$/ })).toHaveCount(0)
   await expect(facts.locator('dt').filter({ hasText: /^(Stat|Stat bonuses|Effect|Other effects)$/ })).toHaveCount(0)
   await page.goto(referencePath('base:item:22'))
-  await expect(description).toContainText('teleports the party to the roof of the Gaea Shrine')
-  await description.getByRole('button', { name: 'Sources for Description', exact: true }).click()
-  const sources = page.getByRole('dialog', { name: 'Sources for Description', exact: true })
+  await expect(description).toContainText('The roof of the Gaea Shrine')
+  await description.getByRole('button', { name: 'Sources for Arrival location', exact: true }).click()
+  const sources = page.getByRole('dialog', { name: 'Sources for Arrival location', exact: true })
   await expect(sources.locator('a[href="https://crystal-project.fandom.com/wiki/Gaea_Shard?oldid=7599"]')).toBeVisible()
   await expect(sources).toContainText('CC-BY-SA')
   await expect(sources).not.toContainText('Native game data')
