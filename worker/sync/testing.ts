@@ -1,3 +1,5 @@
+import type { D1Result } from '@cloudflare/workers-types/experimental'
+import { databaseRequestPath, requestDatabase } from '../testing/database-request'
 import { afterEach, expect } from 'vitest'
 import { randomBytes } from 'node:crypto'
 import * as opaque from '../../src/account/crypto/opaque'
@@ -56,6 +58,25 @@ export async function direct(f: ServiceFixture, signed: Awaited<ReturnType<typeo
   const context: import('../context').ServiceContext = { env: {DB:f.db,OBJECTS:f.objects as unknown as R2Bucket,STORAGE_CAP_BYTES:f.env.STORAGE_CAP_BYTES,SESSION_SECRET:f.env.SESSION_SECRET}, now:()=>now,requestId:id(),emit:()=>{},checkpoint:()=>{} }
   const principal: import('../auth/session').CustomerPrincipal = {accountId:signed.accountId,sessionId:row!.id,deviceId:row!.device_id,authenticatedAt:row!.authenticated_at,absoluteExpiresAt:row!.absolute_expires_at,access:'active'}
   return {context,principal}
+}
+
+// These fixtures use first() only for unique or explicitly limited lookups
+export function measureFixtureReads(f: ServiceFixture) {
+  let rowsRead = 0
+  const db = requestDatabase(f.db, async body => {
+    const call = JSON.parse(body) as { method?: string; argument?: string }
+    // D1 first() discards result metadata. Execute the same lookup with all() and return its first row or field
+    const first = call.method === 'first'
+    const response = await f.request(databaseRequestPath, { method: 'POST', body: first ? JSON.stringify({ ...call, method: 'all' }) : body })
+    const result = await response.clone().json() as { ok: boolean; value: D1Result<Record<string, unknown>> | D1Result<Record<string, unknown>>[] }
+    if (!result.ok) return response
+    const results = Array.isArray(result.value) ? result.value : [result.value]
+    for (const entry of results) rowsRead += entry.meta.rows_read
+    if (!first) return response
+    const row = results[0].results[0]
+    return Response.json({ ok: true, value: row && call.argument !== undefined ? row[call.argument] : row ?? null })
+  })
+  return { db, get rowsRead() { return rowsRead }, reset() { rowsRead = 0 } }
 }
 
 export async function measurement(name: string, values: object): Promise<void> {
