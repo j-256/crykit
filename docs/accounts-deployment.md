@@ -140,6 +140,13 @@ The CryKit-specific WAF rule on the production and preview hostnames blocks unsu
 
 Scheduled cleanup retires expired pending registrations in bounded batches, including registrations with issued verification mail. It disables each linked mail lineage and erases retained transport data before removing verification capabilities and pending credential material. Signup transaction receipts remain available for exact retries. A worker-code rollback keeps applied D1 migrations and the preview Access policy in place.
 
+### Before widening signup
+
+- Verify that a representative warning reaches the authorized owner inbox. Match the support reference to the private diagnostic when the warning includes one. Use a synthetic fixture for threshold testing so players retain their allowance. See [rate-limit notices and owner alerts](#rate-limit-notices-and-owner-alerts).
+- Check how much ordinary mail one recipient could receive across signup, resend and address changes. The [mail budget](mail-admission.md) protects service capacity. If ordinary messages can concentrate on one inbox, consider a shared recipient cooldown. Test it with a mail capture fixture and preserve security notices to the existing owner.
+- During a restore rehearsal, reconcile object usage and mail attempts for the UTC windows that overlap the snapshot. Record the remaining allowance before reopening sync and sending. See [object budget recovery](object-admission.md#configuration) and [mail budget recovery](mail-admission.md).
+- Rehearse a complaint with a synthetic hosted share. Record a case reference, stop the reported link and verify the result as a fresh visitor. An independently saved copy or portable link can still exist. See [the complaint process](accounts-privacy.md) and [hosted links](share-links.md#hosted-links).
+
 ## Rollback and incident handling
 
 Record the serving Worker version and exact environment bindings before cutover. Production rollback preserves production identity and storage; it never redirects users to preview or substitutes preview secrets, databases or buckets. Returning to guest-only delivery pauses account access while retaining production resources and browser outboxes for a compatible service to resume. Do not present the separate preview account as a recovery path for a production account.
