@@ -10,6 +10,8 @@ it('decodes base elements, weapon alternatives, and resource costs on the matchi
   const fire = nativeAbilitySummary(CURRENT_CATALOG, ability(5))!
   expect(fire.rows).toContainEqual(['Element', 'Fire'])
   expect(fire.rows).toContainEqual(['Cost', '6 MP'])
+  expect(fire.rows).toContainEqual(['Usable outside of combat', 'No'])
+  expect(nativeAbilitySummary(CURRENT_CATALOG, ability(109))!.rows).toContainEqual(['Usable outside of combat', 'Yes'])
   const sneakAttack = nativeAbilitySummary(CURRENT_CATALOG, ability(9))!
   expect(sneakAttack.rows).toContainEqual(['Weapon', 'Dagger / Rapier'])
   expect(sneakAttack.rows).toContainEqual(['Scales with', 'Attack, Dexterity'])
