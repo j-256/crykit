@@ -152,7 +152,7 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
       <ReferenceDescription catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition} omitGeneratedLines={ability && [ability.costLine, ability.scopeLine]} hideGeneratedSummary/>
       {summary?.hasProficiency && <div className="equipment-proficiency">
         <p>Requires {summary.type.toLowerCase()} proficiency.</p>
-        {summary.classes.length > 0 && <details><summary>Primary classes with this proficiency</summary><ul className="proficient-classes">{summary.classes.map(job => {
+        {summary.classes.length > 0 && <details><summary>Classes with this proficiency</summary><ul className="proficient-classes">{summary.classes.map(job => {
           const definition = equipmentReferenceTarget(item.catalog, 'job', job.databaseId, summary.mode)
           const label = <><GameIcon iconKey={job.iconKey} placeholderKind="class"/>{job.name}</>
           return <li key={job.databaseId}>{definition ? <DefinitionLink preserveQuery definitionRef={{ ...target, entityId: definition.id }} onOpenDefinition={onOpenDefinition}>{label}</DefinitionLink> : label}</li>

@@ -26,6 +26,7 @@ async function loadedCoins(container: Locator, count: number) {
     const image = node as HTMLImageElement
     return image.complete && image.naturalWidth === 16 && image.naturalHeight === 18 && new URL(image.src).origin === location.origin
   }))).toBe(true)
+  await expect(container.locator('.money-coin')).toHaveText(Array.from({ length: count }, () => /^\d+$/))
   for (const [coin, asset] of Object.entries(COIN_ARTWORK)) {
     const image = container.locator(`.money-coin[data-coin="${coin}"] img`)
     if (await image.count()) await expect(image).toHaveAttribute('src', new RegExp(`${asset}-[^/]+\\.png$`))
