@@ -18,6 +18,23 @@ it.each([
   expect(hash.digest('hex')).toBe(digest)
 })
 
+it.each([false, true])('emits canonical key and scalar tokens without reading the next value early, packed=%s', packed => {
+  const key = '"\\\n\ud800', getValue = vi.fn(() => -0)
+  const value = Object.defineProperty({}, key, { enumerable: true, get: getValue })
+  const pages = encodeBackupJson([value, value], 3, { packByBytes: packed })
+  const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
+  expect(text(pages.next().value!)).toBe('[["array"]]')
+  expect(text(pages.next().value!)).toBe('[["object"]]')
+  expect(getValue).not.toHaveBeenCalled()
+  const remaining = [...pages].map(text)
+  const encodedKey = JSON.stringify([['key', key]])
+  expect(remaining).toEqual([encodedKey, '[["value",0]]', '[["end"]]', '[["object"]]', encodedKey, '[["value",0]]', '[["end"]]', '[["end"]]'])
+  expect(getValue).toHaveBeenCalledTimes(2)
+  for (const invalid of [NaN, Infinity, -Infinity]) {
+    expect(() => [...encodeBackupJson(invalid, 3, { packByBytes: packed })]).toThrow('Unsupported backup metadata value')
+  }
+})
+
 it('keeps moderate metadata from becoming hundreds of separately encrypted records', async () => {
   const value = { entries: Array.from({ length: 4096 }, (_, index) => ({ name: `Synthetic ${index}`, description: 'x'.repeat(2048) })), unfinished: '\ud800' }
   const pages: Uint8Array[] = []
