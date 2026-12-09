@@ -1,4 +1,4 @@
-import './guest-managed-monitor.test-helpers'
+import { managedMonitorComparisonCount } from './guest-managed-monitor.test-helpers'
 import Dexie from 'dexie'
 import { expect, it, vi } from 'vitest'
 import { GuestManagedManifestSchema } from './guest-managed-contract'
@@ -23,6 +23,48 @@ it('does not open or migrate local data before use and rejects a retired unused 
     await expect(repository.load()).rejects.toMatchObject({ code: 'PROFILE_CHANGED' })
     expect(prepare).not.toHaveBeenCalled()
   } finally { prepare.mockRestore(); invalidateProfile(); original.close() }
+})
+
+it.each(['before startup', 'during comparison'])('opens the selected head after a tab hidden %s becomes visible', async timing => {
+  const name = `synthetic-background-guest-${crypto.randomUUID()}`
+  const original = new CryKitDatabase(name)
+  const coordinator = new GuestCoordinatorDatabase(`${name}-coordinator`)
+  try {
+    const selected = await prepareFreshGuestWorkspace(coordinator)
+    const foreground = await openGuestManagedRepository(coordinator, selected)
+    const initial = await foreground.load()
+    const visibility = Object.assign(new EventTarget(), { visibilityState: timing === 'before startup' ? 'hidden' : 'visible' })
+    vi.stubGlobal('document', visibility)
+    const interrupted = timing === 'during comparison' && new Promise<void>(resolve => {
+      vi.spyOn(Worker.prototype, 'postMessage').mockImplementationOnce(() => queueMicrotask(() => {
+        visibility.visibilityState = 'hidden'
+        visibility.dispatchEvent(new Event('visibilitychange'))
+        resolve()
+      }))
+    })
+    const background = createGuestRepository(original)
+    const loading = background.load()
+    void loading.catch(() => {})
+    if (interrupted) await interrupted
+    const saved = await foreground.save(initial.localData, initial.revision)
+    visibility.visibilityState = 'visible'
+    visibility.dispatchEvent(new Event('visibilitychange'))
+    expect((await loading).revision).toBe(saved.localData.revision)
+    expect((await guestRepositorySelection(background)).manifest).toEqual((await coordinator.active.get('active'))!.manifest)
+  } finally { vi.restoreAllMocks(); invalidateProfile(); original.close(); coordinator.close() }
+})
+
+it('revokes a hidden startup when its guest profile changes', async () => {
+  const original = new CryKitDatabase(`synthetic-hidden-profile-${crypto.randomUUID()}`)
+  const visibility = Object.assign(new EventTarget(), { visibilityState: 'hidden' })
+  vi.stubGlobal('document', visibility)
+  try {
+    const loading = createGuestRepository(original).load()
+    invalidateProfile()
+    await expect(loading).rejects.toMatchObject({ code: 'PROFILE_CHANGED' })
+    expect(managedMonitorComparisonCount()).toBe(0)
+    expect(await Dexie.exists(original.name)).toBe(false)
+  } finally { original.close() }
 })
 
 it('prepares a fresh managed guest without allocating legacy participant databases', async () => {

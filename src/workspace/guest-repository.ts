@@ -1,4 +1,5 @@
 import { GuestManagedManifestSchema } from './guest-managed-contract'
+import { GuestComparisonHiddenError } from './guest-managed-monitor'
 import { prepareExistingGuestStartup, prepareGuestStartup } from './guest-managed-startup'
 import { recordWorkspaceStartup, WORKSPACE_STARTUP_PHASE } from '../diagnostics/workspace-startup'
 import { openGuestManagedRepository, managedGuestSelection, managedGuestRecoveryNotices, observeManagedGuestRecovery, inspectManagedGuestRecovery, exportManagedGuestRecovery, copyManagedGuestRecovery } from './guest-managed-repository'
@@ -48,6 +49,22 @@ export async function exportRepositoryGuestRecovery(repository: WorkspaceReposit
 export async function copyRepositoryGuestRecovery(repository: WorkspaceRepository, notice: GuestRecoveryNotice, canReplace: () => boolean): Promise<void> {
   await copyManagedGuestRecovery(await requireManagedGuest(repository), notice, canReplace)
 }
+function waitForGuestTab(signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted()
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason)
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') return
+      document.removeEventListener('visibilitychange', onVisibility)
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }
+    document.addEventListener('visibilitychange', onVisibility, { signal })
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 export function createGuestRepository(original?: CryKitDatabase): WorkspaceRepository {
   const profile = captureGuestWorkspaceEpoch()
   let opening: Promise<WorkspaceRepository> | undefined
@@ -58,10 +75,25 @@ export function createGuestRepository(original?: CryKitDatabase): WorkspaceRepos
       opening = (async () => {
         profile.assertCurrent()
         recordWorkspaceStartup(WORKSPACE_STARTUP_PHASE.guest)
+        await waitForGuestTab(profile.signal)
+        profile.assertCurrent()
         const startup = await prepareGuestStartup(original ?? getDatabase())
         profile.assertCurrent()
         recordWorkspaceStartup(WORKSPACE_STARTUP_PHASE.guestPrepared)
-        return openGuestManagedRepository(startup.coordinator, startup.manifest)
+        let manifest = startup.manifest
+        for (;;) {
+          try { return await openGuestManagedRepository(startup.coordinator, manifest) }
+          catch (error) {
+            if (!(error instanceof GuestComparisonHiddenError)) throw error
+            // Startup has no admitted owner yet. A foreground tab may save while this comparison is suspended
+            // Re-read the selected head before comparing again; never rebind an already admitted repository
+            await waitForGuestTab(profile.signal)
+            profile.assertCurrent()
+            const selected = await startup.coordinator.active.get('active')
+            profile.assertCurrent()
+            manifest = GuestManagedManifestSchema.parse(selected?.manifest)
+          }
+        }
       })()
       void opening.catch(() => {})
     }
