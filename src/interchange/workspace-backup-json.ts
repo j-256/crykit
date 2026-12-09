@@ -16,11 +16,12 @@ function observedBytes(observer: WorkObserver | undefined, counter: BackupJsonBy
 }
 
 const TEXT_SLICE = 8192
+const MAX_CACHED_KEYS = 256
+const MAX_CACHED_KEY_CODE_UNITS = 64
 // V1 exports retain their original packing so accepted archives round-trip byte for byte
 const LEGACY_PAGE_BYTES = 64 * 1024
 const forbidden = new Set(['__proto__', 'constructor', 'prototype'])
 const NON_ASCII_TEXT = /[^\x00-\x7f]/
-type Token = readonly ['object' | 'array' | 'end' | 'string' | 'string-end'] | readonly ['key' | 'text' | 'text-value', string] | readonly ['value', null | boolean | number]
 
 function utf8Length(text: string): number {
   // ASCII JSON tokens have one byte per code unit; avoid scanning their individual characters in JavaScript
@@ -44,7 +45,18 @@ export function* encodeBackupJson(value: unknown, pageBytes = LEGACY_PAGE_BYTES,
   // Legacy exports retain their conservative code-unit packing and historical identities
   // New captures can fill the same bounded format by measuring UTF-8 without allocating each token twice
   const pageLimit = options?.packByBytes ? pageBytes : Math.floor(pageBytes / 3)
-  function* walk(initial: unknown): Generator<Token> {
+  // The wrappers are fixed JSON syntax. Only the payload needs native escaping or number formatting
+  // Retain short, repeated schema keys within this traversal while bounding scratch for arbitrary input keys
+  const keyTokens = new Map<string, string>()
+  function keyToken(key: string): string {
+    const short = key.length <= MAX_CACHED_KEY_CODE_UNITS
+    const cached = short ? keyTokens.get(key) : undefined
+    if (cached !== undefined) return cached
+    const text = '["key",' + JSON.stringify(key) + ']'
+    if (short && keyTokens.size < MAX_CACHED_KEYS) keyTokens.set(key, text)
+    return text
+  }
+  function* walk(initial: unknown): Generator<string> {
     type Frame = { readonly kind: 'array'; readonly value: readonly unknown[]; readonly depth: number; index: number }
       | { readonly kind: 'object'; readonly value: Record<string, unknown>; readonly keys: readonly string[]; readonly depth: number; index: number }
     const stack: Frame[] = []
@@ -54,16 +66,16 @@ export function* encodeBackupJson(value: unknown, pageBytes = LEGACY_PAGE_BYTES,
     for (;;) {
       if (depth > WORKSPACE_BACKUP_LIMITS.depth) throw new Error('Backup metadata is too deeply nested')
       if (typeof value === 'string') {
-        if (value.length <= TEXT_SLICE) yield ['text-value', value]
+        if (value.length <= TEXT_SLICE) yield '["text-value",' + JSON.stringify(value) + ']'
         else {
-          yield ['string']
-          for (let offset = 0; offset < value.length; offset += TEXT_SLICE) yield ['text', value.slice(offset, offset + TEXT_SLICE)]
-          yield ['string-end']
+          yield '["string"]'
+          for (let offset = 0; offset < value.length; offset += TEXT_SLICE) yield '["text",' + JSON.stringify(value.slice(offset, offset + TEXT_SLICE)) + ']'
+          yield '["string-end"]'
         }
-      } else if (value === null || typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value)) yield ['value', value]
-      else if (Array.isArray(value)) { yield ['array']; stack.push({ kind: 'array', value, depth, index: 0 }) }
+      } else if (value === null || typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value)) yield '["value",' + JSON.stringify(value) + ']'
+      else if (Array.isArray(value)) { yield '["array"]'; stack.push({ kind: 'array', value, depth, index: 0 }) }
       else if (value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
-        yield ['object']; stack.push({ kind: 'object', value: value as Record<string, unknown>, keys: Object.keys(value), depth, index: 0 })
+        yield '["object"]'; stack.push({ kind: 'object', value: value as Record<string, unknown>, keys: Object.keys(value), depth, index: 0 })
       } else throw new Error('Unsupported backup metadata value')
       for (;;) {
         const parent = stack.at(-1)
@@ -75,19 +87,18 @@ export function* encodeBackupJson(value: unknown, pageBytes = LEGACY_PAGE_BYTES,
         if (parent.kind === 'object' && parent.index < parent.keys.length) {
           const key = parent.keys[parent.index++]!
           if (forbidden.has(key)) throw new Error('Unsafe backup metadata key')
-          yield ['key', key]
+          yield keyToken(key)
           value = parent.value[key]; depth = parent.depth + 1
           break
         }
-        stack.pop(); yield ['end']
+        stack.pop(); yield '["end"]'
       }
     }
   }
   let page = '['
   let pageLength = 1
   const encoder = new TextEncoder()
-  for (const token of walk(value)) {
-    const text = JSON.stringify(token)
+  for (const text of walk(value)) {
     if (text.length > WORKSPACE_BACKUP_LIMITS.payload / 3 && encoder.encode(text).length > WORKSPACE_BACKUP_LIMITS.payload - 2) throw new Error('Backup metadata token exceeds frame bound')
     const textLength = options?.packByBytes ? utf8Length(text) : text.length
     if (page.length > 1 && pageLength + textLength + 2 > pageLimit) { yield observedBytes(observer, 'encodedOutputBytes', encoder.encode(page + ']')); page = '['; pageLength = 1 }
