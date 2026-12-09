@@ -24,6 +24,7 @@ export interface FixtureOptions {
   readonly assets?: { readonly directory: string; readonly run_worker_first: boolean | string[] }
   readonly production?: boolean
   readonly runtimeProbes?: boolean
+  readonly previewSignupAudience?: string
   readonly serviceOrigin?: string
   readonly adminConfig?: string
   readonly accessKeys?: (url: string) => Promise<Response>
@@ -64,6 +65,7 @@ export async function createServiceFixture(options: FixtureOptions = {}): Promis
   await ready
   const bindings = {
     ADMIN_ACCESS_CONFIG: options.adminConfig ?? '',
+    ...(options.previewSignupAudience ? { PREVIEW_SIGNUP_AUDIENCE: options.previewSignupAudience } : {}),
     SERVICE_BACKUP_KEY: randomBytes(32).toString('base64url'), SERVICE_BACKUP_POLICY: options.recoveryPolicy ?? '',
     OPAQUE_SERVER_SETUP: options.opaqueSetup ?? server.createSetup(),
     ACCOUNTS_ACTIVE: options.active === false ? 'false' : 'true', SIGNUP_ACTIVE: 'true', SERVICE_ORIGIN: options.serviceOrigin ?? 'http://127.0.0.1', STORAGE_CAP_BYTES: String(options.storageCapBytes ?? localProjectCapacityBytes),

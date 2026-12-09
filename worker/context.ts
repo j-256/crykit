@@ -25,6 +25,7 @@ export interface ServiceEnv {
   CLOUD_MONTHLY_REQUEST_BUDGET?: string
   CLOUD_DAILY_WORK_BUDGET?: string
   CLOUD_MONTHLY_WORK_BUDGET?: string
+  PREVIEW_SIGNUP_AUDIENCE?: string
   ADMIN_ACCESS_CONFIG?: string
   SERVICE_BACKUP_KEY?: string
   SERVICE_BACKUP_POLICY?: string

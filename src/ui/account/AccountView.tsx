@@ -1,3 +1,4 @@
+import { previewAccountOrigin, previewSignupAccessPath } from '../../account/preview-signup'
 import { AccountRecoveryPoints } from './SigninReconciliation'
 import { StoragePanel } from './StoragePanel'
 import { createStorageService } from '../../account/storage'
@@ -211,6 +212,7 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
     </section>}
     {accountError && (!serviceNotice || accountError !== messages[serviceNotice.code]) && <div className="account-error" role="alert" ref={alert} tabIndex={-1}><strong>Action needs attention</strong><p>{accountError}</p></div>}{status && <p role="status">{status}</p>}
     {confirmation && <section><h2>Confirm email</h2><p>{confirmation === 'verify' ? 'Confirm your account email, then sign in. Links expire after 30 minutes and work once.' : 'Sign in to the account that requested this new email, then confirm.'}</p><button disabled={busy || !accountsAvailable || (confirmation === 'confirm-email' && !connected)} onClick={() => run(async () => { await confirmPendingEmail(token); setConfirmation(undefined); setStatus('Email confirmed. You can sign in.'); if (token) await refresh() })}>Confirm email</button><button onClick={() => { clearEmailCapability(); setConfirmation(undefined) }}>Discard link</button></section>}
+    {showAccessForms && signupAvailable && window.location.origin === previewAccountOrigin && <p>Preview accounts are available to invited testers. <a href={previewSignupAccessPath}>Verify your tester email</a> before creating an account.</p>}
     {showAccessForms && signupAvailable && <AccountAccessForm mode="signup" busy={busy} onSubmit={(input, onEmailRejected) => execute(async () => {
       await registerAccount(input)
       setPendingEmail(input.email)

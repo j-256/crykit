@@ -38,6 +38,11 @@ export function adminConfig(context: ServiceContext) {
     throw new ApiFailure('SERVICE_UNAVAILABLE')
   }
 }
+export function testerAudience(config: ReturnType<typeof adminConfig>, context: ServiceContext) {
+  const audience = context.env.PREVIEW_SIGNUP_AUDIENCE
+  return audience && ![config.adminAudience, config.confirmationAudience].includes(audience) ? audience : undefined
+}
+
 export interface AccessIdentity {
   readonly issuer: string
   readonly subject: string
@@ -116,7 +121,7 @@ async function refreshKeys(url: string, cache: KeyCache, context: ServiceContext
 export async function verifyAccessIdentity(
   request: Request,
   context: ServiceContext,
-  audience: 'admin' | 'confirmation',
+  audience: 'admin' | 'confirmation' | 'preview-signup',
 ): Promise<AccessIdentity> {
   const config = adminConfig(context)
   if (audience === 'confirmation' && !config.confirmationEnabled) throw new ApiFailure('FORBIDDEN')
@@ -129,7 +134,10 @@ export async function verifyAccessIdentity(
     cache = { expiresAt: 0, attemptedAt: -Infinity }
     caches.set(config.jwksUrl, cache)
   }
-  const expectedAudience = audience === 'admin' ? config.adminAudience : config.confirmationAudience
+  // Preview enrollment has its own audience and must never accept an operator assertion or confer operator authority
+  const expectedAudience = audience === 'preview-signup' ? testerAudience(config, context) : audience === 'admin' ? config.adminAudience : config.confirmationAudience
+  if (!expectedAudience) throw new ApiFailure('FORBIDDEN')
+  const lifetime = audience === 'confirmation' ? adminLimits.confirmationMs : adminLimits.sessionMs
   try {
     if (!cache.resolver || cache.expiresAt <= context.now()) await refreshKeys(config.jwksUrl, cache, context)
     const options = {
@@ -139,7 +147,7 @@ export async function verifyAccessIdentity(
       requiredClaims: ['iss', 'sub', 'email', 'aud', 'exp', 'iat'],
       currentDate: new Date(context.now()),
       clockTolerance: 0,
-      maxTokenAge: (audience === 'admin' ? adminLimits.sessionMs : adminLimits.confirmationMs) / 1000,
+      maxTokenAge: lifetime / 1000,
     }
     const verify = () => jwtVerify(token, cache!.resolver!, options)
     let result
@@ -151,7 +159,6 @@ export async function verifyAccessIdentity(
       result = await verify()
     }
     const { payload, protectedHeader } = result
-    const lifetime = audience === 'admin' ? adminLimits.sessionMs : adminLimits.confirmationMs
     if (
       protectedHeader.jku ||
       protectedHeader.jwk ||
