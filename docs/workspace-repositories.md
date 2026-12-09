@@ -10,6 +10,8 @@ Cipher chunks are staged before activation. A single IndexedDB transaction check
 
 Profile changes remount the planner, dropping its optimistic queues, drafts, recovery callbacks and subscriptions together. Old repository handles retain their captured authority and reject after invalidation. Account route preferences stay in memory; account-specific planner selections are encrypted with the planner. Guest route preferences retain their existing browser storage.
 
+A guest tab opened in the background waits for visibility before selecting its workspace. If hiding the tab interrupts the initial retained-data comparison, startup reads the selected head again when the tab becomes visible. A profile change cancels the wait.
+
 Ordinary guest planner saves retain their stable wrapper and adopt the exact committed head. A concurrent read can encounter that new head before adoption and must reject its captured predecessor. While a save is pending, that read failure leaves the retained-data monitor alive for the owning save and subsequent commands. Idle stale wrappers still release their monitor. Lineage replacement, profile invalidation and bulk successors also retire the old monitor.
 
 Guest admission validates the complete inherited archive through bounded native read windows, checking the selected head and both the stored record digest and archive digest. Already collected buffers within the ordinary chunk bound use native Web Crypto SHA-256 outside the IndexedDB transaction. Larger records retain incremental hashing, and all paths preserve exact original bytes and the same persisted SHA-256 format.

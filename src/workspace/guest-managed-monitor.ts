@@ -4,6 +4,10 @@ import { GuestManagedManifestSchema, type GuestManagedManifest } from './guest-m
 import type { GuestRecoveryNotice } from './guest-recovery'
 import type { GuestMonitorRequest, GuestMonitorResponse } from './guest-managed-monitor-worker'
 
+export class GuestComparisonHiddenError extends Error {
+  constructor() { super('Retained guest comparison cancelled while this tab is hidden') }
+}
+
 export interface GuestMonitorState {
   readonly notices: readonly GuestRecoveryNotice[]
   readonly checking: boolean
@@ -57,7 +61,7 @@ export function createGuestManagedMonitor(databaseName: string, manifest: GuestM
   profile.signal.addEventListener('abort', dispose, { once: true })
   function compare(signal?: AbortSignal): Promise<readonly GuestRecoveryNotice[]> {
     check()
-    if (hidden()) { invalidate(); return Promise.reject(new Error('Retained guest comparison is hidden')) }
+    if (hidden()) { invalidate(); return Promise.reject(new GuestComparisonHiddenError()) }
     if (signal?.aborted) return Promise.reject(new Error('Retained guest comparison cancelled'))
     if (pending) {
       if (signal) {
@@ -101,7 +105,7 @@ export function createGuestManagedMonitor(databaseName: string, manifest: GuestM
           // Leaving a tab revokes write readiness but supplies no evidence of a failed check or changed data
           if (release()) {
             publish({ ...state, checking: false })
-            reject(new Error('Retained guest comparison cancelled'))
+            reject(hidden() ? new GuestComparisonHiddenError() : new Error('Retained guest comparison cancelled'))
           }
         }
       }
