@@ -72,7 +72,7 @@ it('bounds service admission and counter growth when networks and missing share 
   for (const value of requests) { expect(saved).not.toContain(value.network); expect(saved).not.toContain(value.share) }
 })
 
-it('shares a bounded missing-network bucket and expires counters before the next admission', async () => {
+it('resets targeted windows while retaining unrelated counters for scheduled expiry', async () => {
   const s = await setup()
   const unknown = await s.seed(s.networkKey('unknown-network'), networkBudget - 1)
   expect((await s.request(id())).status).toBe(404)
@@ -84,8 +84,8 @@ it('shares a bounded missing-network bucket and expires counters before the next
   const previous = unknown
   s.advance(day)
   expect((await s.request(id())).status).toBe(404)
-  expect(await s.f.db.prepare('SELECT id FROM rate_counters WHERE id = ?').bind(previous).first('id')).toBeNull()
-  expect(await s.f.db.prepare('SELECT COUNT(*) AS count FROM rate_counters').first('count')).toBe(2)
+  expect(await s.f.db.prepare('SELECT attempts,expires_at FROM rate_counters WHERE id = ?').bind(previous).first()).toEqual({ attempts: 1, expires_at: start + 2 * minute })
+  expect(await s.f.db.prepare('SELECT COUNT(*) AS count FROM rate_counters').first('count')).toBe(3)
 })
 
 it('keeps ordinary production-entry active and missing reads available within the budget', async () => {

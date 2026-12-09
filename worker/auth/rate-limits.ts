@@ -1,13 +1,12 @@
 import type { ServiceContext } from '../context'
-import { guarded, keyedHash } from './identity'
-import { withRateLimitRetry } from '../rate-limit-retry'
+import { keyedHash } from './identity'
+import { claimRateCounters } from '../rate-limit-retry'
 
 const minute = 60_000
 const day = 24 * 60 * minute
 const deviceStatusBudget = Object.freeze({ windowMs: 10 * minute, perRequest: 150, perNetwork: 600 })
 export async function limitAuth(request: Request, target: string, context: ServiceContext, kind: 'start' | 'resend' | 'finish' | 'verify' | 'device-status' | 'device-complete'): Promise<void> {
   const now = context.now()
-  const db = context.env.DB!
   // A missing ingress IP shares a bounded unknown bucket instead of bypassing limits
   // Daily purpose rotation and keyed storage avoid retaining raw network addresses
   const network = request.headers.get('cf-connecting-ip') ?? 'unknown-network'
@@ -32,9 +31,5 @@ export async function limitAuth(request: Request, target: string, context: Servi
     const policy = limit.key.split(':')[0]
     return { ...limit, id: await keyedHash(context.env.SESSION_SECRET, 'rate-counter', limit.key), windowMs: limit.window, limiter: `auth-${kind}-${policy}`, scope: policy.includes('network') ? 'network' as const : 'target' as const }
   }))
-  const predicates = counters.map(() => 'NOT EXISTS (SELECT 1 FROM rate_counters WHERE id = ? AND expires_at > ? AND attempts >= ?)')
-  await withRateLimitRetry(context, counters, () => guarded(context, { sql: `SELECT ${predicates.join(' AND ')}`, bindings: counters.flatMap(c => [c.id, now, c.max]) }, [
-    db.prepare('DELETE FROM rate_counters WHERE expires_at <= ?').bind(now),
-    ...counters.map(c => db.prepare('INSERT INTO rate_counters (id, attempts, expires_at) VALUES (?, 1, ?) ON CONFLICT(id) DO UPDATE SET attempts = attempts + 1').bind(c.id, now + c.window)),
-  ], 'RATE_LIMITED'))
+  await claimRateCounters(context, counters, now)
 }

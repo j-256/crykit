@@ -349,6 +349,20 @@ it('reclaims one expired unfinished signup per admitted start and preserves issu
   expect(await f.db.prepare('SELECT COUNT(*) AS n FROM verification_capabilities').first('n')).toBe(1)
 })
 
+it('expires abandoned signup material without losing exact replay or touching a live signup', async () => {
+  const f = await fixture()
+  const expired = await signup(f, 'abandoned@example.org', 'abandoned')
+  const capability = await f.db.prepare('SELECT root_job_id FROM verification_capabilities WHERE pending_id=?').bind(expired.attemptId).first<string>('root_job_id')
+  f.advance(24 * 60 * 60_000 + 1)
+  const live = await signup(f, 'live@example.org', 'live')
+  await f.runJobs()
+  expect(await f.db.prepare('SELECT id FROM pending_registrations WHERE id=?').bind(expired.attemptId).first()).toBeNull()
+  expect(await f.db.prepare('SELECT token_hash FROM verification_capabilities WHERE pending_id=?').bind(expired.attemptId).first()).toBeNull()
+  expect(await f.db.prepare('SELECT eligible,payload FROM email_jobs WHERE id=?').bind(capability).first()).toEqual({ eligible: 0, payload: null })
+  expect(await f.db.prepare('SELECT id FROM pending_registrations WHERE id=? AND registration_record IS NOT NULL').bind(live.attemptId).first()).toBeTruthy()
+  expect(await (await post(f, 'auth/signup/finish', expired.input)).json()).toEqual({ pending: true, transactionId: expired.input.transactionId })
+})
+
 it('rollsBackAuthorityAndOutboxTogetherThenActivatesAtomically', async () => {
   const f = await fixture()
   await f.db.prepare("CREATE TRIGGER fail_email BEFORE INSERT ON email_jobs BEGIN SELECT RAISE(ABORT, 'synthetic outbox failure'); END").run()
