@@ -8,7 +8,7 @@ import { editorClosureFixture } from './test-helpers'
 import { createAccountLocalStore } from './account-local-store'
 import { LocalWorkspaceRootV3Schema, prepareLocalWorkspace } from './local-root'
 import { openAccountManagedRepository } from './account-managed-repository'
-import { openAccountWorkspace, prepareAccountWorkspace, prepareAccountWorkspaceWithEvidence } from './account-graph'
+import { authenticateAccountWorkspaceSubtree, openAccountWorkspace, validateAccountWorkspace, prepareAccountWorkspace, prepareAccountWorkspaceWithEvidence } from './account-graph'
 import { prepareManagedAccountProjection } from './account-managed-projection'
 import { captureAccountSyncWorkspace } from './account-sync-capture'
 import { activateIncrementalMapping, prepareIncrementalMapping, readIncrementalAccountEvidence, readIncrementalMappedRoot, prepareIncrementalBaseline, activateIncrementalBaseline } from './account-local-mapping'
@@ -146,6 +146,46 @@ it.each(['immediate sync', 'save before sync'] as const)('opens and syncs previo
     invalidateProfile()
   }
 }, 30_000)
+
+it('validates installed V2 mapping frames in one strict traversal and refuses damaged ciphertext', async ({ annotate }) => {
+  const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)
+  const fixture = await editorClosureFixture(), owner = createAccountInheritedEvidencePreparation(database, token)
+  const original = ownWorkspaceSnapshot({ dataGeneration: LAUNCH_DATA_GENERATION, version: 1, snapshotId: 'mapping-validation', capturedAt: fixture.state.planner.localData.updatedAt, revisionVector: {}, state: fixture.state }, { check: async () => {}, dispose: async () => {} })
+  const archive = await inheritWorkspaceSnapshot(original, [original])
+  const codec = vi.spyOn(await import('./document-codec'), 'decodeWorkspaceDocument')
+  try {
+    const historical = await owner.prepare({ additions: [archive] })
+    const target = await prepareAccountWorkspaceWithEvidence(database, token, fixture.state, historical)
+    await activateLocalAccountCommit(database, token, { version: 1, id: accountLocalId(), expected: undefined, head: target.head, records: target.records, validatedEvidence: historical.handle, intentStatus: 'mapped-local' })
+    codec.mockClear()
+    const strict = await authenticateAccountWorkspaceSubtree(database, token, target.head, { version: 2 })
+    await strict.dispose()
+    const frames = codec.mock.calls.length
+    expect(frames).toBeGreaterThan(0)
+    codec.mockClear()
+    await validateAccountWorkspace(database, token, target.head, historical.handle)
+    const validationFrames = codec.mock.calls.length
+    expect(validationFrames).toBe(frames)
+    codec.mockClear()
+    const opened = await openAccountWorkspace(database, token, target.head, historical.handle)
+    const reusableFrames = codec.mock.calls.length
+    expect(reusableFrames).toBeGreaterThan(frames)
+    await annotate(JSON.stringify({ strictFrames: frames, validationFrames, reusableFrames }), 'V2 document frame decodes')
+    expect(opened.head).toEqual(target.head)
+
+    const frame = (await database.encryptedRevisions.get(target.entries[0].ref.revisionId))!
+    const chunk = (await database.stagedCipherChunks.get([frame.payloadId, 0]))!
+    const bytes = chunk.bytes.slice(); bytes[bytes.length - 1] ^= 1
+    await database.stagedCipherChunks.put({ ...chunk, bytes })
+    await expect(validateAccountWorkspace(database, token, target.head, historical.handle)).rejects.toThrow()
+  } finally {
+    codec.mockRestore()
+    await owner.abandon()
+    await disposeWorkspaceSnapshot(archive)
+    database.close()
+    invalidateProfile()
+  }
+})
 
 it('installs authenticated legacy history without rebuilding a portable archive', async () => {
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)

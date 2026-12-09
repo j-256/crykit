@@ -9,7 +9,7 @@ import type { AccountDatabase, AccountFence, AccountIntentRecord, CipherRecord, 
 import { accountLocalId, cipherRef, CipherRefSchema, openAccountJson, stageAccountJson } from './account-cache'
 import { captureAccountMappingEvidence, createMappingAccountLocalStore, type createAccountLocalStore } from './account-local-store'
 import { admitLocalRoot, localJournalCoveredByHistory, type AdmittedLocalSnapshot } from './local-root'
-import { openAccountWorkspace, prepareAccountWorkspace, prepareAccountWorkspaceWithEvidence, prepareAccountWorkspaceWithExistingEvidence, type OpenAccountWorkspace, type PreparedAccountWorkspace, prepareAccountHistoryReuse, type AccountHistoryReuse } from './account-graph'
+import { openAccountWorkspace, validateAccountWorkspace, prepareAccountWorkspace, prepareAccountWorkspaceWithEvidence, prepareAccountWorkspaceWithExistingEvidence, type OpenAccountWorkspace, type PreparedAccountWorkspace, prepareAccountHistoryReuse, type AccountHistoryReuse } from './account-graph'
 import { mappedChanges, stageMappedWorkspaceIntent } from './account-intents'
 import { retainPendingUnits } from './pending-content'
 import { guestPlannerValuesEqual } from '../persistence/guest-planner-equality'
@@ -242,7 +242,7 @@ export async function prepareIncrementalMapping(database: AccountDatabase, token
     const retained = await retainPendingUnits(opened.state, base, opened, portableGroupId, changes)
     const target = await prepareAccountWorkspace(database, token, retained, opened)
     await installRecords(database, token, target.records, check)
-    await openAccountWorkspace(database, token, target.head, same(semantic.validatedEvidence?.root, target.opened.inheritedEvidence) ? semantic.validatedEvidence : undefined)
+    await validateAccountWorkspace(database, token, target.head, same(semantic.validatedEvidence?.root, target.opened.inheritedEvidence) ? semantic.validatedEvidence : undefined)
     let comparisons: Awaited<ReturnType<typeof prepareManagedCopiedConflicts>> | undefined
     let comparisonEvidence: AccountInheritedEvidence | undefined
     if (intent.version === 2) {
@@ -336,7 +336,7 @@ export async function prepareIncrementalBaseline(database: AccountDatabase, toke
     }
     const prepared = await prepareNativeLocal(database, token, store, local, undefined, local.state, check, cleanup, recheckBaseline)
     await installRecords(database, token, prepared.records, check)
-    await openAccountWorkspace(database, token, prepared.head, prepared.validatedEvidence)
+    await validateAccountWorkspace(database, token, prepared.head, prepared.validatedEvidence)
     const origin = AccountMappingOriginSchema.parse({ version: 1, kind: 'incremental-mapping-origin', accountId: token.accountId, operationId: journal.id, localRoot: fence.head, mappedRoot: prepared.head, headRevision: fence.headRevision })
     const record = await stageAccountJson(database, token, origin, [origin.localRoot, origin.mappedRoot])
     await installRecords(database, token, [record], check)

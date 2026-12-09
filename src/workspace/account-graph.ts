@@ -2,7 +2,7 @@ import { STARTER_CATALOG_ID } from '../catalog/catalog-ids'
 import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
 import { readIncrementalMappedRoot } from './account-mapping-origin'
 // Proof consumers must share their issuer's private registry through a static module edge
-import { openAccountInheritedEvidence, assertAccountInheritedEvidenceOwner } from './account-evidence-snapshots'
+import { openAccountInheritedEvidence, assertAccountInheritedEvidenceOwner, type AccountInheritedEvidence } from './account-evidence-snapshots'
 import { admittedLocalHistoryTransition, type AdmittedLocalSnapshot, type LocalStoreAdapter } from './local-root'
 import { checkpointRecordKey } from './source-bookkeeping'
 import { z } from 'zod'
@@ -146,9 +146,24 @@ async function readPages<T>(database: AccountDatabase, token: ProfileToken, root
   await visit(root); return result
 }
 
-export async function openAccountWorkspace(database: AccountDatabase, token: ProfileToken, head: CipherRef, verified?: import('./account-evidence-snapshots').AccountInheritedEvidence): Promise<OpenAccountWorkspace> {
+export function openAccountWorkspace(database: AccountDatabase, token: ProfileToken, head: CipherRef, verified?: AccountInheritedEvidence): Promise<OpenAccountWorkspace> {
+  return readAccountWorkspace(database, token, head, verified, 'open')
+}
+
+export function validateAccountWorkspace(database: AccountDatabase, token: ProfileToken, head: CipherRef, verified?: AccountInheritedEvidence): Promise<void> {
+  return readAccountWorkspace(database, token, head, verified, 'validate')
+}
+
+function readAccountWorkspace(database: AccountDatabase, token: ProfileToken, head: CipherRef, verified: AccountInheritedEvidence | undefined, mode: 'open'): Promise<OpenAccountWorkspace>
+function readAccountWorkspace(database: AccountDatabase, token: ProfileToken, head: CipherRef, verified: AccountInheritedEvidence | undefined, mode: 'validate'): Promise<void>
+async function readAccountWorkspace(database: AccountDatabase, token: ProfileToken, head: CipherRef, verified: AccountInheritedEvidence | undefined, mode: 'open' | 'validate'): Promise<OpenAccountWorkspace | void> {
   const root = await openAccountJson(database, token, head, z.union([AccountWorkspaceRootV1Schema, AccountWorkspaceRootV2Schema]))
-  if (root.version === 1) { if (verified) throw new Error('Selected account history association changed'); return openWorkspace(database, token, head) }
+  if (root.version === 1) {
+    if (verified) throw new Error('Selected account history association changed')
+    const workspace = await openWorkspace(database, token, head)
+    if (mode === 'open') return workspace
+    return
+  }
   if (root.sourceEvidenceVersion !== 1) throw new Error('Selected account history has no authenticated source evidence')
   // Strict admission proves the current encrypted graph independently of its reusable lazy sources
   // Archive validation is fresh or borrowed from the same live account/database preparation
@@ -161,8 +176,9 @@ export async function openAccountWorkspace(database: AccountDatabase, token: Pro
     }
     try {
       if (JSON.stringify(admitted.root) !== JSON.stringify(root)) throw new Error('Selected account history changed during admission')
-      const opened = await openWorkspace(database, token, head, false, true, undefined, 2)
-      if (JSON.stringify(opened.inheritedEvidence) !== JSON.stringify(inherited.root)) throw new Error('Selected account history association changed')
+      // Strict admission already materialized this graph. Only escaping lazy sources need a reader independent of its lifetime
+      const opened = mode === 'open' ? await openWorkspace(database, token, head, false, true, undefined, 2) : undefined
+      if (JSON.stringify((opened ?? admitted.workspace).inheritedEvidence) !== JSON.stringify(inherited.root)) throw new Error('Selected account history association changed')
       await admitted.recheck(); await inherited.check(); assertActiveProfile(token)
       return opened
     } finally { if (!verified) await inherited.dispose() }
