@@ -1,3 +1,4 @@
+import { signupAccessConfigured } from './auth/preview-signup'
 import { readCapacitySample } from './capacity/measurement'
 import { storageRoute } from './sync/cleanup'
 export { previewAdminCommand, executeAdminCommand } from './admin/commands'
@@ -42,7 +43,7 @@ export async function handleRequest(request: Request, env: ServiceEnv, _executio
         if (error instanceof AdmissionDenied) reportAdmissionDenied(error, context)
         // Cloud admission failure leaves guest startup available
       }
-      return jsonResponse({ version: 1, accountsAvailable, signupAvailable: accountsAvailable && env.SIGNUP_ACTIVE === 'true' && serviceEmailAvailable(context) && !!await env.DB!.prepare("SELECT 1 FROM service_settings WHERE id='service' AND registration_paused=0").first(), supportedWireVersions: [1] })
+      return jsonResponse({ version: 1, accountsAvailable, signupAvailable: accountsAvailable && env.SIGNUP_ACTIVE === 'true' && signupAccessConfigured(context) && serviceEmailAvailable(context) && !!await env.DB!.prepare("SELECT 1 FROM service_settings WHERE id='service' AND registration_paused=0").first(), supportedWireVersions: [1] })
     }
     if (url.pathname.startsWith('/api/')) {
       requireServiceBindings(env)

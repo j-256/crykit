@@ -1,3 +1,5 @@
+import { previewSignupAccessPath } from '../../src/account/preview-signup'
+import { previewTester } from './preview-signup'
 import { z } from 'zod'
 import { devicePage, deviceRoute } from './devices'
 import { credentialRoute } from './credentials'
@@ -28,8 +30,10 @@ async function prepareVerification(pending: Pick<Pending, 'id' | 'delivery_email
   return { email, statement: context.env.DB!.prepare('INSERT INTO verification_capabilities (token_hash, pending_id, root_job_id, expires_at) VALUES (?, ?, ?, ?)').bind(hash, pending.id, rootJobId, expiresAt) }
 }
 async function signupStart(request: Request, context: ServiceContext): Promise<Response> {
+  const tester = await previewTester(request, context)
   await requireSignup(context)
   const input = await readJson(request, SignupStartSchema, maxAuthJsonBytes)
+  if (tester && tester !== normalizedEmail(input.email)) throw new ApiFailure('EMAIL_NOT_ALLOWED')
   assertUsername(input.username)
   assertNewAccountEmail(input.email)
   const email = normalizedEmail(input.email)
@@ -54,6 +58,7 @@ async function signupStart(request: Request, context: ServiceContext): Promise<R
   return jsonResponse({ attemptId, accountId, credentialId, registrationResponse: response, expiresAt: now + pendingRegistrationMs })
 }
 async function signupFinish(request: Request, context: ServiceContext): Promise<Response> {
+  const tester = await previewTester(request, context)
   const input = await readJson(request, SignupFinishSchema, maxAuthJsonBytes)
   await limitAuth(request, `signup:${input.attemptId}`, context, 'finish')
   const db = context.env.DB!
@@ -66,6 +71,7 @@ async function signupFinish(request: Request, context: ServiceContext): Promise<
   await requireSignup(context)
   const pending = await db.prepare('SELECT * FROM pending_registrations WHERE id = ?').bind(input.attemptId).first<Pending>()
   if (!pending || pending.expires_at <= context.now()) throw new ApiFailure('INVALID_REQUEST')
+  if (tester && tester !== normalizedEmail(pending.delivery_email)) throw new ApiFailure('FORBIDDEN')
   if (pending.transaction_id) {
     const raced = await db.prepare('SELECT request_digest, receipt FROM auth_transactions WHERE id = ?').bind(input.transactionId).first<{ request_digest: string; receipt: string }>()
     if (!raced) throw new ApiFailure('INVALID_REQUEST')
@@ -135,9 +141,11 @@ async function preparePendingVerificationResend(pending:Pick<Pending,'id'|'accou
   }
 }
 async function resend(request: Request, context: ServiceContext): Promise<Response> {
+  const tester = await previewTester(request, context)
   await requireSignup(context)
   const input = await readJson(request, ResendSchema, maxAuthJsonBytes)
   const email = normalizedEmail(input.email)
+  if (tester && tester !== email) return jsonResponse({ pending: true })
   await limitAuth(request, mailboxAdmissionKey(email), context, 'resend')
   if (!isAllowedNewAccountEmail(email)) return jsonResponse({ pending: true })
   const db = context.env.DB!, now = context.now()
@@ -203,6 +211,11 @@ export async function authRoute(request: Request, context: ServiceContext): Prom
   const credentialResponse = await credentialRoute(request, context)
   if (credentialResponse) return credentialResponse
   const path = new URL(request.url).pathname
+  if (path === previewSignupAccessPath && request.method === 'GET') {
+    if (!await previewTester(request, context)) throw new ApiFailure('NOT_FOUND')
+    // A top-level navigation lets Access establish its cookie before same-origin signup fetches
+    return new Response(null, { status: 303, headers: { location: '/#/settings/account', 'cache-control': 'no-store' } })
+  }
   if (path.startsWith('/api/v1/auth/') && request.method === 'POST') {
     assertOrigin(request, context)
     switch (path) {
