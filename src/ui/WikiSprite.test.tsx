@@ -1,34 +1,18 @@
 import { CURRENT_CATALOG } from '../catalog/bundled'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { CLASS_FIELDS } from '../domain/crystal-edit'
 import type { EntityId } from '../domain/types'
 import { CatalogArtwork, CatalogArtworkSource, ClassWorldArtwork, hasExternalCatalogArtwork } from './WikiSprite'
-import { FieldIconSources, GameIcon, hasExternalFieldIcons } from './GameIcon'
+import { GameIcon } from './GameIcon'
 import { KnowledgeValue } from './KnowledgeValue'
 
 describe('class standing artwork', () => {
-  it('preserves compact supplemental glyphs and readable labels alongside native menu icons', () => {
+  it('renders native menu icons alongside readable equipment labels', () => {
     const fields = { Armor: { state: 'known' as const, value: 'Heavy armor' }, Weapons: { state: 'known' as const, value: 'Swords' } }
     expect(renderToStaticMarkup(<GameIcon iconKey="equipment:heavy armor"/>)).toContain('<img')
-    const fallback = renderToStaticMarkup(<KnowledgeValue field="Weapons" value={fields.Weapons}/>)
-    expect(fallback).toContain('Swords')
-    expect(fallback).toContain('/menu-icon-supplements/')
-  })
-
-  it('keeps native glyphs quiet and exposes the exact supplemental credits in Sources', () => {
-    const native = { Armor: { state: 'known' as const, value: 'Heavy armor' } }
-    const supplemental = { ...native, Weapons: { state: 'known' as const, value: 'Swords' } }
-    expect(hasExternalFieldIcons(native)).toBe(false)
-    expect(FieldIconSources({ fields: native })).toBeNull()
-    expect(hasExternalFieldIcons(supplemental)).toBe(true)
-    expect(hasExternalFieldIcons({ [CLASS_FIELDS.command]: { state: 'known', value: 'Battle Skill' }, [CLASS_FIELDS.equipment]: { state: 'known', value: ['Sword', 'Heavy Body'] } })).toBe(true)
-    const sources = FieldIconSources({ fields: supplemental })!
-    expect(renderToStaticMarkup(sources)).toContain('Sources for menu icons')
-    const credits = renderToStaticMarkup(sources.props.children)
-    expect(credits).toContain('File%3ASwordAbilityIcon.png?oldid=2786')
-    expect(credits).toContain('No reviewed license declaration on the wiki file page')
-    expect(credits).toContain('Named weapon glyph')
+    const weapons = renderToStaticMarkup(<KnowledgeValue field="Weapons" value={fields.Weapons}/>)
+    expect(weapons).toContain('Swords')
+    expect(weapons).toContain('/game-assets/')
   })
 
   it('omits credits for native and unbound artwork and uses a placeholder for an unbound entry', () => {

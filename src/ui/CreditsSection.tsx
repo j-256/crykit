@@ -15,7 +15,7 @@ export function CreditsSection() {
       <h2 className="settings-section__heading">Game data and artwork</h2>
       <p><a href="https://store.steampowered.com/app/1637730/Crystal_Project/" rel="noreferrer" target="_blank">Crystal Project</a> is by Andrew Willman. The game, factual source data, and artwork belong to their respective creators and rights holders. The app's AGPL license does not grant rights to those materials.</p>
       <p>Bundled definitions, mechanics, and artwork come from fingerprinted game records and reviewed implementation evidence. Supplemental guide directions and imported sources retain their own attribution.</p>
-      <p>Selected guide text credits the <a href="https://crystal-project.fandom.com/wiki/Crystal_Project_Wiki" rel="noreferrer" target="_blank">Crystal Project Wiki contributors</a> and retains its <a href="https://www.fandom.com/licensing" rel="noreferrer" target="_blank">CC-BY-SA terms</a>. Source controls link to the retained page revisions. Supplemental menu glyphs retain their separate artwork rights and file credits.</p>
+      <p>Selected guide text credits the <a href="https://crystal-project.fandom.com/wiki/Crystal_Project_Wiki" rel="noreferrer" target="_blank">Crystal Project Wiki contributors</a> and retains its <a href="https://www.fandom.com/licensing" rel="noreferrer" target="_blank">CC-BY-SA terms</a>. Source controls link to the retained page revisions.</p>
       <p><a href={`${SOURCE_URL}/blob/main/docs/catalog-sources.md`} rel="noreferrer" target="_blank">Catalog sources and artwork credits</a> describe extraction, native coverage, and explicit gaps.</p>
     </section>
     <section className="settings-section">

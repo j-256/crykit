@@ -19,7 +19,8 @@ export function isEquipmentPermissionField(field: string | undefined): boolean {
 export function fieldIconKey(field: string, value: string): string | undefined {
   const label = value.trim().toLowerCase().replace(/\s+/g, ' ')
   const name = field.trim().toLowerCase()
-  // Native permission names use the same taxonomy for visible icons and their source credits
+  // Legacy weapon lists include Unarmed, which has a skill icon but no equipment type
+  if ((name === 'weapon' || name === 'weapons') && label === 'unarmed') return 'skill:unarmed skill'
   const permissionField = isEquipmentPermissionField(field)
   const permission = permissionField && Object.hasOwn(EQUIPMENT_CATEGORIES, value) ? EQUIPMENT_CATEGORIES[value as keyof typeof EQUIPMENT_CATEGORIES] : undefined
   let key = permissionField ? permission ? `equipment:${permission.label.toLowerCase()}` : undefined
@@ -51,21 +52,4 @@ export function definitionIconKey(entity: Pick<CatalogEntity, 'kind' | 'name' | 
   const values = Array.isArray(category.value) ? category.value : [category.value]
   const keys = [...new Set(values.flatMap(value => typeof value === 'string' && menuIcon(`skill:${value.toLowerCase()}`) ? [`skill:${value.toLowerCase()}`] : []))]
   return keys.length === 1 ? keys[0] : undefined
-}
-
-export function fieldIconKeys(fields: CatalogEntity['fields']): readonly string[] {
-  const keys = new Set<string>()
-  const visit = (field: string, value: unknown) => {
-    if (Array.isArray(value)) value.forEach(entry => visit(field, entry))
-    else if (typeof value === 'string') for (const part of value.split(',')) {
-      const key = fieldIconKey(field, part)
-      if (key) keys.add(key)
-    }
-  }
-  for (const [field, knowledge] of Object.entries(fields)) {
-    if (knowledge.state === 'known') visit(field, knowledge.value)
-    // Competing permission branches remain evidence, not a confirmed equipment allowance
-    else if (knowledge.state === 'conflicting' && !isEquipmentPermissionField(field)) knowledge.claims.forEach(claim => visit(field, claim.value))
-  }
-  return [...keys]
 }

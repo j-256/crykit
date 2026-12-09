@@ -246,7 +246,7 @@ test('native learn trees resolve game names and draw simultaneous incoming arrow
   await expect(research.locator('.learn-tree__connectors > path[data-to="2:1"]')).toHaveCount(2)
 })
 
-test('native personal class versions retain external attribution and exact source provenance through history', async ({ page }) => {
+test('native personal class versions retain exact source provenance through history', async ({ page }) => {
   await page.goto(WARRIOR_PATH)
   const saved = await openSavedCatalogVersion(page, 'base:job:0', 'Synthetic personal Warrior')
   await expect(page.getByRole('heading', { name: 'Synthetic personal Warrior', exact: true })).toBeVisible()
@@ -260,12 +260,7 @@ test('native personal class versions retain external attribution and exact sourc
   expect(saved.sources.some(source => source.sourceId === CURRENT_NATIVE_SOURCE_ID)).toBe(true)
   await expect(sources).toContainText(CURRENT_NATIVE_SOURCE_LABEL)
   await expect(sources).toContainText('original definition')
-  await expect(sources.getByRole('heading', { name: 'Sources for menu icons', level: 4, exact: true })).toBeVisible()
-  for (const [name, file, revision] of [['swords', 'SwordAbilityIcon', '2786'], ['axes', 'AxeAbilityIcon', '2773'], ['daggers', 'DaggerAbilityIcon', '2777'], ['spears', 'SpearAbilityIcon', '2779'], ['Battle Skill', 'BattleSkillIcon', '2590']] as const) {
-    const credit = sources.getByRole('link', { name, exact: true })
-    await expect(credit).toHaveAttribute('href', `https://crystal-project.fandom.com/wiki/File%3A${file}.png?oldid=${revision}`)
-    await expect(credit.locator('..')).toContainText('No reviewed license declaration on the wiki file page')
-  }
+  await expect(sources.getByRole('heading', { name: 'Sources for menu icons' })).toHaveCount(0)
   await expect(sources.getByRole('link', { name: 'Community wiki · Warrior', exact: true })).toHaveCount(0)
   await expect(sources.getByText('Crystal Edit vanilla class export', { exact: true })).toHaveCount(0)
   await expect(sources.getByText('Native job #0', { exact: true })).toHaveCount(0)

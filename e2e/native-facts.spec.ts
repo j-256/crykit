@@ -17,7 +17,7 @@ test('native class facts use plain labels and leave provenance out of routine de
   const sources = page.getByRole('dialog', { name: 'Sources for Warrior', exact: true })
   await expect(sources).toHaveCount(0)
   await page.getByRole('button', { name: 'Sources for Warrior', exact: true }).click()
-  await expect(sources.getByRole('link').first()).toBeVisible()
+  await expect(sources).toContainText('Database/job.dat/0')
   await page.keyboard.press('Escape')
   await expect(sources).toHaveCount(0)
   await page.getByText('Growth calculator', { exact: true }).click()

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "scope": "Native vanilla definitions and reviewed mechanics, with separately attributed focused guidance and glyph supplements; private imports retain their own attribution",
+  "scope": "Native vanilla definitions and reviewed mechanics, with separately attributed focused guidance supplements. Private imports retain their own attribution",
   "source": {
     "platform": "Windows",
     "gameVersion": "1.7.0.1",
@@ -269,25 +269,6 @@
         "revision": "13333",
         "locator": "Starting quintars and Method 2"
       }
-    },
-    "menuIcons": {
-      "keys": [
-        "command:battle skill",
-        "command:black magic",
-        "command:trickery",
-        "equipment:axes",
-        "equipment:books",
-        "equipment:bows",
-        "equipment:daggers",
-        "equipment:rapiers",
-        "equipment:scythes",
-        "equipment:spears",
-        "equipment:staves",
-        "equipment:swords",
-        "equipment:unarmed",
-        "equipment:wands"
-      ],
-      "rights": "Original artwork file declarations retained in menu-icon-supplements.json"
     }
   }
 }

@@ -46,7 +46,6 @@ export async function auditSources({ check = false } = {}) {
     const guidance = JSON.parse(await readFile(join(ROOT, 'src/catalog/reference-guidance.json'), 'utf8'))
     const { referenceGuidance } = await server.ssrLoadModule('/src/catalog/reference-guidance.ts')
     const { QUINTAR_GUIDE_SUPPLEMENT } = await server.ssrLoadModule('/src/catalog/quintar-guide-supplement.ts')
-    const menuIcons = JSON.parse(await readFile(join(ROOT, 'src/catalog/menu-icon-supplements.json'), 'utf8'))
     const catalog = BUNDLED_CATALOGS[0]
     const guidanceSources = new Set()
     for (const record of guidance.records) {
@@ -58,9 +57,8 @@ export async function auditSources({ check = false } = {}) {
     const supplements = {
       guidance: { records: guidance.records.length, sourceIds: [...guidanceSources].sort(), rights: guidance.rights },
       quintar: { source: QUINTAR_GUIDE_SUPPLEMENT.source },
-      menuIcons: { keys: Object.keys(menuIcons.icons).sort(), rights: 'Original artwork file declarations retained in menu-icon-supplements.json' },
     }
-    const report = { schemaVersion: 1, scope: 'Native vanilla definitions and reviewed mechanics, with separately attributed focused guidance and glyph supplements; private imports retain their own attribution', source: NATIVE_GAME_DATA.source, catalogs, supplements }
+    const report = { schemaVersion: 1, scope: 'Native vanilla definitions and reviewed mechanics, with separately attributed focused guidance supplements. Private imports retain their own attribution', source: NATIVE_GAME_DATA.source, catalogs, supplements }
     const serialized = `${JSON.stringify(report, null, 2)}\n`
     if (check) { if (await readFile(REPORT, 'utf8') !== serialized) throw new Error('Source audit report is stale') }
     else await writeFile(REPORT, serialized)

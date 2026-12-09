@@ -49,7 +49,7 @@ The Quintar guide retains a compact attributed route and practical capture direc
 
 Native artwork uses explicit numeric database identities, texture paths, and crop regions. [`game-assets.json`](../src/catalog/game-assets.json) retains extraction evidence and coverage gaps; [`game-artwork.json`](../src/catalog/game-artwork.json) is its runtime projection. Local content-addressed PNGs are emitted with the application and prepared for offline use. No game installation, wiki, or CDN is contacted at runtime.
 
-Class standing frames, creature images, equipment and status images, currency, mastery seals, and reviewed menu glyphs use exact native bindings. A small menu-icon supplement preserves familiar glyphs without a verified native equivalent. Its manifest retains the original file metadata, byte hashes, and source rights. Native glyphs take precedence, and unsupported keys remain readable text. A definition without artwork has an explicit placeholder. Names alone do not assign an image. Native artwork belongs to the game's rights holders and receives no application license grant.
+Class standing frames, creature images, equipment and status images, currency, mastery seals, and reviewed menu glyphs use exact native bindings. Class command icons use each job record's texture and cell. Weapon types and Unarmed Skill use the equipment and ability menu tables respectively. Unsupported keys remain readable text. A definition without artwork has an explicit placeholder. Names alone do not assign an image. Native artwork belongs to the game's rights holders and receives no application license grant.
 
 Refresh and check artwork with:
 
