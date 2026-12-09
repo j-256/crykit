@@ -15,7 +15,7 @@ async function expectArtwork(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
 
-test('native artwork stays quiet and supplemental menu icons retain attribution offline', { tag: MOBILE_TEST_TAG }, async ({ page, context }) => {
+test('native class artwork and permission icons remain available offline', { tag: MOBILE_TEST_TAG }, async ({ page, context }) => {
   const external: string[] = []
   page.on('request', request => { if (!new URL(request.url()).hostname.match(/^(127\.0\.0\.1|localhost)$/)) external.push(request.url()) })
   await page.goto(WARRIOR)
@@ -42,9 +42,8 @@ test('native artwork stays quiet and supplemental menu icons retain attribution 
   expect(await icons.evaluateAll(elements => elements.every(element => new URL((element as HTMLImageElement).src).origin === location.origin))).toBe(true)
   await page.getByRole('button', { name: 'Sources for Warrior', exact: true }).click()
   const sources = page.getByRole('dialog', { name: 'Sources for Warrior', exact: true })
-  await expect(sources.getByRole('heading', { name: 'Sources for menu icons', exact: true })).toBeVisible()
-  await expect(sources.getByRole('link', { name: 'swords', exact: true })).toHaveAttribute('href', 'https://crystal-project.fandom.com/wiki/File%3ASwordAbilityIcon.png?oldid=2786')
-  await expect(sources).toContainText('No reviewed license declaration on the wiki file page')
+  await expect(sources).toContainText('Database/job.dat/0')
+  await expect(sources.getByRole('heading', { name: 'Sources for menu icons' })).toHaveCount(0)
   await sources.getByRole('button', { name: 'Close sources', exact: true }).click()
   for (const [id, name] of [['base:equipment:0', 'Short Sword'], ['base:monster:2', 'Slime']] as const) {
     await page.goto(detail(id))

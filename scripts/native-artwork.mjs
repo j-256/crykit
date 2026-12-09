@@ -19,10 +19,19 @@ const ACTOR_ROWS = 4
 const ACTOR_STANDING_COLUMN = 1
 const ACTOR_TEXTURE_FIELDS = ['ActorTexturePathM', 'ActorTexturePathF']
 const SCROLL_ITEM_ID = 263
-const MENU_COMMAND_JOB_IDS = new Set([1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
 // Reviewed CWindow menu tables and WindowHelper consumers in the pinned executable
 const MENU_CELL_SOURCES = Object.freeze([
+  ['equipment:swords', 'Icon/SystemB', 28, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Sword]'],
+  ['equipment:axes', 'Icon/SystemB', 29, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Axe]'],
+  ['equipment:daggers', 'Icon/SystemB', 30, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Dagger]'],
+  ['equipment:rapiers', 'Icon/SystemB', 31, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Rapier]'],
   ['equipment:katanas', 'Icon/SystemB', 32, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Katana]'],
+  ['equipment:spears', 'Icon/SystemB', 33, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Spear]'],
+  ['equipment:scythes', 'Icon/SystemB', 34, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Scythe]'],
+  ['equipment:bows', 'Icon/SystemB', 35, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Bow]'],
+  ['equipment:staves', 'Icon/SystemB', 36, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Staff]'],
+  ['equipment:wands', 'Icon/SystemB', 37, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Wand]'],
+  ['equipment:books', 'Icon/SystemB', 38, 'CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Book]'],
   ['skill:ability', 'Icon/SystemA', 3, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.Skill]'],
   ['skill:black magic', 'Icon/SystemA', 7, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.BlackMagic]'],
   ['skill:green magic', 'Icon/SystemA', 9, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.GrayMagic]'],
@@ -39,6 +48,7 @@ const MENU_CELL_SOURCES = Object.freeze([
   ['skill:scythe skill', 'Icon/SystemA', 20, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.ScytheSkill]'],
   ['skill:spear/sword skill', 'Icon/SystemA', 29, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.SwordSpearSkill]'],
   ['skill:staff/spear skill', 'Icon/SystemA', 27, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.SpearStaffSkill]'],
+  ['skill:unarmed skill', 'Icon/SystemA', 2, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.UnarmedSkill]'],
   ['skill:unarmed/staff skill', 'Icon/SystemA', 12, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.StaffUnarmedSkill]'],
   ['skill:weapon skill', 'Icon/SystemA', 1, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.WeaponSkill]'],
   ['skill:magic stance', 'Icon/SystemA', 30, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.StanceMagic]'],
@@ -79,7 +89,7 @@ export function nativeReferenceArtworkPlans(snapshot, textures) {
   const scroll = snapshot.databases.item.find(record => record?.ID === SCROLL_ITEM_ID)
   if (scroll?.Name !== 'Scroll') throw new Error('Native Scroll menu identity changed')
   icon('skill:scroll', scroll.TexturePath, scroll.TextureIndex, `Database/item.dat record ${SCROLL_ITEM_ID}; WindowHelper.DrawAbilityIcon consumed-item icon`)
-  for (const job of snapshot.databases.job.filter(record => record && MENU_COMMAND_JOB_IDS.has(record.ID))) {
+  for (const job of snapshot.databases.job.filter(Boolean)) {
     if (typeof job.AbilitiesName !== 'string' || !job.AbilitiesName) throw new Error(`Native command name is absent: ${job.ID}`)
     icon(`command:${job.AbilitiesName.toLowerCase()}`, job.IconTexturePath, job.IconTextureIndex, `Database/job.dat record ${job.ID}; IconTexturePath and IconTextureIndex; WindowJobDetails.Draw`)
   }

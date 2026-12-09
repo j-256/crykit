@@ -1,8 +1,6 @@
 import type { CatalogEntity } from '../domain/types'
 import gameArtworkJson from './game-artwork.json'
-import menuIconSupplementJson from './menu-icon-supplements.json'
 import { STARTER_CATALOG_ID } from './catalog-ids'
-import { nativeMenuIcon, NATIVE_MENU_ICON_KEYS } from './native-menu-icons'
 import { compileBundledSourceBindings } from './bundled'
 import { modSourceArtwork, type ModArtworkIdentity } from './mod-artwork'
 import { MOD_PROJECT_FIELD } from '../domain/mod-library'
@@ -74,15 +72,13 @@ interface MenuIconBinding {
 
 const gameArtwork: GameArtworkManifest = { ...gameArtworkJson, entities: compileBundledSourceBindings(gameArtworkJson.entities), classWorld: compileBundledSourceBindings(gameArtworkJson.classWorld) }
 const gameArtworkUrls = import.meta.glob<string>('../assets/game-assets/*', { eager: true, query: '?url&no-inline', import: 'default' })
-const menuIconSupplements: { readonly assets: Readonly<Record<string, SpriteAsset>>; readonly icons: Readonly<Record<string, MenuIconBinding>> } = menuIconSupplementJson
-const supplementalMenuIconUrls = import.meta.glob<string>('../assets/menu-icon-supplements/*', { eager: true, query: '?url&no-inline', import: 'default' })
-export const MENU_ICON_KEYS = [...new Set([...NATIVE_MENU_ICON_KEYS, ...Object.keys(menuIconSupplements.icons)])]
+export { nativeMenuIcon as menuIcon, NATIVE_MENU_ICON_KEYS as MENU_ICON_KEYS } from './native-menu-icons'
 
 export interface MenuIcon {
   readonly asset: SpriteAsset
   readonly binding: MenuIconBinding
   readonly url: string
-  readonly provenance: 'installed-game' | 'supplemental-source'
+  readonly provenance: 'installed-game'
 }
 
 export type CatalogArtwork = {
@@ -99,16 +95,6 @@ export type CatalogArtwork = {
   readonly binding: SpriteBinding
   readonly url: string
   readonly provenance: 'mod-export' | 'base-game-archive'
-}
-
-export function menuIcon(key: string): MenuIcon | undefined {
-  // An exact native glyph takes precedence when extraction gains a supported equivalent
-  const native = nativeMenuIcon(key)
-  if (native) return native
-  const binding = menuIconSupplements.icons[key]
-  const asset = binding && menuIconSupplements.assets[binding.asset]
-  const url = asset && supplementalMenuIconUrls[`../assets/menu-icon-supplements/${asset.file}`]
-  return binding && asset && url ? { asset, binding, url, provenance: 'supplemental-source' } : undefined
 }
 
 export function catalogArtwork(catalogId: string, entity: ArtworkIdentity): CatalogArtwork | undefined {

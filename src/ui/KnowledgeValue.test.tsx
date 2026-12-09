@@ -8,7 +8,7 @@ import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS } from '../domain/crystal-edit'
 import { DEFAULT_CATALOG } from '../catalog/bundled'
 import type { EntityId } from '../domain/types'
 import { KnowledgeValue } from './KnowledgeValue'
-import { definitionIconKey, fieldIconKey, fieldIconKeys } from '../catalog/menu-icons'
+import { definitionIconKey, fieldIconKey } from '../catalog/menu-icons'
 
 const mounts: { root: Root; container: HTMLDivElement }[] = []
 const prototypeMethods = ['showPopover', 'hidePopover', 'scrollIntoView'] as const
@@ -192,7 +192,7 @@ describe('native and external source details', () => {
 })
 
 describe('source-backed field icons', () => {
-  it('adds native and supplemental icons while retaining every unsupported equipment label', () => {
+  it('adds native icons while retaining every unsupported equipment label', () => {
     const markup = renderToStaticMarkup(<KnowledgeValue field="Weapons" value={{ state: 'known', value: 'Swords, Katanas, Unconfirmed tool' }}/>)
     const container = document.createElement('div')
     container.innerHTML = markup
@@ -213,13 +213,14 @@ describe('source-backed field icons', () => {
     expect(markup).toContain('Swords unconfirmed')
   })
 
-  it('preserves competing field claims and their native or supplemental glyphs', () => {
+  it('preserves competing field claims and their native glyphs', () => {
     const weapons = { state: 'conflicting' as const, claims: [{ value: 'Katanas', sources: [] }, { value: ['Swords', 'Unconfirmed'], sources: [] }] }
     const markup = renderToStaticMarkup(<KnowledgeValue field="Weapons" value={weapons}/>)
     expect(markup).toContain('2 differing source values')
     expect(markup).toContain('Unconfirmed')
     expect(markup).toContain('Swords')
-    expect(fieldIconKeys({ Weapons: weapons })).toEqual(['equipment:katanas', 'equipment:swords'])
+    expect(markup).toContain('data-game-icon="equipment:katanas"')
+    expect(markup).toContain('data-game-icon="equipment:swords"')
   })
 
   it('uses recorded skill types and schools rather than names to choose skill icons', () => {

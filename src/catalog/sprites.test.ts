@@ -19,8 +19,8 @@ describe('bundled artwork identity', () => {
     expect(classWorldArtwork(builtin, { ...warrior, kind: 'item' })).toBeUndefined()
   })
 
-  it('prefers reviewed native menu glyphs and retains missing compact glyphs as attributed supplements', () => {
-    for (const key of ['equipment:katanas', 'element:fire', 'skill:dagger/axe skill', 'skill:passive', 'skill:scroll', 'command:chivalry']) {
+  it('uses native equipment, skill and class command artwork', () => {
+    for (const key of ['equipment:swords', 'equipment:axes', 'equipment:daggers', 'equipment:rapiers', 'equipment:katanas', 'equipment:spears', 'equipment:scythes', 'equipment:bows', 'equipment:staves', 'equipment:wands', 'equipment:books', 'element:fire', 'skill:dagger/axe skill', 'skill:passive', 'skill:scroll', 'command:chivalry']) {
       const icon = menuIcon(key)!
       expect(icon.provenance).toBe('installed-game')
       expect(icon.url).toMatch(/game-assets\/[a-f0-9]{64}\.png/)
@@ -28,14 +28,11 @@ describe('bundled artwork identity', () => {
       expect(icon.asset.license).toContain('Copyrighted Crystal Project')
     }
     expect(menuIcon('command:chivalry')!.binding.sources[0]!.locator).toContain('job.dat record 10')
-    for (const key of ['equipment:swords', 'equipment:axes', 'equipment:daggers', 'equipment:spears', 'equipment:bows', 'equipment:rapiers', 'equipment:scythes', 'equipment:staves', 'equipment:wands', 'equipment:books', 'equipment:unarmed', 'command:trickery', 'command:battle skill', 'command:black magic']) {
-      const icon = menuIcon(key)!
-      expect(icon?.provenance).toBe('supplemental-source')
-      expect(icon.url).toMatch(/menu-icon-supplements\/[a-f0-9]{64}\.png/)
-      expect(icon.url).not.toMatch(/^https?:/)
-      expect(icon.binding.sources[0]?.url).toContain('?oldid=')
-      expect(icon.asset.license).toBe('No reviewed license declaration on the wiki file page')
+    for (const [command, id] of [['battle skill', 0], ['trickery', 2], ['black magic', 3]] as const) {
+      expect(menuIcon(`command:${command}`)!.binding.sources[0]!.locator).toContain(`job.dat record ${id};`)
     }
+    expect(menuIcon('skill:unarmed skill')!.binding.sources[0]!.locator).toContain('SangAbilityCategory.UnarmedSkill')
+    expect(menuIcon('equipment:unarmed')).toBeUndefined()
     expect(menuIcon('synthetic:unknown')).toBeUndefined()
   })
 

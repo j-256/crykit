@@ -10,7 +10,7 @@ The native gameplay snapshot retains executable and database fingerprints, versi
 
 ## Supplemental community guidance
 
-Selected descriptions, practical directions, class-master locations, and the Quintar route retain attribution to the [Crystal Project Wiki contributors](https://crystal-project.fandom.com/wiki/Crystal_Project_Wiki). Wiki-derived text retains its [CC-BY-SA terms](https://www.fandom.com/licensing). Exact page revisions and locators accompany the retained guidance. The application license does not replace those terms. Full wiki and modding-guide snapshots are not included. A small [menu-icon supplement](src/catalog/menu-icon-supplements.json) retains original artwork credits and rights labels; the wiki text license does not grant rights to those images.
+Selected descriptions, practical directions, class-master locations, and the Quintar route retain attribution to the [Crystal Project Wiki contributors](https://crystal-project.fandom.com/wiki/Crystal_Project_Wiki). Wiki-derived text retains its [CC-BY-SA terms](https://www.fandom.com/licensing). Exact page revisions and locators accompany the retained guidance. The application license does not replace those terms. Full wiki and modding-guide snapshots are not included.
 
 Private imported sources retain their own source terms and attribution. For attribution corrections or rights concerns, contact the maintainer through the [repository issues](https://github.com/j-256/crykit/issues).
 

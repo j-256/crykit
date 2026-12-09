@@ -15506,6 +15506,62 @@
       },
       "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
     },
+    "d117fcde41fbef58c812b29846ee0872b97f5e8fee9db0d1e61bfc462d8f9e14": {
+      "file": "d117fcde41fbef58c812b29846ee0872b97f5e8fee9db0d1e61bfc462d8f9e14.png",
+      "sha256": "d117fcde41fbef58c812b29846ee0872b97f5e8fee9db0d1e61bfc462d8f9e14",
+      "size": 210,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 1,
+        "y": 1,
+        "width": 14,
+        "height": 14
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "80de4599487ea4f432c971c0b2202cebe9448b8a9428e77f35822f3b5be2ae22": {
+      "file": "80de4599487ea4f432c971c0b2202cebe9448b8a9428e77f35822f3b5be2ae22.png",
+      "sha256": "80de4599487ea4f432c971c0b2202cebe9448b8a9428e77f35822f3b5be2ae22",
+      "size": 204,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 1,
+        "y": 1,
+        "width": 15,
+        "height": 14
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "eb57337f79be53252cd29c80ff14919eda8bc766cdd7014d53d6f2162a337251": {
+      "file": "eb57337f79be53252cd29c80ff14919eda8bc766cdd7014d53d6f2162a337251.png",
+      "sha256": "eb57337f79be53252cd29c80ff14919eda8bc766cdd7014d53d6f2162a337251",
+      "size": 156,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 4,
+        "y": 4,
+        "width": 9,
+        "height": 9
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "1a0e9c0ef36a02fb5d42bbf348f9790533132a8e86185c0fe3b156eeeeef4ee1": {
+      "file": "1a0e9c0ef36a02fb5d42bbf348f9790533132a8e86185c0fe3b156eeeeef4ee1.png",
+      "sha256": "1a0e9c0ef36a02fb5d42bbf348f9790533132a8e86185c0fe3b156eeeeef4ee1",
+      "size": 184,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
     "adb846736c0c7d3b2ba2dc2e6516950030b27df4a840c929ebea28b298cfc91f": {
       "file": "adb846736c0c7d3b2ba2dc2e6516950030b27df4a840c929ebea28b298cfc91f.png",
       "sha256": "adb846736c0c7d3b2ba2dc2e6516950030b27df4a840c929ebea28b298cfc91f",
@@ -15517,6 +15573,90 @@
         "y": 0,
         "width": 16,
         "height": 16
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "f104615566c474d4e26003ae07a1566c57399487fc5a2d4ed9adfce1970b2470": {
+      "file": "f104615566c474d4e26003ae07a1566c57399487fc5a2d4ed9adfce1970b2470.png",
+      "sha256": "f104615566c474d4e26003ae07a1566c57399487fc5a2d4ed9adfce1970b2470",
+      "size": 218,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "1e6c4b6dc5224d618004d5b207ac4d5f5f652436cb7d3d079f45e047ec6c1dff": {
+      "file": "1e6c4b6dc5224d618004d5b207ac4d5f5f652436cb7d3d079f45e047ec6c1dff.png",
+      "sha256": "1e6c4b6dc5224d618004d5b207ac4d5f5f652436cb7d3d079f45e047ec6c1dff",
+      "size": 235,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 1,
+        "y": 1,
+        "width": 15,
+        "height": 13
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "71ab1a98048bf8702000845928fa664cf89d9eb12f41e40764ee0e042dd5f9eb": {
+      "file": "71ab1a98048bf8702000845928fa664cf89d9eb12f41e40764ee0e042dd5f9eb.png",
+      "sha256": "71ab1a98048bf8702000845928fa664cf89d9eb12f41e40764ee0e042dd5f9eb",
+      "size": 221,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "93649a2bf8fe6ab78973cc6635f6c53fe079b3a7886dfa04cf78399ebf632102": {
+      "file": "93649a2bf8fe6ab78973cc6635f6c53fe079b3a7886dfa04cf78399ebf632102.png",
+      "sha256": "93649a2bf8fe6ab78973cc6635f6c53fe079b3a7886dfa04cf78399ebf632102",
+      "size": 185,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 0,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "5ffa4bdabe69255f9f10a2b0317421f766d0fb7dece1b83128a305d0195f728d": {
+      "file": "5ffa4bdabe69255f9f10a2b0317421f766d0fb7dece1b83128a305d0195f728d.png",
+      "sha256": "5ffa4bdabe69255f9f10a2b0317421f766d0fb7dece1b83128a305d0195f728d",
+      "size": 175,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 2,
+        "y": 2,
+        "width": 12,
+        "height": 12
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "f8cd7c2c7e1eec4eee78b0be389686faa12b554a4ef882cf070d57a00f5acf45": {
+      "file": "f8cd7c2c7e1eec4eee78b0be389686faa12b554a4ef882cf070d57a00f5acf45.png",
+      "sha256": "f8cd7c2c7e1eec4eee78b0be389686faa12b554a4ef882cf070d57a00f5acf45",
+      "size": 215,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 3,
+        "y": 2,
+        "width": 10,
+        "height": 13
       },
       "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
     },
@@ -15632,20 +15772,6 @@
       },
       "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
     },
-    "eb57337f79be53252cd29c80ff14919eda8bc766cdd7014d53d6f2162a337251": {
-      "file": "eb57337f79be53252cd29c80ff14919eda8bc766cdd7014d53d6f2162a337251.png",
-      "sha256": "eb57337f79be53252cd29c80ff14919eda8bc766cdd7014d53d6f2162a337251",
-      "size": 156,
-      "width": 16,
-      "height": 16,
-      "contentBounds": {
-        "x": 4,
-        "y": 4,
-        "width": 9,
-        "height": 9
-      },
-      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
-    },
     "150ae7fd71d3cbc8653b6debcda91297c0aff312197cd37ad9e106cffe6ffd96": {
       "file": "150ae7fd71d3cbc8653b6debcda91297c0aff312197cd37ad9e106cffe6ffd96.png",
       "sha256": "150ae7fd71d3cbc8653b6debcda91297c0aff312197cd37ad9e106cffe6ffd96",
@@ -15674,20 +15800,6 @@
       },
       "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
     },
-    "1e6c4b6dc5224d618004d5b207ac4d5f5f652436cb7d3d079f45e047ec6c1dff": {
-      "file": "1e6c4b6dc5224d618004d5b207ac4d5f5f652436cb7d3d079f45e047ec6c1dff.png",
-      "sha256": "1e6c4b6dc5224d618004d5b207ac4d5f5f652436cb7d3d079f45e047ec6c1dff",
-      "size": 235,
-      "width": 16,
-      "height": 16,
-      "contentBounds": {
-        "x": 1,
-        "y": 1,
-        "width": 15,
-        "height": 13
-      },
-      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
-    },
     "53f98d225874ad987c81f5034473e95312065d0e57354f78039996f1c1bd5c71": {
       "file": "53f98d225874ad987c81f5034473e95312065d0e57354f78039996f1c1bd5c71.png",
       "sha256": "53f98d225874ad987c81f5034473e95312065d0e57354f78039996f1c1bd5c71",
@@ -15713,6 +15825,20 @@
         "y": 0,
         "width": 16,
         "height": 16
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "4cb555fe041afa4f258b896573619773389101ce51eb615f7df89ead876d539d": {
+      "file": "4cb555fe041afa4f258b896573619773389101ce51eb615f7df89ead876d539d.png",
+      "sha256": "4cb555fe041afa4f258b896573619773389101ce51eb615f7df89ead876d539d",
+      "size": 205,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 2,
+        "y": 2,
+        "width": 12,
+        "height": 12
       },
       "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
     },
@@ -15884,6 +16010,20 @@
       },
       "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
     },
+    "7251596b7f5341f94ed95038fdf65241e1d0fa79a0260b23ff9bcc97cc4330c0": {
+      "file": "7251596b7f5341f94ed95038fdf65241e1d0fa79a0260b23ff9bcc97cc4330c0.png",
+      "sha256": "7251596b7f5341f94ed95038fdf65241e1d0fa79a0260b23ff9bcc97cc4330c0",
+      "size": 251,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 2,
+        "y": 3,
+        "width": 12,
+        "height": 11
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
     "af0f833b5a19cf538a2ef96ee481b2010cbbb65107490d35317b09e9ec8eeacc": {
       "file": "af0f833b5a19cf538a2ef96ee481b2010cbbb65107490d35317b09e9ec8eeacc.png",
       "sha256": "af0f833b5a19cf538a2ef96ee481b2010cbbb65107490d35317b09e9ec8eeacc",
@@ -15895,6 +16035,20 @@
         "y": 0,
         "width": 16,
         "height": 16
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
+    },
+    "95c4c20a6125f575db6d6a289f60dee513c1a18764abfdf53b6f7e2eb6637e61": {
+      "file": "95c4c20a6125f575db6d6a289f60dee513c1a18764abfdf53b6f7e2eb6637e61.png",
+      "sha256": "95c4c20a6125f575db6d6a289f60dee513c1a18764abfdf53b6f7e2eb6637e61",
+      "size": 209,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 1,
+        "y": 4,
+        "width": 15,
+        "height": 10
       },
       "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted"
     },
@@ -72195,6 +72349,86 @@
     }
   },
   "menuIcons": {
+    "equipment:swords": {
+      "asset": "d117fcde41fbef58c812b29846ee0872b97f5e8fee9db0d1e61bfc462d8f9e14",
+      "name": "swords",
+      "locator": "CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Sword]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemB",
+            "textureSha256": "0e2066d5776e5a23d9fb4f9291a7d8a07f22f7353ec352882fb30af2fb20ee9e",
+            "region": {
+              "x": 2,
+              "y": 138,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "equipment:axes": {
+      "asset": "80de4599487ea4f432c971c0b2202cebe9448b8a9428e77f35822f3b5be2ae22",
+      "name": "axes",
+      "locator": "CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Axe]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemB",
+            "textureSha256": "0e2066d5776e5a23d9fb4f9291a7d8a07f22f7353ec352882fb30af2fb20ee9e",
+            "region": {
+              "x": 36,
+              "y": 138,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "equipment:daggers": {
+      "asset": "eb57337f79be53252cd29c80ff14919eda8bc766cdd7014d53d6f2162a337251",
+      "name": "daggers",
+      "locator": "CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Dagger]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemB",
+            "textureSha256": "0e2066d5776e5a23d9fb4f9291a7d8a07f22f7353ec352882fb30af2fb20ee9e",
+            "region": {
+              "x": 70,
+              "y": 138,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "equipment:rapiers": {
+      "asset": "1a0e9c0ef36a02fb5d42bbf348f9790533132a8e86185c0fe3b156eeeeef4ee1",
+      "name": "rapiers",
+      "locator": "CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Rapier]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemB",
+            "textureSha256": "0e2066d5776e5a23d9fb4f9291a7d8a07f22f7353ec352882fb30af2fb20ee9e",
+            "region": {
+              "x": 104,
+              "y": 138,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
     "equipment:katanas": {
       "asset": "adb846736c0c7d3b2ba2dc2e6516950030b27df4a840c929ebea28b298cfc91f",
       "name": "katanas",
@@ -72208,6 +72442,126 @@
             "region": {
               "x": 138,
               "y": 138,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "equipment:spears": {
+      "asset": "f104615566c474d4e26003ae07a1566c57399487fc5a2d4ed9adfce1970b2470",
+      "name": "spears",
+      "locator": "CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Spear]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemB",
+            "textureSha256": "0e2066d5776e5a23d9fb4f9291a7d8a07f22f7353ec352882fb30af2fb20ee9e",
+            "region": {
+              "x": 172,
+              "y": 138,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "equipment:scythes": {
+      "asset": "1e6c4b6dc5224d618004d5b207ac4d5f5f652436cb7d3d079f45e047ec6c1dff",
+      "name": "scythes",
+      "locator": "CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Scythe]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemB",
+            "textureSha256": "0e2066d5776e5a23d9fb4f9291a7d8a07f22f7353ec352882fb30af2fb20ee9e",
+            "region": {
+              "x": 206,
+              "y": 138,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "equipment:bows": {
+      "asset": "71ab1a98048bf8702000845928fa664cf89d9eb12f41e40764ee0e042dd5f9eb",
+      "name": "bows",
+      "locator": "CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Bow]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemB",
+            "textureSha256": "0e2066d5776e5a23d9fb4f9291a7d8a07f22f7353ec352882fb30af2fb20ee9e",
+            "region": {
+              "x": 2,
+              "y": 172,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "equipment:staves": {
+      "asset": "93649a2bf8fe6ab78973cc6635f6c53fe079b3a7886dfa04cf78399ebf632102",
+      "name": "staves",
+      "locator": "CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Staff]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemB",
+            "textureSha256": "0e2066d5776e5a23d9fb4f9291a7d8a07f22f7353ec352882fb30af2fb20ee9e",
+            "region": {
+              "x": 36,
+              "y": 172,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "equipment:wands": {
+      "asset": "5ffa4bdabe69255f9f10a2b0317421f766d0fb7dece1b83128a305d0195f728d",
+      "name": "wands",
+      "locator": "CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Wand]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemB",
+            "textureSha256": "0e2066d5776e5a23d9fb4f9291a7d8a07f22f7353ec352882fb30af2fb20ee9e",
+            "region": {
+              "x": 70,
+              "y": 172,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "equipment:books": {
+      "asset": "f8cd7c2c7e1eec4eee78b0be389686faa12b554a4ef882cf070d57a00f5acf45",
+      "name": "books",
+      "locator": "CWindow.EQUIP_TYPE_ICON_INDEX[EquipmentType.Book]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemB",
+            "textureSha256": "0e2066d5776e5a23d9fb4f9291a7d8a07f22f7353ec352882fb30af2fb20ee9e",
+            "region": {
+              "x": 104,
+              "y": 172,
               "width": 32,
               "height": 32
             }
@@ -72535,6 +72889,26 @@
         ]
       }
     },
+    "skill:unarmed skill": {
+      "asset": "4cb555fe041afa4f258b896573619773389101ce51eb615f7df89ead876d539d",
+      "name": "unarmed skill",
+      "locator": "CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.UnarmedSkill]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemA",
+            "textureSha256": "f0c3b08554f172538c18c6bb6d218f308d72f712008df725c05347294da948c3",
+            "region": {
+              "x": 70,
+              "y": 2,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
     "skill:unarmed/staff skill": {
       "asset": "4000523620ca3e1f8a735df95ee060ce1d9e8b3028da6a4f9b3eec000af3998a",
       "name": "unarmed/staff skill",
@@ -72775,6 +73149,26 @@
         ]
       }
     },
+    "command:battle skill": {
+      "asset": "7251596b7f5341f94ed95038fdf65241e1d0fa79a0260b23ff9bcc97cc4330c0",
+      "name": "battle skill",
+      "locator": "Database/job.dat record 0; IconTexturePath and IconTextureIndex; WindowJobDetails.Draw",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/Command",
+            "textureSha256": "40311f01e7624b535669f5874f79f349a1e898e0cecd11d458088b4f7cd0a29e",
+            "region": {
+              "x": 2,
+              "y": 36,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
     "command:swordplay": {
       "asset": "af0f833b5a19cf538a2ef96ee481b2010cbbb65107490d35317b09e9ec8eeacc",
       "name": "swordplay",
@@ -72787,6 +73181,46 @@
             "textureSha256": "40311f01e7624b535669f5874f79f349a1e898e0cecd11d458088b4f7cd0a29e",
             "region": {
               "x": 36,
+              "y": 36,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "command:trickery": {
+      "asset": "95c4c20a6125f575db6d6a289f60dee513c1a18764abfdf53b6f7e2eb6637e61",
+      "name": "trickery",
+      "locator": "Database/job.dat record 2; IconTexturePath and IconTextureIndex; WindowJobDetails.Draw",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/Command",
+            "textureSha256": "40311f01e7624b535669f5874f79f349a1e898e0cecd11d458088b4f7cd0a29e",
+            "region": {
+              "x": 70,
+              "y": 36,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "command:black magic": {
+      "asset": "938338781220ff37d7d6293e588866dd83b5deaedc9596a7227510b63aa4eec9",
+      "name": "black magic",
+      "locator": "Database/job.dat record 3; IconTexturePath and IconTextureIndex; WindowJobDetails.Draw",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/Command",
+            "textureSha256": "40311f01e7624b535669f5874f79f349a1e898e0cecd11d458088b4f7cd0a29e",
+            "region": {
+              "x": 104,
               "y": 36,
               "width": 32,
               "height": 32
