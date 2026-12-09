@@ -8,6 +8,7 @@ const HELP: Readonly<Record<string, string>> = {
   'Base power': 'Stat scaling is added to this amount before defenses and other battle effects apply.',
   Cooldown: "The cooldown counts down on the user's turns.",
   'Charge time': 'The effect resolves after the charge finishes. Other combatants can act during the wait.',
+  Targets: 'How many combatants the ability normally targets. Battle effects can change single-target and multi-target abilities.',
   'Default target': 'The cursor starts on this side. You can switch between allies and enemies when aiming.',
   'Ability modifiers': 'The tag determines what Value1 and Value2 control. The same numbers can mean different things under different tags.',
   'Ability costs': 'HP costs use a percentage of maximum HP. Flat cost modifiers can add an MP or AP cost even when the base cost is zero.',

@@ -54,7 +54,7 @@ export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedN
       <summary><Icon name="chevron-down"/>Technical details</summary>
       <section aria-label="Technical facts">{groups.map(({ label: group, members }) => <div key={group}>
         {group && members[0]?.[0] !== group && <h4>{group}</h4>}
-        <DefinitionFactsPanel {...props} embedded facts={members} fieldHelp={ability ? abilityFactHelp : undefined} formatKnownValue={ability ? abilityFactValue : undefined} label={group || 'Source fields'} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>
+        <DefinitionFactsPanel {...props} embedded facts={members} fieldLabels={ability?.defaultTarget ? { Target: 'Default target' } : undefined} fieldHelp={ability ? abilityFactHelp : undefined} formatKnownValue={ability ? abilityFactValue : undefined} label={group || 'Source fields'} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>
       </div>)}</section>
     </details>}
   </div>
