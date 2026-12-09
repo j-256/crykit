@@ -38,7 +38,7 @@
     "src/domain/mod-search.ts": "aaa18c00914fc69b8734407c768007c35d0290c3af40c181f79e44a4623335f5",
     "src/domain/mod-workshop.ts": "f2484a8d5520371b874e0953dce024aee0dcda9ecd86aee3f167d85b2267e93b",
     "src/domain/mods.ts": "1495f6a28cac21b26a3199dd1a2134f60e106814a3602134b6c06a2e9406af38",
-    "src/domain/native-game.ts": "5b7956bc849608ea19d98d0bc642faed65d154a7f120f204c986d97726531500",
+    "src/domain/native-game.ts": "2c9d0ec5520148286ebd289fe28aea020d535c3af27e4c69cea46404185f4b56",
     "src/domain/native-number.ts": "0105062d3df791a1e3f23e2ed02ae76e79d10920bc3cd54c40d5bc3cd5870543",
     "src/domain/source-composition.ts": "3beff6ee7913892ca19f6dce62d03d2c0fb7576135869ce87267de0a12bd3a99",
     "src/domain/source-fulfillment.ts": "bd99d6f9e2e5e924bb97a9f8495ac428b5f06f6c78a373b0163e5d56629f3968",
