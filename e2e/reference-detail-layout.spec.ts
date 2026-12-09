@@ -134,6 +134,7 @@ test('Ambush Knife distinguishes equipped attack from its opening turn and links
   const summary = page.locator('.reference-equipment')
   await expect(summary.locator('dt')).toHaveText(['Attack', 'Crit. Damage'])
   await expect(summary.locator('dd')).toHaveText(['+115', '+15%'])
+  await expect(page.locator('dt').filter({ hasText: /^(Unique|One copy per loadout)$/ })).toHaveCount(0)
   const trigger = summary.locator('.equipment-trigger')
   await expect(trigger).toContainText('for 1 turn')
   await expect(trigger.locator('p')).toHaveText(/Attack:\s*\+50/)
@@ -155,6 +156,14 @@ test('Ambush Knife distinguishes equipped attack from its opening turn and links
   await expect(location.getByRole('heading', { name: 'Ambush Knife', exact: true })).toBeVisible()
   await expect(location).toContainText('Treasure chest containing Ambush Knife')
   await expect(location).toContainText('Greenshire Reprise')
+})
+
+test('a restricted accessory explains the per-character limit once and preserves the game description', async ({ page }) => {
+  await page.goto(referencePath('base:equipment:320'))
+  await expect(page.getByText('Only one can be equipped per character.', { exact: true })).toBeVisible()
+  await expect(page.locator('dt').filter({ hasText: /^(Unique|One copy per loadout)$/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Sources for Acrobat Shoes' }).click()
+  await expect(page.getByRole('dialog', { name: 'Sources for Acrobat Shoes' })).toContainText('Only one can be equipped at a time.')
 })
 
 test('gameplay facts lead equipment details while engine fields stay available on demand', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
