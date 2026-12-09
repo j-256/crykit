@@ -226,7 +226,7 @@ Vanilla class ratings, equipment permissions, and learn trees ship with the app,
 
 ### Report reference data and create custom definitions
 
-Use **Report a data issue** to open the project issue tracker. Include the entry, platform, game version, enabled mods, expected value, and supporting evidence. Native records establish facts for their recorded source version; community claims and unresolved platform differences keep their evidence. Catalog fixes go through source review and the extraction or interpretation pipeline.
+At the foot of a catalog entry, **Report a data issue** opens a GitHub issue draft. Bundled entries fill in the entry name and available game version and mode. Imported entries open a blank draft. Describe the discrepancy and add any supporting evidence. Native records establish facts for their recorded source version; community claims and unresolved platform differences keep their evidence. Catalog fixes go through source review and the extraction or interpretation pipeline.
 
 Definition fields open compact searchable dropdowns beside the selected field. Choices include descriptions, source labels, and relevant stock or PP details. The surrounding form stays usable, and dropdowns fit the available space above or below their field. Search receives focus on opening; arrow keys browse choices, Enter selects, and Escape returns to the field.
 

@@ -11,6 +11,7 @@ import { nativeMechanic } from '../catalog/native-mechanics'
 import { descriptionTextMatches, ReferenceDescription } from './ReferenceDescription'
 import { catalogSource } from '../domain/catalog-source'
 import { MoneyText } from './MoneyText'
+import { acquisitionMode, ACQUISITION_MODE_QUERY } from './acquisition-mode'
 import { ItemAcquisition } from './ItemAcquisition'
 import { DefinitionClaimsPanel, DefinitionFactsPanel, DefinitionPlanningPanel, DefinitionSourcesPanel } from './DefinitionDetailSections'
 import { ReferenceDefinitionFacts } from './ReferenceDefinitionFacts'
@@ -19,11 +20,11 @@ import './reference-hierarchy.css'
 import { modState, modListPriority } from '../domain/mods'
 import { modCardIncludesEntry } from '../domain/mod-library'
 import { buildModLibraryCards, modCatalogEntry } from './mod-library-data'
-import { BUNDLED_CATALOGS } from '../catalog/bundled'
+import { BUNDLED_CATALOGS, bundledCatalogForSnapshot } from '../catalog/bundled'
 import { standingReferenceOptions } from './reference-library'
 import { modCatalogTitle } from '../domain/mod-layers'
 import { normalizeWeaponType, skillWeaponLabel, skillWeaponRule, UNRESTRICTED_WEAPON_SKILLS_MOD, WEAPON_TYPES } from '../domain/skill-weapons'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { definitionLineageRootRef, entityDefinitionKey, preferredDefinitionRef } from '../domain'
 import type { CatalogEntity, CatalogEntityKind, CatalogSnapshot, CatalogRef, EntityRef, LocalData, GameSetupRevisionId } from '../domain/types'
 import { Badge, BoundedFacetOptions, Button, EmptyState, InlineNotice, ScreenHeader } from './components'
@@ -40,13 +41,12 @@ import { ArtworkPlaceholder, CatalogArtwork, CatalogArtworkSource, hasExternalCa
 import { GameIcon } from './GameIcon'
 import { sourceDisplay, visibleDefinitionFacts } from './source-display'
 import { ClassResearch } from './ClassResearch'
-import { nativeDefinitionLabel, nativeDisplayName, nativeRecord, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
+import { nativeDefinitionLabel, nativeDisplayName, nativeIdentity, nativeRecord, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
 import { NativeClassSourceDetails, NativeDefinitionDetails } from './NativeDefinitionDetails'
 import { bundledModLabel } from '../domain/bundled-mods'
 import { BundledModSourceDetails } from './BundledModSourceDetails'
 import { ENEMY_MODE_QUERY, isNativeEnemy, NativeEnemyHero, NativeEnemyStats, useEnemySettings } from './NativeEnemyDetails'
 import { resolveReferenceEnemyMode } from '../domain/enemy-difficulty'
-import { Dropdown } from './Dropdown'
 import { DefinitionLink, NavigationLink } from './NavigationLink'
 import { routeForSearchTarget } from './search-navigation'
 import { ReferenceCategoryFilters, ReferenceFacetSection } from './ReferenceFacets'
@@ -103,16 +103,26 @@ function ppLabel(item: ReferenceSearchItem): string {
   return 'PP n/a'
 }
 
-function ReferenceActions({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const id = useId()
-  const anchor = useRef<HTMLButtonElement>(null)
-  const focus = useRef<HTMLDivElement>(null)
-  const close = () => setOpen(false)
-  return <div className="reference-actions"><button aria-controls={open ? id : undefined} aria-expanded={open} aria-haspopup="dialog" className="button button--quiet" onClick={() => setOpen(value => !value)} ref={anchor} type="button"><Icon name="more"/>Actions</button><Dropdown anchorRef={anchor} id={id} initialFocusRef={focus} onClose={close} onDismiss={close} open={open} title="Reference actions"><div className="reference-actions__content" ref={focus} tabIndex={-1} onClick={event => { if ((event.target as HTMLElement).closest('button')) close() }}>{children}</div></Dropdown></div>
+const NEW_DATA_ISSUE_URL = 'https://github.com/j-256/crykit/issues/new'
+
+function DataIssueLink({ item }: { item: ReferenceSearchItem }) {
+  const { route } = useNavigation()
+  // Only packaged data belongs in an external draft. Imports can carry private names and source metadata
+  const entity = bundledCatalogForSnapshot(item.catalog)?.entities[item.entity.id]
+  const url = new URL(NEW_DATA_ISSUE_URL)
+  if (entity) {
+    const scope = nativeDefinitionLabel(entity) ?? nativeMechanic(entity)?.scope
+    const mode = nativeIdentity(entity) && acquisitionMode(entity, route.query[ACQUISITION_MODE_QUERY]?.[0])
+    url.searchParams.set('title', `Data issue: ${nativeDisplayName(entity)}`)
+    url.searchParams.set('body', [
+      `Entry: ${nativeDisplayName(entity)}`, scope && `Game data: ${scope}`, mode && `Game mode: ${mode.label}`,
+      '', 'What looks wrong?', '',
+    ].filter(line => line !== undefined).join('\n'))
+  }
+  return <footer className="reference-report"><a href={url.href} rel="noreferrer" target="_blank">Report a data issue <span aria-hidden="true">↗</span></a></footer>
 }
 
-function DetailView({ item, modAvailability, onOpenDefinition, collectionAction }: { item: ReferenceSearchItem; modAvailability?: DefinitionOption['modAvailability']; onOpenDefinition: (ref: EntityRef) => void; collectionAction: ReactNode }) {
+function DetailView({ item, modAvailability, onOpenDefinition }: { item: ReferenceSearchItem; modAvailability?: DefinitionOption['modAvailability']; onOpenDefinition: (ref: EntityRef) => void }) {
   const target: CatalogRef = { kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id }
   const mechanic = nativeMechanic(item.entity)
   const nativeLabel = nativeDefinitionLabel(item.entity) ?? bundledModLabel(item.entity) ?? mechanic?.scope
@@ -135,14 +145,12 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
   const uncertain = sourcesDiffer || facts.some(([, value]) => value.state === 'unknown') || Boolean(description && !description.complete)
   const sourceRefs = [...new Map(item.entity.sources.map(source => [JSON.stringify(source), source])).values()]
   const artwork = <CatalogArtwork catalogId={item.catalog.id} detailed entity={item.entity}/>
-  const actions = <><a className="button button--quiet" href="https://github.com/j-256/crykit/issues" rel="noreferrer" target="_blank">Report a data issue</a>{collectionAction}</>
   const monsterList = ability && ability.monsters.length > 0 && <ul>{ability.monsters.map(monster => <li key={monster.id}><DefinitionLink definitionRef={{ ...target, entityId: monster.id }} onOpenDefinition={onOpenDefinition}><CatalogArtwork catalogId={item.catalog.id} compact entity={monster}/>{nativeDisplayName(monster)}</DefinitionLink></li>)}</ul>
   const factSections = !enemy && <ReferenceDefinitionFacts ability={ability} corroboration={{ catalog: item.catalog, entity: item.entity }} definition={item.entity} facts={summary ? facts.filter(([field]) => !summary.summaryFields.has(field)) : facts} requirementsInSummary={summary?.hasProficiency} planningFacts={nativeFacts} verifiedNativeFacts={verifiedNativeFacts}>
     {monsterList && <section aria-label="Used by" className="ability-users"><h3>Used by</h3>{ability.monsters.length > INLINE_MONSTER_LIMIT ? <details><summary>{ability.monsters.length} monsters</summary>{monsterList}</details> : monsterList}</section>}
   </ReferenceDefinitionFacts>
   const sourcePanel = <DefinitionSourcesPanel key={referenceDefinitionKey(item)} label={`Sources for ${nativeDisplayName(item.entity)}`} sources={sourceRefs} includeNativeSources={Boolean(description?.equipmentLines)} uncertain={uncertain} hasExternalContent={item.claims.length > 0 || hasExternalCatalogArtwork(item.catalog.id, item.entity)}>{description?.equipmentLines && <EquipmentEffectEvidence catalog={item.catalog} entity={item.entity} lines={description.equipmentLines}/>} {uncertain && <NativeClassSourceDetails catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}<BundledModSourceDetails entity={item.entity}/><CatalogArtworkSource catalogId={item.catalog.id} entity={item.entity}/>{item.claims.length > 0 && <DefinitionClaimsPanel claims={item.claims}/>}</DefinitionSourcesPanel>
   return <div className={`panel__body stack reference-detail${enemy ? ' reference-detail--enemy' : ''}`}>
-    <WorkspacePrimaryAction><ReferenceActions>{actions}<p className="definition-scope">Include the entry, game version, and source evidence in your report.</p></ReferenceActions></WorkspacePrimaryAction>
     {enemy ? <NativeEnemyHero catalog={item.catalog} settingsControl={settings.control} entity={item.entity} preview={settings.preview} meta={<>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{sourcePanel}</>} name={<h2>{nativeDisplayName(item.entity)}</h2>} description={record?.Description ? <ReferenceDescription catalog={item.catalog} entity={item.entity} hideGeneratedSummary/> : undefined}/> : <div className={summary ? 'reference-equipment' : 'reference-identity'}>
       {summary && artwork}
       <div className="reference-title">{!summary && artwork}<h2>{nativeDisplayName(item.entity)}</h2></div>
@@ -165,6 +173,7 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
     <NativeDefinitionDetails catalog={item.catalog} enemyMode={settings.nativeMode} entity={item.entity} onOpenDefinition={onOpenDefinition} technicalDetails={enemy ? <><DefinitionFactsPanel moneyFormat="integer" corroboration={{ catalog: item.catalog, entity: item.entity }} verifiedNativeFacts={nativeFacts} facts={facts}/><DefinitionPlanningPanel definition={item.entity} verifiedNativeFacts={nativeFacts}/></> : undefined}/>
     <ClassResearch catalog={item.catalog} definitionRef={target} entity={item.entity} key={referenceDefinitionKey(item)}/>
     {!ability && factSections}
+    <DataIssueLink item={item}/>
   </div>
 }
 
@@ -405,7 +414,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
       <section className={selected && isNativeEnemy(selected.entity) ? "reference-entry" : "panel"}>
         {!selectedRef && <div className="panel__header reference-result-count"><h2>Reference results</h2><span>{resultCount}</span></div>}
         {!selectedRef && route.weapon && <div className="panel__header"><div><h2>Skills usable with {route.weapon}</h2><p>Weapon skills only, including multi-weapon and any-weapon skills.</p>{partition.possible.length + personalPartition.possible.length > 0 && <label className="check-row"><input checked={route.includeUncertainSkills ?? false} onChange={event => updateFilter({ includeUncertainSkills: event.target.checked }, 'push')} type="checkbox"/><span>Include skills with unknown or conflicting requirements ({partition.possible.length + personalPartition.possible.length})</span></label>}{unrestrictedWeaponSkills === 'enabled' && <p>Unrestricted Weapon Skills is enabled. All documented weapon skills match; original requirements are shown below.</p>}</div></div>}
-        {selectedPersonal ? <PersonalDetail readOnly={temporary} collectionAction={collectionAction} key={selectedPersonal.key} onOpenDefinition={openDetail} onEdit={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'override', ref: preferredDefinitionRef(localData, selectedPersonal.ref) }))} option={selectedPersonal}/> : selected ? <DetailView collectionAction={null} key={selected.key} item={selected} modAvailability={selectedAvailability} onOpenDefinition={openDetail}/> : results.length || personalResults.length ? <div>
+        {selectedPersonal ? <PersonalDetail readOnly={temporary} collectionAction={collectionAction} key={selectedPersonal.key} onOpenDefinition={openDetail} onEdit={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'override', ref: preferredDefinitionRef(localData, selectedPersonal.ref) }))} option={selectedPersonal}/> : selected ? <DetailView key={selected.key} item={selected} modAvailability={selectedAvailability} onOpenDefinition={openDetail}/> : results.length || personalResults.length ? <div>
           {hiddenMatchNotice && <div className="panel__body">{hiddenMatchNotice}</div>}
           {partition.confirmed.length + personalPartition.confirmed.length === 0 && partition.possible.length + personalPartition.possible.length > 0 && <div className="panel__body"><InlineNotice title="Only possible matches">Unknown or conflicting details may match these filters. Check the sources.</InlineNotice></div>}
           {visibleResults.map(result => {
