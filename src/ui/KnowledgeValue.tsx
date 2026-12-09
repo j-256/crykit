@@ -30,7 +30,7 @@ function StructuredValue({ value, field, nativeSource = false, moneyFormat = 'co
     if (field && parts.some(part => fieldIconKey(field, part))) return <span className="icon-values">{parts.map((part, index) => /^,\s*$/.test(part) ? <span key={index}>{part}</span> : <span className="icon-label" key={index}><GameIcon iconKey={fieldIconKey(field, part)}/><span><MoneyText>{part}</MoneyText></span></span>)}</span>
     return <span className="structured-value__text"><MoneyText>{value}</MoneyText></span>
   }
-  if (moneyFormat === 'coins' && typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && (COPPER_FIELD.test(field ?? '') || native && NATIVE_COPPER_FIELDS.has(field ?? ''))) return <Money copper={value} showUnits={field === 'Cost (copper)'}/>
+  if (moneyFormat === 'coins' && typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && (COPPER_FIELD.test(field ?? '') || native && NATIVE_COPPER_FIELDS.has(field ?? ''))) return <Money copper={value} showCopperEquivalent={field === 'Cost (copper)'}/>
   if (typeof value === 'number' || typeof value === 'boolean') return <span>{String(value)}</span>
   if (Array.isArray(value)) {
     if (value.length === 0) return <span>None</span>
