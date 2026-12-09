@@ -5,7 +5,7 @@ import * as opaque from '../../src/account/crypto/opaque'
 import { deriveWrappingKey, wrapSecret } from '../../src/account/crypto/envelopes'
 import { credentialIdForRole } from '../../src/account/protocol'
 import { parseRecoveryCode, recoveryCredentialSecret } from '../../src/account/recovery'
-import { createServiceFixture, mailAdmissionMigration, type ServiceFixture } from '../testing/service-fixture'
+import { createServiceFixture, mailAdmissionMigrations, type ServiceFixture } from '../testing/service-fixture'
 import { customer, post as postService } from '../sync/testing'
 import { keyedHash } from './identity'
 
@@ -16,7 +16,7 @@ const email = 'person@example.org'
 const id = () => randomBytes(16).toString('base64url')
 afterEach(async () => { clearPendingCredentialChanges(); vi.unstubAllGlobals(); await Promise.all(fixtures.splice(0).map(f => f.dispose())) })
 async function fixture(production = false, migrationThrough?: string) {
-  const f = await createServiceFixture({ now: production ? Date.now() : 1_800_000_000_000, runtimeProbes: production, migrationThrough, additionalMigrations: [mailAdmissionMigration] }); fixtures.push(f)
+  const f = await createServiceFixture({ now: production ? Date.now() : 1_800_000_000_000, runtimeProbes: production, migrationThrough, additionalMigrations: mailAdmissionMigrations }); fixtures.push(f)
   let cookie = ''
   let useProduction = false
   const bodies: string[] = []
@@ -107,6 +107,10 @@ it('emailChangeKeepsAccountIdentity', async () => {
   await h.f.db.exec('DROP TRIGGER reject_notice')
   expect((await h.post('email/confirm', { capability })).status).toBe(200)
   expect(await (await h.post('email/start', { transactionId, expectedRevision: 1, email: 'changed@example.net' })).json()).toEqual({ pending: true })
+  await h.f.runJobs()
+  expect((await h.f.emails()).map(mail => [mail.kind, mail.recipient])).toEqual([
+    ['verify-account', email], ['verify-email', 'changed@example.net'], ['security-notice', email],
+  ])
   expect(await h.f.db.prepare('SELECT credential_id FROM credentials').first('credential_id')).toBe(before)
   expect((await loginAccount({ email: 'changed@example.net', password, remember: false })).key).toEqual(h.unlocked.key)
 })

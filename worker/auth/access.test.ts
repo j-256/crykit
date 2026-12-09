@@ -7,7 +7,7 @@ import { assertCustomerWrite, requireRecent } from './session'
 import { mailboxAvailable } from './identity'
 import type { ServiceContext } from '../context'
 import type { KeyEnvelope } from '../../src/account/protocol'
-import { createServiceFixture, mailAdmissionMigration, type FixtureOptions, type ServiceFixture } from '../testing/service-fixture'
+import { createServiceFixture, mailAdmissionMigrations, type FixtureOptions, type ServiceFixture } from '../testing/service-fixture'
 import { recoveryProjection } from '../jobs/recovery-projection'
 
 const fixtures: ServiceFixture[] = []
@@ -280,7 +280,7 @@ it('rechecks unfinished signup, verification and resend against the mailbox poli
 })
 
 it('indexes legacy Gmail duplicates and tags without changing either existing account login', async () => {
-  const f = await fixture({ migrationThrough: '0025-launch-storage-policy.sql', additionalMigrations: [mailAdmissionMigration] })
+  const f = await fixture({ migrationThrough: '0025-launch-storage-policy.sql', additionalMigrations: mailAdmissionMigrations })
   const first = await signup(f, 'one@example.org', 'one')
   await verify(f)
   const second = await signup(f, 'two@example.org', 'two')
@@ -405,6 +405,11 @@ it('resendsWithBoundedAttemptsAndAtomicallyRevokesOldCapabilityLineages', async 
   for (let i = 0; i < 5; i++) {
     expect((await post(f, 'auth/resend', { email: 'person@example.org' })).status).toBe(200)
     expect((await post(f, 'auth/resend', { email: 'person@example.org' })).status).toBe(429)
+    if (i === 0) {
+      await f.runJobs()
+      expect(await f.emails()).toHaveLength(1)
+      expect(await f.db.prepare("SELECT attempts FROM email_jobs WHERE eligible=1 AND code='RECIPIENT_COOLDOWN'").first('attempts')).toBe(0)
+    }
     f.advance(60_000)
   }
   expect((await post(f, 'auth/resend', { email: 'person@example.org' })).status).toBe(429)

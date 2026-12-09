@@ -15,7 +15,7 @@ import { fixtureClockHeader, fixtureEventsPath } from './fixture-control'
 import { nativeFixtureHost } from './native-loopback'
 
 // Legacy auth fixtures exercise the active sender independently of the migration under test
-export const mailAdmissionMigration = '0027-email-attempt-budgets.sql'
+export const mailAdmissionMigrations = ['0027-email-attempt-budgets.sql', '0028-mail-recipient-cooldown.sql'] as const
 
 export interface FixtureOptions {
   readonly databaseTransport?: 'binding' | 'request'
