@@ -43,13 +43,13 @@ afterEach(async () => {
 it('keeps the effect concise and opens its original field attribution and license from Sources', async () => {
   const shard = CURRENT_CATALOG.entities['base:item:22']!
   await act(async () => root.render(<ReferenceDescription catalog={CURRENT_CATALOG} entity={shard} hideGeneratedSummary/>))
-  expect(container.textContent).toContain('teleports the party to the roof of the Gaea Shrine')
+  expect(container.textContent).toContain('The roof of the Gaea Shrine')
   expect(container.textContent).not.toMatch(/CC-BY-SA|reviewed native|assumption|Applicability/)
-  expect(container.textContent?.match(/teleports the party/g)).toHaveLength(1)
-  const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Sources for Description"]')!
+  expect(container.textContent?.match(/The roof of the Gaea Shrine/g)).toHaveLength(1)
+  const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Sources for Arrival location"]')!
   expect(trigger).not.toBeNull()
   await act(async () => trigger.click())
-  const popup = container.querySelector<HTMLElement>('[role="dialog"][aria-label="Sources for Description"]')!
+  const popup = container.querySelector<HTMLElement>('[role="dialog"][aria-label="Sources for Arrival location"]')!
   expect(popup.querySelector('a[href="https://crystal-project.fandom.com/wiki/Gaea_Shard?oldid=7599"]')).not.toBeNull()
   expect(popup.textContent).toContain('Gaea Shard')
   expect(popup.textContent).toContain('revision 7599')

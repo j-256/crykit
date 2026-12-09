@@ -21,7 +21,7 @@ export function ReferenceDescription({ entity, catalog, onOpenDefinition, compac
   const record = nativeSourceRecord(entity)
   const native = nativeDescription(entity)
   const guidanceCatalog = catalog ?? CURRENT_CATALOG
-  const supplemental = referenceGuidance(guidanceCatalog, entity, 'description')
+  const supplemental = referenceGuidance(guidanceCatalog, entity, 'destination')
   const generatedSummary = record && native && !record.Description && !native.lines.length
   // A source-record inventory is useful in evidence, but it is not a gameplay description
   const description = (hideGeneratedSummary || supplemental.length > 0) && generatedSummary ? undefined : referenceDescription(entity)
@@ -37,7 +37,7 @@ export function ReferenceDescription({ entity, catalog, onOpenDefinition, compac
   const text = native?.equipmentLines && catalog ? <EquipmentEffects catalog={catalog} entity={entity} lines={native.equipmentLines} onOpenDefinition={onOpenDefinition}/> : <p style={{ whiteSpace: 'pre-line' }}><MoneyText stats={Boolean(native)}>{displayed ?? fallback}</MoneyText></p>
   return <div className="reference-description">
     {displayed !== '' && (description || supplemental.length === 0) && (!compact && description && !native?.lines.length && !mechanic && sources.length ? <Sources anchor={text} label="Sources for Description"><SourceReferences sources={sources}/></Sources> : text)}
-    {(!compact || !native?.lines.length) && <ReferenceGuidance catalog={guidanceCatalog} compact={compact} entity={entity} kind="description"/>}
+    {!compact && <ReferenceGuidance catalog={guidanceCatalog} entity={entity} kind="destination"/>}
     {!compact && <ReferenceGuidance catalog={guidanceCatalog} entity={entity} kind="master-directions"/>}
     {!compact && mechanic?.calculationLinks?.length ? <p>{mechanic.calculationLinks.map(link => <a key={link.href} href={link.href} rel="noreferrer" target="_blank">{link.label} </a>)}</p> : null}
   </div>

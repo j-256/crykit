@@ -43,3 +43,10 @@ it('only links monsters whose recorded actions match the exact catalog definitio
   expect(summary.rows).toContainEqual(['Scales with', 'Mind'])
   expect(summary.scalingHelp).toContain('Every 10 Mind adds 12 power')
 })
+
+it('shows the initial heal with native rounding and keeps Regen separate', () => {
+  const breeze = nativeAbilitySummary(CURRENT_CATALOG, CURRENT_CATALOG.entities['base:ability:109']!)!
+  expect(breeze.rows).toContainEqual(['Initial heal', '≈ 100 + 0.55 Vitality + 0.55 Spirit'])
+  expect(breeze.powerHelp).toContain('With 199 Vitality and 199 Spirit, initial heal is 316 HP')
+  expect(breeze.powerHelp).toContain('Calculator.CalculateBaseAttack')
+})

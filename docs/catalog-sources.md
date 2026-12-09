@@ -18,7 +18,7 @@ Source identity, revision, and checksum remain exact. A changed bundled source r
 
 Native record IDs establish identity. Repeated names, test records, dummy records, and mode variants remain distinct. A null database field is a known absent source value; it does not establish an unreviewed runtime default. Enum labels identify numeric values without proving the behavior of every modifier.
 
-[`native-mechanics.json`](../src/catalog/native-mechanics.json) supplies standalone descriptions for reviewed implementation facts. Each description retains executable and source-file fingerprints and method locators. No community description is required as an underlying record. Calculations and native mechanic claims are not filled from a guide or guessed from a matching modifier name. A separate compact guidance file retains attributed descriptions where native rendering is incomplete, plus useful directions and class-master locations. It supplies explanatory text only and cannot change native records or calculation inputs.
+[`native-mechanics.json`](../src/catalog/native-mechanics.json) supplies standalone descriptions for reviewed implementation facts. Each description retains executable and source-file fingerprints and method locators. No community description is required as an underlying record. Calculations and native mechanic claims are not filled from a guide or guessed from a matching modifier name. A separate guidance file attributes arrival landmarks, acquisition directions, and class-master locations to their wiki revisions. The Quintar guide separately credits route choices. It supplies explanatory text only and cannot change native records or calculation inputs.
 
 The [calculation package](calculations.md) preserves native integer steps, rounding, modifier order, and explicit input requirements. Synthetic fixtures compare supported arithmetic with compiled unchanged native methods. Native source access does not establish a complete encounter simulation or platform parity beyond the verified scope.
 
@@ -36,6 +36,8 @@ npm run mods:index:update
 Inspect each command's help for exact inputs. The updater decodes containers and inspects executable metadata and enums without executing the game. Review source identity, version, modes, numeric identities, and normalized changes before committing a new catalog revision. Do not commit an installation, decompiled code, private export, or local filesystem paths. Ordinary builds and checks use only committed factual projections and Node dependencies.
 
 ## Native reference features
+
+Ability power expressions use the native record's base, attack, and stat coefficients before battle modifiers. The approximation sign marks formulas where integer truncation can matter. Reference tooltips evaluate an example with the [native power calculation](calculation-reference.md#combat-abilitypower). Triggered abilities use their own records. Travel item effects use the linked ability and destination or mount from the inspected game version.
 
 Native descriptions expand the game's vocabulary and supported display rules, including linked item abilities. Unsupported display rules remain explicit. Imported text and formulas are never executed. Equipment categories, flat stats, class permissions, costs, and learn trees resolve from their source records rather than inherited wiki fields.
 

@@ -14,7 +14,10 @@
     "Sang/SangData/HAbility.cs": "ae0eddc80a88cab3031629f6b2a14ae133e3606d12a0648adae03f57654db3ee",
     "Sang/SangData/HStatus.cs": "cf5dd615c67518cf58340077532976750e778dfe51c6b9e2de5bfb567c94a680",
     "Sang/Battle/StatusCollection.cs": "b25b55b296131b033fedf943ad72e3783471c8c090f11fa8ed823d5db2292a79",
-    "Sang/Battle/StatusCount.cs": "15f714e823290b11bb99037587e11d785f7830bbbf6c37c34584b86494b4b9d2"
+    "Sang/Battle/StatusCount.cs": "15f714e823290b11bb99037587e11d785f7830bbbf6c37c34584b86494b4b9d2",
+    "Sang/Field/CField.cs": "aabb3fea05c3844f7318b4840733d76274b074d0ed950363691bfd375d568161",
+    "Sang/Battle/Calculator.cs": "be0a4745b337655d45b64cd84c301b17bc5408bfe058b3ed8a7521d638916643",
+    "Sang/SangData/SangDataEnums/ReactionType.cs": "864276f4d6d61338c7fc9e6469071c16b85cd003ed2595609d5c7abb6b07d8a2"
   },
   "symbols": [
     "WindowHelper.Format",
@@ -29,7 +32,13 @@
     "HAbility.IsStanceChange",
     "HStatus.IsPermanent",
     "StatusCollection.Apply",
-    "StatusCount.StatusCount"
+    "StatusCount.StatusCount",
+    "WindowHelper.DrawAbilityDamageFormula",
+    "WindowHelper.GetPowerLabel",
+    "Calculator.CalculateBaseAttack",
+    "CField.InitializePhysics",
+    "CField.InitializeVocab",
+    "System.TeleportPoints"
   ],
   "scope": "Static Windows definition descriptions and reviewed English vocabulary with default word order; unsupported display branches remain incomplete. Other localization grammar, player-specific calculations, inventory capacity, and mod definitions are outside this projection."
 }

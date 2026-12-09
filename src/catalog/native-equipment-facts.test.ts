@@ -51,7 +51,7 @@ describe('native equipment presentation', () => {
   it('preserves native source evidence when description rendering is incomplete', () => {
     const cutter = equipment(198)
     const before = JSON.stringify(cutter)
-    expect(nativeDescription(cutter)).toMatchObject({ complete: false, unresolved: ['Stat modifier: ReplaceAttackWith'] })
+    expect(nativeDescription(cutter)).toMatchObject({ complete: false, lines: expect.arrayContaining(['Replace basic attack with: Mug']), unresolved: ['Ability defense and scaling details', 'Ability combat details'] })
     const projection = nativeEquipmentFacts(DEFAULT_CATALOG, cutter)!
     expect(projection.facts.find(fact => fact.field === 'Attack')).toMatchObject({ value: { state: 'known', value: 165 } })
     expect(projection.archivedFields).toEqual([])

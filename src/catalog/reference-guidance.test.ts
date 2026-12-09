@@ -15,26 +15,26 @@ afterEach(() => vi.restoreAllMocks())
 describe('supplemental reference guidance', () => {
   it('supplies missing explanations without changing native output or source snapshots', () => {
     const before = JSON.stringify(CURRENT_CATALOG)
-    expect(nativeDescription(shard)?.complete).toBe(false)
-    const explanation = referenceGuidance(CURRENT_CATALOG, shard, 'description')
-    expect(explanation).toMatchObject([{ entityId: shard.id, text: expect.stringContaining('teleports the party to the roof of the Gaea Shrine'), sources: [{ sourceId: 'https://crystal-project.fandom.com/wiki/Gaea_Shard?oldid=7599' }] }])
-    expect(referenceDescription(shard)).not.toContain('teleports the party')
-    expect(referenceGuidance(CURRENT_CATALOG, CURRENT_CATALOG.entities['base:equipment:134']!, 'description')).toEqual([])
+    expect(nativeDescription(shard)?.lines).toContain('Warps party to Gaea Shrine.')
+    const explanation = referenceGuidance(CURRENT_CATALOG, shard, 'destination')
+    expect(explanation).toMatchObject([{ entityId: shard.id, text: expect.stringContaining('The roof of the Gaea Shrine'), sources: [{ sourceId: 'https://crystal-project.fandom.com/wiki/Gaea_Shard?oldid=7599' }] }])
+    expect(referenceDescription(shard)).not.toContain('The roof of the Gaea Shrine')
+    expect(referenceGuidance(CURRENT_CATALOG, CURRENT_CATALOG.entities['base:equipment:134']!, 'destination')).toEqual([])
     expect(JSON.stringify(CURRENT_CATALOG)).toBe(before)
   })
 
-  it('gives complete native descriptions precedence and does not repeat native-rendered text', () => {
-    const text = referenceGuidance(CURRENT_CATALOG, shard, 'description')[0]!.text
+  it('retains independent arrival guidance and suppresses duplicate native text', () => {
+    const text = referenceGuidance(CURRENT_CATALOG, shard, 'destination')[0]!.text
     const renderer = vi.spyOn(descriptions, 'nativeDescription')
     renderer.mockReturnValue({ complete: true, lines: ['Native effect'], unresolved: [] })
-    expect(referenceGuidance(CURRENT_CATALOG, shard, 'description')).toEqual([])
+    expect(referenceGuidance(CURRENT_CATALOG, shard, 'destination')[0]?.text).toBe(text)
     renderer.mockReturnValue({ complete: false, lines: [text], unresolved: ['Synthetic unsupported modifier'] })
-    expect(referenceGuidance(CURRENT_CATALOG, shard, 'description')).toEqual([])
+    expect(referenceGuidance(CURRENT_CATALOG, shard, 'destination')).toEqual([])
   })
 
   it('retains only individually attributed text bound to an exact native mode and identity', () => {
     expect(guidance.rights).toMatchObject({ attribution: 'Crystal Project Wiki contributors', license: 'CC-BY-SA', licenseUrl: 'https://www.fandom.com/licensing' })
-    expect(guidance.records.filter(record => record.kind === 'description').length).toBeLessThanOrEqual(250)
+    expect(new Set(guidance.records.map(record => record.kind))).toEqual(new Set(['destination', 'directions', 'master-directions']))
     const keys = new Set<string>()
     for (const record of guidance.records) {
       const entity = CURRENT_CATALOG.entities[record.entityId]!

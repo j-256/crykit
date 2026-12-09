@@ -1,4 +1,4 @@
-import { ABILITY_STAT_RATES } from '../catalog/native-ability-summary'
+import { ABILITY_STAT_RATES } from '../domain/native-description/power'
 import { StatText } from './StatText'
 import { nativeRecord } from '../domain/native-game'
 import { FieldHelp } from './FieldHelp'

@@ -76,8 +76,8 @@ describe('selection inspector facts', () => {
   it('includes attributed missing descriptions and class master notes without acquisition duplication', () => {
     const shard = options.find(option => option.ref.kind === 'catalog' && option.ref.entityId === 'base:item:22')!
     const html = renderToStaticMarkup(<BuildSelectionDetails catalogs={[DEFAULT_CATALOG]} option={shard}/>)
-    expect(html).toContain('teleports the party to the roof of the Gaea Shrine')
-    expect(html).toContain('Sources for Description')
+    expect(html).toContain('The roof of the Gaea Shrine')
+    expect(html).toContain('Sources for Arrival location')
     const warrior = options.find(option => option.ref.kind === 'catalog' && option.ref.entityId === 'base:job:0')!
     const master = renderToStaticMarkup(<BuildSelectionDetails catalogs={[DEFAULT_CATALOG]} option={warrior}/>)
     expect(master).toContain('Class master')
@@ -85,7 +85,7 @@ describe('selection inspector facts', () => {
     const sword = options.find(option => option.ref.kind === 'catalog' && option.ref.entityId === 'base:equipment:0')!
     expect(renderToStaticMarkup(<BuildSelectionDetails catalogs={[DEFAULT_CATALOG]} option={sword}/>)).not.toContain('Nan&#x27;s Knick Knacks')
     const changed = { ...shard, record: { ...shard.record, name: 'Custom shard' } }
-    expect(renderToStaticMarkup(<BuildSelectionDetails catalogs={[DEFAULT_CATALOG]} option={changed}/>)).not.toContain('teleports the party')
+    expect(renderToStaticMarkup(<BuildSelectionDetails catalogs={[DEFAULT_CATALOG]} option={changed}/>)).not.toContain('The roof of the Gaea Shrine')
   })
 
   it('keeps evidence for changed, uncertain, or imported commands instead of inheriting native trust', () => {

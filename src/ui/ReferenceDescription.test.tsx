@@ -34,12 +34,12 @@ describe('readable reference descriptions', () => {
     expect(mechanics).not.toContain('sources-trigger')
   })
 
-  it('fills a missing gameplay summary with attributed text while native descriptions keep precedence', () => {
+  it('keeps arrival directions beside a complete native travel description', () => {
     const shard = entity('base:item:22')
-    expect(nativeDescription(shard)?.complete).toBe(false)
+    expect(nativeDescription(shard)?.complete).toBe(true)
     const html = renderToStaticMarkup(<ReferenceDescription catalog={CURRENT_CATALOG} entity={shard} hideGeneratedSummary/>)
-    expect(html).toContain('teleports the party to the roof of the Gaea Shrine')
-    expect(html).toContain('Sources for Description')
+    expect(html).toContain('The roof of the Gaea Shrine')
+    expect(html).toContain('Sources for Arrival location')
     expect(html).not.toContain('No description supplied.')
     expect(html).not.toContain('base database')
     const dress = entity('base:equipment:134')

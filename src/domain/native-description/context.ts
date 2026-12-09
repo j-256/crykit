@@ -14,6 +14,8 @@ export function createNativeDescriptionContext(snapshot: NativeGameSnapshot, mod
   const battle = nativeRecord(system) && nativeRecord(system.BattleConfig) ? system.BattleConfig : {}
   const staticKeys = ['StrWhileUnarmedBonusFlat', 'HealMultiWithPenaltyRate', 'PerfectHitAtChanceOrHigher', 'PDmgIncreasesMaxHPAbsorbRate', 'PDmgIncreasesMaxHPDecayRate', 'PerfectDodgeAtChanceOrLower', 'TargetSingleWithBonusRate']
   const specials: Record<string, string> = Object.fromEntries(staticKeys.flatMap(key => typeof battle[key] === 'number' && Number.isSafeInteger(battle[key]) ? [[key, String(battle[key])]] : []))
+  // StringInterpreter.AppendSpecial uses a fixed defense cap and omits the suffix for 1:1 conversion
+  if (snapshot.source.gameVersion === '1.7.0.1') Object.assign(specials, { PDefMax: '9999', MDefMax: '9999', ConvertMpToApRatio: '', ConvertApToMpRatio: '' })
   if (typeof battle.DualWieldPAtkRate === 'number') specials.DualWieldPAtkPenalty = String(PERCENT - battle.DualWieldPAtkRate)
   if (typeof battle.TwoHandedPAtkFlat === 'number' && typeof battle.TwoHandedPAtkRate === 'number') specials.TwoHandedPAtkBonus = [battle.TwoHandedPAtkFlat ? String(battle.TwoHandedPAtkFlat) : '', battle.TwoHandedPAtkRate ? `${battle.TwoHandedPAtkRate}%` : ''].filter(Boolean).join(' & ')
   const sourceText = (text: string): string | undefined => {
