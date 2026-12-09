@@ -57,16 +57,22 @@
 .ability-users li a { display: inline-flex; align-items: center; gap: .4rem; }
 .reference-detail .definition-row dd { text-align: start; }
 .reference-detail .definition-row:not(.definition-row--wide, .definition-row--conflicting, :has(.stat-ratings)) { grid-template-columns: minmax(0, min(43%, 8.5rem)) minmax(0, 1fr); align-items: baseline; gap: .75rem; }
+/* Share the first text baseline across adjacent fact pairs, including rows with tall help buttons */
+.reference-detail .definition-facts > .definition-row:not(.definition-row--wide, .definition-row--conflicting, :has(.stat-ratings)) { grid-template-rows: subgrid; }
+/* The text supplies the baseline while each game icon stays centered beside it */
+.reference-detail .definition-facts :is(.stat-label, .icon-label) { align-items: baseline; }
+.reference-detail .definition-facts .icon-label:has(> .game-icon) { line-height: 24px; }
+.reference-detail .definition-facts :is(.stat-label, .icon-label) > :is(svg, .game-icon) { align-self: center; }
 .reference-detail .structured-value__record:not(.structured-value__record--ratings) > div { grid-template-columns: minmax(0, min(66%, 10rem)) minmax(0, 1fr); align-items: baseline; gap: .75rem; }
 .reference-detail .definition-row :is(dt, dd) { overflow-wrap: anywhere; }
 .reference-technical section > div > h4 { color: var(--text-dim); font-size: .85rem; margin: 1rem 0 .25rem; }
 .reference-technical .definition-facts { margin-block: .4rem; }
 
 .reference-detail .definition-row dt { font-size: .875rem; line-height: 1.4; }
-.reference-detail dt:has(> .field-help) { display: flex; align-items: baseline; }
-.reference-detail dt > .field-help { flex: none; }
+.reference-detail dt:has(> .field-help) { display: flex; align-items: center; }
+.reference-detail dt > .field-help { display: flex; flex: none; }
 .reference-detail .field-help-trigger--icon { vertical-align: baseline; }
-.reference-detail .field-help-trigger--icon svg { width: .75rem; height: .75rem; transform: translateY(-.22em); }
+.reference-detail .field-help-trigger--icon svg { width: .75rem; height: .75rem; }
 .reference-detail .definition-row .field-help-trigger--icon { min-height: 24px; }
 @media (pointer: coarse) {
   .reference-detail .definition-row .field-help-trigger--icon { min-height: 36px; }
