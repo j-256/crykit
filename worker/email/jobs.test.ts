@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createServiceContext, type ServiceContext } from '../context'
 import { runGuardedBatch } from '../db/guarded-batch'
-import { createServiceFixture, mailAdmissionMigration, type ServiceFixture } from '../testing/service-fixture'
+import { createServiceFixture, mailAdmissionMigrations, type ServiceFixture } from '../testing/service-fixture'
 import { dispatchEmailJobs, emailRetentionQueries, emailInvalidationStatement, enqueueServiceEmail, getEmailJob, prepareServiceEmailEnqueue, resendServiceEmail, retryEmailJob } from './jobs'
 import { dispatchStreams, dueEmailIds } from './dispatch'
 import { mailDayMs, oldestQueuedEmail, readMailBudgetSample } from './budget'
@@ -55,6 +55,7 @@ describe('durable transactional email', () => {
     const root = id()
     await enqueueServiceEmail(message(), root, limited)
     await dispatchEmailJobs(limited, 1)
+    advance(60_000)
     const resend = await resendServiceEmail(root, id(), limited)
     await Promise.all([dispatchEmailJobs(limited, 1), dispatchEmailJobs(limited, 1)])
     expect(await getEmailJob(resend.jobId, limited)).toMatchObject({ delivery: 'accepted' })
@@ -109,8 +110,10 @@ describe('durable transactional email', () => {
       db.prepare("INSERT INTO email_audit VALUES (?,?,'leased',1,NULL,?)").bind(id(), older, now),
       db.prepare("UPDATE recovery_control SET state='closed' WHERE id=1"),
     ])
-    const migration = await readFile(`worker/migrations/${mailAdmissionMigration}`, 'utf8')
-    await db.batch(unstable_splitSqlQuery(migration).map(sql => db.prepare(sql)))
+    for (const name of mailAdmissionMigrations) {
+      const migration = await readFile(`worker/migrations/${name}`, 'utf8')
+      await db.batch(unstable_splitSqlQuery(migration).map(sql => db.prepare(sql)))
+    }
     expect(await db.prepare('SELECT state FROM recovery_control WHERE id=1').first('state')).toBe('closed')
     expect(await readMailBudgetSample(context)).toMatchObject({ dailyRemaining: 99, monthlyRemaining: 1999 })
     await db.prepare("UPDATE recovery_control SET state='open' WHERE id=1").run()
@@ -174,11 +177,122 @@ describe('durable transactional email', () => {
 
   it('charges normal verification, change confirmation, security notice and invitation once each', async () => {
     const { context, fixture } = await setup()
-    for (const kind of ['verify-account','verify-email','security-notice','admin-invite'] as const) await enqueueServiceEmail(message(kind), id(), context)
+    const recipients = { 'verify-account': 'owner@example.org', 'verify-email': 'new@example.org', 'security-notice': 'owner@example.org', 'admin-invite': 'operator@example.org' } as const
+    for (const kind of ['verify-account','verify-email','security-notice','admin-invite'] as const) await enqueueServiceEmail({ ...message(kind), recipient: recipients[kind] }, id(), context)
     await dispatchEmailJobs(context, 4)
     expect(await readMailBudgetSample(context)).toMatchObject({ dailyRemaining: 96, monthlyRemaining: 1996, oldestQueuedAgeMs: null })
     const charged = await fixture.db.prepare('SELECT SUM(attempts) AS total FROM email_attempt_days').first<number>('total')
     expect(charged).toBe(4)
+  })
+
+  it('spaces signup, explicit resend and address-change mail to the same canonical recipient while security and other recipients proceed', async () => {
+    const delivered: { kind: string; recipient: string }[] = []
+    const { context, fixture, advance } = await setup({ async send(email) { delivered.push({kind: email.kind,recipient: email.recipient}); return {messageId: 'local-capture'} } })
+    const first = id(), change = id(), suffix = randomBytes(8).toString('hex')
+    await enqueueServiceEmail({ ...message(), recipient: `Syn.Thetic${suffix}@gmail.com` }, first, context)
+    await dispatchEmailJobs(context,1)
+    const resend = await resendServiceEmail(first, id(), context)
+    await enqueueServiceEmail({ ...message('verify-email'), recipient: `synthetic${suffix}@googlemail.com` }, change, context)
+    await Promise.all([dispatchEmailJobs(context,5), dispatchEmailJobs(context,5)])
+    expect(delivered).toHaveLength(1)
+    for (const job of [resend.jobId,change]) {
+      expect(await getEmailJob(job, context)).toMatchObject({ state:'waiting', attempts:0, nextAttemptAt:now+60_000 })
+    }
+    const notice = id(), unrelated = id()
+    await enqueueServiceEmail({ ...message('security-notice'), recipient: `synthetic${suffix}@gmail.com` }, notice, context)
+    await enqueueServiceEmail({ ...message('verify-email'), recipient:'other@example.org' }, unrelated, context)
+    await dispatchEmailJobs(context,2)
+    expect(delivered.slice(1).map(mail=>mail.kind)).toEqual(['security-notice','verify-email'])
+    advance(60_000)
+    await Promise.all([dispatchEmailJobs(context,3), dispatchEmailJobs(context,3)])
+    expect(delivered).toHaveLength(4)
+    advance(60_000)
+    await dispatchEmailJobs(context,3)
+    expect(delivered).toHaveLength(5)
+    expect(await getEmailJob(change,context)).toMatchObject({ delivery:'accepted' })
+    expect(await getEmailJob(resend.jobId,context)).toMatchObject({ delivery:'accepted' })
+    expect(fixture.emailCaptureStats().outboundNetworkMessages).toBe(0)
+  })
+
+  it('applies recipient admission to pre-migration encrypted jobs and expires a waiting capability without another attempt', async () => {
+    const fixture = await createServiceFixture({ now, migrationThrough: '0027-email-attempt-budgets.sql' })
+    fixtures.push(fixture)
+    let clock = now, delivered = 0
+    const context = createServiceContext(new Request('http://127.0.0.1'), { DB: fixture.db, ACCOUNTS_ACTIVE: 'true', EMAIL_STATE_SECRET: fixture.env.EMAIL_STATE_SECRET, EMAIL_SENDING_ACTIVE: 'true', EMAIL_HEADROOM: 'available' },
+      { now: () => clock, emit() {}, emailTransport: { async send() { delivered++; return {messageId:'local-capture'} } } })
+    const original = id(), expiring = id()
+    await enqueueServiceEmail(message(), original, context)
+    clock++
+    await enqueueServiceEmail({ ...message('verify-email'), expiresAt:now+5_000 }, expiring, context)
+    await expect(dispatchEmailJobs(context,2)).rejects.toMatchObject({ code:'SERVICE_UNAVAILABLE' })
+    expect(await getEmailJob(original,context)).toMatchObject({ attempts:0, state:'queued' })
+    expect(delivered).toBe(0)
+    const migration = await readFile('worker/migrations/0028-mail-recipient-cooldown.sql','utf8')
+    await fixture.db.batch(unstable_splitSqlQuery(migration).map(sql => fixture.db.prepare(sql)))
+    await dispatchEmailJobs(context,2)
+    expect(await getEmailJob(expiring,context)).toMatchObject({ attempts:0, nextAttemptAt:now+5_000, code:'RECIPIENT_COOLDOWN' })
+    clock = now+5_000
+    await dispatchEmailJobs(context,2)
+    expect(await getEmailJob(expiring,context)).toMatchObject({ attempts:0, state:'failed', delivery:'expired' })
+    expect(delivered).toBe(1)
+  })
+
+  it('retains the full recipient interval from send-start on an uncertain outcome without storing the address', async () => {
+    const { context, fixture, advance } = await setup({ async send() { throw new Error('Lost local transport response') } })
+    const recipient = 'Shared@example.org', root = id()
+    await enqueueServiceEmail({ ...message(), recipient }, root, context)
+    await dispatchEmailJobs({ ...context, checkpoint(stage) { if (stage === 'email.before-send') advance(30_000) } },1)
+    expect(await getEmailJob(root,context)).toMatchObject({ delivery:'uncertain' })
+    await expect(retryEmailJob(root,context)).rejects.toMatchObject({ code:'INVALID_REQUEST' })
+    const resend = await resendServiceEmail(root,id(),context)
+    advance(30_001)
+    await dispatchEmailJobs(context,1)
+    expect(await getEmailJob(resend.jobId,context)).toMatchObject({ attempts:0, nextAttemptAt:now+90_000 })
+    const cooldown = await fixture.db.prepare('SELECT * FROM email_recipient_cooldowns').first()
+    expect(cooldown).toMatchObject({ mailbox_key:expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), job_id:root, expires_at:now+90_000 })
+    expect(JSON.stringify(cooldown)).not.toContain('example.org')
+    expect(await readMailBudgetSample(context)).toMatchObject({ dailyRemaining:99 })
+    advance(29_999)
+    await dispatchEmailJobs(context,1)
+    expect(await getEmailJob(resend.jobId,context)).toMatchObject({ attempts:1, delivery:'uncertain' })
+    advance(60_000)
+    await dispatchEmailJobs(context,1)
+    expect(await fixture.db.prepare('SELECT COUNT(*) AS n FROM email_recipient_cooldowns').first('n')).toBe(0)
+  })
+  it('keeps a known-unsent retry behind a newer recipient owner and lets other due jobs progress', async () => {
+    let firstFailure = true
+    const { context, advance } = await setup({ async send() {
+      if (firstFailure) { firstFailure = false; throw new EmailSendFailure('SENDER_UNAVAILABLE','permanent') }
+      return { messageId:'local-capture' }
+    } })
+    const root = id()
+    await enqueueServiceEmail(message(),root,context)
+    await dispatchEmailJobs(context,1)
+    expect(await getEmailJob(root,context)).toMatchObject({ attempts:1, delivery:'unsent' })
+    advance(60_000)
+    const change = id()
+    await enqueueServiceEmail(message('verify-email'),change,context)
+    await dispatchEmailJobs(context,1)
+    await retryEmailJob(root,context)
+    const duplicate = id(), other = id()
+    await enqueueServiceEmail(message(),duplicate,context)
+    advance(1)
+    await enqueueServiceEmail({ ...message(),recipient:'second@example.org' },other,context)
+    for (let batch = 0; batch < 3; batch++) await dispatchEmailJobs(context,1)
+    expect(await getEmailJob(root,context)).toMatchObject({ attempts:1, nextAttemptAt:now+120_000 })
+    expect(await getEmailJob(duplicate,context)).toMatchObject({ attempts:0, nextAttemptAt:now+120_000 })
+    expect(await getEmailJob(other,context)).toMatchObject({ attempts:1, delivery:'accepted' })
+  })
+
+  it('cleans expired recipient records in bounded idle batches and keeps live reservations', async () => {
+    const { context, fixture } = await setup()
+    await fixture.db.prepare(`WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<=60)
+      INSERT INTO email_recipient_cooldowns(mailbox_key,job_id,expires_at) SELECT printf('%03d',n),'synthetic-owner',CASE WHEN n=1 THEN ? ELSE ? END FROM ids`)
+      .bind(now+1,now).run()
+    await dispatchEmailJobs(context,1)
+    expect(await fixture.db.prepare('SELECT COUNT(*) AS n FROM email_recipient_cooldowns').first('n')).toBe(11)
+    await dispatchEmailJobs(context,1)
+    expect((await fixture.db.prepare('SELECT mailbox_key FROM email_recipient_cooldowns').all()).results).toEqual([{mailbox_key:'001'}])
   })
 
   it('leasesSendOncePerAttemptAndBoundsAutomaticRetries', async ({ annotate }) => {
@@ -408,7 +522,7 @@ describe('durable transactional email', () => {
     expect(sends).toBe(0)
     await fixture.db.exec('DROP TRIGGER invalidate_after_lease')
     const startedId = id()
-    await enqueueServiceEmail(message(), startedId, context)
+    await enqueueServiceEmail({ ...message(), recipient: 'other@example.org' }, startedId, context)
     await dispatchEmailJobs(context, 10)
     expect(await getEmailJob(startedId, context)).toMatchObject({ delivery: 'accepted', attempts: 1 })
     expect(sends).toBe(1)
@@ -641,8 +755,9 @@ describe('durable transactional email', () => {
     for (const kind of ['verify-account', 'verify-email', 'security-notice', 'admin-invite'] as const) {
       const response = await fixture.request('/__accounts/email/enqueue', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jobId: id(), message: message(kind) }) })
       expect(response.status).toBe(200)
+      await fixture.runJobs()
+      fixture.advance(60_000)
     }
-    await fixture.runJobs()
     const emails = await fixture.emails()
     expect(fixture.emailCaptureStats().outboundNetworkMessages).toBe(0)
     expect(emails.map(email => email.kind).sort()).toEqual(['admin-invite', 'security-notice', 'verify-account', 'verify-email'])

@@ -6,6 +6,7 @@ import { ApiFailure } from '../http'
 import { EmailSendFailure, serviceEmailAvailable, serviceEmailSecretBytes, serviceEmailTransport, validEmailMessageId } from './native'
 import { validateServiceEmail } from './templates'
 import { isAllowedNewAccountEmail } from '../auth/email-policy'
+import { recipientAvailable, recipientCooldownMs, recipientKey, reserveRecipient, deferBlockedRecipient } from './recipient'
 import { dueEmailIds } from './dispatch'
 import { mailBudgetGuard, mailLimits, mailPeriod, readMailBudgetSample } from './budget'
 import type { ServiceEmail } from './types'
@@ -252,37 +253,45 @@ async function dispatchOne(job: EmailJob & {security: number}, context: ServiceC
     context.emit({ operation: 'email', stage: 'paused', code: 'SENDER_PAUSED', jobId: job.id })
     return
   }
+  // Existing encrypted jobs have no mailbox index. Derive the private key from this exact payload before leasing
+  // The guarded lease compares ciphertext so replacement or erasure during decryption cannot authorize a stale send
+  const message = await unseal(job, context).catch(() => null)
+  // A queued verification can outlive a domain-list update. Refuse it without holding the recipient's interval
+  const disallowed = message && (message.kind === 'verify-account' || message.kind === 'verify-email') && !isAllowedNewAccountEmail(message.recipient)
+  const mailbox = message && !disallowed ? await recipientKey(message, context) : null
   const token = crypto.randomUUID()
-  const { day, month, nextDay } = mailPeriod(now)
+  const claimAt = context.now()
+  const { day, month, nextDay } = mailPeriod(claimAt)
   const limits = mailLimits(context.env)
   // The lease and its durable charge commit together. Midnight ends this lease before another window can be spent
   const dailyCap = job.security ? limits.daily : limits.dailyGeneral
   const monthlyCap = job.security ? limits.monthly : limits.monthlyGeneral
-  const claimed = await guarded(context, `SELECT 1 FROM email_jobs WHERE id = ? AND state IN ('queued', 'waiting') AND ${rootEligible} AND EXISTS (SELECT 1 FROM service_settings WHERE id='service' AND email_paused=0) AND next_attempt_at <= ? AND expires_at > ? AND attempts < ? AND attempts = ? AND ${mailBudgetGuard}`, [job.id, now, now, maxEmailAttempts, job.attempts, day, day, dailyCap, month, monthlyCap], [
-    db.prepare("UPDATE email_jobs SET state = 'running', attempts = attempts + 1, lease_token = ?, lease_until = ?, updated_at = ? WHERE id = ?").bind(token, Math.min(nextDay, now + emailLeaseMs), now, job.id),
-    db.prepare("INSERT INTO email_attempts (job_id, attempt, lease_token, delivery, started_at) SELECT id, attempts, ?, 'leased', ? FROM email_jobs WHERE id = ?").bind(token, now, job.id),
-    audit(db, job.id, 'leased', job.attempts + 1, null, now),
+  const claimed = await guarded(context, `SELECT 1 FROM email_jobs WHERE id = ? AND state IN ('queued', 'waiting') AND ${rootEligible} AND EXISTS (SELECT 1 FROM service_settings WHERE id='service' AND email_paused=0) AND next_attempt_at <= ? AND expires_at > ? AND attempts < ? AND attempts = ? AND payload IS ? AND ${mailBudgetGuard}${mailbox ? ' AND ' + recipientAvailable : ''}`, [job.id, claimAt, claimAt, maxEmailAttempts, job.attempts, job.payload, day, day, dailyCap, month, monthlyCap, ...(mailbox ? [mailbox,claimAt] : [])], [
+    db.prepare("UPDATE email_jobs SET state = 'running', attempts = attempts + 1, lease_token = ?, lease_until = ?, updated_at = ? WHERE id = ?").bind(token, Math.min(nextDay, claimAt + emailLeaseMs), claimAt, job.id),
+    db.prepare("INSERT INTO email_attempts (job_id, attempt, lease_token, delivery, started_at) SELECT id, attempts, ?, 'leased', ? FROM email_jobs WHERE id = ?").bind(token, claimAt, job.id),
+    audit(db, job.id, 'leased', job.attempts + 1, null, claimAt),
+    ...(mailbox ? [reserveRecipient(db, mailbox, job.id, claimAt + recipientCooldownMs)] : []),
   ])
-  if (!claimed) return
+  if (!claimed) {
+    if (mailbox) await deferBlockedRecipient(db, mailbox, job.id, job.payload, context.now())
+    return
+  }
   const leased = await load(job.id, context)
-  // Recovery may replace this generation before the reload; never borrow its
-  // token and accidentally settle another sender when decrypt/checkpoint fails
+  // Recovery may replace this generation before the reload; never borrow its token
   if (!leased || leased.state !== 'running' || leased.lease_token !== token) return
-  let message: ServiceEmail
-  try {
-    message = await unseal(leased, context)
-    context.checkpoint('email.before-send')
-  } catch (error) {
+  if (!message) { await settle(leased, context, 'unsent', 'PAYLOAD_UNAVAILABLE', null, undefined, 'leased'); return }
+  try { context.checkpoint('email.before-send') } catch (error) {
     await settle(leased, context, 'unsent', error instanceof EmailSendFailure ? error.code : 'BEFORE_SEND_FAILED', null, undefined, 'leased')
     return
   }
-  // A queued verification can outlive a domain-list update. Security notices still go to the existing owner
-  if ((message.kind === 'verify-account' || message.kind === 'verify-email') && !isAllowedNewAccountEmail(message.recipient)) {
+  if (disallowed) {
     await settle(leased, context, 'cancelled', 'EMAIL_NOT_ALLOWED', null, undefined, 'leased')
     return
   }
   const startedAt = context.now()
-  const started = await guarded(context, `SELECT 1 FROM email_jobs WHERE id = ? AND state = 'running' AND lease_token = ? AND ${rootEligible} AND EXISTS (SELECT 1 FROM service_settings WHERE id='service' AND email_paused=0) AND lease_until > ? AND expires_at > ?`, [job.id, token, startedAt, startedAt], [
+  const started = await guarded(context, `SELECT 1 FROM email_jobs WHERE id = ? AND state = 'running' AND lease_token = ? AND ${rootEligible} AND EXISTS (SELECT 1 FROM service_settings WHERE id='service' AND email_paused=0) AND lease_until > ? AND expires_at > ?${mailbox ? ' AND EXISTS (SELECT 1 FROM email_recipient_cooldowns WHERE mailbox_key=? AND job_id=email_jobs.id AND expires_at>?)' : ''}`, [job.id, token, startedAt, startedAt, ...(mailbox ? [mailbox,startedAt] : [])], [
+    // Refresh at send-start so time spent preparing the lease cannot shorten the recipient interval
+    ...(mailbox ? [reserveRecipient(db, mailbox, job.id, startedAt + recipientCooldownMs)] : []),
     db.prepare("UPDATE email_attempts SET delivery = 'sending' WHERE job_id = ? AND attempt = ? AND lease_token = ?").bind(job.id, leased.attempts, token),
     audit(db, job.id, 'sending', leased.attempts, null, startedAt),
   ])
@@ -342,6 +351,7 @@ export function emailRetentionQueries(now: number) {
     AND NOT EXISTS (SELECT 1 FROM email_attempts WHERE job_id=email_jobs.id)`
   const expiredHistory = [now - emailAuditRetentionMs, now, maxEmailDispatchJobs]
   return [
+    { sql: 'DELETE FROM email_recipient_cooldowns WHERE mailbox_key IN (SELECT mailbox_key FROM email_recipient_cooldowns WHERE expires_at<=? LIMIT ?)', bindings: [now, maxEmailDispatchJobs] },
     // Erase transport material at expiry even when the audit needs its job identity
     { sql: 'UPDATE email_jobs SET payload=NULL WHERE id IN (SELECT id FROM email_jobs INDEXED BY email_payload_retention WHERE expires_at<=? AND payload IS NOT NULL LIMIT ?)', bindings: [now, maxEmailDispatchJobs] },
     { sql: 'DELETE FROM email_audit WHERE id IN (SELECT id FROM email_audit WHERE created_at<? LIMIT ?)', bindings: [now - emailAuditRetentionMs, maxEmailDispatchJobs * 4] },
