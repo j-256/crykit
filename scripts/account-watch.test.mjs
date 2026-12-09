@@ -24,7 +24,7 @@ test('watch rebuilds bundle-only Worker changes before rerunning the fixture', {
     for (const path of [
       'src/account/protocol.ts', 'src/account/admin-protocol.ts', 'src/account/deletion-protocol.ts',
       'src/account/recovery-protocol.ts', 'src/account/storage-protocol.ts', 'src/account/shares-protocol.ts',
-      'src/account/share-identity.ts', 'src/account/revision-window-protocol.ts', 'src/account/upload-batch-protocol.ts',
+      'src/account/preview-signup.ts', 'src/account/share-identity.ts', 'src/account/revision-window-protocol.ts', 'src/account/upload-batch-protocol.ts',
       'src/interchange/public-share-schema.ts', 'src/domain/data-generation.ts', 'src/domain/source-identity.ts', 'src/domain/limits.ts',
     ]) {
       await mkdir(dirname(join(directory, path)), { recursive: true })
