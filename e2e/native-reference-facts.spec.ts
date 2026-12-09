@@ -15,6 +15,25 @@ test('Healing Breeze separates initial recovery from Regen and explains integer 
   await expect(page.getByRole('tooltip')).toContainText('Calculator.CalculateBaseAttack')
 })
 
+test('Reference aligns icon values and adjacent fact pairs on the same text line', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
+  await page.goto(referencePath('base:ability:109'))
+  const facts = page.getByRole('region', { name: 'Ability details' })
+  await facts.getByText('Magical ability', { exact: true }).waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  const textCenter = (label: string) => facts.getByText(label, { exact: true }).evaluate(element => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    const firstLine = range.getClientRects()[0]!
+    return firstLine.top + firstLine.height / 2
+  })
+  const type = await textCenter('Type')
+  expect(Math.abs(type - await textCenter('Magical ability'))).toBeLessThanOrEqual(2)
+  if (!isMobile) {
+    expect(Math.abs(type - await textCenter('Learning cost (LP)'))).toBeLessThanOrEqual(2)
+    expect(Math.abs(await textCenter('Scales with') - await textCenter('Class'))).toBeLessThanOrEqual(2)
+  }
+})
+
 test('Absorb explains its drain and scaling while preserving unset fields for inspection', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(referencePath('base:ability:296'))
   const detail = page.locator('.reference-detail')
