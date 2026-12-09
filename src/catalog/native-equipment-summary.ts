@@ -40,7 +40,8 @@ function classesWithProficiency(type: number, mode: string): ProficientClass[] {
 
 export function nativeEquipmentSummary(entity: CatalogEntity, equipment: NativeEquipmentProjection | undefined, nativeFacts: readonly NativeFieldFact[]) {
   const type = nativeFacts.find(fact => fact.field === 'Equipment Type')?.value
-  const code = nativeSourceRecord(entity)?.EquipmentType
+  const record = nativeSourceRecord(entity)
+  const code = record?.EquipmentType
   const identity = nativeIdentity(entity)
   if (!equipment || !identity || type?.state !== 'known' || typeof type.value !== 'string' || typeof code !== 'number') return undefined
 
@@ -49,6 +50,13 @@ export function nativeEquipmentSummary(entity: CatalogEntity, equipment: NativeE
   const equipmentType = EQUIPMENT_TYPES[code]
   const hasProficiency = Boolean(equipmentType && permission?.kind === 'permission' && permission.permission === equipmentPermission(equipmentType))
   const summaryFields = new Set(['Equipment Type'])
+  // Both catalog labels project the same equip restriction. Preserve unknown or dissenting field values
+  if (record?.IsOneOnly === false || record?.IsOneOnly === true && equipmentType === 'Accessory') {
+    for (const field of ['Is One Only', 'Unique']) {
+      const claim = entity.fields[field]
+      if (claim?.state === 'known' && claim.value === record.IsOneOnly) summaryFields.add(field)
+    }
+  }
   // Drop a verified flat stat from the facts panel only when its exact value is already visible in the description
   // Hidden modifiers, percentages, and conditional effects must remain independently inspectable
   const description = nativeDescription(entity)

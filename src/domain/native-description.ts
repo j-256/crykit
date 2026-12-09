@@ -22,12 +22,12 @@ export function describeNativeRecord(snapshot: NativeGameSnapshot, family: strin
   if (family === 'item') describeItem(context, record)
   if (!['ability', 'equipment', 'passive', 'status', 'item'].includes(family)) unresolved.push('Definition family')
   const equipmentLines: (string | BattleStartStatus)[] = []
-  if (context.battleStarts.size) {
+  if (context.equipmentDisplayLines.size) {
     for (let index = 0; index < lines.length; index++) {
-      const trigger = context.battleStarts.get(index)
-      equipmentLines.push(trigger ?? lines[index]!)
+      const displayLine = context.equipmentDisplayLines.get(index)
+      equipmentLines.push(displayLine ?? lines[index]!)
       // The native description puts the child lines immediately before the application sentence
-      if (trigger) index += trigger.effects.length
+      if (typeof displayLine === 'object') index += displayLine.effects.length
     }
   }
   return { ...(equipmentLines.length ? { equipmentLines } : {}), lines: [...new Set(lines)], complete: unresolved.length === 0 && lines.length > 0, unresolved: [...new Set(unresolved)] }

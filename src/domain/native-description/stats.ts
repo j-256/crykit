@@ -57,7 +57,7 @@ export function describeStatModifiers(context: NativeDescriptionContext, family:
           else {
             // Capture the source position before flattening: an equipped stat can have the same text as a status effect
             if (family === 'equipment' && application) {
-              context.battleStarts.set(lines.length, { statusId: value1, name: application.name, durationAndChance: application.qualifier, effects })
+              context.equipmentDisplayLines.set(lines.length, { statusId: value1, name: application.name, durationAndChance: application.qualifier, effects })
             }
             lines.push(...effects)
           }
@@ -74,6 +74,14 @@ export function describeStatModifiers(context: NativeDescriptionContext, family:
       else if (!COMPLEX_STAT_TAGS.has(tag)) text = format()
       add(text, `Stat modifier: ${tag}`)
     }
-    if (family === 'equipment' && record.IsOneOnly === true) add(vocab('POPUP_OnlyOneCanBeEquipped'), 'Equipment quantity restriction')
+    if (family === 'equipment' && record.IsOneOnly === true) {
+      const restriction = vocab('POPUP_OnlyOneCanBeEquipped')
+      // The equip check compares the two accessory slots on the same character
+      // Keep the game's original sentence in the evidence and clarify its scope in the player view
+      if (restriction && enumName('EquipmentType', record.EquipmentType) === 'Accessory') {
+        context.equipmentDisplayLines.set(lines.length, 'Only one can be equipped per character.')
+      }
+      add(restriction, 'Equipment quantity restriction')
+    }
     if (family === 'equipment' && Array.isArray(record.StatMods) && record.StatMods.some(modifier => nativeRecord(modifier) && enumName('SangStatModTag', modifier.Tag) === 'BonusDoubledWhenPaired')) add(join(vocab('POPUP_BonusIsDoubledWithAnother_p1'), typeof record.Name === 'string' ? record.Name : undefined, vocab('POPUP_BonusIsDoubledWithAnother_p2')), 'Equipment paired bonus')
 }

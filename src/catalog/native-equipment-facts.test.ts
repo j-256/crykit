@@ -21,7 +21,7 @@ describe('native equipment presentation', () => {
     const facts = nativeEquipmentFacts(DEFAULT_CATALOG, robe)!
     const projection = { ...facts, facts: [...facts.facts, { ...facts.facts[0]!, field: 'Mind' }] }
     const summary = nativeEquipmentSummary(robe, projection, nativeFieldFacts(DEFAULT_CATALOG, robe))
-    expect(summary?.summaryFields).toEqual(new Set(['Equipment Type', 'Defense', 'Resistance']))
+    expect(summary?.summaryFields).toEqual(new Set(['Equipment Type', 'Defense', 'Resistance', 'Is One Only', 'Unique']))
   })
 
   it('derives Dress MP directly from the fingerprinted Flat_MP modifier', () => {

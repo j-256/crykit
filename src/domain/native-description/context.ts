@@ -6,7 +6,7 @@ import { nativeVocabularyText } from './templates.ts'
 
 export function createNativeDescriptionContext(snapshot: NativeGameSnapshot, mode: string, depth: number, describeChild: (family: string, record: NativeRecord, depth: number, isItem: boolean) => NativeDescription) {
   const lines: string[] = []
-  const battleStarts = new Map<number, BattleStartStatus>()
+  const equipmentDisplayLines = new Map<number, string | BattleStartStatus>()
   const unresolved: string[] = []
   const system = snapshot.databases.system
   const vocabulary = nativeRecord(system) && nativeRecord(system.Vocab) ? system.Vocab : {}
@@ -52,7 +52,7 @@ export function createNativeDescriptionContext(snapshot: NativeGameSnapshot, mod
     unresolved.push(...result.unresolved)
     return result.lines
   }
-  return { snapshot, mode, depth, lines, battleStarts, unresolved, vocabulary, general, sourceText, add, vocab, join, name, enumName, listName, child }
+  return { snapshot, mode, depth, lines, equipmentDisplayLines, unresolved, vocabulary, general, sourceText, add, vocab, join, name, enumName, listName, child }
 }
 
 export type NativeDescriptionContext = ReturnType<typeof createNativeDescriptionContext>
