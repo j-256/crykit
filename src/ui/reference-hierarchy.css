@@ -91,3 +91,4 @@
   .reference-equipment > .reference-description:has(.equipment-effects) { grid-column: 1 / -1; }
   .equipment-stat { grid-template-columns: minmax(0, min(40%, 7rem)) minmax(0, 1fr); }
 }
+.reference-report a { display: inline-block; padding-block: .35rem; color: var(--text-dim); font-size: .875rem; }

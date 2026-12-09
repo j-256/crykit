@@ -1345,9 +1345,6 @@ h1::before { position: absolute; right: 0; bottom: -2px; width: 6px; height: 6px
 .reference-layout--detail { display: block; max-width: 1180px; margin-inline: auto; }
 .reference-entry { min-width: 0; }
 .reference-detail--enemy { padding: 0; gap: 14px; }
-.reference-actions__content { display: grid; gap: 4px; padding: 10px; }
-.reference-actions__content > .button { justify-content: flex-start; }
-.reference-actions__content .definition-scope { padding: 10px 8px 4px; margin: 0; border-top: 1px solid var(--line); }
 .enemy-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, .75fr); align-items: center; position: relative; overflow: hidden; border: 1px solid rgba(123, 216, 243, .36); background: radial-gradient(ellipse at 85% 0%, rgba(78, 166, 207, .12), transparent 65%), linear-gradient(135deg, #26343a, #1d282e); box-shadow: var(--window-edge), 0 12px 32px rgba(0, 0, 0, .15); }
 .enemy-hero::before, .enemy-hero::after { position: absolute; width: 14px; height: 14px; content: ''; pointer-events: none; border-color: var(--cyan-300); }
 .enemy-hero::before { top: 5px; left: 5px; border-top: 2px solid; border-left: 2px solid; color: var(--cyan-300); }

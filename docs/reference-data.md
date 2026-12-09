@@ -4,7 +4,7 @@ Reference, search, definition pickers, and calculations resolve catalog snapshot
 
 ## Source fixes
 
-Use **Report a data issue** on a Reference entry to open the project issue tracker. Include the entry, platform, game version, enabled mods, expected value, and source evidence. A fix belongs in extraction, source interpretation, or an explicitly versioned catalog update so every consumer uses the same definition.
+At the foot of a catalog entry, **Report a data issue** opens a GitHub issue draft. Bundled entries fill in the entry name and available game version and mode. Imported entries open a blank draft. Describe the discrepancy and add any supporting evidence. A fix belongs in extraction, source interpretation, or an explicitly versioned catalog update so every consumer uses the same definition.
 
 The retired corrections framework projected local edits onto catalog identities without changing their revision or checksum. Browsing and planning could then use different facts for the same record. Its context labels did not enforce platform, version, or mod scope. Reference has no local correction registry, correction import or export, or catalog-promotion command.
 

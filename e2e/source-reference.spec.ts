@@ -5,7 +5,7 @@ import { waitForPlannerReady } from './local-data-helpers'
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { unzipSync } from 'fflate'
-import { referencePath } from './reference-helpers'
+import { CURRENT_NATIVE_LABEL, referencePath } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { openCustomDefinition, openSavedCatalogVersion } from './definition-fixtures'
 
@@ -13,8 +13,15 @@ test('reference entries are read-only and offer source issue reporting', { tag: 
   await page.goto(referencePath('base:equipment:160'))
   await expect(page.getByRole('heading', { name: 'Artisan Rapier', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Create personal version', exact: true })).toHaveCount(0)
-  await page.locator('.reference-actions').getByRole('button', { name: 'Actions', exact: true }).click()
-  await expect(page.getByRole('link', { name: 'Report a data issue', exact: true })).toHaveAttribute('href', 'https://github.com/j-256/crykit/issues')
+  const report = page.getByRole('link', { name: 'Report a data issue', exact: true })
+  await expect(report).toHaveAttribute('target', '_blank')
+  const draft = new URL(await report.getAttribute('href') ?? '')
+  expect(draft.origin + draft.pathname).toBe('https://github.com/j-256/crykit/issues/new')
+  expect(draft.searchParams.get('title')).toBe('Data issue: Artisan Rapier')
+  expect(draft.searchParams.get('body')).toContain(`Game data: ${CURRENT_NATIVE_LABEL}`)
+  expect(draft.searchParams.get('body')).toContain('Game mode: Standard')
+  await page.getByRole('combobox', { name: 'Game mode' }).selectOption('chaos')
+  expect(new URL(await report.getAttribute('href') ?? '').searchParams.get('body')).toContain('Game mode: Chaos')
   await expect(page.getByRole('button', { name: /^(Quick edit|Correct shared reference|Corrections)/ })).toHaveCount(0)
   await page.goto('/#/settings/data')
   await expect(page.getByRole('heading', { name: 'Data & Settings', exact: true })).toBeVisible()
