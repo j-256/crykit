@@ -7,16 +7,17 @@ const COIN_URLS: Readonly<Record<Coin, string | undefined>> = Object.freeze({ go
 const COIN_ICON_WIDTH = 12
 const COIN_ICON_HEIGHT = 14
 
-function CoinIcon({ coin }: { coin: Coin }) {
+function CoinIcon({ coin, hasLabel }: { coin: Coin; hasLabel: boolean }) {
   const [failed, setFailed] = useState(false)
   const url = COIN_URLS[coin]
-  return failed || !url ? <span className="money-coin__fallback">{coin}</span> : <img alt="" draggable={false} height={COIN_ICON_HEIGHT} onError={() => setFailed(true)} src={url} width={COIN_ICON_WIDTH}/>
+  if (failed || !url) return hasLabel ? null : <span className="money-coin__fallback">{coin}</span>
+  return <img alt="" draggable={false} height={COIN_ICON_HEIGHT} onError={() => setFailed(true)} src={url} width={COIN_ICON_WIDTH}/>
 }
 
-export function Money({ copper }: { copper: number }) {
+export function Money({ copper, showUnits = false }: { copper: number; showUnits?: boolean }) {
   const coins = coinAmounts(copper)
   const label = coins.map(({ coin, amount }) => `${amount} ${coin}`).join(', ')
-  return <span aria-label={label} className="money-amount" role="img" title={label}>{coins.map(({ coin, amount }) => <span aria-hidden="true" className="money-coin" data-coin={coin} key={coin}>{amount}<CoinIcon coin={coin}/></span>)}</span>
+  return <span aria-label={label} className="money-amount" role="img" title={showUnits ? `${copper.toLocaleString('en-US')} copper` : label}>{coins.map(({ coin, amount }) => <span aria-hidden="true" className="money-coin" data-coin={coin} key={coin}>{amount}{showUnits && ` ${coin}`}<CoinIcon coin={coin} hasLabel={showUnits}/></span>)}</span>
 }
 
 export function MoneyText({ children, stats = false }: { children: string; stats?: boolean }) {

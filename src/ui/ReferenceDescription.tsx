@@ -1,10 +1,11 @@
+import { EquipmentEffects } from './EquipmentEffects'
 import { CURRENT_CATALOG } from '../catalog/bundled'
 import { referenceGuidance } from '../catalog/reference-guidance'
 import { ReferenceGuidance } from './ReferenceGuidance'
 import { nativeDescription, referenceDescription } from '../catalog/native-description'
 import { nativeMechanic } from '../catalog/native-mechanics'
 import { nativeSourceRecord } from '../domain/native-game'
-import type { CatalogEntity, CatalogSnapshot } from '../domain/types'
+import type { CatalogEntity, CatalogSnapshot, EntityRef } from '../domain/types'
 import { MoneyText } from './MoneyText'
 import { SourceReferences } from './KnowledgeValue'
 import { Sources } from './Sources'
@@ -16,7 +17,7 @@ export function descriptionTextMatches(left: string | undefined, right: string |
   return Boolean(left?.trim() && right?.trim() && left.replace(/\s+/g, ' ').trim() === right.replace(/\s+/g, ' ').trim())
 }
 
-export function ReferenceDescription({ entity, catalog, compact = false, omitGeneratedLines, fallback = 'No description supplied.', hideGeneratedSummary = false }: { entity: CatalogEntity; catalog?: CatalogSnapshot; compact?: boolean; omitGeneratedLines?: readonly (string | undefined)[]; fallback?: string; hideGeneratedSummary?: boolean }) {
+export function ReferenceDescription({ entity, catalog, onOpenDefinition, compact = false, omitGeneratedLines, fallback = 'No description supplied.', hideGeneratedSummary = false }: { entity: CatalogEntity; onOpenDefinition?: (ref: EntityRef) => void; catalog?: CatalogSnapshot; compact?: boolean; omitGeneratedLines?: readonly (string | undefined)[]; fallback?: string; hideGeneratedSummary?: boolean }) {
   const record = nativeSourceRecord(entity)
   const native = nativeDescription(entity)
   const guidanceCatalog = catalog ?? CURRENT_CATALOG
@@ -33,7 +34,7 @@ export function ReferenceDescription({ entity, catalog, compact = false, omitGen
   }
   const displayed = omitGeneratedLines && native?.lines.length ? native.lines.filter(line => !omitGeneratedLines.includes(line) || line === record?.Description || line === record?.Flavor).join('\n') : description
   const sources = sourcesFor(description ?? '')
-  const text = <p style={{ whiteSpace: 'pre-line' }}><MoneyText stats={Boolean(native)}>{displayed ?? fallback}</MoneyText></p>
+  const text = native?.equipmentLines && catalog ? <EquipmentEffects catalog={catalog} entity={entity} lines={native.equipmentLines} onOpenDefinition={onOpenDefinition}/> : <p style={{ whiteSpace: 'pre-line' }}><MoneyText stats={Boolean(native)}>{displayed ?? fallback}</MoneyText></p>
   return <div className="reference-description">
     {displayed !== '' && (description || supplemental.length === 0) && (!compact && description && !native?.lines.length && !mechanic && sources.length ? <Sources anchor={text} label="Sources for Description"><SourceReferences sources={sources}/></Sources> : text)}
     {(!compact || !native?.lines.length) && <ReferenceGuidance catalog={guidanceCatalog} compact={compact} entity={entity} kind="description"/>}

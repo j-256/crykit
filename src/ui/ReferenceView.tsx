@@ -1,10 +1,11 @@
+import { EquipmentEffectEvidence } from './EquipmentEffects'
 import { StatText } from './StatText'
 import { MissingSourceNotice } from './MissingSourceNotice'
 import { starterEntitySourceLabel } from '../catalog/provenance'
 import { nativeDescription, referenceDescription } from '../catalog/native-description'
 import { nativeAbilitySummary } from '../catalog/native-ability-summary'
 import { nativeFieldFacts } from '../catalog/native-field-facts'
-import { nativeEquipmentSummary } from '../catalog/native-equipment-summary'
+import { equipmentReferenceTarget, nativeEquipmentSummary } from '../catalog/native-equipment-summary'
 import { nativeEquipmentFacts } from '../catalog/native-equipment-facts'
 import { nativeMechanic } from '../catalog/native-mechanics'
 import { descriptionTextMatches, ReferenceDescription } from './ReferenceDescription'
@@ -140,7 +141,7 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
     {monsterList && <section aria-label="Used by" className="ability-users"><h3>Used by</h3>{ability.monsters.length > INLINE_MONSTER_LIMIT ? <details><summary>{ability.monsters.length} monsters</summary>{monsterList}</details> : monsterList}</section>}
   </ReferenceDefinitionFacts>
   const classIconKeys = summary?.classes.map(job => job.iconKey)
-  const sourcePanel = <DefinitionSourcesPanel key={referenceDefinitionKey(item)} label={`Sources for ${nativeDisplayName(item.entity)}`} sources={sourceRefs} uncertain={uncertain} hasExternalContent={hasExternalCatalogArtwork(item.catalog.id, item.entity) || hasExternalFieldIcons(item.entity.fields, classIconKeys)}>{uncertain && <NativeClassSourceDetails catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}<BundledModSourceDetails entity={item.entity}/><CatalogArtworkSource catalogId={item.catalog.id} entity={item.entity}/><FieldIconSources fields={item.entity.fields} additionalKeys={classIconKeys}/>{item.claims.length > 0 && <DefinitionClaimsPanel claims={item.claims}/>}</DefinitionSourcesPanel>
+  const sourcePanel = <DefinitionSourcesPanel key={referenceDefinitionKey(item)} label={`Sources for ${nativeDisplayName(item.entity)}`} sources={sourceRefs} includeNativeSources={Boolean(description?.equipmentLines)} uncertain={uncertain} hasExternalContent={hasExternalCatalogArtwork(item.catalog.id, item.entity) || hasExternalFieldIcons(item.entity.fields, classIconKeys)}>{description?.equipmentLines && <EquipmentEffectEvidence catalog={item.catalog} entity={item.entity} lines={description.equipmentLines}/>} {uncertain && <NativeClassSourceDetails catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}<BundledModSourceDetails entity={item.entity}/><CatalogArtworkSource catalogId={item.catalog.id} entity={item.entity}/><FieldIconSources fields={item.entity.fields} additionalKeys={classIconKeys}/>{item.claims.length > 0 && <DefinitionClaimsPanel claims={item.claims}/>}</DefinitionSourcesPanel>
   return <div className={`panel__body stack reference-detail${enemy ? ' reference-detail--enemy' : ''}`}>
     <WorkspacePrimaryAction><ReferenceActions>{actions}<p className="definition-scope">Include the entry, game version, and source evidence in your report.</p></ReferenceActions></WorkspacePrimaryAction>
     {enemy ? <NativeEnemyHero catalog={item.catalog} settingsControl={settings.control} entity={item.entity} preview={settings.preview} meta={<>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{sourcePanel}</>} name={<h2>{nativeDisplayName(item.entity)}</h2>} description={record?.Description ? <ReferenceDescription catalog={item.catalog} entity={item.entity} hideGeneratedSummary/> : undefined}/> : <div className={summary ? 'reference-equipment' : 'reference-identity'}>
@@ -148,10 +149,14 @@ function DetailView({ item, modAvailability, onOpenDefinition, collectionAction 
       <div className="reference-title">{!summary && artwork}<h2>{nativeDisplayName(item.entity)}</h2></div>
       <div className="reference-card__meta"><Badge>{summary?.type ?? definitionKindLabel(item.entity.kind)}</Badge><span className="reference-source-label">{nativeLabel ?? sourceLabel ?? modCatalogTitle(item.catalog)}</span>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{!nativeLabel && !sourceLabel && <Badge tone={knowledgeTone(item.catalog.applicability)}>{item.catalog.applicability.state === 'known' ? item.catalog.applicability.value : 'Applicability unknown'}</Badge>}{sourcesDiffer && <Badge tone="warning">Sources differ</Badge>}{sourcePanel}</div>
       {ability?.effects.map(effect => <p className="reference-ability-effect" key={effect}><StatText>{effect}</StatText></p>)}
-      <ReferenceDescription catalog={item.catalog} entity={item.entity} omitGeneratedLines={ability && [ability.costLine, ability.scopeLine]} hideGeneratedSummary/>
+      <ReferenceDescription catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition} omitGeneratedLines={ability && [ability.costLine, ability.scopeLine]} hideGeneratedSummary/>
       {summary?.hasProficiency && <div className="equipment-proficiency">
         <p>Requires {summary.type.toLowerCase()} proficiency.</p>
-        {summary.classes.length > 0 && <details><summary>Primary classes with this proficiency</summary><ul className="proficient-classes">{summary.classes.map(job => <li key={job.name}><GameIcon iconKey={job.iconKey} placeholderKind="class"/>{job.name}</li>)}</ul></details>}
+        {summary.classes.length > 0 && <details><summary>Primary classes with this proficiency</summary><ul className="proficient-classes">{summary.classes.map(job => {
+          const definition = equipmentReferenceTarget(item.catalog, 'job', job.databaseId, summary.mode)
+          const label = <><GameIcon iconKey={job.iconKey} placeholderKind="class"/>{job.name}</>
+          return <li key={job.databaseId}>{definition ? <DefinitionLink preserveQuery definitionRef={{ ...target, entityId: definition.id }} onOpenDefinition={onOpenDefinition}>{label}</DefinitionLink> : label}</li>
+        })}</ul></details>}
       </div>}
       {item.entity.aliases.length > 0 && <small>Aliases: {item.entity.aliases.join(', ')}</small>}
     </div>}

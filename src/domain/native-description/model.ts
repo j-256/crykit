@@ -1,4 +1,12 @@
+export interface BattleStartStatus {
+  readonly statusId: number
+  readonly name: string
+  readonly durationAndChance: string
+  readonly effects: readonly string[]
+}
+
 export interface NativeDescription {
+  readonly equipmentLines?: readonly (string | BattleStartStatus)[]
   readonly lines: readonly string[]
   readonly complete: boolean
   readonly unresolved: readonly string[]

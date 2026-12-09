@@ -8,7 +8,7 @@ import { definitionFactIsWide, definitionFactLabel, externalSources, isNativeGam
 import { StatLabel } from './StatRatings'
 import { Icon } from './icons'
 import { Sources } from './Sources'
-import { NATIVE_SOURCE_PREFIX } from '../domain/native-game'
+import { nativeIdentity, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
 import { corroboratedFact, type CorroborationTarget } from '../catalog/source-corroboration'
 import { bundledModIdentity } from '../domain/bundled-mods'
 import { sameValue } from '../domain/definition-values'
@@ -27,6 +27,12 @@ function nativePlanningContribution(field: string, contribution: Knowledge<Numer
 
 export function DefinitionFactsPanel({ facts, corroboration, verifiedNativeFacts = [], renderValue, children, moneyFormat = 'coins', label = 'Definition facts', embedded = false, readableBooleans = false, fieldHelp, formatKnownValue }: { fieldHelp?: (field: string) => ReactNode; formatKnownValue?: (field: string, value: unknown) => ReactNode; facts: readonly (readonly [string, Knowledge<unknown>])[]; corroboration?: CorroborationTarget; verifiedNativeFacts?: readonly Pick<NativeFieldFact, 'field' | 'value'>[]; renderValue?: (field: string, value: Knowledge<unknown>, content: ReactNode) => ReactNode; children?: ReactNode; moneyFormat?: MoneyFormat; label?: string; embedded?: boolean; readableBooleans?: boolean }) {
   const fields = facts.map(([field]) => field)
+  const equipment = corroboration && nativeIdentity(corroboration.entity)?.database === 'equipment'
+  const displayLabel = (field: string, value: Knowledge<unknown>) => {
+    if (field === 'Cost (copper)' && moneyFormat === 'coins') return 'Cost'
+    if (field === 'Level' && equipment) return 'Equipment level'
+    return definitionFactLabel(field, value, fields)
+  }
   const orderedFacts = [...facts].sort(([left], [right]) => Number(/^cost$/i.test(left)) - Number(/^cost$/i.test(right)))
   const nativeCorroboration = corroboration && !bundledModIdentity(corroboration.entity) ? corroboration : undefined
   return <section className={embedded ? undefined : 'panel'} aria-label={label}>{!embedded && <div className="panel__header"><h3 className="icon-label"><Icon name="book"/>{label}</h3></div>}<div className={embedded ? undefined : 'panel__body'}>{facts.length ? <dl className="definition-list definition-facts">{orderedFacts.map(([field, value]) => {
@@ -36,7 +42,7 @@ export function DefinitionFactsPanel({ facts, corroboration, verifiedNativeFacts
     const formatted = value.state === 'known' ? formatKnownValue?.(field, value.value) : undefined
     const valueContent = <>{formatted ?? (readableBooleans && value.state === 'known' && typeof value.value === 'boolean' ? <span>{value.value ? 'Yes' : 'No'}</span> : <KnowledgeValue field={field} moneyFormat={moneyFormat} value={value}/>)} {(value.state === 'unknown' || value.state === 'conflicting') && <Badge tone={knowledgeTone(value)}>{value.state === 'conflicting' ? 'Sources differ' : value.state}</Badge>}</>
     const content = sources.length > 0 ? <Sources anchor={valueContent} label={`Sources for ${field}`}><SourceReferences includeGameExports sources={sources}/></Sources> : valueContent
-    return <div className={`definition-row${definitionFactIsWide(field, value) ? ' definition-row--wide' : ''}${value.state === 'conflicting' ? ' definition-row--conflicting' : ''}`} key={field}><dt><StatLabel label={definitionFactLabel(field, value, fields)}/>{fieldHelp?.(field)}</dt><dd>{renderValue ? renderValue(field, value, content) : content}</dd></div>
+    return <div className={`definition-row${definitionFactIsWide(field, value) ? ' definition-row--wide' : ''}${value.state === 'conflicting' ? ' definition-row--conflicting' : ''}`} key={field}><dt><StatLabel label={displayLabel(field, value)}/>{fieldHelp?.(field)}</dt><dd>{renderValue ? renderValue(field, value, content) : content}</dd></div>
   })}</dl> : <p className="field__hint">No facts recorded.</p>}{children}</div></section>
 }
 

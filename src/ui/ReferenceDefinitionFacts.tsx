@@ -6,6 +6,7 @@ import type { CatalogEntity, PersonalDefinition } from '../domain/types'
 import { DefinitionFactsPanel, DefinitionPlanningPanel } from './DefinitionDetailSections'
 import { abilityFactHelp, abilityFactValue } from './AbilityFactHelp'
 import { ABILITY_COSTS } from '../domain/ability-estimates'
+import { FieldHelp } from './FieldHelp'
 import { Icon } from './icons'
 
 const TECHNICAL_FIELDS = new Set(['Stat modifiers', 'Ability modifiers', 'Ability costs', 'Automatic equipment price disabled', 'Automatic equipment stats disabled', 'Automatic stat generation disabled', 'Prevent Auto Equip', 'Game platform', 'Game version', 'Mode data', 'Native category code', 'Hands', 'Max Capacity'])
@@ -39,8 +40,13 @@ export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedN
   // Only corroborated ability definitions can replace their generated cost aliases with the native group
   const technical = facts.filter(fact => technicalField(fact) && !(groupedCosts && fact[1].state === 'known' && COST_ALIASES.has(fact[0])))
   const groups = ability ? ABILITY_GROUPS.map(label => ({ label, members: technical.filter(([field]) => abilityGroup(field) === label) })).filter(group => group.members.length) : [{ label: '', members: technical }]
+  const gameplayFieldHelp = (field: string) => {
+    // The native comparison uses equipment level; the equip check tests proficiency and slot restrictions
+    if (field === 'Level' && requirementsInSummary) return <FieldHelp iconOnly label="Equipment level" text="The game uses equipment level to compare gear. You can equip gear above your character's level."/>
+    return ability && abilityFactHelp(field, ability.scalingHelp)
+  }
   return <div className="stack definition-detail-sections">
-    {gameplay.length > 0 && <DefinitionFactsPanel {...props} fieldHelp={ability ? field => abilityFactHelp(field, ability.scalingHelp) : undefined} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
+    {gameplay.length > 0 && <DefinitionFactsPanel {...props} fieldHelp={gameplayFieldHelp} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
     {/* Selection costs and restrictions are gameplay information even when their values are unknown */}
     <DefinitionPlanningPanel requirementsInSummary={requirementsInSummary} definition={definition} verifiedNativeFacts={planningFacts}/>
     {children}

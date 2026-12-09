@@ -74,3 +74,18 @@
 @media (max-width: 420px) {
   .reference-detail [aria-label="Ability details"] .definition-row:not(.definition-row--wide, .definition-row--conflicting) { grid-template-columns: minmax(0, min(63%, 9rem)) minmax(0, 1fr); }
 }
+
+.equipment-effects { display: grid; gap: .25rem; }
+.equipment-effects :is(dl, dd, p) { margin: 0; }
+.equipment-stat, .equipment-trigger { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: baseline; gap: .5rem; }
+.equipment-stat dd { font-variant-numeric: tabular-nums; }
+.equipment-trigger { margin-top: .35rem; }
+.equipment-trigger p { color: var(--text-dim); }
+.proficient-classes .button, .equipment-status-link .button { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .25rem; min-height: 0; }
+.equipment-status-link { position: relative; display: inline-block; }
+.equipment-status-tooltip { display: none; position: absolute; z-index: 3; bottom: 100%; left: 0; width: max-content; max-width: min(16rem, 50vw); background: var(--ink-950); color: var(--text); border: 1px solid var(--line); padding: .5rem; border-radius: var(--radius-sm); font-size: .85rem; }
+.equipment-status-link:is(:hover, :focus-within) .equipment-status-tooltip[data-dismissed="false"] { display: block; }
+@media (max-width: 600px) {
+  .reference-equipment > .reference-description:has(.equipment-effects) { grid-column: 1 / -1; }
+  .equipment-stat, .equipment-trigger { grid-template-columns: minmax(0, min(40%, 7rem)) minmax(0, 1fr); }
+}

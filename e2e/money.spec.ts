@@ -16,7 +16,7 @@ const MONEY_DESCRIPTION: CatalogEntity = { id: 'synthetic:money-description' as 
 const MONEY_CATALOG = syntheticCatalog('browser-money-evidence', undefined, { [MONEY_SHOP.id]: MONEY_SHOP, [MONEY_DESCRIPTION.id]: MONEY_DESCRIPTION })
 
 function costRow(page: Page) {
-  return page.getByRole('region', { name: 'Definition facts', exact: true }).locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Cost \(copper\)$/ }) })
+  return page.getByRole('region', { name: 'Definition facts', exact: true }).locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Cost$/ }) })
 }
 
 async function loadedCoins(container: Locator, count: number) {
@@ -119,6 +119,6 @@ test('failed coin images preserve readable denomination labels', async ({ browse
   const cost = costRow(page)
   await expect(cost.getByRole('img', { name: '3 gold, 50 silver', exact: true })).toBeVisible()
   await expect(cost.locator('.money-coin img')).toHaveCount(0)
-  await expect(cost.locator('.money-coin__fallback')).toHaveText(['gold', 'silver'])
+  await expect(cost.locator('.money-coin')).toHaveText(['3 gold', '50 silver'])
   await context.close()
 })

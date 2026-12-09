@@ -22,7 +22,7 @@ test('enemy rewards use coins, technical details use integers, and source prices
   await expect(money.locator('.money-amount')).toHaveCount(0)
   await expect(page.getByText('Complete native source record', { exact: true })).toHaveCount(0)
   await page.goto(referencePath('base:item:1'))
-  const cost = page.getByRole('region', { name: 'Definition facts', exact: true }).locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Cost \(copper\)$/ }) })
+  const cost = page.getByRole('region', { name: 'Definition facts', exact: true }).locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Cost$/ }) })
   await expect(cost.getByRole('img', { name: '2 silver, 50 copper', exact: true })).toBeVisible()
 
 })
