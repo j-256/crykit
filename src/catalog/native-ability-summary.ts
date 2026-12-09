@@ -67,9 +67,9 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
   if (element) rows.push(['Element', element])
   // An unset base element can still be affected by battle rules and equipment
   if (record.Element === null || element) technical.add('Element')
-  if (typeof record.BattleDisabled === 'boolean' && typeof record.FieldEnabled === 'boolean') {
-    if (record.BattleDisabled || record.FieldEnabled) rows.push(['Where to use', record.BattleDisabled ? (record.FieldEnabled ? 'Outside battle' : 'Unavailable') : 'In and out of battle'])
-    technical.add('Battle Disabled')
+  if (typeof record.BattleDisabled === 'boolean') technical.add('Battle Disabled')
+  if (typeof record.FieldEnabled === 'boolean') {
+    rows.push(['Usable outside of combat', record.FieldEnabled ? 'Yes' : 'No'])
     technical.add('Field Enabled')
   }
   const weapons = skillWeaponRule(entity)
