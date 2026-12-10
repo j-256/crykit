@@ -88,10 +88,14 @@ test('native mechanic descriptions preserve exact arithmetic', async ({ page }) 
   await expect(page.locator('.reference-description .sources-trigger')).toHaveCount(0)
 })
 
-test('retains useful missing descriptions without repeating native absence placeholders', async ({ page }) => {
+test('Counter describes its triggered ability and cites its native passive record', async ({ page }) => {
   await page.goto(referencePath('base:passive:0'))
   await expect(page.getByRole('heading', { name: 'Counter', exact: true })).toBeVisible()
-  await expect(page.locator('.reference-description')).toContainText('Counter')
-  await expect(page.locator('.reference-description').getByRole('button', { name: 'Sources for Description', exact: true })).toBeVisible()
+  const description = page.locator('.reference-description')
+  await expect(description).toContainText('Counter physical damage with: Counter')
+  await expect(description).toContainText('Damage: ≈ Attack + 0.005 Attack × Strength + 0.5 Strength')
+  await expect(description.getByRole('button', { name: 'Sources for Description', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Sources for Counter', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Sources for Counter', exact: true })).toContainText('Database/passive.dat/0')
   await expect(page.getByText('No authored description; see the definition values and effects', { exact: true })).toHaveCount(0)
 })
