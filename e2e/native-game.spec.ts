@@ -211,7 +211,6 @@ test('legacy build pickers prefer the native base and retain one reconciled Cure
   await expect(cure).toHaveCount(1)
   await expect(cure).toContainText(CURRENT_NATIVE_LABEL)
   await openBuildPickerFilters(page)
-  await abilities.getByText('Broader planning options', { exact: true }).click()
   await page.getByLabel('Include other sources and mode variants', { exact: true }).check()
   await expect(cure).toHaveCount(1)
   await cure.click()

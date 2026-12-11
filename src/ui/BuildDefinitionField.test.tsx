@@ -51,7 +51,7 @@ async function render(overrides: Partial<Parameters<typeof BuildDefinitionField>
   await act(async () => root.render(<DefinitionLibraryContext.Provider value={providedLibrary}><BuildDefinitionField {...props}/></DefinitionLibraryContext.Provider>))
   return props
 }
-const results = () => [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')].filter(button => button.id)
+const results = () => [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')].filter(button => button.id && !button.matches('.picker-result--empty'))
 function checkbox(label: string) {
   return [...container.querySelectorAll('label')].find(element => element.textContent?.includes(label))!.querySelector<HTMLInputElement>('input')!
 }
@@ -111,6 +111,12 @@ describe('Build picker interaction', () => {
     expect([...container.querySelectorAll('.build-picker-group-heading')].map(heading => heading.textContent)).toEqual(['Class: Hunter', 'Subclass: Wizard', 'Other abilities'])
     expect(results().map(result => result.querySelector('strong')?.textContent)).toEqual([second.name, first.name, unavailable.name])
     await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })))
+    expect(document.getElementById(input.getAttribute('aria-activedescendant')!)?.textContent).toContain(second.name)
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })))
+    expect(document.getElementById(input.getAttribute('aria-activedescendant')!)?.textContent).toBe('Leave empty')
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(props.onChange).toHaveBeenLastCalledWith(null)
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
     await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
     await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
     expect(props.onChange).toHaveBeenLastCalledWith(first.ref)
@@ -139,7 +145,7 @@ describe('Build picker interaction', () => {
 
   it('keeps advanced controls collapsed and selects a sole search result with Enter', async () => {
     const props = await render({ query: first.name })
-    expect(container.querySelector('details.build-picker-filters')?.hasAttribute('open')).toBe(false)
+    expect(container.querySelector('.build-picker-filter-toggle')?.getAttribute('aria-expanded')).toBe('false')
     expect(container.textContent).toContain('1 result · Enter to select')
     await act(async () => container.querySelector('[role="combobox"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
     expect(props.onChange).toHaveBeenCalledWith(first.ref)
@@ -206,12 +212,12 @@ describe('Build picker interaction', () => {
   it('shows unconfirmed mods by default and retains a selected choice when they are hidden', async () => {
     const props = await render()
     expect(checkbox('Include disabled or unconfirmed mods').checked).toBe(true)
-    expect(container.querySelector('.build-picker-filters > summary')?.textContent).toBe('Search filters')
+    expect(container.querySelector('.build-picker-filter-toggle')?.textContent).toBe('Search filters')
     expect(results().some(result => result.textContent?.includes(unavailable.name))).toBe(true)
     expect(results().find(result => result.textContent?.includes(unavailable.name))?.getAttribute('data-mod-state')).toBe('unknown')
     await act(async () => checkbox('Include disabled or unconfirmed mods').click())
     expect(results().some(result => result.textContent?.includes(unavailable.name))).toBe(false)
-    expect(container.querySelector('.build-picker-filters > summary')?.textContent).toContain('1 active')
+    expect(container.querySelector('.build-picker-filter-toggle')?.textContent).toContain('1 active')
     await render({ value: unavailable.ref })
     expect(results().some(result => result.textContent?.includes(unavailable.name))).toBe(true)
     expect(container.textContent).toContain("Your selection is kept.")

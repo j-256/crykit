@@ -231,7 +231,7 @@ test.describe('starts explicitly after a prelaunch profile, then retains launch 
     const fresh = page.locator('.game-setup-library__item').filter({ has: page.getByRole('heading', { name: 'Synthetic fresh setup', exact: true }) })
     await fresh.getByRole('button', { name: 'Start a Build', exact: true }).click()
     await page.getByRole('combobox', { name: 'Class', exact: true }).fill('Warrior')
-    await page.getByRole('listbox', { name: 'Choose Class', exact: true }).getByRole('option', { name: /^Warrior Class ·/ }).click()
+    await page.getByRole('listbox', { name: 'Choose Class', exact: true }).getByRole('option').filter({ has: page.getByText('Warrior', { exact: true }) }).filter({ hasText: 'PC 1.7.0.1' }).click()
     await page.getByRole('button', { name: 'Save build', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeVisible()
     await page.reload()

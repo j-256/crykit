@@ -33,11 +33,12 @@ describe('selection inspector facts', () => {
     const warrior = options.find(option => option.ref.kind === 'catalog' && option.ref.entityId === 'base:job:0')!
     const before = JSON.stringify(warrior.record)
     const html = renderToStaticMarkup(<BuildSelectionDetails catalogs={[DEFAULT_CATALOG]} option={warrior}/>)
-    for (const name of ['Swords', 'Axes', 'Daggers', 'Spears', 'Shields', 'Heavy helmets', 'Heavy armor', 'Accessories']) expect(html).toContain(name)
+    for (const name of ['Swords', 'Axes', 'Daggers', 'Spears', 'Shields', 'Heavy helmets', 'Heavy armor']) expect(html).toContain(name)
     const compact = renderToStaticMarkup(<BuildSelectionFacts option={warrior}/>)
     expect(compact).toContain('Weapons: Swords')
     expect(compact).toContain('Armor: Heavy helmets')
-    expect(compact).toContain('Accessories: Shields')
+    expect(compact).toContain('Off hand: Shields')
+    expect(compact).not.toContain('Accessories')
     expect(JSON.stringify(warrior.record)).toBe(before)
   })
 
