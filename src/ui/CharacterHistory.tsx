@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { statColorStyle } from './stat-colors'
 import { useState } from 'react'
 import { compareCharacterSnapshots, snapshotSlots } from '../domain/character-snapshots'
@@ -28,7 +29,7 @@ function SnapshotComparison({ localData, catalogs, character, page, snapshots, n
   const selectPair = (a: CharacterSnapshotId | undefined, b: CharacterSnapshotId | undefined) => {
     if (a && b) navigate({ page: 'characters', view: 'snapshot-pair', characterId: character.id, leftSnapshotId: a, rightSnapshotId: b })
   }
-  const selector = (label: string, id: CharacterSnapshotId | undefined, onChange: (id: CharacterSnapshotId) => void) => <Field label={label}><select onChange={(event) => onChange(event.target.value as CharacterSnapshotId)} value={id ?? ''}>{(!id || !ownRecordValue(character.snapshots, id)) && <option value={id ?? ''}>{id ? 'Snapshot unavailable' : 'Choose a snapshot'}</option>}{snapshots.map((snapshot, index) => <option key={snapshot.id} value={snapshot.id}>{snapshotLabel(snapshot, index)}</option>)}</select></Field>
+  const selector = (label: string, id: CharacterSnapshotId | undefined, onChange: (id: CharacterSnapshotId) => void) => <Field label={label}><Select onChange={(event) => onChange(event.target.value as CharacterSnapshotId)} value={id ?? ''}>{(!id || !ownRecordValue(character.snapshots, id)) && <option value={id ?? ''}>{id ? 'Snapshot unavailable' : 'Choose a snapshot'}</option>}{snapshots.map((snapshot, index) => <option key={snapshot.id} value={snapshot.id}>{snapshotLabel(snapshot, index)}</option>)}</Select></Field>
   const leftGameSetup = left?.gameSetupRevisionId ? ownRecordValue(localData.gameSetups, left.gameSetupRevisionId) : undefined
   const rightGameSetup = right?.gameSetupRevisionId ? ownRecordValue(localData.gameSetups, right.gameSetupRevisionId) : undefined
   const rows = left && right ? compareCharacterSnapshots(left, right) : []

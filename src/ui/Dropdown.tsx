@@ -4,12 +4,11 @@ const VIEWPORT_MARGIN = 8
 const ANCHOR_GAP = 6
 const MIN_WIDTH = 360
 const MAX_WIDTH = 480
-const MAX_HEIGHT = 440
 const COMPACT_MIN_WIDTH = 320
 const COMPACT_MAX_WIDTH = 360
 const openDropdowns: HTMLDivElement[] = []
 
-export function Dropdown({ open, id, title, anchorRef, initialFocusRef, onClose, onDismiss, role = 'dialog', size = 'standard', className = '', children }: PropsWithChildren<{ open: boolean; id: string; title: string; anchorRef: RefObject<HTMLElement | null>; initialFocusRef: RefObject<HTMLElement | null>; onClose: () => void; onDismiss: () => void; role?: 'dialog' | 'listbox'; size?: 'standard' | 'compact'; className?: string }>) {
+export function Dropdown({ open, id, title, labelledBy, anchorRef, initialFocusRef, onClose, onDismiss, role = 'dialog', size = 'standard', className = '', children }: PropsWithChildren<{ open: boolean; id: string; title: string; labelledBy?: string; anchorRef: RefObject<HTMLElement | null>; initialFocusRef: RefObject<HTMLElement | null>; onClose: () => void; onDismiss: () => void; role?: 'dialog' | 'listbox'; size?: 'standard' | 'compact' | 'field'; className?: string }>) {
   const popupRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   const dismissRef = useRef(onDismiss)
@@ -29,15 +28,23 @@ export function Dropdown({ open, id, title, anchorRef, initialFocusRef, onClose,
       const bottomEdge = topEdge + (viewport?.height ?? window.innerHeight) - VIEWPORT_MARGIN * 2
       const below = Math.max(0, bottomEdge - bounds.bottom - ANCHOR_GAP)
       const above = Math.max(0, bounds.top - topEdge - ANCHOR_GAP)
-      const upwards = below < MAX_HEIGHT && above > below
-      const minimumWidth = size === 'compact' ? COMPACT_MIN_WIDTH : MIN_WIDTH
-      const maximumWidth = size === 'compact' ? COMPACT_MAX_WIDTH : MAX_WIDTH
-      const width = Math.min(Math.max(bounds.width, minimumWidth), maximumWidth, rightEdge - leftEdge)
-      const height = Math.min(MAX_HEIGHT, upwards ? above : below)
-      popup.style.width = `${width}px`
-      popup.style.maxHeight = `${height}px`
+      const availableWidth = rightEdge - leftEdge
+      popup.style.maxWidth = `${availableWidth}px`
+      if (size === 'field') {
+        popup.style.minWidth = `${Math.min(bounds.width, availableWidth)}px`
+        popup.style.width = 'max-content'
+      } else {
+        const minimum = size === 'compact' ? COMPACT_MIN_WIDTH : MIN_WIDTH
+        const maximum = size === 'compact' ? COMPACT_MAX_WIDTH : MAX_WIDTH
+        popup.style.width = `${Math.min(Math.max(bounds.width, minimum), maximum, availableWidth)}px`
+      }
+      // Measure at the larger available height so content that fits below stays there
+      // Unconstraining a long list while measuring would reset its scroll position
+      popup.style.maxHeight = `${Math.max(above, below)}px`
+      const { width, height } = popup.getBoundingClientRect()
+      const upwards = height > below && above > below
       popup.style.left = `${Math.max(leftEdge, Math.min(bounds.left, rightEdge - width))}px`
-      popup.style.top = `${Math.max(topEdge, upwards ? bounds.top - ANCHOR_GAP - popup.getBoundingClientRect().height : bounds.bottom + ANCHOR_GAP)}px`
+      popup.style.top = `${Math.max(topEdge, upwards ? bounds.top - ANCHOR_GAP - height : bounds.bottom + ANCHOR_GAP)}px`
     }
     openDropdowns.push(popup)
     // Wait for the containing modal to enter the top layer before its dropdown
@@ -59,7 +66,7 @@ export function Dropdown({ open, id, title, anchorRef, initialFocusRef, onClose,
     const click = (event: MouseEvent) => {
       if (!outsidePointerDown || !isOutside(event.target)) return
       outsidePointerDown = false
-      if (event.target instanceof Element && event.target.closest('[data-definition-trigger]')) return
+      if (size !== 'field' && event.target instanceof Element && event.target.closest('[data-definition-trigger]')) return
       // A backdrop click dismisses this layer without also closing its modal
       if (event.target === anchor.closest('dialog')) {
         event.preventDefault()
@@ -76,11 +83,16 @@ export function Dropdown({ open, id, title, anchorRef, initialFocusRef, onClose,
     const focusIn = (event: FocusEvent) => {
       if (isOutside(event.target) && !outsidePointerDown) dismiss()
     }
+    const scroll = (event: Event) => {
+      if (!(event.target instanceof Node && popup.contains(event.target))) position()
+    }
     const observer = new ResizeObserver(position)
     observer.observe(anchor)
     observer.observe(popup)
+    const content = new MutationObserver(position)
+    content.observe(popup, { childList: true, characterData: true, subtree: true })
     window.addEventListener('resize', position)
-    document.addEventListener('scroll', position, true)
+    document.addEventListener('scroll', scroll, true)
     viewport?.addEventListener('resize', position)
     viewport?.addEventListener('scroll', position)
     document.addEventListener('pointerdown', pointerDown, true)
@@ -88,11 +100,16 @@ export function Dropdown({ open, id, title, anchorRef, initialFocusRef, onClose,
     document.addEventListener('click', click, true)
     document.addEventListener('keydown', keyDown, true)
     document.addEventListener('focusin', focusIn, true)
+    // Escape can exit fullscreen before the page receives keydown. An entry notification
+    // can also arrive after a picker opened inside the stage and must leave it open
+    const fullscreenChange = () => { if (!document.fullscreenElement) dismiss() }
+    document.addEventListener('fullscreenchange', fullscreenChange)
     return () => {
       window.cancelAnimationFrame(frame)
       observer.disconnect()
+      content.disconnect()
       window.removeEventListener('resize', position)
-      document.removeEventListener('scroll', position, true)
+      document.removeEventListener('scroll', scroll, true)
       viewport?.removeEventListener('resize', position)
       viewport?.removeEventListener('scroll', position)
       document.removeEventListener('pointerdown', pointerDown, true)
@@ -100,6 +117,7 @@ export function Dropdown({ open, id, title, anchorRef, initialFocusRef, onClose,
       document.removeEventListener('click', click, true)
       document.removeEventListener('keydown', keyDown, true)
       document.removeEventListener('focusin', focusIn, true)
+      document.removeEventListener('fullscreenchange', fullscreenChange)
       const restoreFocus = popup.contains(document.activeElement) || document.activeElement === document.body
       const index = openDropdowns.indexOf(popup)
       if (index >= 0) openDropdowns.splice(index, 1)
@@ -109,5 +127,5 @@ export function Dropdown({ open, id, title, anchorRef, initialFocusRef, onClose,
   }, [anchorRef, initialFocusRef, open, size])
 
   // Give clicks on plain dialog text a local focus target so the surrounding workspace does not receive focus and dismiss it mid-selection
-  return open ? <div tabIndex={role === 'dialog' ? -1 : undefined} aria-label={title} aria-modal={role === 'dialog' ? false : undefined} className={`definition-dropdown ${className}`} id={id} popover="manual" ref={popupRef} role={role}>{children}</div> : null
+  return open ? <div tabIndex={role === 'dialog' ? -1 : undefined} aria-label={title} aria-labelledby={labelledBy} aria-modal={role === 'dialog' ? false : undefined} className={`definition-dropdown ${className}`} id={id} popover="manual" ref={popupRef} role={role}>{children}</div> : null
 }

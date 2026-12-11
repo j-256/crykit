@@ -1,3 +1,4 @@
+import { Select } from '../Select'
 import { useEffect, useState } from 'react'
 import type { PublicSnapshot } from '../../interchange/public-share-schema'
 import type { AdminClient } from './admin-client'
@@ -69,7 +70,7 @@ export default function AdminSharing({
       >
         <label>
           Find by{' '}
-          <select
+          <Select
             value={kind}
             onChange={(event) => {
               setKind(event.target.value as typeof kind)
@@ -80,7 +81,7 @@ export default function AdminSharing({
           >
             <option value="shareId">Share ID</option>
             <option value="accountId">Account ID</option>
-          </select>
+          </Select>
         </label>
         <label>
           Value{' '}
@@ -92,7 +93,7 @@ export default function AdminSharing({
         </label>
         <label>
           State{' '}
-          <select
+          <Select
             value={state}
             onChange={(event) => {
               setState(event.target.value)
@@ -103,7 +104,7 @@ export default function AdminSharing({
             {['active', 'stopping', 'stopped'].map((item) => (
               <option key={item}>{item}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <button type="submit">Search</button>
         <button

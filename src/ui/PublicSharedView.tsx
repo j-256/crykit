@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { canonicalizeHostedShare } from './navigation/history'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useBuildInput, useBuildInputState } from './build-input-session'
@@ -231,7 +232,7 @@ function CopiedCheckpointActions({ snapshot, checkpoint, viewer, onEdit, onDraft
       {notes.slots.map((slot, index) => slot && <section className="stack" key={index} aria-label={`Slot ${index + 1} notes`}><Field label={`Slot ${index + 1} checkpoint note`}><textarea aria-label={`Slot ${index + 1} checkpoint note`} value={slot.checkpoint ?? ''} onChange={event => change({ ...notes, slots: notes.slots.map((value, position) => position === index ? { ...slot, checkpoint: event.target.value } : value) })}/></Field><Field label={`Slot ${index + 1} rotation notes`}><textarea aria-label={`Slot ${index + 1} rotation notes`} value={slot.rotationNotes ?? ''} onChange={event => change({ ...notes, slots: notes.slots.map((value, position) => position === index ? { ...slot, rotationNotes: event.target.value } : value) })}/></Field><Field label={`Slot ${index + 1} assumptions`}><textarea aria-label={`Slot ${index + 1} assumptions`} value={slot.contextAssumptions.join('\n')} onChange={event => change({ ...notes, slots: notes.slots.map((value, position) => position === index ? { ...slot, contextAssumptions: event.target.value === '' ? [] : event.target.value.split('\n') } : value) })}/></Field></section>)}
       <Button onClick={() => void save()} disabled={!dirty.current}>Save notes</Button>
     </div></details>
-    <Field label="Local Game Setup"><select value={setupId ?? ''} onChange={event => setSetupId(event.target.value as GameSetupRevision['id'])}><option value="">Choose a local Game Setup</option>{setups.map(setup => <option key={setup.id} value={setup.id}>{setup.label}</option>)}</select></Field><p>The new checkpoint uses these local rules. Exact matching sources must be available and enabled.</p><Button onClick={() => void save(true)} disabled={!setupId}>Create editable checkpoint</Button>
+    <Field label="Local Game Setup"><Select value={setupId ?? ''} onChange={event => setSetupId(event.target.value as GameSetupRevision['id'])}><option value="">Choose a local Game Setup</option>{setups.map(setup => <option key={setup.id} value={setup.id}>{setup.label}</option>)}</Select></Field><p>The new checkpoint uses these local rules. Exact matching sources must be available and enabled.</p><Button onClick={() => void save(true)} disabled={!setupId}>Create editable checkpoint</Button>
   </fieldset>{busy && <p role="status">Saving checkpoint...</p>}{error && <InlineNotice title="Checkpoint not saved" tone="danger">{error}</InlineNotice>}</div></section>
 }
 

@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { Sources } from './Sources'
 import { useId, useMemo, useRef, useState } from 'react'
 import { CURRENT_CATALOG } from '../catalog/bundled'
@@ -103,13 +104,13 @@ export function ModLayersEditor({ composition, catalogLock, onChange }: { compos
     <p className="field__hint">Match this order to your game. Importing a mod does not enable it. CryKit suggests replacement links from record types and IDs; review them below.</p>
     {composition && composition.version !== MOD_COMPOSITION_VERSION && <InlineNotice title="Mod ID mapping">Editing layers upgrades this setup's mod ID mapping. Earlier Game Setups stay unchanged.</InlineNotice>}
     {imported.length === 0 && <InlineNotice title="No imported mod files">Save a Crystal Edit JSON from the Mods editor to CryKit, then select its version here.</InlineNotice>}
-    {projectChoices.length > 0 && <div className="mod-layers__add"><Field label="Imported mod to add"><select onChange={event => setProject(event.target.value)} value={project || projectChoices[0]!.id}>{projectChoices.map(catalog => <option key={catalog.id} value={catalog.id}>{modCatalogTitle(catalog)}</option>)}</select></Field><Button disabled={current.layers.length >= MAX_MOD_LAYERS} onClick={add} tone="secondary" type="button">Add mod layer</Button></div>}
+    {projectChoices.length > 0 && <div className="mod-layers__add"><Field label="Imported mod to add"><Select onChange={event => setProject(event.target.value)} value={project || projectChoices[0]!.id}>{projectChoices.map(catalog => <option key={catalog.id} value={catalog.id}>{modCatalogTitle(catalog)}</option>)}</Select></Field><Button disabled={current.layers.length >= MAX_MOD_LAYERS} onClick={add} tone="secondary" type="button">Add mod layer</Button></div>}
     <ol aria-label="Mod priority" className="mod-layers__list">{current.layers.map((layer, index) => {
       const catalog = modCatalogForPin(catalogs, layer)
       const title = catalog ? modCatalogTitle(catalog) : layer.catalogId
       return <li className="mod-layers__layer" key={layer.catalogId}>
         <label className="check-row"><input aria-label={`Enable ${title}`} checked={layer.enabled} onChange={event => change({ ...current, layers: current.layers.map((value, position) => position === index ? { ...value, enabled: event.target.checked } : value) })} type="checkbox"/><span><strong>{index + 1}. {title}</strong><small>{layer.enabled ? 'Enabled' : 'Disabled'}{index === current.layers.length - 1 ? ' · highest listed priority' : ''}</small></span></label>
-        <Field label={`Revision of ${title}`}><select onChange={event => change({ ...current, layers: current.layers.map((value, position) => position === index ? { ...value, catalogRevisionId: event.target.value as typeof value.catalogRevisionId } : value) })} value={layer.catalogRevisionId}>{imported.filter(value => value.id === layer.catalogId).map(value => <option key={value.revisionId} value={value.revisionId}>{revisionLabel(value)}</option>)}</select></Field>
+        <Field label={`Revision of ${title}`}><Select onChange={event => change({ ...current, layers: current.layers.map((value, position) => position === index ? { ...value, catalogRevisionId: event.target.value as typeof value.catalogRevisionId } : value) })} value={layer.catalogRevisionId}>{imported.filter(value => value.id === layer.catalogId).map(value => <option key={value.revisionId} value={value.revisionId}>{revisionLabel(value)}</option>)}</Select></Field>
         <div className="cluster"><Button aria-label={`Move ${title} earlier`} disabled={index === 0} onClick={() => move(index, -1)} tone="quiet" type="button">Earlier</Button><Button aria-label={`Move ${title} later`} disabled={index === current.layers.length - 1} onClick={() => move(index, 1)} tone="quiet" type="button">Later</Button><Button aria-label={`Remove ${title} layer`} onClick={() => change({ ...current, layers: current.layers.filter((_, position) => position !== index) })} tone="quiet" type="button">Remove</Button></div>
       </li>
     })}</ol>

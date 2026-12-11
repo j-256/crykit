@@ -325,7 +325,7 @@ select[multiple] option { padding: 6px 8px; border-radius: 3px; }
 .facet-dropdown-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
 .facet-dropdown__content, .facet-dropdown__content .bounded-facet-options { min-height: 0; display: flex; flex-direction: column; }
 .facet-dropdown__content .bounded-facet-options__search { flex: none; margin: 8px; }
-.facet-dropdown__content .bounded-facet-options .filter-chips { padding: 0 8px 8px; }
+.facet-dropdown__content .bounded-facet-options .filter-chips { max-height: none; padding: 0 8px 8px; }
 .list { display: grid; margin: 0; padding: 0; list-style: none; }
 .list-row { min-height: 74px; display: grid; grid-template-columns: minmax(180px, 1.5fr) minmax(110px, .7fr) minmax(140px, 1fr) auto; align-items: center; gap: 18px; padding: 13px 18px; border-bottom: 1px solid var(--line); }
 .list-row:last-child { border-bottom: 0; }
