@@ -11,6 +11,8 @@ export type IconName =
   | 'paintbrush'
   | 'eraser'
   | 'plane'
+  | 'enter-fullscreen'
+  | 'exit-fullscreen'
   | 'eye'
   | 'undo'
   | 'redo'
@@ -67,6 +69,8 @@ const paths: Record<IconName, React.ReactNode> = {
   'arrow-right': <><path d="m9 18 6-6-6-6"/><path d="M15 12H5"/></>,
   'arrow-up': <><path d="m6 15 6-6 6 6"/><path d="M12 9v10"/></>,
   'arrow-down': <><path d="m6 9 6 6 6-6"/><path d="M12 15V5"/></>,
+  'enter-fullscreen': <path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>,
+  'exit-fullscreen': <path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/>,
   minus: <path d="M5 12h14"/>,
   move: <><path d="M12 3v18M3 12h18m-12-6 3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></>,
   paintbrush: <><path d="m14 3 7 7-9 9-7-7zM14 3l-2 2M21 10l-2 2M5 12l-2 5 4 4 5-2M3 21h5"/></>,

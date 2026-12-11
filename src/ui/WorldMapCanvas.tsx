@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { worldMapImage } from '../catalog/world-map'
 import { createWorldSpatialIndex, queryWorldSpatialIndex, createWorldMapClusterLevels, worldMapClustersInView, MAX_WORLD_MAP_ZOOM, type WorldMapCluster, type WorldMapManifest, type WorldMarker } from '../domain/world-map'
 import { Icon, type IconName } from './icons'
@@ -30,6 +30,47 @@ function clusterContents(cluster: WorldMapCluster): string {
 }
 
 export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect, onVisibleChange, coordinatePick, onGestureChange }: { readonly manifest: WorldMapManifest; readonly markers: readonly WorldMarker[]; readonly layerId: number; readonly selected?: WorldMarker; readonly onSelect: (marker: WorldMarker) => void; readonly onVisibleChange: (markers: readonly WorldMarker[]) => void; readonly coordinatePick?: { readonly label: string; readonly onPick: (point: { readonly x: number; readonly z: number }) => void }; readonly onGestureChange?: (pending: boolean) => void }) {
+  const stageRef = useRef<HTMLDivElement>(null)
+  const fullscreenButton = useRef<HTMLButtonElement>(null)
+  const fullscreenDialog = useRef<HTMLDialogElement>(null)
+  const [nativeFullscreen, setNativeFullscreen] = useState(false)
+  const [dialogFullscreen, setDialogFullscreen] = useState(false)
+  const fullscreen = nativeFullscreen || dialogFullscreen
+  const fullscreenLabel = fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'
+
+  const toggleFullscreen = async () => {
+    const stage = stageRef.current
+    const dialog = fullscreenDialog.current
+    if (!stage || !dialog) return
+    if (dialog.open) { dialog.close(); return }
+    if (document.fullscreenElement === stage) {
+      await document.exitFullscreen()
+      return
+    }
+    if (document.fullscreenEnabled && stage.requestFullscreen) {
+      try {
+        await stage.requestFullscreen()
+        return
+      } catch {
+        // An embedding page can deny native fullscreen; the modal still fills the available viewport
+      }
+    }
+    if (stage.isConnected && !dialog.open) {
+      dialog.showModal()
+      setDialogFullscreen(true)
+    }
+  }
+  useEffect(() => {
+    // Escape and browser controls can exit native fullscreen independently of the toggle
+    const changed = () => setNativeFullscreen(!!document.fullscreenElement && document.fullscreenElement === stageRef.current)
+    document.addEventListener('fullscreenchange', changed)
+    return () => document.removeEventListener('fullscreenchange', changed)
+  }, [])
+  const previousDialogFullscreen = useRef(false)
+  useLayoutEffect(() => {
+    if (previousDialogFullscreen.current !== dialogFullscreen) fullscreenButton.current?.focus({ preventScroll: true })
+    previousDialogFullscreen.current = dialogFullscreen
+  }, [dialogFullscreen])
   const viewportRef = useRef<HTMLDivElement>(null)
   const imageRef = useRef<HTMLImageElement>(null)
   const bounds = manifest.bounds
@@ -89,12 +130,16 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
   useEffect(() => {
     const element = viewportRef.current
     if (!element) return
-    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight })
+    // The dialog fallback replaces the viewport node but keeps the camera in this component
+    const measure = () => {
+      if (dialogFullscreen && !fullscreenDialog.current?.open) return
+      setSize({ width: element.clientWidth, height: element.clientHeight })
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [])
+  }, [dialogFullscreen])
   const clamp = (next: View): View => {
     const nextScale = fitScale * next.zoom
     const halfWidth = Math.min(bounds.width / 2, size.width / nextScale / 2)
@@ -131,7 +176,7 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
     return () => element.removeEventListener('wheel', wheel)
     // The native listener needs the latest measured viewport
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitScale, size.width, size.height])
+  }, [fitScale, size.width, size.height, dialogFullscreen])
   const resetGesture = (current: Gesture) => { current.startPoints = new Map(current.points); current.startView = viewRef.current }
   const pointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if ((event.target as Element).closest('.world-map-stack')) return
@@ -240,9 +285,11 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
     }
     return displayed
   }, [manifest.regions, layerId, size, scale, view, clusters])
-  return <div className="world-map-stage">
-    <div className="world-map-controls" role="group" aria-label="Map zoom controls">
-      <div className="world-map-zoom"><button aria-label="Zoom in" disabled={view.zoom >= MAX_WORLD_MAP_ZOOM} onClick={() => changeZoom(ZOOM_STEP)} title="Zoom in (+)" type="button">+</button><button aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => changeZoom(1 / ZOOM_STEP)} title="Zoom out (-)" type="button">−</button><button aria-label="Fit map" onClick={fit} title="Fit map (Home)" type="button"><Icon name="compass"/></button></div>
+  const stage = <div className="world-map-stage" ref={stageRef}>
+    <div className="world-map-controls" role="group" aria-label="Map view controls">
+      <div className="world-map-zoom"><button aria-label="Zoom in" disabled={view.zoom >= MAX_WORLD_MAP_ZOOM} onClick={() => changeZoom(ZOOM_STEP)} title="Zoom in (+)" type="button">+</button><button aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => changeZoom(1 / ZOOM_STEP)} title="Zoom out (-)" type="button">−</button><button aria-label="Fit map" onClick={fit} title="Fit map (Home)" type="button"><Icon name="compass"/></button>
+        <button aria-label={fullscreenLabel} onClick={() => { void toggleFullscreen() }} ref={fullscreenButton} title={fullscreenLabel} type="button"><Icon name={fullscreen ? 'exit-fullscreen' : 'enter-fullscreen'}/></button>
+      </div>
       <div className="world-map-scale" aria-live="off"><span>{view.zoom < 3 ? 'World' : view.zoom < 8 ? 'Region' : 'Detail'}</span><strong>{view.zoom.toFixed(1)}×</strong></div>
     </div>
     <div aria-label="Interactive world map" aria-describedby="world-map-controls-help" className={`world-map-viewport${view.zoom > 1 ? ' world-map-viewport--pannable' : ''}${coordinatePick ? ' world-map-viewport--picking' : ''}`} onDoubleClick={event => { if (!coordinatePick && !(event.target as HTMLElement).closest('button')) { const anchor = viewportPoint(event.currentTarget, event); setView(previous => zoomAt(previous, previous.zoom * ZOOM_STEP, anchor)) } }} onDragStart={event => event.preventDefault()} onKeyDown={keyboard} onLostPointerCapture={pointerUp} onPointerCancel={pointerUp} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} ref={viewportRef} role="region" tabIndex={0}>
@@ -277,4 +324,10 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
     </div>
     <p className="world-map-help" id="world-map-controls-help"><span>{coordinatePick && `${coordinatePick.label} · `}{view.zoom > 1 ? 'Drag to explore' : 'Zoom in to pan'} · Scroll or pinch to zoom</span><span>Arrow keys to pan · + / - to zoom · Home to fit</span></p>
   </div>
+  return <>
+    {dialogFullscreen ? null : stage}
+    <dialog aria-label="Fullscreen map" className="world-map-fullscreen-dialog" onClose={() => setDialogFullscreen(false)} ref={fullscreenDialog}>
+      {dialogFullscreen && stage}
+    </dialog>
+  </>
 }
