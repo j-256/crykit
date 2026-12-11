@@ -19,6 +19,7 @@
 .growth-control__steps button { padding: 8px 7px; min-width: 34px; }
 .growth-control input[type="range"] { display: block; width: 100%; margin: 12px 0; }
 @media (max-width: 500px) {
+  .calculated-stats__table--totals th { white-space: normal; }
   .growth-control { padding: 8px; }
   .growth-control__amount { gap: 2px; }
   .growth-control__amount input[type="number"] { width: 62px; }
