@@ -4,6 +4,10 @@ import { GuestManagedManifestSchema, type GuestManagedManifest } from './guest-m
 import type { GuestRecoveryNotice } from './guest-recovery'
 import type { GuestMonitorRequest, GuestMonitorResponse } from './guest-managed-monitor-worker'
 
+export class GuestComparisonUnavailableError extends Error {
+  constructor(message = 'Retained guest comparison is unavailable', options?: ErrorOptions) { super(message, options) }
+}
+
 export class GuestComparisonHiddenError extends Error {
   constructor() { super('Retained guest comparison cancelled while this tab is hidden') }
 }
@@ -76,7 +80,7 @@ export function createGuestManagedMonitor(databaseName: string, manifest: GuestM
     const captured = ++generation
     let worker: Worker
     try { worker = new Worker(new URL('./guest-managed-monitor-worker.ts', import.meta.url), { type: 'module' }) }
-    catch (error) { ready = false; publish({ ...state, checking: false, incomplete: true, paused: ++failures >= 2 }); return Promise.reject(error) }
+    catch (error) { ready = false; publish({ ...state, checking: false, incomplete: true, paused: ++failures >= 2 }); return Promise.reject(new GuestComparisonUnavailableError(undefined, { cause: error })) }
     const id = crypto.randomUUID()
     publish({ ...state, checking: true })
     pending = new Promise<readonly GuestRecoveryNotice[]>((resolve, reject) => {
@@ -109,10 +113,10 @@ export function createGuestManagedMonitor(databaseName: string, manifest: GuestM
           }
         }
       }
-      const deadline = setTimeout(() => { ready = false; generation++; finish(new Error('Retained guest comparison expired')) }, LEGACY_CHECK_BUDGET_MS)
+      const deadline = setTimeout(() => { ready = false; generation++; finish(new GuestComparisonUnavailableError('Retained guest comparison expired')) }, LEGACY_CHECK_BUDGET_MS)
       cancel = abort
       signal?.addEventListener('abort', abort, { once: true })
-      worker.onerror = () => finish(new Error('Retained guest comparison is unavailable'))
+      worker.onerror = () => finish(new GuestComparisonUnavailableError())
       worker.onmessage = (event: MessageEvent<GuestMonitorResponse>) => {
         try {
           check()
@@ -126,7 +130,7 @@ export function createGuestManagedMonitor(databaseName: string, manifest: GuestM
         } catch (error) { finish(error instanceof Error ? error : new Error('Retained guest comparison failed')) }
       }
       try { worker.postMessage({ kind: 'compare', id, databaseName, manifest: capturedManifest } satisfies GuestMonitorRequest) }
-      catch { finish(new Error('Retained guest worker could not start')) }
+      catch (cause) { finish(new GuestComparisonUnavailableError('Retained guest worker could not start', { cause })) }
     }).finally(() => { pending = undefined })
     return pending
   }

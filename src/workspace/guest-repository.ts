@@ -1,5 +1,6 @@
+import type { GuestCoordinatorDatabase } from './guest-coordinator'
 import { GuestManagedManifestSchema } from './guest-managed-contract'
-import { GuestComparisonHiddenError } from './guest-managed-monitor'
+import { GuestComparisonHiddenError, GuestComparisonUnavailableError } from './guest-managed-monitor'
 import { prepareExistingGuestStartup, prepareGuestStartup } from './guest-managed-startup'
 import { recordWorkspaceStartup, WORKSPACE_STARTUP_PHASE } from '../diagnostics/workspace-startup'
 import { openGuestManagedRepository, managedGuestSelection, managedGuestRecoveryNotices, observeManagedGuestRecovery, inspectManagedGuestRecovery, exportManagedGuestRecovery, copyManagedGuestRecovery } from './guest-managed-repository'
@@ -67,6 +68,7 @@ function waitForGuestTab(signal: AbortSignal): Promise<void> {
 
 export function createGuestRepository(original?: CryKitDatabase): WorkspaceRepository {
   const profile = captureGuestWorkspaceEpoch()
+  let retryCoordinator: GuestCoordinatorDatabase | undefined
   let opening: Promise<WorkspaceRepository> | undefined
   // Account entry does not consume local data, so constructing its guest facade must not migrate it
   // First use chooses one captured repository; the original profile fence still rejects stale callbacks before IO
@@ -77,13 +79,22 @@ export function createGuestRepository(original?: CryKitDatabase): WorkspaceRepos
         recordWorkspaceStartup(WORKSPACE_STARTUP_PHASE.guest)
         await waitForGuestTab(profile.signal)
         profile.assertCurrent()
-        const startup = await prepareGuestStartup(original ?? getDatabase())
+        // A retry must re-read the selected head, never create a replacement workspace
+        const startup = retryCoordinator
+          ? { coordinator: retryCoordinator, manifest: GuestManagedManifestSchema.parse((await retryCoordinator.active.get('active'))?.manifest) }
+          : await prepareGuestStartup(original ?? getDatabase())
+        retryCoordinator = undefined
         profile.assertCurrent()
         recordWorkspaceStartup(WORKSPACE_STARTUP_PHASE.guestPrepared)
         let manifest = startup.manifest
         for (;;) {
           try { return await openGuestManagedRepository(startup.coordinator, manifest) }
           catch (error) {
+            if (error instanceof GuestComparisonUnavailableError) {
+              retryCoordinator = startup.coordinator
+              opening = undefined
+              throw error
+            }
             if (!(error instanceof GuestComparisonHiddenError)) throw error
             // Startup has no admitted owner yet. A foreground tab may save while this comparison is suspended
             // Re-read the selected head before comparing again; never rebind an already admitted repository

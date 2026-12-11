@@ -1,6 +1,7 @@
 import { managedMonitorComparisonCount } from './guest-managed-monitor.test-helpers'
 import Dexie from 'dexie'
 import { expect, it, vi } from 'vitest'
+import { GuestComparisonUnavailableError } from './guest-managed-monitor'
 import { GuestManagedManifestSchema } from './guest-managed-contract'
 import { CryKitDatabase } from '../persistence/database'
 import { createGuestRepository, guestRepositorySelection } from './guest-repository'
@@ -52,6 +53,27 @@ it.each(['before startup', 'during comparison'])('opens the selected head after 
     expect((await loading).revision).toBe(saved.localData.revision)
     expect((await guestRepositorySelection(background)).manifest).toEqual((await coordinator.active.get('active'))!.manifest)
   } finally { vi.restoreAllMocks(); invalidateProfile(); original.close(); coordinator.close() }
+})
+
+it('guards commands after worker failure and retries admission against the latest selected head', async () => {
+  const name = `synthetic-guest-retry-${crypto.randomUUID()}`
+  const original = new CryKitDatabase(name)
+  const coordinator = new GuestCoordinatorDatabase(`${name}-coordinator`)
+  const workingWorker = Worker
+  try {
+    const selected = await prepareFreshGuestWorkspace(coordinator)
+    const foreground = await openGuestManagedRepository(coordinator, selected)
+    const initial = await foreground.load()
+    const repository = createGuestRepository(original)
+    vi.stubGlobal('Worker', class { constructor() { throw new Error('Worker unavailable') } })
+    await expect(repository.load()).rejects.toBeInstanceOf(GuestComparisonUnavailableError)
+    await expect(repository.save(initial.localData, initial.revision)).rejects.toBeInstanceOf(GuestComparisonUnavailableError)
+    await expect(repository.exportPlannerBackup()).rejects.toBeInstanceOf(GuestComparisonUnavailableError)
+    expect((await coordinator.active.get('active'))!.manifest).toEqual(selected)
+    vi.stubGlobal('Worker', workingWorker)
+    const saved = await foreground.save(initial.localData, initial.revision)
+    expect((await repository.load()).localData).toEqual(saved.localData)
+  } finally { invalidateProfile(); original.close(); coordinator.close() }
 })
 
 it('revokes a hidden startup when its guest profile changes', async () => {

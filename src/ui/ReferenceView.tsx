@@ -211,8 +211,8 @@ function mergeFacetOptions(base: readonly { readonly value: string; readonly cou
 export interface ReferenceViewProps {
   readonly localData: LocalData
   readonly catalogs: readonly CatalogSnapshot[]
-  readonly onOpenData: () => void
-  readonly onPromoteDefinitions: (sourceGameSetupRevisionId: GameSetupRevisionId, definitionRefs: readonly EntityRef[], label: string) => Promise<void>
+  readonly onOpenData?: () => void
+  readonly onPromoteDefinitions?: (sourceGameSetupRevisionId: GameSetupRevisionId, definitionRefs: readonly EntityRef[], label: string) => Promise<void>
 }
 
 export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefinitions, temporary = false, temporaryAction, associationCatalogs = catalogs }: ReferenceViewProps & { readonly temporary?: boolean; readonly temporaryAction?: ReactNode; readonly associationCatalogs?: readonly CatalogSnapshot[] }) {
@@ -316,7 +316,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     if (selectedRef?.kind === 'catalog' && selected && selectedRef.entityId !== selected.entity.id) navigation.navigate({ ...navigation.route, page: { page: 'reference', view: 'detail', ref: { ...selectedRef, entityId: selected.entity.id } } }, { replace: true })
   }, [navigation, selected, selectedRef])
   const missingDetail = page.view === 'detail' && !selected && !selectedPersonal
-  const promoting = page.view === 'promote'
+  const promoting = !!onPromoteDefinitions && page.view === 'promote'
   const editorOverlay = navigation.route.overlays[0]
   const editingRef = editorOverlay?.kind === 'definition-editor' && editorOverlay.mode === 'override' ? editorOverlay.ref : undefined
   const editingOption = editingRef ? findDefinitionOption(options, editingRef) : undefined
@@ -354,7 +354,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
   const openDetail = (ref: EntityRef) => navigate({ page: 'reference', view: 'detail', ref })
 
   const promote = async () => {
-    if (!promotionGameSetupId || !promotionRefs.length || !promotionLabel.trim()) return
+    if (!onPromoteDefinitions || !promotionGameSetupId || !promotionRefs.length || !promotionLabel.trim()) return
     setPromotionBusy(true)
     setPromotionError(undefined)
     try {
@@ -375,7 +375,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
   const collectionAction = temporary || !preferredPersonalOptions.length || !gameSetups.length ? null : <Button icon="layers" onClick={() => { setPromotionRefs(preferredPersonalOptions.map(option => option.ref)); navigate({ page: 'reference', view: 'promote' }) }} tone="secondary">Collect into Game Setup revision</Button>
 
   return <>
-    <ScreenHeader breadcrumb={resultsBreadcrumb} className={selectedRef ? 'reference-entry-header' : undefined} actions={selectedRef || temporary ? undefined : <><Button icon="upload" onClick={onOpenData} tone="secondary">Import reference</Button>{collectionAction && <WorkspaceMoreActions title="Reference actions"><p className="definition-scope">Use your custom definitions in a reusable Game Setup.</p>{collectionAction}</WorkspaceMoreActions>}</>} description={temporary ? `Search only ${scopedMod?.title ?? 'this mod'}'s catalog.` : 'Browse native definitions and the mods you add to Reference.'} eyebrow="Game reference" title={selectedRef ? <span className="sr-only">Reference</span> : 'Reference'}/>
+    <ScreenHeader breadcrumb={resultsBreadcrumb} className={selectedRef ? 'reference-entry-header' : undefined} actions={selectedRef || temporary || !onOpenData ? undefined : <><Button icon="upload" onClick={onOpenData} tone="secondary">Import reference</Button>{collectionAction && <WorkspaceMoreActions title="Reference actions"><p className="definition-scope">Use your custom definitions in a reusable Game Setup.</p>{collectionAction}</WorkspaceMoreActions>}</>} description={temporary ? `Search only ${scopedMod?.title ?? 'this mod'}'s catalog.` : onOpenData ? 'Browse native definitions and the mods you add to Reference.' : 'Base-game definitions'} eyebrow="Game reference" title={selectedRef ? <span className="sr-only">Reference</span> : 'Reference'}/>
     {temporary && <InlineNotice title="Temporary mod catalog"><p>Browsing this catalog does not add it to Reference or change any Game Setup.</p><div className="cluster">{temporaryAction}<Button onClick={() => navigation.navigate({ page: { page: 'reference', view: 'list' }, overlays: [], query: {} })} tone="secondary">Return to Reference</Button></div></InlineNotice>}
     {!selectedRef && activeFilters.length > 0 && <div aria-label="Active reference filters" className="reference-active-filters" role="group">{activeFilters.map(filter => <button aria-label={`Remove ${filter.label} filter`} className="filter-chip" key={filter.key} onClick={() => updateFilter(filter.clear, 'push')} title="Remove filter" type="button"><span>{filter.label}</span><Icon name="close"/></button>)}<Button onClick={clearFilters} tone="quiet">Clear all filters</Button></div>}
     {missingDetail && <MissingSourceNotice reference={page.view === 'detail' ? page.ref : undefined} catalogs={catalogs} onImport={onOpenData}/>}

@@ -68,7 +68,7 @@ export interface DefinitionLibraryValue {
   readonly availableOptions: readonly DefinitionOption[]
   readonly planningOptions: readonly DefinitionOption[]
   readonly availablePlanningOptions: readonly DefinitionOption[]
-  readonly onSaveDefinition: (draft: DefinitionEditorDraft) => Promise<EntityRef>
+  readonly onSaveDefinition?: (draft: DefinitionEditorDraft) => Promise<EntityRef>
   readonly onImportMod?: (preview: ImportPreview) => Promise<void>
   readonly onLoadBundledMod?: (mod: BundledLibraryMod) => Promise<CatalogSnapshot>
   readonly onRequestBundledSearch: () => void
@@ -232,7 +232,7 @@ function useCurrentDefinitionOptions(localData: LocalData, catalogs: readonly Ca
   return options
 }
 
-export function DefinitionProvider({ localData, catalogs, onSaveDefinition, onLoadBundledMod, onImportMod, onRequestParentSearch, children, planningCatalogs }: PropsWithChildren<{ localData: LocalData; catalogs: readonly CatalogSnapshot[]; planningCatalogs?: readonly CatalogSnapshot[]; onSaveDefinition: (draft: DefinitionEditorDraft) => Promise<EntityRef>; onLoadBundledMod?: (mod: BundledLibraryMod) => Promise<CatalogSnapshot>; onImportMod?: (preview: ImportPreview) => Promise<void>; onRequestParentSearch?: () => void }>) {
+export function DefinitionProvider({ localData, catalogs, onSaveDefinition, onLoadBundledMod, onImportMod, onRequestParentSearch, children, planningCatalogs }: PropsWithChildren<{ localData: LocalData; catalogs: readonly CatalogSnapshot[]; planningCatalogs?: readonly CatalogSnapshot[]; onSaveDefinition?: (draft: DefinitionEditorDraft) => Promise<EntityRef>; onLoadBundledMod?: (mod: BundledLibraryMod) => Promise<CatalogSnapshot>; onImportMod?: (preview: ImportPreview) => Promise<void>; onRequestParentSearch?: () => void }>) {
   const [searchRequested, setSearchRequested] = useState(false)
   const [searchCatalogs, setSearchCatalogs] = useState<readonly CatalogSnapshot[]>()
   const [bundledSearchError, setBundledSearchError] = useState<string>()
@@ -310,7 +310,7 @@ export function DefinitionEditor({ open, baseRef, allowedKinds, initialName = ''
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     event.stopPropagation()
-    if (draft.busy) return
+    if (draft.busy || !onSaveDefinition) return
     setError(undefined)
     try {
       if (!name.trim()) throw new Error('Enter a definition name.')
@@ -324,7 +324,7 @@ export function DefinitionEditor({ open, baseRef, allowedKinds, initialName = ''
     } catch (reason) { setError(formatAppError(reason, 'The definition could not be saved.')) } finally { draft.pending(false) }
   }
   const readOnly = Boolean(editRef && base && !isEditablePersonalDefinition(localData, editRef))
-  const saveDisabled = !name.trim() || Boolean(editRef && !base) || readOnly
+  const saveDisabled = !onSaveDefinition || !name.trim() || Boolean(editRef && !base) || readOnly
   const title = readOnly ? 'Definition is read-only' : editRef ? `Edit custom definition: ${base?.name ?? 'definition'}` : 'Create custom definition'
   const saveLabel = editRef ? 'Save personal revision' : 'Create definition'
   const footer = <div className="definition-editor-footer"><DefinitionDraftNotice draft={draft} formId={formId} onDiscard={close} saveDisabled={saveDisabled} title="Definition draft still open"/>{error && <InlineNotice title="Definition not saved" tone="danger">{error} Your edits are kept in this form. Try saving again.</InlineNotice>}<small>Available across Playthroughs. Creates a new version; saved records keep the old one.</small><div className="form-actions"><Button disabled={draft.busy} onClick={close} tone="quiet" type="button">{draft.dirty ? 'Discard draft' : 'Cancel'}</Button><Button disabled={draft.busy || saveDisabled} form={formId} icon="check" type="submit">{draft.busy ? 'Saving...' : saveLabel}</Button></div></div>
@@ -366,7 +366,7 @@ export interface DefinitionDropdownProps {
 
 export function DefinitionDropdown({ id, anchorRef, open, title, allowedKinds, selected, allowUnknown = true, allowEmpty = false, emptyLabel = 'Empty', emptyDescription = 'Nothing is equipped in this slot', createLabel = 'Create custom definition', compact = false, filterOption, optionLabel = defaultOptionLabel, onInspect, query: controlledQuery, resultLimit: controlledLimit, onQueryChange, onResultLimitChange, onClose, onSelect }: DefinitionDropdownProps) {
   const navigation = useNavigation()
-  const { localData, catalogs, options, availableOptions, onLoadBundledMod, onRequestBundledSearch, bundledSearchPending, bundledSearchError } = useDefinitionLibrary()
+  const { localData, catalogs, options, availableOptions, onSaveDefinition, onLoadBundledMod, onRequestBundledSearch, bundledSearchPending, bundledSearchError } = useDefinitionLibrary()
   useEffect(() => { if (open) onRequestBundledSearch() }, [open, onRequestBundledSearch])
   const [includeAlternatives, setIncludeAlternatives] = useState(false)
   const [loadError, setLoadError] = useState<string>()
@@ -462,9 +462,9 @@ export function DefinitionDropdown({ id, anchorRef, open, title, allowedKinds, s
         {candidates.length > limit && <Button onClick={() => setLimit(limit + DEFINITION_RESULT_PAGE_SIZE)} tone="quiet" type="button">Show {Math.min(DEFINITION_RESULT_PAGE_SIZE, candidates.length - limit)} more</Button>}
         {bundledSearchPending && <p role="status">Loading mod choices...</p>}
         {bundledSearchError && <InlineNotice title="Mod choices unavailable" tone="warning">{bundledSearchError} Reload to try again.</InlineNotice>}
-        {candidates.length === 0 && !bundledSearchPending && <p className="definition-dropdown__empty" role="status">No matching definitions. Try another search or create a custom definition.</p>}
+        {candidates.length === 0 && !bundledSearchPending && <p className="definition-dropdown__empty" role="status">{onSaveDefinition ? 'No matching definitions. Try another search or create a custom definition.' : 'No matching definitions. Try another search.'}</p>}
       </div>
-      <div className="definition-dropdown__actions">{selectedOption && isEditablePersonalDefinition(localData, selectedOption.ref) && <Button icon="edit" onClick={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'override', ref: preferredDefinitionRef(localData, selectedOption.ref) }))} tone="quiet" type="button">Edit selected definition</Button>}<Button icon="plus" onClick={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'new' }))} tone="quiet" type="button">{query.trim() ? `Create "${query.trim().slice(0, 80)}"` : createLabel}</Button></div>
+      {onSaveDefinition && <div className="definition-dropdown__actions">{selectedOption && isEditablePersonalDefinition(localData, selectedOption.ref) && <Button icon="edit" onClick={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'override', ref: preferredDefinitionRef(localData, selectedOption.ref) }))} tone="quiet" type="button">Edit selected definition</Button>}<Button icon="plus" onClick={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'new' }))} tone="quiet" type="button">{query.trim() ? `Create "${query.trim().slice(0, 80)}"` : createLabel}</Button></div>}
     </Dropdown>
     {editingRef && <DefinitionEditor allowedKinds={allowedKinds} baseRef={editingRef} initialName="" key={entityDefinitionKey(editingRef)} onClose={() => navigation.close()} onSaved={editorSaved} open routeIndex={pickerIndex + 1}/>}
     {creating && <DefinitionEditor allowedKinds={allowedKinds} initialName={query.trim()} key={`create:${query.trim()}`} onClose={() => navigation.close()} onSaved={editorSaved} open routeIndex={pickerIndex + 1}/>}
