@@ -1,5 +1,6 @@
 import { ReferenceGuidance } from './ReferenceGuidance'
 import { GameIcon } from './GameIcon'
+import { STARTER_CATALOG_ID } from '../catalog/catalog-ids'
 import { definitionOrigins } from '../domain/definition-origins'
 import { ReferenceLink } from './ReferenceLink'
 import type { ReactNode } from 'react'
@@ -23,6 +24,7 @@ import { Sources } from './Sources'
 import { externalSources } from './source-display'
 import { CommandAbilities } from './CommandAbilities'
 
+const MONK_JOB_ENTITY_ID = 'base:job:5'
 const PERMISSION_GROUP_LABELS = Object.freeze({ Weapons: 'Weapons', 'Armor & headgear': 'Armor', 'Accessories & shields': 'Off hand' })
 
 function classPermissionFacts(option: DefinitionOption) {
@@ -42,12 +44,16 @@ function classPermissionFacts(option: DefinitionOption) {
   return [...groups].map(([label, names]) => ({ label, field, value: { ...value, value: names.join(', ') } }))
 }
 
+function classCommandFact(option: DefinitionOption) {
+  // A native unknown must not fall back to an older command label
+  const commandField = [CLASS_FIELDS.command, CRYSTAL_EDIT_FIELDS.command, 'Command'].find(field => Object.hasOwn(option.record.fields, field)) ?? CLASS_FIELDS.command
+  return { label: 'Command', field: commandField, value: option.record.fields[commandField] ?? { state: 'unknown' as const } }
+}
+
 function selectionFacts(option: DefinitionOption, showClassPermissions: boolean) {
   const facts = decisionFacts(option.record).map(fact => ({ ...fact, field: fact.label }))
   if (option.kind !== 'class') return facts.filter(({ label }) => !['passive', 'innate'].includes(option.kind) || !/^(pp|cost)$/i.test(label))
-  // A native unknown must not fall back to an older command label
-  const commandField = [CLASS_FIELDS.command, CRYSTAL_EDIT_FIELDS.command, 'Command'].find(field => Object.hasOwn(option.record.fields, field)) ?? CLASS_FIELDS.command
-  const command = { label: 'Command', field: commandField, value: option.record.fields[commandField] ?? { state: 'unknown' as const } }
+  const command = classCommandFact(option)
   if (!showClassPermissions) return [command]
   const permissions = classPermissionFacts(option)
   return [command, ...(permissions ?? []), ...facts.filter(({ label }) => !/^command$/i.test(label) && !(permissions && /^(weapons?|armors?|accessories)$/i.test(label)))]
@@ -63,10 +69,36 @@ function ClassSummaryFact({ label, value, interactiveHelp }: ReturnType<typeof d
     const entries = typeof value.value === 'string' ? value.value.split(',').map(part => part.trim()).filter(Boolean) : Array.isArray(value.value) && value.value.every(part => typeof part === 'string') ? value.value as readonly string[] : undefined
     if (entries?.length) return <span className="build-class-facts__types">{entries.map((name, index) => {
       const iconKey = fieldIconKey(label, name)
-      return iconKey ? <span aria-label={`${label}: ${name}`} className="build-class-facts__equipment" data-tooltip={name} key={`${name}:${index}`} role="img" tabIndex={interactiveHelp ? 0 : undefined}><GameIcon iconKey={iconKey}/></span> : <span key={`${name}:${index}`}>{name}</span>
+      return iconKey ? <span aria-label={`${label}: ${name}`} className="build-class-facts__equipment" data-tooltip={label === 'Off hand' ? `${name} (off hand)` : name} key={`${name}:${index}`} role="img" tabIndex={interactiveHelp ? 0 : undefined}><GameIcon iconKey={iconKey}/></span> : <span key={`${name}:${index}`}>{name}</span>
     })}</span>
   }
   return <span>{label}: {text}</span>
+}
+
+export function PickerClassCommand({ option }: { option: DefinitionOption }) {
+  return <small className="picker-class-command"><ClassSummaryFact {...classCommandFact(option)} interactiveHelp={false}/></small>
+}
+
+export function PickerClassProficiencies({ option }: { option: DefinitionOption }) {
+  const permissions = classPermissionFacts(option)
+  const facts = permissions ?? decisionFacts(option.record).filter(({ label }) => !/^(command|cost)$/i.test(label))
+  const weapons = facts.filter(({ label }) => /^weapons?$/i.test(label))
+  const defense = [...facts.filter(({ label }) => /^off hand$/i.test(label)), ...facts.filter(({ label }) => /^armors?$/i.test(label))]
+  const other = facts.filter(fact => !weapons.includes(fact) && !defense.includes(fact))
+  // Only a decoded equipment list establishes that an omitted group has no proficiencies
+  const decoded = permissions !== undefined && !permissions.some(fact => fact.label === 'Equipment permissions')
+  // Monk's job description identifies unarmed combat as its specialty even though fists have no equipment type
+  if (decoded && !weapons.length && option.ref.kind === 'catalog' && option.ref.catalogId === STARTER_CATALOG_ID && option.ref.entityId === MONK_JOB_ENTITY_ID) {
+    weapons.push({ label: 'Weapons', value: { state: 'known', value: 'Unarmed' } })
+  }
+  const renderFact = (fact: (typeof facts)[number]) => <ClassSummaryFact {...fact} interactiveHelp={false} key={fact.label}/>
+  return <span className="build-class-facts picker-class-proficiencies">
+    {(decoded || weapons.length > 0 || defense.length > 0) && Object.entries({ Weapons: weapons, Defense: defense }).map(([label, group]) => <span className="picker-class-proficiencies__row" key={label}>
+      <span>{label}</span><span className="picker-class-proficiencies__icons">{group.length ? group.map(renderFact) : decoded ? 'None' : 'Unknown'}</span>
+    </span>)}
+    {other.map(renderFact)}
+    {!facts.length && !decoded && <span>Equipment permissions: Unknown</span>}
+  </span>
 }
 
 function SelectionSummary({ option, showPpCost = false }: { option: DefinitionOption; showPpCost?: boolean }) {

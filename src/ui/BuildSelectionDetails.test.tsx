@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_CATALOG } from '../catalog/bundled'
 import { createBlankLocalData } from '../domain'
 import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS } from '../domain/crystal-edit'
-import { BuildSelectionDetails, BuildSelectionFacts } from './BuildSelectionDetails'
+import { BuildSelectionDetails, BuildSelectionFacts, PickerClassCommand, PickerClassProficiencies } from './BuildSelectionDetails'
 import { buildDefinitionOptions } from './definitions'
 
 import type { ReactNode } from 'react'
@@ -40,6 +40,31 @@ describe('selection inspector facts', () => {
     expect(compact).toContain('Off hand: Shields')
     expect(compact).not.toContain('Accessories')
     expect(JSON.stringify(warrior.record)).toBe(before)
+  })
+
+  it('keeps command, weapons and defense separate in class choices and distinguishes absent from unknown permissions', () => {
+    const mimic = options.find(option => option.kind === 'class' && option.name === 'Mimic')!
+    expect(renderToStaticMarkup(<PickerClassCommand option={mimic}/>)).toContain('Command: Copycat')
+    const rows = renderToStaticMarkup(<PickerClassProficiencies option={mimic}/>)
+    const [weapons, defense] = rows.split('>Defense</span>')
+    expect(weapons).toContain('Weapons: Books')
+    expect(weapons).not.toMatch(/Off hand: Shields|Command:/)
+    expect(defense).toMatch(/Off hand: Shields.*Armor: Heavy helmets/)
+    expect(defense).not.toContain('Weapons:')
+    const onlyWeapons = { ...mimic, record: { ...mimic.record, fields: { [CLASS_FIELDS.equipment]: { state: 'known' as const, value: ['Sword'] } } } }
+    expect(markupText(renderToStaticMarkup(<PickerClassProficiencies option={onlyWeapons}/>))).toMatch(/Defense\s*None/)
+    const unavailable = { ...mimic, record: { ...mimic.record, fields: { [CLASS_FIELDS.equipment]: { state: 'unknown' as const } } } }
+    expect(markupText(renderToStaticMarkup(<PickerClassProficiencies option={unavailable}/>))).toBe('Equipment permissions: Unknown')
+  })
+
+  it('shows the unarmed skill fist for the native Monk with known weaponless permissions', () => {
+    const monk = options.find(option => option.ref.kind === 'catalog' && option.ref.entityId === 'base:job:5')!
+    const rows = renderToStaticMarkup(<PickerClassProficiencies option={monk}/>)
+    expect(rows.split('>Defense</span>')[0]).toMatch(/aria-label="Weapons: Unarmed"[^>]+data-tooltip="Unarmed".*data-game-icon="skill:unarmed skill"/)
+    const uncertain = { ...monk, record: { ...monk.record, fields: { [CLASS_FIELDS.equipment]: { state: 'unknown' as const } } } }
+    expect(renderToStaticMarkup(<PickerClassProficiencies option={uncertain}/>)).not.toContain('Weapons: Unarmed')
+    const mimic = options.find(option => option.kind === 'class' && option.name === 'Mimic')!
+    expect(renderToStaticMarkup(<PickerClassProficiencies option={{ ...monk, ref: mimic.ref }}/>)).not.toContain('Weapons: Unarmed')
   })
 
   it('does not replace authoritative uncertain or unrecognized permissions with known legacy fields', () => {
