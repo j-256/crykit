@@ -32,6 +32,17 @@ export function withNavigationState(state: unknown, navigation: NavigationHistor
   return state && typeof state === 'object' ? { ...state, [NAVIGATION_STATE_KEY]: navigation } : { [NAVIGATION_STATE_KEY]: navigation }
 }
 
+// View state belongs to one visit. A new route write creates a fresh navigation record, even for the same URL
+export function readRouteViewState<T>(key: string): T | undefined {
+  return window.history.state?.[NAVIGATION_STATE_KEY]?.view?.[key]
+}
+
+export function writeRouteViewState(key: string, value: unknown) {
+  const state = window.history.state
+  const entry = state?.[NAVIGATION_STATE_KEY]
+  if (entry) window.history.replaceState({ ...state, [NAVIGATION_STATE_KEY]: { ...entry, view: { ...entry.view, [key]: value } } }, '')
+}
+
 export function writeRouteHistory(next: AppRoute, replace: boolean, notify: boolean, resolveName: EntityRouteNameResolver = bundledEntityRouteName): number {
   // A beacon already running in this document can observe same-document path changes
   // Cross-document navigation keeps public locators out of its SPA measurements
