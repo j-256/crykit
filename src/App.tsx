@@ -1,3 +1,5 @@
+import { GuestComparisonUnavailableError } from './workspace/guest-managed-monitor'
+import { GuestCatalogRecovery } from './ui/GuestCatalogRecovery'
 import { PrelaunchWorkspaceNotice } from './ui/PrelaunchWorkspaceNotice'
 import { PrelaunchGuestDataError, startLaunchGuestWorkspace } from './workspace/guest-managed-startup'
 import { editCopiedCheckpoint } from './interchange/public-checkpoint-edit'
@@ -211,7 +213,9 @@ export default function App() {
   const pendingNavigationRef = useRef<AppRoute | undefined>(undefined)
   const { noticeRef: navigationWarningRef, revealNotice: revealNavigationWarning } = useNavigationNotice()
   const buildDraftRouteRef = useRef<AppRoute>(undefined)
-  const [loadingError, setLoadingError] = useState<string>()
+  const [loadingError, setLoadingError] = useState<string | GuestComparisonUnavailableError>()
+  const [startupAttempt, setStartupAttempt] = useState(0)
+  const [retryingStartup, setRetryingStartup] = useState(false)
   const [prelaunchGuestData, setPrelaunchGuestData] = useState(false)
   const [saveState, setSaveState] = useState<SaveState>('saved')
   const [pendingCommitCount, setPendingCommitCount] = useState(0)
@@ -265,16 +269,19 @@ export default function App() {
       loadedDataRef.current = loaded
       persistedRevisionRef.current = loaded.localData.revision
       setLoadedData(loaded)
+      setLoadingError(undefined)
+      setRetryingStartup(false)
       if (initialLanding.current && BUNDLED_MOD_LIBRARY.length > 0 && loaded.localData.modSetup?.state === 'pending') setModSelectorOpen(true)
     }).catch((error: unknown) => {
       if (!live) return
       // The load error screen prevents the successor Editor from mounting and confirming its receipt
       workspace.reportEditorHandoffLoadFailure()
+      setRetryingStartup(false)
       setPrelaunchGuestData(error instanceof PrelaunchGuestDataError)
-      setLoadingError(formatAppError(error, 'Local records could not be opened.'))
+      setLoadingError(error instanceof GuestComparisonUnavailableError && repository.kind === 'guest' ? error : formatAppError(error, 'Local records could not be opened.'))
     })
     return () => { live = false }
-  }, [])
+  }, [startupAttempt])
 
   const startupCommitted = useRef(false)
   useLayoutEffect(() => {
@@ -981,6 +988,10 @@ export default function App() {
   }, [loadedData?.catalogs, navigation.route.page])
 
   if (prelaunchGuestData) return <PrelaunchWorkspaceNotice onStart={async () => { await startLaunchGuestWorkspace(); window.location.reload() }}/>
+  if (loadingError instanceof GuestComparisonUnavailableError) return <NavigationProvider controller={navigation}><GuestCatalogRecovery retrying={retryingStartup} onRetry={() => {
+    setRetryingStartup(true)
+    setStartupAttempt(previous => previous + 1)
+  }}/></NavigationProvider>
   if (loadingError) return <main className="error-screen panel"><div className="panel__body stack"><p className="eyebrow">Local planner data unavailable</p><h1>Your records could not be opened</h1><InlineNotice title="No data was cleared" tone="danger">{loadingError}</InlineNotice><Button icon="history" onClick={() => window.location.reload()}>Reload app</Button></div></main>
   if (!loadedData) return <LoadingScreen detail="Loading local records from this browser..."/>
 
