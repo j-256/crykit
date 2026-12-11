@@ -72,7 +72,7 @@ function AddBuildForm({ localData, catalogs, tagSuggestions, onCancel, onSubmit,
   const [title, setTitle] = useBuildInputState('title', '')
   const [tags, setTags] = useBuildInputState<BuildTagsDraft>('tags', { tags: [], input: '' })
   const createdRef = useRef<BuildId>(undefined)
-  return <section className="build-column build-sheet-panel"><div className="build-column__body"><RevisionEditor catalogs={catalogs} gameSetupRevisionId={gameSetupRevisionId} embedded={embedded} initialFieldKey={initialFieldKey} locked={Boolean(localData.buildRevisions[revisionId])} onCancel={onCancel} onDirtyChange={onDirtyChange} onSaved={(revisionId, view) => { if (createdRef.current) onSaved(createdRef.current, revisionId, view) }} onSubmit={async (revision) => {
+  return <section className="build-column build-sheet-panel"><div className="build-column__body"><RevisionEditor hasNewBuildDetails={Boolean(title.trim() || buildTagsFromDraft(tags).length)} catalogs={catalogs} gameSetupRevisionId={gameSetupRevisionId} embedded={embedded} initialFieldKey={initialFieldKey} locked={Boolean(localData.buildRevisions[revisionId])} onCancel={onCancel} onDirtyChange={onDirtyChange} onSaved={(revisionId, view) => { if (createdRef.current) onSaved(createdRef.current, revisionId, view) }} onSubmit={async (revision) => {
     const composition = revision.behavior.modComposition
     const primary = revision.primaryClass
     let name = entityName(localData, catalogs, primary)
@@ -137,7 +137,7 @@ function detachAllocation(selections: Readonly<Record<string, BuildSelection | n
   return next
 }
 
-interface RevisionEditorProps { readonly sharedTeam?: boolean; readonly sharedBehavior?: BuildBehavior; readonly sharedCatalogLock?: BuildRevision['catalogLock']; readonly build?: Build; readonly gameSetupRevisionId?: GameSetupRevisionId; readonly embedded?: boolean; readonly initialFieldKey?: string; readonly children?: ReactNode | ((markDirty: () => void) => ReactNode); readonly titleControl?: (controls: { readonly formId: string; readonly disabled: boolean; readonly markDirty: () => void }) => ReactNode; readonly locked?: boolean; readonly sourceRevision?: BuildRevision; readonly initialView?: LoadoutView; readonly localData: LocalData; readonly catalogs: readonly CatalogSnapshot[]; readonly onCancel?: () => void; readonly onSubmit: (draft: RevisionDraft) => Promise<BuildRevisionId>; readonly onSaved: (revisionId: BuildRevisionId, view?: LoadoutView) => void; readonly onDirtyChange: DraftChangeHandler }
+interface RevisionEditorProps { readonly hasNewBuildDetails?: boolean; readonly sharedTeam?: boolean; readonly sharedBehavior?: BuildBehavior; readonly sharedCatalogLock?: BuildRevision['catalogLock']; readonly build?: Build; readonly gameSetupRevisionId?: GameSetupRevisionId; readonly embedded?: boolean; readonly initialFieldKey?: string; readonly children?: ReactNode | ((markDirty: () => void) => ReactNode); readonly titleControl?: (controls: { readonly formId: string; readonly disabled: boolean; readonly markDirty: () => void }) => ReactNode; readonly locked?: boolean; readonly sourceRevision?: BuildRevision; readonly initialView?: LoadoutView; readonly localData: LocalData; readonly catalogs: readonly CatalogSnapshot[]; readonly onCancel?: () => void; readonly onSubmit: (draft: RevisionDraft) => Promise<BuildRevisionId>; readonly onSaved: (revisionId: BuildRevisionId, view?: LoadoutView) => void; readonly onDirtyChange: DraftChangeHandler }
 
 function checkpointContent({ behavior: _behavior, equipment, ...content }: RevisionDraft) {
   // A never-filled slot and a cleared slot both represent an empty hand or equipment slot
@@ -155,9 +155,9 @@ function RevisionEditor(props: RevisionEditorProps) {
     const revision = props.sourceRevision ?? (props.build?.latestRevisionId ? props.localData.buildRevisions[props.build.latestRevisionId] : undefined)
     const setup = props.sharedTeam ? requestedSetup : revision ? props.localData.gameSetups[revision.gameSetupRevisionId] : requestedSetup
     // An empty retained layout is an exact context, not permission to revive removed equipment slots
-    if (setup) return { ...buildBehavior(setup), slots: setup.slots.length || revision?.content.retainedSelections ? setup.slots : SUGGESTED_BUILD_SLOTS }
+    if (setup) return { ...buildBehavior(setup), ...(!props.sharedTeam && !revision && startingSetup.useCurrentPC ? { platform: { state: 'known' as const, value: 'PC' }, gameVersion: { state: 'known' as const, value: DEFAULT_GAME_VERSION } } : {}), slots: setup.slots.length || revision?.content.retainedSelections ? setup.slots : SUGGESTED_BUILD_SLOTS }
     return { label: 'Custom Game Setup', platform: { state: 'unknown' }, gameVersion: { state: 'known', value: DEFAULT_GAME_VERSION }, mode: { state: 'known', value: DEFAULT_GAME_MODE }, difficulty: DEFAULT_GAME_DIFFICULTY, mods: { state: 'unknown' }, ppLimit: { state: 'known', value: DEFAULT_PP_LIMIT }, ppCostsNonNegative: { state: 'known', value: true }, slots: SUGGESTED_BUILD_SLOTS, catalogLock: { [CURRENT_CATALOG.id]: CURRENT_CATALOG.revisionId } } satisfies BuildBehavior
-  }, [props.sharedTeam, props.sharedBehavior, props.sourceRevision, props.build, props.localData, requestedSetup])
+  }, [props.sharedTeam, props.sharedBehavior, props.sourceRevision, props.build, props.localData, requestedSetup, startingSetup.useCurrentPC])
   const [behavior, setBehavior] = useBuildInputState<BuildBehavior>('behavior', baselineBehavior)
   const [draftIdentity] = useBuildInputState('draftIdentity', () => ({ id: createId<GameSetupRevisionId>('draftBehavior'), gameSetupId: createId<GameSetupId>('draftPreset') }))
   const draftId = draftIdentity.id
@@ -183,7 +183,7 @@ function RevisionEditor(props: RevisionEditorProps) {
   return <DefinitionProvider catalogs={displayCatalogs} planningCatalogs={planningCatalogs} localData={scopedData} onSaveDefinition={library.onSaveDefinition} onLoadBundledMod={library.onLoadBundledMod} onImportMod={library.onImportMod} onRequestParentSearch={library.onRequestBundledSearch}><RevisionEditorBody {...props} catalogs={planningCatalogs} baselineBehavior={baselineBehavior} behavior={behavior} gameSetup={gameSetup} localData={scopedData} onBehaviorChange={updateBehavior} onDiscardBehavior={() => setBehavior(baselineBehavior)} presetData={props.localData} startingSetupDescription={startingSetup.description}/></DefinitionProvider>
 }
 
-function RevisionEditorBody({ sharedTeam = false, build, sourceRevision, initialView, localData, catalogs, onCancel, onSubmit, onSaved, onDirtyChange, children, titleControl, locked = false, embedded = false, initialFieldKey, baselineBehavior, behavior, gameSetup, onBehaviorChange, onDiscardBehavior, presetData, startingSetupDescription }: RevisionEditorProps & { readonly baselineBehavior: BuildBehavior; readonly behavior: BuildBehavior; readonly gameSetup: GameSetupRevision; readonly onBehaviorChange: (value: BuildBehavior) => void; readonly onDiscardBehavior: () => void; readonly presetData: LocalData; readonly startingSetupDescription: string }) {
+function RevisionEditorBody({ hasNewBuildDetails, sharedTeam = false, build, sourceRevision, initialView, localData, catalogs, onCancel, onSubmit, onSaved, onDirtyChange, children, titleControl, locked = false, embedded = false, initialFieldKey, baselineBehavior, behavior, gameSetup, onBehaviorChange, onDiscardBehavior, presetData, startingSetupDescription }: RevisionEditorProps & { readonly baselineBehavior: BuildBehavior; readonly behavior: BuildBehavior; readonly gameSetup: GameSetupRevision; readonly onBehaviorChange: (value: BuildBehavior) => void; readonly onDiscardBehavior: () => void; readonly presetData: LocalData; readonly startingSetupDescription: string }) {
   const input = useBuildInput()
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
@@ -282,12 +282,14 @@ function RevisionEditorBody({ sharedTeam = false, build, sourceRevision, initial
   const baseline = initialDraft()
   // Equally configured presets can have distinct names and source receipts in a saved checkpoint
   const sameSetup = useMemo(() => behavior === baselineBehavior || (behavior.label === baselineBehavior.label && sameValue(behavior.modSourceReceipts, baselineBehavior.modSourceReceipts) && sameBuildBehavior(behavior, baselineBehavior)), [behavior, baselineBehavior])
-  const unchangedCheckpoint = Boolean(build && latest && sameSetup && sameValue(
+  const inputsMatchBaseline = sameSetup && sameValue(
     checkpointContent({ ...storedDraft, note: storedDraft.note?.trim() || undefined, contextAssumptions: assumptions.split('\n').map(line => line.trim()).filter(Boolean) }),
     checkpointContent(baseline),
-  ))
+  )
+  const emptyNewBuild = hasNewBuildDetails === false && inputsMatchBaseline
+  const unchangedCheckpoint = Boolean(build && latest && inputsMatchBaseline)
   useEffect(() => {
-    if (unchangedCheckpoint && dirtyRef.current) updateDirty(false)
+    if ((emptyNewBuild || unchangedCheckpoint) && dirtyRef.current) updateDirty(false)
   })
   // Restoring an older checkpoint changes the latest revision even if its contents are untouched
   const duplicateCheckpoint = unchangedCheckpoint && latest?.id === build?.latestRevisionId
@@ -320,7 +322,7 @@ function RevisionEditorBody({ sharedTeam = false, build, sourceRevision, initial
     })
     updateDirty(true)
   }
-  const save = async () => { if (duplicateCheckpoint || busy || loadingMod || importPending || !formRef.current?.reportValidity()) return false; setBusy(true); setError(undefined); try { const revisionId = await onSubmit({ ...draftRef.current, behavior, behaviorRevisionId: gameSetup.id, contextAssumptions: assumptionsRef.current.split('\n').map((value) => value.trim()).filter(Boolean) }); updateDirty(false); onSaved(revisionId, editorView); return true } catch (reason) { setError(reason instanceof Error ? reason.message : 'The build revision could not be saved.'); return false } finally { setBusy(false) } }
+  const save = async () => { if (emptyNewBuild || duplicateCheckpoint || busy || loadingMod || importPending || !formRef.current?.reportValidity()) return false; setBusy(true); setError(undefined); try { const revisionId = await onSubmit({ ...draftRef.current, behavior, behaviorRevisionId: gameSetup.id, contextAssumptions: assumptionsRef.current.split('\n').map((value) => value.trim()).filter(Boolean) }); updateDirty(false); onSaved(revisionId, editorView); return true } catch (reason) { setError(reason instanceof Error ? reason.message : 'The build revision could not be saved.'); return false } finally { setBusy(false) } }
   const submit = (event: FormEvent) => { event.preventDefault(); void save() }
   const discard = () => { onDiscardBehavior(); setBehaviorEditorKey(value => value + 1); const value = initialDraft(); setDraft(value); setAssumptions(value.contextAssumptions.join('\n')); setError(undefined); updateDirty(false); onCancel?.() }
   actionsRef.current = { save, discard }
@@ -465,7 +467,7 @@ function RevisionEditorBody({ sharedTeam = false, build, sourceRevision, initial
       <p>Your unsaved changes to this build will be lost.</p>
       <div className="cluster"><Button onClick={() => setConfirmDiscard(false)} type="button">Keep editing</Button><Button onClick={() => { setConfirmDiscard(false); discard() }} tone="secondary" type="button">Discard changes</Button></div>
     </Sheet>
-    <div className="form-actions"><Button disabled={busy || loadingMod || importPending || unchangedCheckpoint} onClick={() => !embedded && dirtyRef.current ? setConfirmDiscard(true) : discard()} tone="quiet" type="button">{embedded ? 'Cancel and return to Team' : onCancel ? 'Cancel and discard' : 'Discard edits'}</Button><WorkspacePrimaryAction><Button disabled={busy || loadingMod || importPending || duplicateCheckpoint} form={formId} icon="check" type="submit">{busy ? 'Saving...' : embedded ? 'Save member and return to Team' : build ? 'Save new revision' : 'Save build'}</Button></WorkspacePrimaryAction></div>
+    <div className="form-actions"><Button disabled={busy || loadingMod || importPending || unchangedCheckpoint} onClick={() => !embedded && dirtyRef.current ? setConfirmDiscard(true) : discard()} tone="quiet" type="button">{embedded ? 'Cancel and return to Team' : onCancel ? 'Cancel and discard' : 'Discard edits'}</Button><WorkspacePrimaryAction><Button disabled={busy || loadingMod || importPending || duplicateCheckpoint || emptyNewBuild} form={formId} icon="check" type="submit">{busy ? 'Saving...' : embedded ? 'Save member and return to Team' : build ? 'Save new revision' : 'Save build'}</Button></WorkspacePrimaryAction></div>
   </form></BuildModSelectionGate>
 }
 

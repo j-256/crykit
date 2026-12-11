@@ -14,6 +14,17 @@ describe('new Build starting rules', () => {
     expect(fresh.buildRevisions).toEqual(sample.buildRevisions)
   })
 
+  it.each(['legacy', 'legacy-version'] as const)('uses current PC rules only for a new draft from the %s sample template', format => {
+    const data = createSampleLocalData(DEFAULT_CATALOG, undefined, format)
+    const id = data.planningGameSetupRevisionId!
+    expect(buildStartingSetup(data).useCurrentPC).toBe(true)
+    expect(buildStartingSetup(data, id).useCurrentPC).toBeUndefined()
+    expect(buildStartingSetup({ ...data, buildRevisions: {} }).useCurrentPC).toBeUndefined()
+    const build = Object.values(data.builds)[0]!
+    expect(buildStartingSetup({ ...data, builds: { ...data.builds, [build.id]: { ...build, tags: [] } } }).useCurrentPC).toBeUndefined()
+    expect(data.gameSetups[id]?.gameVersion).toEqual({ state: 'known', value: '1.6.6' })
+  })
+
   it('reuses a personal Build setup while giving an explicit Team or route setup precedence', () => {
     const data = createSampleLocalData(DEFAULT_CATALOG)
     const build = Object.values(data.builds)[0]!
