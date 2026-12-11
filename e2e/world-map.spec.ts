@@ -130,9 +130,15 @@ for (const mode of ['native', 'viewport'] as const) {
     await expect(page).toHaveURL(url)
     await enter.click()
     await expect(exit).toBeVisible()
+    const layer = page.getByRole('group', { name: 'Map view controls' }).getByRole('combobox', { name: 'Map layer' })
+    await layer.selectOption({ label: 'Caves' })
+    await expect(exit).toBeVisible()
+    await expect(pin).toHaveCount(0)
+    await expect(scale).toHaveText('12.8×')
     if (mode === 'native') await page.evaluate(() => document.exitFullscreen())
     else await page.keyboard.press('Escape')
     await expect(enter).toBeFocused()
+    await expect(layer.locator('option:checked')).toHaveText('Caves')
   })
 }
 
