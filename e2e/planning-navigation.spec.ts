@@ -114,7 +114,7 @@ test('direct settings return to Builds and saved build tracking requires an expl
   await expect(page).toHaveURL(/#\/builds\/library$/)
   await page.getByRole('region', { name: 'Build Library', exact: true }).getByRole('button', { name: 'Rowan', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Class', exact: true })).toHaveValue('Warrior')
-  await expect(page.getByRole('button', { name: 'Record as current', exact: true })).not.toBeVisible()
+  await expect(page.getByRole('button', { name: /^Record on / })).not.toBeVisible()
   const readiness = page.locator('.build-readiness')
   await expect(readiness).not.toHaveAttribute('open')
   if (isMobile) {
@@ -123,9 +123,13 @@ test('direct settings return to Builds and saved build tracking requires an expl
   }
   await readiness.locator('summary').first().click()
   await expect(readiness.getByRole('heading', { name: 'Tracking and readiness', exact: true })).toBeVisible()
+  await readiness.getByRole('combobox', { name: 'Tracked character', exact: true }).selectOption({ label: 'Tavi' })
   await readiness.getByRole('button', { name: 'Compare / record on a character', exact: true }).click()
   const recording = page.locator('dialog').filter({ has: page.getByRole('heading', { name: 'Compare and record Build', exact: true }) })
-  await expect(recording.getByRole('button', { name: 'Record as current', exact: true })).toBeDisabled()
+  await expect(recording.getByRole('button', { name: 'Record on Tavi', exact: true })).toBeDisabled()
+  await recording.getByRole('checkbox', { name: 'I made these changes in game' }).check()
+  await recording.getByRole('combobox', { name: 'Character', exact: true }).selectOption({ label: 'Mira' })
+  await expect(recording.getByRole('button', { name: 'Record on Mira', exact: true })).toBeDisabled()
   await recording.getByRole('button', { name: 'Close comparison', exact: true }).click()
   await expect(recording).not.toBeVisible()
 })

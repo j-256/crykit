@@ -117,7 +117,7 @@ export function ValidationPanel({ report, localData, catalogs, scenario }: { rep
   })}</div></div>)}</div>
 }
 
-export function BuildReadinessAssignment({ build, revision, localData, disabled, onAssign, scenarioId, onScenarioChange }: { scenarioId?: string; onScenarioChange: (scenarioId: string) => void; build: Build; revision: BuildRevision; localData: LocalData; disabled: boolean; onAssign: (scenarioId: string, characterId: string, revisionId: string) => Promise<void> }) {
+export function BuildReadinessAssignment({ build, revision, localData, disabled, onAssign, onCompare, scenarioId, onScenarioChange }: { onCompare?: (characterId?: string) => void; scenarioId?: string; onScenarioChange: (scenarioId: string) => void; build: Build; revision: BuildRevision; localData: LocalData; disabled: boolean; onAssign: (scenarioId: string, characterId: string, revisionId: string) => Promise<void> }) {
   void build
   const navigation = useNavigation()
   const scenarios = Object.values((selectedPlaythrough(localData)?.scenarios ?? {})).filter((scenario) => {
@@ -138,11 +138,11 @@ export function BuildReadinessAssignment({ build, revision, localData, disabled,
     setError(undefined)
     try { await onAssign(scenario.id, character.id, revision.id); onScenarioChange(scenario.id) } catch (reason) { setError(reason instanceof Error ? reason.message : 'The assignment could not be saved.') } finally { setBusy(false) }
   }
-  return <section aria-label="Assign revision for readiness" className="readiness-assignment stack">
+  return <>{onCompare && <Button disabled={disabled} icon="check" onClick={() => onCompare(character?.id)} tone="secondary">Compare / record on a character</Button>}<section aria-label="Assign revision for readiness" className="readiness-assignment stack">
     <h3>Check party readiness</h3>
     <p>Assign saved r{revision.revision} to a tracked character in a party plan. Check stock and learned skills before using it in game. Assigning does not change the recorded loadout.</p>
     {disabled && <p>Save or discard editor changes before assigning a revision.</p>}
     {scenarios.length > 0 && characters.length > 0 ? <><div className="grid-2"><Field label="Party plan"><Select disabled={busy || disabled} onChange={(event) => onScenarioChange(event.target.value)} value={scenario?.id}>{scenarios.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</Select></Field><Field label="Tracked character"><Select disabled={busy || disabled} onChange={(event) => setCharacterChoice(event.target.value)} value={character?.id}>{characters.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</Select></Field></div><div className="cluster"><Button disabled={busy || disabled || assigned} onClick={() => void assign()} type="button">{busy ? 'Assigning...' : assigned ? 'Revision assigned' : 'Assign revision to party'}</Button><Button disabled={busy || disabled} onClick={() => { if (scenario) navigation.navigate({ page: { page: 'builds', view: 'scenario', scenarioId: scenario.id }, overlays: [], query: {} }) }} tone="quiet" type="button">Open party plan</Button></div></> : <div className="cluster">{characters.length === 0 && <Button disabled={disabled} onClick={() => navigation.navigate({ page: { page: 'characters', view: 'new' }, overlays: [], query: {} })} type="button">Add a character</Button>}{scenarios.length === 0 && <><p>No editable party plan matches this checkpoint's Game Setup and catalog version.</p><Button disabled={disabled} onClick={() => navigation.navigate({ page: { page: 'builds', view: 'scenario-new' }, overlays: [], query: { forRevision: [revision.id] } })} type="button">Create a party plan</Button></>}</div>}
     {error && <InlineNotice title="Assignment not saved" tone="danger">{error} Retry after resolving the save problem.</InlineNotice>}
-  </section>
+  </section></>
 }
