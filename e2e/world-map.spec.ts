@@ -85,6 +85,57 @@ test('zoom refines the locations already counted on the filtered map', { tag: MO
   await expect.poll(countPins).toBe(filteredTotal)
 })
 
+for (const mode of ['native', 'viewport'] as const) {
+  test(`map fullscreen preserves the selection and zoom in ${mode} mode`, { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+    if (mode === 'viewport') await page.addInitScript(() => {
+      Object.defineProperty(document, 'fullscreenEnabled', { value: false })
+    })
+    await page.goto('/#/map?mods=none')
+    await expectTerrain(page)
+    await page.getByRole('searchbox', { name: 'Search map' }).fill('Knockout Stick Sara Sara Bazaar')
+    await page.getByRole('button', { name: 'Show Knockout Stick on map' }).click()
+    const scale = page.locator('.world-map-scale strong')
+    const pin = page.getByRole('button', { name: 'Selected location: Knockout Stick' })
+    const map = page.getByRole('region', { name: 'Interactive world map' })
+    await expect(pin).toBeVisible()
+    const url = page.url()
+    await expect(scale).toHaveText('8.0×')
+    await map.focus()
+    await page.keyboard.press('ArrowLeft')
+    const center = () => map.evaluate(viewport => {
+      const terrain = viewport.querySelector('.world-map-terrain img')!.getBoundingClientRect()
+      const bounds = viewport.getBoundingClientRect()
+      return [(bounds.x + bounds.width / 2 - terrain.x) / terrain.width, (bounds.y + bounds.height / 2 - terrain.y) / terrain.height]
+    })
+    const initialCenter = await center()
+    const initial = (await map.boundingBox())!
+    const enter = page.getByRole('button', { name: 'Enter fullscreen' })
+    const exit = page.getByRole('button', { name: 'Exit fullscreen' })
+    await enter.click()
+    await expect(exit).toBeVisible()
+    if (mode === 'native') await expect.poll(() => page.evaluate(() => document.fullscreenElement?.className)).toBe('world-map-stage')
+    else await expect(page.getByRole('dialog', { name: 'Fullscreen map' })).toBeVisible()
+    await expect.poll(async () => (await map.boundingBox())!.height).toBeGreaterThan(initial.height)
+    await expect(pin).toBeVisible()
+    await expect(scale).toHaveText('8.0×')
+    await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+    await exit.click()
+    await expect(enter).toBeVisible()
+    await expect.poll(async () => (await map.boundingBox())!.height).toBeCloseTo(initial.height, 0)
+    await expect(scale).toHaveText('12.8×')
+    const restoredCenter = await center()
+    expect(restoredCenter[0]).toBeCloseTo(initialCenter[0]!, 3)
+    expect(restoredCenter[1]).toBeCloseTo(initialCenter[1]!, 3)
+    await expect(pin).toBeVisible()
+    await expect(page).toHaveURL(url)
+    await enter.click()
+    await expect(exit).toBeVisible()
+    if (mode === 'native') await page.evaluate(() => document.exitFullscreen())
+    else await page.keyboard.press('Escape')
+    await expect(enter).toBeFocused()
+  })
+}
+
 test('shared signs reveal their category and focus the pin in a fresh tab and on reload', { tag: MOBILE_TEST_TAG }, async ({ page, context }) => {
   await page.goto('/#/map?mods=none')
   await expectTerrain(page)
@@ -230,7 +281,7 @@ test('overlapping chest choices stay reachable and map controls resist native sc
   await expect(page.locator('.world-map-scale strong')).toHaveText('32.0×')
   await page.getByRole('button', { name: 'Close location details', exact: true }).click()
   await viewport.scrollIntoViewIfNeeded()
-  const controls = page.getByRole('group', { name: 'Map zoom controls' })
+  const controls = page.getByRole('group', { name: 'Map view controls' })
   const controlsBefore = await controls.boundingBox()
   await viewport.evaluate(element => {
     element.scrollTo({ left: 212, top: 96 })
