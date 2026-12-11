@@ -1,3 +1,4 @@
+import { freshnessResponse } from './freshness'
 import { signupAccessConfigured } from './auth/preview-signup'
 import { readMailBudgetSample } from './email/budget'
 import { readCapacitySample } from './capacity/measurement'
@@ -49,6 +50,10 @@ export async function handleRequest(request: Request, env: ServiceEnv, _executio
       await requireRecoveryOpen(context)
       if (url.origin !== env.SERVICE_ORIGIN) throw new ApiFailure('FORBIDDEN')
       return await adminRoute(request, context)
+    }
+    if (request.method === 'GET') {
+      if (url.pathname === '/api/v1/health/backup') return await freshnessResponse(request, 'backup', context)
+      if (url.pathname === '/api/v1/health/capacity') return await freshnessResponse(request, 'capacity', context)
     }
     if (url.pathname === '/api/v1/service' && request.method === 'GET') {
       let accountsAvailable = false
