@@ -217,7 +217,7 @@ test('build drafts, checkpoint pickers, and comparisons have restorable routes',
   await expect(recording).toContainText('Synthetic routed character build r1')
   await expect(confirmation).not.toBeChecked()
   await confirmation.check()
-  await recording.getByRole('button', { name: 'Record as current', exact: true }).click()
+  await recording.getByRole('button', { name: /^Record on / }).click()
   await expect(recording).not.toBeVisible()
   await navigate(page, 'Characters')
   await expect(page.getByRole('article', { name: 'Synthetic routed character', exact: true }).getByText('Warrior', { exact: true })).toBeVisible()

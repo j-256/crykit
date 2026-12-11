@@ -340,9 +340,9 @@ test('recording a proposal retains its Game Setup and requires in-game confirmat
   await page.getByRole('button', { name: 'Compare / record on a character', exact: true }).click()
   const recording = page.locator('dialog').filter({ has: page.getByRole('heading', { name: 'Compare and record Build', exact: true }) })
   await recording.getByRole('combobox', { name: /^Character/ }).selectOption(CHARACTER_ID)
-  await expect(recording.getByRole('button', { name: 'Record as current', exact: true })).toBeDisabled()
+  await expect(recording.getByRole('button', { name: /^Record on / })).toBeDisabled()
   await recording.getByRole('checkbox', { name: /I made these changes in game/ }).check()
-  await recording.getByRole('button', { name: 'Record as current', exact: true }).click()
+  await recording.getByRole('button', { name: /^Record on / }).click()
   await expect(recording).not.toBeVisible()
   const saved = await exportLocalData(page)
   const character = selectedPlaythrough(saved).characters[CHARACTER_ID]!

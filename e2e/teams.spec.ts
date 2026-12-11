@@ -141,9 +141,9 @@ test('compares without changing tracking, then records one build without a party
   await expect(compare.getByRole('columnheader', { name: 'Recorded now' })).toBeVisible()
   await expect(compare.getByRole('columnheader', { name: 'Proposed build' })).toBeVisible()
   expect(await storedData(page)).toEqual(before)
-  await expect(compare.getByRole('button', { name: 'Record as current', exact: true })).toBeDisabled()
+  await expect(compare.getByRole('button', { name: `Record on ${character.name}`, exact: true })).toBeDisabled()
   await compare.getByRole('checkbox', { name: 'I made these changes in game', exact: true }).check()
-  await compare.getByRole('button', { name: 'Record as current', exact: true }).click()
+  await compare.getByRole('button', { name: `Record on ${character.name}`, exact: true }).click()
   await expect(compare).not.toBeVisible()
   const after = await storedData(page)
   const updated = selectedPlaythrough(after).characters[character.id]!
