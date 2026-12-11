@@ -6,7 +6,7 @@ import { calculationModResolver } from '../domain/calculation-mods'
 import { crystalEditPlanningRecord } from '../domain/crystal-edit-compatibility'
 import { sameValue } from '../domain/definition-values'
 import { gameSetupMode } from '../domain/game-rules'
-import { describeNativeRecord } from '../domain/native-description'
+import { nativeAbilityTargeting } from '../catalog/native-ability-targeting'
 import { nativeDisplayName, nativeIdentity, nativeRecord, nativeSourceRecord, type NativeRecord } from '../domain/native-game'
 import { nativeStatRecord } from '../domain/native-stat-record'
 import type { BuildCalculationPlan, CatalogSnapshot, EntityRef, GameSetupRevision, LocalData } from '../domain/types'
@@ -17,25 +17,10 @@ import { ArtworkPlaceholder, CatalogArtwork } from './WikiSprite'
 import './combat-ability-summary.css'
 
 const UNKNOWN = 'Unknown'
-const SCOPE_LABELS: Readonly<Record<string, string>> = Object.freeze({ Single: 'Single target', Multiple: 'Multiple targets', Everything: 'All combatants' })
-const LOCKED_TARGET_LABELS: Readonly<Record<string, string>> = Object.freeze({ Enemy: 'enemies', Ally: 'allies', DeadAlly: 'fallen allies' })
 const EFFECT_FIELDS = ['AbilityMods', 'TargetStatuses', 'UserStatuses'] as const
 
 function enumName(type: string, value: unknown): string | undefined {
   return typeof value === 'number' ? NATIVE_GAME_DATA.enums[type]?.[value] : undefined
-}
-
-function baseScope(record: NativeRecord): string {
-  const target = enumName('SangAbilityTarget', record.Target)
-  if (target === 'SelfOnly') return 'Self'
-  if (target === 'DeadSelfOnly') return 'Self, when fallen'
-  const scope = enumName('SangAbilityScope', record.Scope)
-  if (scope === 'Everything') return SCOPE_LABELS.Everything!
-  const label = scope && SCOPE_LABELS[scope]
-  if (!label || typeof record.ScopeLocked !== 'boolean') return UNKNOWN
-  if (!record.ScopeLocked) return label
-  const restriction = target && LOCKED_TARGET_LABELS[target]
-  return restriction ? `${label} (${restriction})` : UNKNOWN
 }
 
 function abilityType(record: NativeRecord): string {
@@ -57,11 +42,8 @@ export function CombatAbilitySummary({ abilityRef, localData, catalogs, gameSetu
     const identity = definition && nativeIdentity(definition)
     const sameMode = identity && (mode === 'standard' ? identity.mode === 'base' : identity.mode.toLowerCase() === mode)
     const verifiedNative = definition && record && sameMode && sameValue(record, nativeSourceRecord(definition)) && nativeDescription(definition)
-    const effects = verifiedNative ? describeNativeRecord(NATIVE_GAME_DATA, 'ability', {
-      ...record, Description: null, HideScopeFromDescription: true, BasePower: 0, BasePAtkRate: 0, ScalingPower: null, ScalingPAtkRate: null,
-      HPCost: 0, MPCost: 0, APCost: 0, CTCost: 0, CDCost: 0,
-      BaseAcc: 0, BaseCritChance: 0, BaseCritDmg: 0, BaseVar: 0, Element: null,
-    }, nativeIdentity(definition)!.mode).lines : []
+    // Zeroing power to hide the formula would turn a resource transfer into an absorb effect
+    const effects = verifiedNative ? verifiedNative.effectLines ?? [] : []
     const additionalEffects = record && EFFECT_FIELDS.some(field => Array.isArray(record[field]) && record[field].length > 0)
     const unknownEffects = record && EFFECT_FIELDS.some(field => !Array.isArray(record[field]))
     return { definition, record, effects, additionalEffects, unknownEffects, issues: [...scope.issues] }
@@ -72,7 +54,13 @@ export function CombatAbilitySummary({ abilityRef, localData, catalogs, gameSetu
   const attribute = enumName('SangAbilityAttribute', record?.Attribute)
   const basePower = typeof record?.BasePower === 'number' && Number.isSafeInteger(record.BasePower) ? record.BasePower : undefined
   const element = record?.Element === null ? 'None' : enumName('ElementType', record?.Element) ?? UNKNOWN
-  const facts = [{ label: 'Type', value: record ? abilityType(record) : UNKNOWN }, { label: 'Base scope', value: record ? baseScope(record) : UNKNOWN }, { label: 'Ability element', value: element }]
+  const targeting = record && nativeAbilityTargeting(record)
+  const facts = [
+    { label: 'Type', value: record ? abilityType(record) : UNKNOWN },
+    { label: 'Base scope', value: targeting?.scopeLabel ?? UNKNOWN },
+    ...(targeting && !targeting.defaultTarget ? [{ label: 'Target restriction', value: targeting.restriction ?? UNKNOWN }] : []),
+    { label: 'Ability element', value: element },
+  ]
   return <section aria-label="Selected ability" className="combat-ability-summary">
     <div className="combat-ability-summary__heading">
       <div className="combat-ability-summary__artwork">{definition && abilityRef.kind === 'catalog' ? <CatalogArtwork catalogId={abilityRef.catalogId} entity={{ ...definition, id: abilityRef.entityId }}/> : <ArtworkPlaceholder entity={{ kind: definition?.kind ?? 'ability', name }}/>}</div>

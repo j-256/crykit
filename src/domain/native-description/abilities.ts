@@ -13,6 +13,11 @@ const COMPLEX_ABILITY_TAGS = new Set(['ThreatGainFlat', 'DamagePerTargetDebuff',
 
 export function describeAbility(context: NativeDescriptionContext, record: NativeRecord, isItem: boolean) {
   const { snapshot, mode, vocabulary, general, sourceText, enumName, join, vocab, listName, name, child, add, unresolved } = context
+    const effects: string[] = []
+    const addEffect = (text: string | undefined, reason?: string) => {
+      add(text, reason)
+      if (text?.trim()) effects.push(text.trim())
+    }
     const modifiers = Array.isArray(record.AbilityMods) ? record.AbilityMods.filter(nativeRecord) : []
     if (!Array.isArray(record.AbilityMods) || modifiers.length !== record.AbilityMods.length) unresolved.push('Invalid ability modifiers')
     const hasTag = (tag: string) => modifiers.some(modifier => enumName('SangAbilityModTag', modifier.Tag) === tag)
@@ -64,9 +69,11 @@ export function describeAbility(context: NativeDescriptionContext, record: Nativ
     const formula = record.HideDamageFromDescription === false && hasFormulaPower && !fixedPower ? abilityPowerExpression(record) : undefined
     const label = formula && attribute && Object.hasOwn(ATTRIBUTES, attribute) ? powerLabel(heals) : undefined
     const power = formula && label ? { label: attribute === 'HP' ? label : `${attribute} ${label}`, expression: formula.expression } : undefined
-    if (power) add(`${power.label}: ${power.expression}`)
+    // A transfer's power line describes both its amount and its return modifier
+    const addPower = transfer ? addEffect : add
+    if (power) addPower(`${power.label}: ${power.expression}`)
     else if (record.HideDamageFromDescription !== true && hasFormulaPower && !fixedPower) unresolved.push('Ability power formula')
-    if (record.HideDamageFromDescription !== true && fixedPower && typeof record.BasePower === 'number' && record.BasePower !== 0) add(join(powerLabel(record.BasePower < 0), vocab('Colon_Sep'), Math.abs(record.BasePower), ' ', attribute && vocab(attribute)), 'Ability fixed power')
+    if (record.HideDamageFromDescription !== true && fixedPower && typeof record.BasePower === 'number' && record.BasePower !== 0) addPower(join(powerLabel(record.BasePower < 0), vocab('Colon_Sep'), Math.abs(record.BasePower), ' ', attribute && vocab(attribute)), 'Ability fixed power')
     // Rates apply to the target's defenses before later combat adjustments
     if (power && !heals && typeof record.PDefRate === 'number' && typeof record.MDefRate === 'number') {
       const physical = record.IsPAbil === true
@@ -141,9 +148,9 @@ export function describeAbility(context: NativeDescriptionContext, record: Nativ
       } else if (tag === 'JobRequired' || tag === 'SubJobRequired') text = join(format(value1, 0), ' ', name('job', value1, tag === 'JobRequired' ? 'Name' : 'AbilitiesName'))
       else if (tag === 'ThreatGainMult') text = value1 === -PERCENT ? vocab('WinAbilityMod_GenNoThreat') : value1 === PERCENT ? vocab('WinAbilityMod_Gen2xThreat') : format(value1, 0)
       else if (!COMPLEX_ABILITY_TAGS.has(tag)) text = format()
-      add(text, `Ability modifier: ${tag}`)
+      addEffect(text, `Ability modifier: ${tag}`)
     }
-    if (record.IsBasic === true) add(vocab('WinAbilityMod_AccumulatesAP'), 'Basic attack AP')
+    if (record.IsBasic === true) addEffect(vocab('WinAbilityMod_AccumulatesAP'), 'Basic attack AP')
     for (const [key, label, offset] of [['BaseAcc', 'PAcc', PERCENT], ['BaseCritChance', 'PCritChance', 0], ['BaseCritDmg', 'PCritDmg', 0], ['BaseVar', 'PVarRate', 0]] as const) {
       const value = record[key]
       if (typeof value === 'number' && value !== 0) add(join(vocab(label), vocab('Colon_Sep'), record.IsPAbil && (key === 'BaseCritChance' || key === 'BaseCritDmg') && value >= 0 ? vocab('Plus') : '', value + offset, vocab('Percent')), `Ability ${key}`)
@@ -159,14 +166,14 @@ export function describeAbility(context: NativeDescriptionContext, record: Nativ
         if (setter.Count === 0) continue
         const status = typeof setter.StatusID === 'number' ? nativeDescriptionRecord(snapshot, 'status', setter.StatusID, mode) : undefined
         if (!status || typeof setter.Chance !== 'number' || typeof setter.Count !== 'number' || !Number.isSafeInteger(setter.Chance) || !Number.isSafeInteger(setter.Count) || setter.Chance < 0 || setter.Chance > PERCENT) { unresolved.push('Status application'); continue }
-        if (setter.Count < 0) add(join(vocab(key === 'UserStatuses' ? 'DESC_STATUS_SELF_CLEAR_' : 'DESC_STATUS_REMOVE_'), typeof status.Name === 'string' ? status.Name : undefined, setter.Chance !== 0 && setter.Chance !== PERCENT ? ` (${setter.Chance}%)` : ''), 'Status removal')
+        if (setter.Count < 0) addEffect(join(vocab(key === 'UserStatuses' ? 'DESC_STATUS_SELF_CLEAR_' : 'DESC_STATUS_REMOVE_'), typeof status.Name === 'string' ? status.Name : undefined, setter.Chance !== 0 && setter.Chance !== PERCENT ? ` (${setter.Chance}%)` : ''), 'Status removal')
         else {
           const debuff = enumName('SangStatusCategory', status.Category) === 'Debuff'
           const label = key === 'UserStatuses' ? debuff ? 'DESC_STATUS_SELF_INFLICT' : 'DESC_STATUS_SELF_APPLY' : debuff ? 'DESC_STATUS_INFLICT' : 'DESC_STATUS_APPLY'
-          add(statusApplication(context, status, setter.Count, setter.Chance, vocab(label))?.text, 'Status application')
-          context.lines.push(...child('status', setter.StatusID))
+          addEffect(statusApplication(context, status, setter.Count, setter.Chance, vocab(label))?.text, 'Status application')
+          for (const line of child('status', setter.StatusID)) addEffect(line)
         }
       }
     }
-    return power
+    return { ...(power && { power }), ...(effects.length > 0 && { effectLines: [...new Set(effects)] }) }
 }

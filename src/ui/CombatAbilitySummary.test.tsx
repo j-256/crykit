@@ -25,7 +25,7 @@ describe('combat ability summary', () => {
     expect(markup).toContain('aria-label="Selected ability"')
     expect(markup).toContain('<h4>1000 Cuts</h4>')
     expect(markup).toContain('<dt>Type</dt><dd>Magic</dd>')
-    expect(markup).toContain('<dt>Base scope</dt><dd>Single target</dd>')
+    expect(markup).toContain('<dt>Base scope</dt><dd>One target</dd>')
     expect(markup).toContain('<dt>Ability element</dt><dd>None</dd>')
     expect(markupText(markup)).toContain('Base power: 1,000 HP')
     expect(markup).toContain('Before scaling and battle modifiers.')
@@ -39,7 +39,7 @@ describe('combat ability summary', () => {
     const effective = { ...withAbility(changed), revisionId: 'synthetic-effective-revision' as CatalogSnapshot['revisionId'] }
     const markup = render({ ...cutsRef, catalogRevisionId: effective.revisionId }, [DEFAULT_CATALOG, effective])
     expect(markup).toContain('Synthetic revised magic')
-    expect(markup).toContain('<dt>Base scope</dt><dd>Multiple targets</dd>')
+    expect(markup).toContain('<dt>Base scope</dt><dd>All targets on one side</dd>')
     expect(markup).toContain('<dt>Ability element</dt><dd>Ice</dd>')
     expect(markupText(markup)).toContain('Base power: 250 HP')
     expect(markup).toContain("This ability has additional effects. Check the battle results; no description is available.")
@@ -53,6 +53,15 @@ describe('combat ability summary', () => {
     expect(markup).toContain('Base effects')
     expect(markup).toContain('Never misses')
     expect(markup).not.toContain('Cost:')
+  })
+
+  it('retains targeting restrictions and the direction of resource transfers', () => {
+    const imitate = render({ ...cutsRef, entityId: DEFAULT_CATALOG.entities['base:ability:20']!.id })
+    expect(imitate).toContain('<dt>Target restriction</dt><dd>Another ally</dd>')
+    const transfer = markupText(render({ ...cutsRef, entityId: DEFAULT_CATALOG.entities['base:ability:113']!.id }))
+    expect(transfer).toContain('Another combatant')
+    expect(transfer).toContain('AP Transfer: ≈ 6 + 0.06 Vitality')
+    expect(transfer).not.toContain('AP Absorb')
   })
 
   it.each(unavailableSources)('keeps unavailable or conflicting source details unknown without baseline fallback', fields => {
