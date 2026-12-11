@@ -126,6 +126,7 @@ export function Dropdown({ open, id, title, labelledBy, anchorRef, initialFocusR
     }
   }, [anchorRef, initialFocusRef, open, size])
 
-  // Give clicks on plain dialog text a local focus target so the surrounding workspace does not receive focus and dismiss it mid-selection
-  return open ? <div tabIndex={role === 'dialog' ? -1 : undefined} aria-label={title} aria-labelledby={labelledBy} aria-modal={role === 'dialog' ? false : undefined} className={`definition-dropdown ${className}`} id={id} popover="manual" ref={popupRef} role={role}>{children}</div> : null
+  // Label presses need a local focus target until the browser forwards the click to their control
+  // Otherwise the workspace can receive focus and dismiss the popup before the checkbox toggles
+  return open ? <div tabIndex={-1} aria-label={title} aria-labelledby={labelledBy} aria-modal={role === 'dialog' ? false : undefined} className={`definition-dropdown ${className}`} id={id} popover="manual" ref={popupRef} role={role}>{children}</div> : null
 }
