@@ -29,7 +29,7 @@ function clusterContents(cluster: WorldMapCluster): string {
   return [...kinds].sort((a, b) => b[1] - a[1]).map(([kind, count]) => `${MAP_KIND_LABELS[kind]}: ${count}`).join(' · ')
 }
 
-export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect, onVisibleChange, coordinatePick, onGestureChange }: { readonly manifest: WorldMapManifest; readonly markers: readonly WorldMarker[]; readonly layerId: number; readonly selected?: WorldMarker; readonly onSelect: (marker: WorldMarker) => void; readonly onVisibleChange: (markers: readonly WorldMarker[]) => void; readonly coordinatePick?: { readonly label: string; readonly onPick: (point: { readonly x: number; readonly z: number }) => void }; readonly onGestureChange?: (pending: boolean) => void }) {
+export function WorldMapCanvas({ manifest, markers, layerId, onLayerChange, selected, onSelect, onVisibleChange, coordinatePick, onGestureChange }: { readonly manifest: WorldMapManifest; readonly markers: readonly WorldMarker[]; readonly layerId: number; readonly onLayerChange?: (layerId: number) => void; readonly selected?: WorldMarker; readonly onSelect: (marker: WorldMarker) => void; readonly onVisibleChange: (markers: readonly WorldMarker[]) => void; readonly coordinatePick?: { readonly label: string; readonly onPick: (point: { readonly x: number; readonly z: number }) => void }; readonly onGestureChange?: (pending: boolean) => void }) {
   const stageRef = useRef<HTMLDivElement>(null)
   const fullscreenButton = useRef<HTMLButtonElement>(null)
   const fullscreenDialog = useRef<HTMLDialogElement>(null)
@@ -287,6 +287,12 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
   }, [manifest.regions, layerId, size, scale, view, clusters])
   const stage = <div className="world-map-stage" ref={stageRef}>
     <div className="world-map-controls" role="group" aria-label="Map view controls">
+      {onLayerChange && <label className="world-map-layer-picker" title="Map layer">
+        <Icon name="layers"/>
+        <select aria-label="Map layer" value={layerId} onChange={event => onLayerChange(Number(event.target.value))}>
+          {manifest.layers.map(layer => <option key={layer.id} value={layer.id}>{layer.label}</option>)}
+        </select>
+      </label>}
       <div className="world-map-zoom"><button aria-label="Zoom in" disabled={view.zoom >= MAX_WORLD_MAP_ZOOM} onClick={() => changeZoom(ZOOM_STEP)} title="Zoom in (+)" type="button">+</button><button aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => changeZoom(1 / ZOOM_STEP)} title="Zoom out (-)" type="button">−</button><button aria-label="Fit map" onClick={fit} title="Fit map (Home)" type="button"><Icon name="compass"/></button>
         <button aria-label={fullscreenLabel} onClick={() => { void toggleFullscreen() }} ref={fullscreenButton} title={fullscreenLabel} type="button"><Icon name={fullscreen ? 'exit-fullscreen' : 'enter-fullscreen'}/></button>
       </div>
