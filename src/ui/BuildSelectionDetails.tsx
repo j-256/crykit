@@ -25,6 +25,9 @@ import { externalSources } from './source-display'
 import { CommandAbilities } from './CommandAbilities'
 
 const MONK_JOB_ENTITY_ID = 'base:job:5'
+export function isNativeMonk(ref: DefinitionOption['ref'] | null | undefined) {
+  return ref?.kind === 'catalog' && ref.catalogId === STARTER_CATALOG_ID && ref.entityId === MONK_JOB_ENTITY_ID
+}
 const PERMISSION_GROUP_LABELS = Object.freeze({ Weapons: 'Weapons', 'Armor & headgear': 'Armor', 'Accessories & shields': 'Off hand' })
 
 function classPermissionFacts(option: DefinitionOption) {
@@ -88,7 +91,7 @@ export function PickerClassProficiencies({ option }: { option: DefinitionOption 
   // Only a decoded equipment list establishes that an omitted group has no proficiencies
   const decoded = permissions !== undefined && !permissions.some(fact => fact.label === 'Equipment permissions')
   // Monk's job description identifies unarmed combat as its specialty even though fists have no equipment type
-  if (decoded && !weapons.length && option.ref.kind === 'catalog' && option.ref.catalogId === STARTER_CATALOG_ID && option.ref.entityId === MONK_JOB_ENTITY_ID) {
+  if (decoded && !weapons.length && isNativeMonk(option.ref)) {
     weapons.push({ label: 'Weapons', value: { state: 'known', value: 'Unarmed' } })
   }
   const renderFact = (fact: (typeof facts)[number]) => <ClassSummaryFact {...fact} interactiveHelp={false} key={fact.label}/>

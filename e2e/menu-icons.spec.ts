@@ -36,9 +36,10 @@ test('game icons accompany character equipment, inventory, and both pickers with
   await loadedIcons(weapons, 4)
   const armor = facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Armor$/ }) })
   await loadedIcons(armor, 2)
-  const accessories = facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Accessories$/ }) })
-  await loadedIcons(accessories, 1)
-  await expect(accessories).toContainText('Shields, Accessories')
+  const offHand = facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Off hand$/ }) })
+  await loadedIcons(offHand, 1)
+  await expect(offHand).toContainText('Shields')
+  await expect(facts.getByText('Accessories', { exact: true })).toHaveCount(0)
   for (const image of await armor.locator('img').all()) await expect(image).toHaveAttribute('src', /equipment-types-[^/]+\.png$/)
   await expect(details.getByRole('button', { name: 'Sources for Warrior', exact: true })).toHaveCount(0)
 
@@ -63,6 +64,7 @@ test('game icons accompany character equipment, inventory, and both pickers with
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.getByRole('button', { name: 'Cancel and discard', exact: true }).click()
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
 
   await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })

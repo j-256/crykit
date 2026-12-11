@@ -4,7 +4,7 @@ import { Button } from './components'
 import { Icon } from './icons'
 import { BUILD_REVIEW_FIELDS, buildValidityGuidance } from './build-validity-guidance'
 
-export function BuildValidity({ report, hasPrimaryClass = true, onReviewField, onReviewSetup, onUploadMod, modFiles, fieldLabels, readOnly = false, panelRef, unsharedSlotIds = [] }: { readonly report: BuildValidityReport; readonly hasPrimaryClass?: boolean; readonly onReviewField?: (slotId: string) => void; readonly onReviewSetup?: () => void; readonly onUploadMod?: () => void; readonly modFiles?: ReactNode; readonly fieldLabels?: Readonly<Record<string, string>>; readonly readOnly?: boolean; readonly panelRef?: Ref<HTMLElement>; readonly unsharedSlotIds?: readonly string[] }) {
+export function BuildValidity({ report, hasPrimaryClass = true, onReviewField, onClearEquipment, onChooseEquipment, onReviewSetup, onUploadMod, modFiles, fieldLabels, readOnly = false, panelRef, unsharedSlotIds = [] }: { readonly report: BuildValidityReport; readonly hasPrimaryClass?: boolean; readonly onReviewField?: (slotId: string) => void; readonly onClearEquipment?: (id: string) => void; readonly onChooseEquipment?: (id: string) => void; readonly onReviewSetup?: () => void; readonly onUploadMod?: () => void; readonly modFiles?: ReactNode; readonly fieldLabels?: Readonly<Record<string, string>>; readonly readOnly?: boolean; readonly panelRef?: Ref<HTMLElement>; readonly unsharedSlotIds?: readonly string[] }) {
   const emptyDraft = !hasPrimaryClass && report.status === 'valid'
   const title = emptyDraft ? 'Choose a class to start' : report.status === 'invalid' ? 'Build needs changes' : 'No known loadout conflicts'
   const conflicts = report.issues.filter(issue => issue.status === 'invalid')
@@ -22,7 +22,11 @@ export function BuildValidity({ report, hasPrimaryClass = true, onReviewField, o
       const guidance = buildValidityGuidance(issue, Boolean(onUploadMod))
       return <li key={`${issue.code}:${issue.slotId ?? ''}:${issue.message}`}><div className="build-validity__issue"><span><strong>{issue.status === 'invalid' ? 'Needs attention' : 'Not checked'}:</strong> {issue.message}</span><div className="build-validity__actions">
         {showUpload && guidance.importSource && onUploadMod && <Button className="build-validity__review" onClick={onUploadMod} tone="secondary" type="button" icon="upload">Upload mod JSON</Button>}
-        {onReviewField && guidance.targets.map(target => <Button className="build-validity__review" key={target} onClick={() => onReviewField(target)} tone="secondary" type="button">{readOnly ? 'Inspect' : 'Review'} {labels[target] ?? 'selection'}</Button>)}
+        {issue.conflictingHand && issue.slotId && onClearEquipment && onChooseEquipment && !readOnly ? <>
+          <Button onClick={() => onClearEquipment(issue.conflictingHand!.id)} tone="secondary" type="button">Clear {issue.conflictingHand.item}</Button>
+          <Button onClick={() => onChooseEquipment(issue.slotId!)} tone="secondary" type="button">Choose another weapon</Button>
+          {issue.conflictingHand.sameItem && onReviewField && <Button onClick={() => onReviewField(issue.slotId!)} tone="secondary" type="button">Review item copies</Button>}
+        </> : onReviewField && guidance.targets.map(target => <Button className="build-validity__review" key={target} onClick={() => onReviewField(target)} tone="secondary" type="button">{readOnly ? 'Inspect' : 'Review'} {labels[target] ?? 'selection'}</Button>)}
         {guidance.reviewSetup && onReviewSetup && <Button className="build-validity__review" onClick={onReviewSetup} tone="secondary" type="button">Review Game Setup</Button>}
       </div></div><p className="build-validity__help">{guidance.message}{readOnly ? ' Save a copy to change selections or rules.' : ''}</p></li>
     })}</ul>

@@ -9,7 +9,7 @@ import { crystalEditPlanningRecord } from './crystal-edit-compatibility'
 import type { BuildRevisionContent, EntityRef, SlotDefinition } from './types'
 
 export type DefinitionResolver = (ref: EntityRef) => MechanicsDefinition | undefined
-export interface MechanicsIssue { readonly code: string; readonly status: 'invalid' | 'undetermined'; readonly message: string; readonly slotId?: string }
+export interface MechanicsIssue { readonly code: string; readonly status: 'invalid' | 'undetermined'; readonly message: string; readonly slotId?: string; readonly conflictingHand?: { readonly id: string; readonly item: string; readonly sameItem: boolean } }
 export interface BuildEffects { readonly text: string; readonly name: string; readonly definition: MechanicsDefinition }
 export interface BuildEquipmentPermissions {
   readonly primaryName?: string
@@ -213,7 +213,14 @@ export function analyzeBuildEquipment(content: BuildRevisionContent, slots: read
   const hands = equipment.filter(entry => entry.role === 'mainHand' || entry.role === 'offHand')
   for (const entry of hands) {
     if (entry.facts.type && isWeapon(entry.facts.type) && entry.facts.twoHanded === undefined && hands.some(other => other !== entry && other.allocation !== entry.allocation)) add('HAND_OCCUPANCY_UNKNOWN', 'undetermined', `${entry.definition.name}: hand use is unknown with the other item selected`, entry.slot.id)
-    if (entry.facts.twoHanded === true && hands.some(other => other !== entry && other.allocation !== entry.allocation)) add('TWO_HAND_CONFLICT', 'invalid', `${entry.definition.name} occupies both hands; remove the other item or group the same copy`, entry.slot.id)
+    if (entry.facts.twoHanded === true) {
+      for (const other of hands.filter(other => other !== entry && other.allocation !== entry.allocation)) {
+        issues.push({ code: 'TWO_HAND_CONFLICT', status: 'invalid', slotId: entry.slot.id,
+          message: `${entry.definition.name} needs both hands. ${other.slot.label} contains ${other.definition.name}.`,
+          conflictingHand: { id: other.slot.id, item: other.definition.name, sameItem: entry.key === other.key },
+        })
+      }
+    }
     if (entry.role === 'offHand' && entry.facts.type && isWeapon(entry.facts.type) && entry.facts.twoHanded !== true && !dualWield && !groups.get(entry.allocation)?.some(other => other.role === 'mainHand' && other !== entry && twoHanded)) add('DUAL_WIELD_REQUIRED', unresolvedEffects || entry.facts.twoHanded === undefined ? 'undetermined' : 'invalid', `${entry.definition.name} in the off hand requires Dual Wield or a shared two-handed allocation`, entry.slot.id)
   }
   for (const entry of equipment.filter(entry => entry.facts.unique)) {

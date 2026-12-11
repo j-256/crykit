@@ -1,3 +1,4 @@
+import { withEditorCheckpoint, openBuildShare } from './planning-header-helpers'
 import { CURRENT_NATIVE_LABEL, CURRENT_GAME_VERSION, referencePath } from './reference-helpers'
 import { crystalEditSourceKey } from '../src/interchange/source-identity'
 import { formatCatalogSourceId, CATALOG_GAME } from '../src/domain/source-identity'
@@ -533,7 +534,7 @@ test.describe('saves editor revisions into Mods, derives rules, and preserves pi
   test('shares the original rules and reopens both explicitly selected Build checkpoints', async () => {
     const build = Object.values(pinned.builds).find(build => build.title === 'Synthetic pinned rules')!
     await page.goto(`/#/builds/library/${build.id}`)
-    await page.getByRole('button', { name: 'Share build', exact: true }).click()
+    await openBuildShare(page)
     const shareUrl = await page.getByRole('dialog', { name: 'Share build', exact: true }).getByLabel('Share URL', { exact: true }).inputValue()
     await page.goto(shareUrl)
     await expect(page.getByRole('heading', { name: 'Synthetic pinned rules', exact: true }).first()).toBeVisible()
@@ -555,7 +556,7 @@ test.describe('saves editor revisions into Mods, derives rules, and preserves pi
     await expect(strength.getByRole('cell').nth(1)).toHaveText('+90')
     expect((await storedData(page)).gameSetups).toEqual(after.gameSetups)
     await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
-    await expect(page.getByRole('combobox', { name: /^Editor checkpoint/ }).locator('option:checked')).toContainText('r2')
+    await withEditorCheckpoint(page, checkpoint => expect(checkpoint.locator('option:checked')).toContainText('r2'))
     const revised = await storedData(page)
     expect(revised.playthroughs).toEqual(pinned.playthroughs)
     for (const [id, revision] of Object.entries(pinned.buildRevisions)) expect(revised.buildRevisions[id]).toEqual(revision)
@@ -563,7 +564,7 @@ test.describe('saves editor revisions into Mods, derives rules, and preserves pi
     await page.reload()
     await openStatBreakdown(page)
     await expect(strength.getByRole('cell').nth(1)).toHaveText('+90')
-    await page.getByRole('combobox', { name: /^Editor checkpoint/ }).selectOption(build.latestRevisionId!)
+    await withEditorCheckpoint(page, checkpoint => checkpoint.selectOption(build.latestRevisionId!))
     await openStatBreakdown(page)
     await expect(strength.getByRole('cell').nth(1)).toHaveText('+60')
     await expect(strength.getByRole('cell').last()).toHaveText(total)

@@ -116,3 +116,12 @@
 .picker-class-proficiencies .build-class-facts__equipment:not(:hover)::after { display: none; }
 .picker-result small.picker-class-command { margin: 0; }
 .picker-class-command .build-class-facts__command { margin: 0; vertical-align: middle; }
+
+.picker-choice__compare { display: none; }
+.picker-comparison { padding: 8px; }
+.picker-comparison > .cluster { margin-bottom: 8px; }
+@media (max-width: 820px), (any-pointer: coarse) {
+  .picker-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--line); }
+  .build-definition-dropdown .picker-choice .picker-result { border-bottom: 0; padding-block: 4px; }
+  .picker-choice__compare { display: block; min-height: 44px; padding-inline: 6px; border: 0; background: transparent; color: var(--cyan-300); font-size: .75rem; }
+}

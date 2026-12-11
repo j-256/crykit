@@ -356,6 +356,7 @@ for (const mode of ['guest', 'account', 'account-mapping'] as const) for (const 
     if (operation === 'Build notes') {
       expect(persisted.values.some((value: any) => value.kind === 'build-checkpoint' && value.value.content.rotationNotes === expected && value.value.revision === index + 2)).toBe(true)
       await page.getByRole('button', { name: 'Discard edits', exact: true }).click()
+      await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
     } else if (operation === 'Save inventory') {
       expect(persisted.native.party.value.Items.value.Stock.value[0].value.Count.value).toBe(expected)
       expect(persisted.file.revision).toBe(beforeInventory.revision + 1)

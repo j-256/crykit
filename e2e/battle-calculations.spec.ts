@@ -1,3 +1,4 @@
+import { openBuildShare } from './planning-header-helpers'
 import { openCopiedCheckpointControls } from './share-view-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { createBlankPlaythrough, openBuildGameSetup, skipInitialModSetup } from './local-data-helpers'
@@ -245,7 +246,7 @@ test('battle assumptions survive editing, sharing, saved copies and offline relo
   await expect(page.getByRole('listbox', { name: 'Choose Add actor statuses', exact: true }).getByRole('option').filter({ hasText: 'PC 1.7.0.1' }).filter({ has: page.locator('strong', { hasText: /^Poison$/ }) })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Save build', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeDisabled()
   await page.reload()
   await openCombat(page)
   await openAdvanced(page)
@@ -255,7 +256,7 @@ test('battle assumptions survive editing, sharing, saved copies and offline relo
   await page.getByText('Actor statuses · 1', { exact: true }).click()
   await expect(page.getByLabel('Actor statuses: Poison duration', { exact: true })).toHaveValue('3')
   const results = await outcome.locator('dt, dd').allTextContents()
-  await page.getByRole('button', { name: 'Share build', exact: true }).click()
+  await openBuildShare(page)
   const share = page.getByRole('dialog', { name: 'Share build', exact: true })
   const url = await share.getByLabel('Share URL', { exact: true }).inputValue()
   await page.goto(url)
@@ -284,6 +285,8 @@ test('battle assumptions survive editing, sharing, saved copies and offline relo
   await expect(page.getByLabel('Elapsed target turns', { exact: true })).toHaveValue('3')
   await page.getByRole('combobox', { name: 'Battle target', exact: true }).selectOption('self')
   await expect(outcome.locator('dt, dd')).toHaveText(results)
+  await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeDisabled()
+  await page.getByLabel('Checkpoint name', { exact: true }).fill('Self-target comparison')
   await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   await expect(page.getByText('Unsaved edits are still open', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Save and continue', exact: true }).click()
