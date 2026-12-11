@@ -63,6 +63,14 @@ describe('build choice evidence', () => {
     expect(selectionSummaryLines(eclipse)).not.toContain('Always miss physical attacks.')
   })
 
+  it('keeps battle-start bonuses and accessory limits scoped in the picker', () => {
+    const knife = selectionSummaryLines(option('Ambush Knife'))
+    expect(knife).toContain('Attack: +115')
+    expect(knife).toContain('At battle start, gain Ambush for 1 turn. Ambush effect: Attack: +50')
+    expect(knife).not.toContain('Attack: +50')
+    expect(selectionSummaryLines(option('Acrobat Shoes'))).toContain('Only one can be equipped per character.')
+  })
+
   it('uses one native effect representation while preserving the source record', () => {
     const bundled = buildDefinitionOptions(localData, [DEFAULT_CATALOG])
     const sanity = selectionSummaryLines(bundled.find(value => value.name === 'Sanity Ring')!)

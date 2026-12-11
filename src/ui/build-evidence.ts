@@ -1,4 +1,4 @@
-import { nativeDescription } from '../catalog/native-description'
+import { nativeDescription, playerDescriptionLines } from '../catalog/native-description'
 import { NATIVE_GAME_DATA } from '../catalog/native-game'
 import { nativeDefinitionLabel, nativeDisplayDescription, nativeGameplayScopeLabel, nativeIdentity, nativeRecord, nativeSourceRecord } from '../domain/native-game'
 import { effectText } from '../domain/mechanics-facts'
@@ -192,7 +192,7 @@ export function selectionSummaryLines(option: DefinitionOption): readonly string
   const source = summaryFactLines(option.record)
   const retained = native?.complete ? source.filter(line => /^(cost|pp):/i.test(line)) : source
   const identities = new Set<string>()
-  const lines = [...(native?.lines ?? []), ...retained].map(line => line.replace(/[\t ]+/g, ' ')).filter(line => {
+  const lines = [...(native ? playerDescriptionLines(native) : []), ...retained].map(line => line.replace(/[\t ]+/g, ' ')).filter(line => {
     const identity = summaryIdentity(line)
     if (identities.has(identity)) return false
     identities.add(identity)

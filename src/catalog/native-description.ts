@@ -35,9 +35,18 @@ export function nativeDescription(entity: Definition): NativeDescription | undef
   return result
 }
 
+export function playerDescriptionLines(native: NativeDescription): readonly string[] {
+  // Flat source lines can place a temporary status bonus beside permanent equipment stats
+  return native.equipmentLines?.map(line => {
+    if (typeof line === 'string') return line
+    const trigger = `At battle start, gain ${line.name}${line.durationAndChance}.`
+    return line.effects.length ? `${trigger} ${line.name} effect: ${line.effects.join(' ')}` : trigger
+  }) ?? native.lines
+}
+
 export function referenceDescription(entity: Definition): string | undefined {
   const mechanic = nativeMechanic(entity)
   if (mechanic) return mechanic.description
   const native = nativeDescription(entity)
-  return native?.lines.length ? native.lines.join('\n') : nativeDisplayDescription(entity)
+  return native?.lines.length ? playerDescriptionLines(native).join('\n') : nativeDisplayDescription(entity)
 }
