@@ -76,3 +76,16 @@ test('Build Library distinguishes search results, active filters, and an empty l
   await expect(page.getByRole('button', { name: 'Create a Build', exact: true })).toBeVisible()
   await expect(clear).toHaveCount(0)
 })
+
+test('expanded stat breakdowns keep totals inside the phone viewport', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto('/#/builds/library')
+  await page.getByRole('button', { name: 'Tavi', exact: true }).click()
+  await page.getByText('Growth and loadout breakdown', { exact: true }).click()
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    const totals = page.getByRole('table', { name: 'Calculated character stats', exact: true })
+    expect(await totals.evaluate(table => table.getBoundingClientRect().right)).toBeLessThanOrEqual(width)
+    const breakdown = page.getByRole('table', { name: 'Growth stat differences' }).locator('..')
+    expect(await breakdown.evaluate(wrapper => wrapper.scrollWidth > wrapper.clientWidth && wrapper.getBoundingClientRect().right <= innerWidth)).toBe(true)
+  }
+})
