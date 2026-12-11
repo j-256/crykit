@@ -695,6 +695,10 @@ select[multiple] option { padding: 6px 8px; border-radius: 3px; }
 .passive-capacity__crystals svg { width: 11px; height: 13px; filter: grayscale(1); opacity: .18; }
 .passive-capacity__crystals svg.is-lit { filter: none; opacity: 1; }
 .passive-capacity > small { color: var(--text-faint); font-size: .65rem; }
+.build-sheet__group .passive-capacity__crystals { flex-wrap: wrap; gap: 2px; }
+.build-sheet__group .passive-capacity__crystals svg { width: 18px; height: 22px; opacity: .4; }
+.build-sheet__group .passive-capacity__crystals svg.is-lit { opacity: 1; }
+.build-sheet__group .passive-capacity > small { color: var(--text); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .build-card__passives { min-width: 0; display: grid; gap: 5px; }
 .build-card__passive { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .build-card__passive > small { color: var(--text-faint); font-size: .62rem; white-space: nowrap; }
