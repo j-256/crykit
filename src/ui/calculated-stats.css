@@ -1,4 +1,7 @@
 .calculated-stats { min-width: 0; padding: .5rem 0; }
+/* Wide breakdowns scroll inside their own table without sizing the shared totals column */
+.loadout-stats > .stack, .calculated-stats { grid-template-columns: minmax(0, 1fr); }
+.calculated-stats > details { min-width: 0; }
 .calculated-stats h3 { margin: 0; }
 .calculated-stats__table { overflow-x: auto; }
 /* Keep a short totals table close enough for label-to-value scanning */
