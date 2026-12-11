@@ -79,7 +79,7 @@ test('native damage stays prominent with inherited stats and optional details co
   await expect(selectedAbility.getByRole('heading', { name: '1000 Cuts', exact: true })).toBeVisible()
   await expect(selectedAbility.locator('[data-artwork-placeholder="ability"]')).toBeVisible()
   await expect(selectedAbility.getByText('Magic', { exact: true })).toBeVisible()
-  await expect(selectedAbility.getByText('Single target', { exact: true })).toBeVisible()
+  await expect(selectedAbility.getByText('One target', { exact: true })).toBeVisible()
   await expect(selectedAbility.getByText('None', { exact: true })).toBeVisible()
   const damage = outcome.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Damage before variance$/ }) }).locator('strong')
   const hit = outcome.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Hit chance before luck$/ }) }).locator('strong')

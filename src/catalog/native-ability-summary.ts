@@ -1,5 +1,6 @@
 import { ABILITY_STAT_RATES } from '../domain/native-description/power'
 import { bundledCatalogForSnapshot } from './bundled'
+import { nativeAbilityTargeting } from './native-ability-targeting'
 import { nativeDescription } from './native-description'
 import { NATIVE_GAME_DATA } from './native-game'
 import { nativeIdentity, nativeRecord, nativeSourceRecord, type NativeIdentity } from '../domain/native-game'
@@ -14,12 +15,6 @@ import { sameCatalogLegacy } from '../interchange/native'
 const SCALING_EXAMPLE_POINTS = 10
 const POWER_EXAMPLE_STAT = 199
 const PERCENT = 100
-
-const TARGET_SCOPES: Readonly<Record<string, string>> = { Single: 'One target', Multiple: 'All targets on one side', Everything: 'All targets on both sides' }
-const TARGETS: Readonly<Record<string, string>> = { Enemy: 'Enemy', Ally: 'Ally', SelfOnly: 'Self', OtherOnly: 'Another combatant', DeadAlly: 'Fallen target', DeadOrAlive: 'Living or fallen target', DeadSelfOnly: 'Self while fallen' }
-// With ScopeLocked, non-enemy target types are confined to the user's side
-const LOCKED_TARGETS: Readonly<Record<string, string>> = { ...TARGETS, OtherOnly: 'Another ally', DeadAlly: 'Fallen ally', DeadOrAlive: 'Living or fallen ally' }
-
 
 function monsterUsers(catalog: CatalogSnapshot, snapshot: CatalogSnapshot, identity: NativeIdentity) {
   const monsters = new Map<number, CatalogEntity>()
@@ -48,18 +43,13 @@ export function nativeAbilitySummary(catalog: CatalogSnapshot, entity: CatalogEn
   const technical = new Set(['Category', 'Scope Locked', 'PDef As PAtk'])
   if (entity.fields.Type?.state === 'known' && entity.fields.Type.value === 'Ability') technical.add('Type')
   const name = (type: string, code: unknown) => typeof code === 'number' ? NATIVE_GAME_DATA.enums[type]?.[code] : undefined
-  const targetType = name('SangAbilityTarget', record.Target)
-  const target = (record.ScopeLocked ? LOCKED_TARGETS : TARGETS)[targetType ?? '']
-  const defaultTarget = record.ScopeLocked === false && (targetType === 'Enemy' || targetType === 'Ally')
-  const scope = name('SangAbilityScope', record.Scope)
-  // Scope selects one battler, one side, or both sides before battle modifiers. Target controls eligibility
-  const scopeLabel = TARGET_SCOPES[scope ?? '']
+  const { scope, scopeLabel, target, restriction, defaultTarget } = nativeAbilityTargeting(record)
   if (scopeLabel) {
     technical.add('Scope')
     if (record.HideScopeFromDescription === false) rows.push(['Targets', scopeLabel])
   }
   if (target) {
-    if (!defaultTarget) rows.push(['Target restriction', target])
+    if (restriction) rows.push(['Target restriction', restriction])
     technical.add('Target')
   }
   const attribute = name('SangAbilityAttribute', record.Attribute)

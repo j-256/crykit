@@ -7,7 +7,7 @@ Verified native facts appear as ordinary content without routine citation marker
 | Content | Native source and behavior |
 | --- | --- |
 | Descriptions | The description renderer expands supported native vocabulary and display rules. Incomplete rendering retains explicit gaps rather than importing another source's explanation. |
-| Ability targeting | Ability details show the base target scope and any target restriction. For abilities that allow either side, Technical details identify which side the cursor starts on. |
+| Ability targeting | Reference and the combat preview show the base target scope and any target restriction. The preview takes modifier and status text from the decoded ability so a resource transfer keeps its direction. For abilities that allow either side, Technical details identify which side the cursor starts on. |
 | Equipment | Numeric equipment types and modifier tags supply categories, flat stats, and supported effects. On-hit and battle-start statuses retain their trigger, chance, and duration. Battle-start effects stay grouped with their status even when an equipped stat has the same text. An accessory with `IsOneOnly` set can occupy only one of a character's two accessory slots. The game description remains available in Sources. |
 | Classes and learning | Job records supply ratings, permissions, innate identities, and learn-tree coordinates. Skill references resolve by numeric family and ID within their source and mode. |
 | Acquisition | Native reward, shop, recipe, drop, and steal records supply routes. Reviewed world conditions and price facts keep their own fingerprints. Missing routes do not establish unobtainability. |
