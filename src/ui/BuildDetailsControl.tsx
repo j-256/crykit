@@ -34,13 +34,14 @@ function detailsChanged(draft: DetailsDraft) {
   return draft.title !== draft.original.title || tagsChanged(draft)
 }
 
-export function BuildDetailsControl({ build, suggestions, onSave, onDirtyChange, compact = false, children }: { build: Build; suggestions: readonly string[]; onSave: (buildId: string, patch: BuildDetailsPatch) => Promise<void>; onDirtyChange: DraftChangeHandler; compact?: boolean; children?: ReactNode }) {
+export function BuildDetailsControl({ build, suggestions, onSave, onDirtyChange, compact = false, children, actionsTriggerRef }: { build: Build; suggestions: readonly string[]; onSave: (buildId: string, patch: BuildDetailsPatch) => Promise<void>; onDirtyChange: DraftChangeHandler; compact?: boolean; children?: ReactNode; actionsTriggerRef?: React.RefObject<HTMLButtonElement | null> }) {
   const [moreOpen, setMoreOpen] = useState(false)
   const moreId = useId()
   const formId = useId()
   const workspace = useWorkspaceHeader()
   const workspaceActive = workspace?.active ?? true
-  const moreRef = useRef<HTMLButtonElement>(null)
+  const localMoreRef = useRef<HTMLButtonElement>(null)
+  const moreRef = actionsTriggerRef ?? localMoreRef
   const renameRef = useRef<HTMLButtonElement>(null)
   const menuRenameRef = useRef<HTMLButtonElement>(null)
   const [editingTitle, setEditingTitle] = useState(false)

@@ -1,3 +1,4 @@
+import { withEditorCheckpoint } from './planning-header-helpers'
 import { previewImport } from '../src/interchange/import'
 import { readLocalData as storedData } from './local-data-helpers'
 import { modLibraryTest as test } from './mod-library-fixtures'
@@ -86,7 +87,7 @@ test('confirming Synthetic Class enables the exact imported source and preserves
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await context.setOffline(true)
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
-  await expect(page.getByRole('combobox', { name: /^Editor checkpoint/ }).locator('option:checked')).toContainText('r2')
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint.locator('option:checked')).toContainText('r2'))
   const after = await storedData(page)
   const saved = after.buildRevisions[after.builds[build.id]!.latestRevisionId!]!
   const setup = after.gameSetups[saved.gameSetupRevisionId]!

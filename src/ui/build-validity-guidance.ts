@@ -52,7 +52,7 @@ export function buildValidityGuidance(issue: MechanicsIssue, canUploadMod = fals
     case 'EQUIPMENT_ALLOCATION_ROLES':
       return { message: 'Use separate item copies, or select the same item in the two hand slots.', targets }
     case 'TWO_HAND_CONFLICT':
-      return { message: 'Remove the other hand item or share one copy across both hands.', targets }
+      return { message: issue.conflictingHand?.sameItem ? 'Share one copy across both hands or replace a hand selection.' : 'Clear the other hand or choose another weapon.', targets: issue.conflictingHand ? [...targets, issue.conflictingHand.id] : targets }
     case 'UNIQUE_EQUIPMENT':
       return { message: 'Remove the extra equipped copy.', targets }
     default:

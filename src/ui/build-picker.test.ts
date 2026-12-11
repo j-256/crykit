@@ -47,8 +47,8 @@ describe('build picker decisions', () => {
 
   it('preflights both handedness and other occupied slots before selection', () => {
     expect(pickerEquipmentAssessment(sword, content, offHand, SUGGESTED_BUILD_SLOTS, resolve)).toMatchObject({ status: 'invalid', reason: expect.stringContaining('Dual Wield') })
-    expect(pickerEquipmentAssessment(book, content, offHand, SUGGESTED_BUILD_SLOTS, resolve)).toMatchObject({ status: 'invalid', reason: expect.stringContaining('occupies both hands') })
-    expect(pickerEquipmentAssessment(shield, { ...content, equipment: { 'plan-main-hand': { ref: book.ref } } }, offHand, SUGGESTED_BUILD_SLOTS, resolve)).toMatchObject({ status: 'invalid', reason: expect.stringContaining('occupies both hands') })
+    expect(pickerEquipmentAssessment(book, content, offHand, SUGGESTED_BUILD_SLOTS, resolve)).toMatchObject({ status: 'invalid', reason: expect.stringContaining('needs both hands') })
+    expect(pickerEquipmentAssessment(shield, { ...content, equipment: { 'plan-main-hand': { ref: book.ref } } }, offHand, SUGGESTED_BUILD_SLOTS, resolve)).toMatchObject({ status: 'invalid', reason: expect.stringContaining('needs both hands') })
     expect(pickerEquipmentAssessment(shield, content, offHand, SUGGESTED_BUILD_SLOTS, resolve).status).toBe('valid')
     expect(pickerEquipmentAssessment(sword, { ...content, passives: [{ ref: dualWield.ref }] }, offHand, SUGGESTED_BUILD_SLOTS, resolve).status).toBe('valid')
     expect(pickerHandedness(book)).toBe('Two-handed: occupies both hands')

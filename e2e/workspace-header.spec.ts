@@ -2,7 +2,7 @@ import { readLocalData as storedData, waitForPlannerReady } from './local-data-h
 import { chooseTeamCheckpoint } from './team-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { MOBILE_TEST_TAG } from './test-tags'
-import { closeBuildActions, openBuildActions } from './planning-header-helpers'
+import { closeBuildActions, openBuildActions, withEditorCheckpoint } from './planning-header-helpers'
 
 const SAMPLE_BUILD = 'Rowan'
 
@@ -36,13 +36,13 @@ test('planning headers identify the page and keep commands usable at narrow widt
     await expectHeaderControls(page)
     await page.getByRole('button', { name: SAMPLE_BUILD, exact: true }).click()
     await expect(header.getByRole('heading', { name: SAMPLE_BUILD, exact: true })).toBeVisible()
-    const checkpoint = header.getByRole('combobox', { name: 'Editor checkpoint', exact: true })
-    await expect(checkpoint).toBeVisible()
-    if (width <= 820) {
-      const checkpointBounds = (await checkpoint.boundingBox())!
-      expect(checkpointBounds.width).toBeGreaterThanOrEqual(width - 30)
-      expect(checkpointBounds.height).toBeGreaterThanOrEqual(44)
-    }
+    await withEditorCheckpoint(page, async checkpoint => {
+      await expect(checkpoint).toBeVisible()
+      if (width <= 820) {
+        await expect(page.getByRole('dialog', { name: 'Build actions' }).getByRole('button', { name: 'Share build' })).toBeVisible()
+        expect((await checkpoint.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      }
+    })
     await expect(header.getByRole('button', { name: 'Save new revision', exact: true })).toBeVisible()
     await expect(page.locator('.build-sheet').getByRole('button', { name: 'Save new revision', exact: true })).toHaveCount(0)
     await expectHeaderControls(page)
@@ -101,8 +101,9 @@ test('header revision saves retain failures for retry and preserve the earlier c
   expect(after.buildRevisions[after.builds[build.id]!.latestRevisionId!]!.revision).toBe(original.revision + 1)
   expect(Object.keys(after.buildRevisions)).toHaveLength(Object.keys(before.buildRevisions).length + 1)
   await page.getByRole('button', { name: 'Discard edits', exact: true }).click()
-  await page.locator('.context-bar').getByRole('combobox', { name: 'Editor checkpoint', exact: true }).selectOption(after.builds[build.id]!.latestRevisionId!)
-  await expect(page.locator('.context-bar').getByRole('combobox', { name: 'Editor checkpoint', exact: true }).locator('option:checked')).toContainText('r2')
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
+  await withEditorCheckpoint(page, checkpoint => checkpoint.selectOption(after.builds[build.id]!.latestRevisionId!))
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint.locator('option:checked')).toContainText('r2'))
   await page.reload()
   await waitForPlannerReady(page)
   await expect(page.getByRole('combobox', { name: 'Class', exact: true })).toHaveValue('Wizard')
@@ -126,7 +127,7 @@ test('dismissing More preserves metadata drafts and restores its keyboard focus'
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'More', exact: true })).toBeFocused()
   await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Editor checkpoint', exact: true })).toBeDisabled()
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint).toBeDisabled())
   await expect(title).toHaveValue('Synthetic retained title')
   await openBuildActions(page)
   await expect(page.getByLabel('Add tag', { exact: true })).toHaveValue('synthetic retained tag')

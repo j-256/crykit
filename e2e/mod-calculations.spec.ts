@@ -1,3 +1,4 @@
+import { openBuildShare } from './planning-header-helpers'
 import { previewImport } from '../src/interchange/import'
 import { openStatBreakdown } from './calculation-presentation-helpers'
 import { expect, test, type Page } from '@playwright/test'
@@ -120,6 +121,10 @@ test('mod profiles and explained rules affect saved stats and shared previews of
   await expect(hp).toHaveText('1,244')
   await gender.selectOption('id:8')
   await expect(selectedProfile).toContainText('Synthetic extra')
+  await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Checks & Notes', exact: true }).click()
+  await page.getByLabel('Checkpoint name', { exact: true }).fill('Synthetic extra profile')
+  await page.getByRole('button', { name: 'Loadout', exact: true }).click()
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
   await expect(page.getByText('Saved locally', { exact: true })).toBeAttached()
   const previewStats = await totals.locator('th, td').allTextContents()
@@ -134,7 +139,7 @@ test('mod profiles and explained rules affect saved stats and shared previews of
   expect(revision.content.calculation?.genderSelection).toEqual({ version: 1, id: 8 })
   expect(localData.gameSetups[revision.gameSetupRevisionId]!.modComposition?.version).toBe(3)
   await exporting.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  await page.getByRole('button', { name: 'Share build', exact: true }).click()
+  await openBuildShare(page)
   const shareUrl = await page.getByRole('dialog', { name: 'Share build', exact: true }).getByLabel('Share URL', { exact: true }).inputValue()
   await page.goto(shareUrl)
   const shared = page.getByRole('region', { name: 'Build calculations', exact: true })
@@ -237,7 +242,7 @@ test('mod automatic statuses and ability cost overrides survive checkpoints, bac
   expect(composition.version).toBe(3)
   expect(composition.identityMappings).toEqual(expect.arrayContaining(['Abilities', 'Passives', 'Statuses'].map(family => ({ projectId: catalog.id, family, originalId: addedId, effectiveId: addedId }))))
   await exporting.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  await page.getByRole('button', { name: 'Share build', exact: true }).click()
+  await openBuildShare(page)
   const shareUrl = await page.getByRole('dialog', { name: 'Share build', exact: true }).getByLabel('Share URL', { exact: true }).inputValue()
   await page.goto(shareUrl)
   const shared = page.getByRole('region', { name: 'Build calculations', exact: true })

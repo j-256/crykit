@@ -1,3 +1,4 @@
+import { withEditorCheckpoint } from './planning-header-helpers'
 import { readLocalData as storedData } from './local-data-helpers'
 import { openStatBreakdown } from './calculation-presentation-helpers'
 import { expect, test, type Page } from '@playwright/test'
@@ -30,8 +31,11 @@ test('existing 1.6.6 Builds open with numeric level-60 drafts without rewriting 
   await page.reload()
   await expect(page.getByLabel('Calculation level', { exact: true })).toHaveValue('60')
   expect(await storedData(page)).toEqual(before)
+  await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Checks & Notes', exact: true }).click()
+  await page.getByLabel('Checkpoint name', { exact: true }).fill('Level 60 plan')
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
-  await expect(page.getByRole('combobox', { name: /^Editor checkpoint/ }).locator('option:checked')).toContainText('r2')
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint.locator('option:checked')).toContainText('r2'))
   const after = await storedData(page)
   expect(after.buildRevisions[original.id]).toEqual(original)
   expect(after.gameSetups).toEqual(before.gameSetups)
@@ -84,7 +88,7 @@ test('an explicitly saved unknown level remains unknown when the Build is reopen
   await openSample(page)
   await page.getByLabel('Calculation level', { exact: true }).fill('')
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
-  await expect(page.getByRole('combobox', { name: /^Editor checkpoint/ }).locator('option:checked')).toContainText('r2')
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint.locator('option:checked')).toContainText('r2'))
   await page.reload()
   await expect(page.getByLabel('Calculation level', { exact: true })).toHaveValue('')
   await openStatBreakdown(page)

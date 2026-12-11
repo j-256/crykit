@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { Select } from './Select'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { LocalData } from '../domain'
@@ -15,7 +16,7 @@ import { useDefinitionLibrary } from './definitions'
 
 const MAX_SHARE_URL_LENGTH = PUBLIC_SHARE_LIMITS.url
 
-export function ShareButton({ localData, target, disabled = false }: { readonly localData: LocalData; readonly target: PublicShareTarget; readonly disabled?: boolean }) {
+export function ShareButton({ localData, target, disabled = false, triggerContainer, returnFocusRef }: { readonly localData: LocalData; readonly target: PublicShareTarget; readonly triggerContainer?: HTMLElement | null; readonly returnFocusRef?: React.RefObject<HTMLButtonElement | null>; readonly disabled?: boolean }) {
   const workspace = useOptionalWorkspace()
   const { catalogs } = useDefinitionLibrary()
   const [open, setOpen] = useState(false)
@@ -38,9 +39,15 @@ export function ShareButton({ localData, target, disabled = false }: { readonly 
     try { await navigator.clipboard.writeText(result.url); setCopyState('copied') }
     catch { setCopyState('manual'); inputRef.current?.focus(); inputRef.current?.select() }
   }
+  // The share sheet stays mounted when opening it dismisses the compact actions menu
+  const close = () => {
+    setOpen(false)
+    if (returnFocusRef) requestAnimationFrame(() => returnFocusRef.current?.focus({ preventScroll: true }))
+  }
+  const trigger = <Button disabled={disabled} onClick={() => { setCopyState('idle'); setIncludeNotes(false); setOpen(true) }} tone="secondary" type="button">{target.kind === 'team' ? 'Share team' : 'Share build'}</Button>
   return <>
-    <Button disabled={disabled} onClick={() => { setCopyState('idle'); setIncludeNotes(false); setOpen(true) }} tone="secondary" type="button">{target.kind === 'team' ? 'Share team' : 'Share build'}</Button>
-    <Sheet description="Preview the saved snapshot before sharing. Private edits do not change a published version." footer={<><Button onClick={() => setOpen(false)} tone="quiet">Close</Button><Button disabled={!result?.url} onClick={() => void copy()}>{copyState === 'copied' ? 'Copied' : 'Copy link'}</Button></>} onClose={() => setOpen(false)} open={open} title={target.kind === 'team' ? 'Share team' : 'Share build'}>
+    {triggerContainer === undefined ? trigger : triggerContainer && createPortal(trigger, triggerContainer)}
+    <Sheet description="Preview the saved snapshot before sharing. Private edits do not change a published version." footer={<><Button onClick={close} tone="quiet">Close</Button><Button disabled={!result?.url} onClick={() => void copy()}>{copyState === 'copied' ? 'Copied' : 'Copy link'}</Button></>} onClose={close} open={open} title={target.kind === 'team' ? 'Share team' : 'Share build'}>
       <div className="stack share-preview">
         <p>Includes saved selections, names, source requirements, and calculation inputs. Private definitions, descriptions, source files, artwork, inventory, and learning are omitted.</p>
         <label className="check-row"><input checked={includeNotes} onChange={event => { setIncludeNotes(event.target.checked); setCopyState('idle') }} type="checkbox"/>Include written notes</label>

@@ -3,7 +3,7 @@ import { CURRENT_NATIVE_LABEL, CURRENT_GAME_VERSION } from './reference-helpers'
 import { importSyntheticLibrary } from './mod-library-fixtures'
 import { openStatBreakdown } from './calculation-presentation-helpers'
 import { openBuildPickerFilters } from './build-picker-helpers'
-import { openBuildActions } from './planning-header-helpers'
+import { openBuildActions, withEditorCheckpoint } from './planning-header-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expect, test, type Page } from '@playwright/test'
 import { selectWithSeparateEvents } from './select-helpers'
@@ -19,7 +19,7 @@ async function planNativeSample(page: Page) {
   await page.getByRole('combobox', { name: 'Platform', exact: true }).selectOption('Windows')
   await page.getByRole('combobox', { name: 'Game mode', exact: true }).selectOption('Standard')
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
-  await expect(page.getByRole('combobox', { name: /^Editor checkpoint/ }).locator('option:checked')).toContainText('r2')
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint.locator('option:checked')).toContainText('r2'))
 }
 
 test('build details separate fixed class ratings from level stats and keep editing usable across viewport sizes', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
@@ -29,6 +29,8 @@ test('build details separate fixed class ratings from level stats and keep editi
   const stats = page.getByRole('region', { name: 'Class stats', exact: true })
   await expect(stats.getByRole('heading', { name: 'Warrior stats', exact: true })).toBeVisible()
   await openStatBreakdown(page)
+  const growth = page.locator('.share-class-growth > summary')
+  if (await growth.isVisible()) await growth.click()
   const classRatings = page.locator('.primary-class-growth')
   await expect(classRatings).toBeVisible()
   await expect(classRatings.locator('.stat-rating')).toHaveCount(10)
@@ -42,7 +44,7 @@ test('build details separate fixed class ratings from level stats and keep editi
   const calculated = page.getByRole('region', { name: 'Calculated stats', exact: true })
   await expect(calculated.locator('.calculation-coverage')).toHaveJSProperty('open', false)
   await calculated.getByText('Calculation sources and coverage', { exact: true }).click()
-  await expect(calculated.getByText(`Uses ${PC_CALCULATION_SCOPE} formulas and supported mods from this Game Setup.`, { exact: true })).toBeVisible()
+  await expect(calculated.getByText(`Base stat formulas come from the ${PC_CALCULATION_SCOPE} package. The 1.6.6 rules omit paired-weapon bonuses and use current resources for damage.`, { exact: true })).toBeVisible()
   await calculated.getByText('Calculation sources and coverage', { exact: true }).click()
   await expect(calculated.locator('.calculation-coverage')).toHaveJSProperty('open', false)
   await expect(calculated.getByText("Resting stats, without active statuses or turn effects.", { exact: true })).toBeVisible()
@@ -109,7 +111,7 @@ test('build details separate fixed class ratings from level stats and keep editi
   await expect(inspector.getByRole('button', { name: 'Sources for Cleric', exact: true })).toHaveCount(0)
   await expect(page.locator('.build-field').filter({ has: subCommandPicker }).locator('.build-selection-facts')).toHaveCount(0)
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
-  await expect(page.getByRole('combobox', { name: /^Editor checkpoint/ }).locator('option:checked')).toContainText('r2')
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint.locator('option:checked')).toContainText('r2'))
   await page.reload()
   await openStatBreakdown(page)
   await expect(stats.getByRole('heading', { name: 'Wizard stats', exact: true })).toBeVisible()
@@ -122,6 +124,8 @@ test('level and allocated growth change numeric stats while class ratings remain
   await openStatBreakdown(page)
   const stats = page.getByRole('region', { name: 'Class stats', exact: true })
   await openStatBreakdown(page)
+  const growth = page.locator('.share-class-growth > summary')
+  if (await growth.isVisible()) await growth.click()
   const classRatings = page.locator('.primary-class-growth').locator('.rating-stars')
   await expect(classRatings.first()).toBeVisible()
   const ratings = await classRatings.evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')))
@@ -174,7 +178,7 @@ test('gender contributions reconcile colored columns and persist alongside the s
   expect(new Set(colors).size).toBe(colors.length)
   await expect(page.getByRole('table', { name: 'Calculated character stats', exact: true }).getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Max HP', exact: true }) }).getByRole('cell').first()).toHaveText(cells[4]!)
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
-  await expect(page.getByRole('combobox', { name: /^Editor checkpoint/ }).locator('option:checked')).toContainText('r3')
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint.locator('option:checked')).toContainText('r3'))
   await page.reload()
   await openStatBreakdown(page)
   await expect(page.getByLabel('Calculation gender', { exact: true })).toHaveValue('male')
@@ -192,26 +196,26 @@ test('gender contributions reconcile colored columns and persist alongside the s
 
 test('the first female selection and balance mode change survive separate native events', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await planNativeSample(page)
-  const checkpoint = page.getByRole('combobox', { name: /^Editor checkpoint/ })
   const gender = page.getByLabel('Calculation gender', { exact: true })
   const mode = page.getByLabel('Game mode', { exact: true })
   await openStatBreakdown(page)
   const mp = page.getByRole('table', { name: 'Planned build stats', exact: true }).getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Max MP', exact: true }) })
-  await expect(checkpoint).toBeEnabled()
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint).toBeEnabled())
   const neutral = Number(await mp.getByRole('cell').nth(4).innerText())
   await selectWithSeparateEvents(gender, 'female')
   await expect(mp.getByRole('cell').nth(3)).toHaveText('+20')
   await expect(mp.getByRole('cell').nth(4)).toHaveText(String(neutral + 20))
-  await expect(checkpoint).toBeDisabled()
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint).toBeDisabled())
   await page.getByRole('button', { name: 'Discard edits', exact: true }).click()
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await expect(gender).toHaveValue('')
-  await expect(checkpoint).toBeEnabled()
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint).toBeEnabled())
   await page.locator('.build-behavior > summary').click()
   await page.locator('.game-setup-base-details > summary').click()
   await selectWithSeparateEvents(mode, 'Vanilla')
-  await expect(checkpoint).toBeDisabled()
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint).toBeDisabled())
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
-  await expect(checkpoint.locator('option:checked')).toContainText('r3')
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint.locator('option:checked')).toContainText('r3'))
   await page.reload()
   await openStatBreakdown(page)
   await page.locator('.build-behavior > summary').click()

@@ -31,6 +31,7 @@ async function continueBuildImport(page: Page, cancel: boolean) {
   await page.keyboard.press('Escape')
   if (cancel) {
     await page.getByRole('button', { name: 'Cancel and discard', exact: true }).click()
+    await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
     await expect(page.getByRole('textbox', { name: 'Build title', exact: true })).toHaveCount(0)
     await page.evaluate(() => { window.location.hash = '#/mods' })
     await expect(page.getByRole('region', { name: project, exact: true })).toBeVisible()

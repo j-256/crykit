@@ -113,6 +113,7 @@ test('retains behavior and loadout after a failed save, and an older checkpoint 
   expect(recovered.gameSetups[latest.gameSetupRevisionId]!.difficulty).toEqual({ version: 1, selection: { state: 'known', value: 1 } })
   expect(Object.keys(recovered.gameSetups)).toHaveLength(Object.keys(original.gameSetups).length + 1)
   await page.getByRole('button', { name: 'Discard edits', exact: true }).click()
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await page.goto(`${baseURL}/#/builds/library/${build.id}/revisions/${before.id}/edit`)
   await page.locator('.build-behavior > summary').click()
   await openGameSetupSection(page.locator('.build-behavior'), 'Mods')
