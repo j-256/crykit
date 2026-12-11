@@ -226,8 +226,9 @@ describe('Build picker interaction', () => {
 
   it('filters by the remaining replacement budget without changing the build', async () => {
     const props = await render({ passiveIndex: 1, buildContent: { primaryClass: null, secondaryClass: null, equipment: {}, passives: [{ ref: second.ref }], contextAssumptions: [] } })
-    expect(container.textContent).toContain('3 PP for this selection')
-    await act(async () => checkbox('Within remaining PP').click())
+    expect(container.textContent).toContain('3 PP available')
+    expect(checkbox('Fits budget').closest('[hidden]')).toBeNull()
+    await act(async () => checkbox('Fits budget').click())
     expect(results().map(result => result.textContent)).toEqual([expect.stringContaining(first.name), expect.stringContaining(unavailable.name)])
     expect(props.onChange).not.toHaveBeenCalled()
   })
