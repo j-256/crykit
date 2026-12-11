@@ -54,10 +54,11 @@ const MAX_ACTION_DEPTH = 32
 const MAX_ACTIONS = 100_000
 const MAX_COORD = 1_000_000
 const SPATIAL_CELL_SIZE = 32
-const MIN_MARKER_DISTANCE = 52
-const DEFAULT_MAX_GROUPS = 140
-const REGION_ZOOM = 3
-const CLOSE_ZOOM = 8
+const PIN_SPACING_PIXELS = 30
+// Half-octaves let a wheel or button zoom reveal detail without regrouping on every frame
+const LEVELS_PER_DOUBLING = 2
+export const MAX_WORLD_MAP_ZOOM = 32
+const ZOOM_STOPS = Array.from({ length: 1 + LEVELS_PER_DOUBLING * Math.log2(MAX_WORLD_MAP_ZOOM) }, (_, step) => 2 ** (step / LEVELS_PER_DOUBLING))
 const WINDOWS_1_6_9_LAST_VANILLA_ENTITY_ID = 3824
 const MODEL_FAMILIES: Readonly<Record<string, string>> = Object.freeze({ Items: 'item', Equipment: 'equipment', Jobs: 'job', Monsters: 'monster', Troops: 'troop', Sparks: 'spark', Biomes: 'biome', Recipes: 'recipe' })
 const ENTITY_KINDS: Readonly<Record<string, WorldMarkerKind>> = Object.freeze({ Npc: 'npc', Sign: 'sign', Spark: 'encounter', Door: 'entrance', HomePoint: 'home', Treasure: 'chest', Crystal: 'crystal' })
@@ -377,31 +378,74 @@ export function queryWorldSpatialIndex(index: WorldSpatialIndex, bounds: WorldMa
   for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) for (const marker of index.cells.get(`${x},${z}`) ?? []) if (matches(marker)) result.push(marker)
   return result
 }
-export interface WorldMapCluster { readonly id: string; readonly x: number; readonly z: number; readonly kind: WorldMarkerKind; readonly markers: readonly WorldMarker[] }
-export interface WorldMapClusterOptions { readonly zoom: number; readonly pixelsPerUnit: number; readonly maxGroups?: number }
-export function worldMapClusters(markers: readonly WorldMarker[], options: WorldMapClusterOptions): readonly WorldMapCluster[] {
-  if (!Number.isFinite(options.pixelsPerUnit) || options.pixelsPerUnit <= 0 || !Number.isFinite(options.zoom)) return []
-  const requestedGroups = options.maxGroups ?? DEFAULT_MAX_GROUPS
-  const maxGroups = Number.isFinite(requestedGroups) ? Math.max(1, Math.floor(requestedGroups)) : DEFAULT_MAX_GROUPS
-  const visible = markers.filter(marker => options.zoom >= CLOSE_ZOOM || marker.kind !== 'encounter' && marker.kind !== 'sign' && marker.kind !== 'object' && (options.zoom >= REGION_ZOOM || marker.kind !== 'npc' && marker.kind !== 'resource'))
-  const sorted = [...visible].sort((a, b) => MARKER_PRIORITY[b.kind] - MARKER_PRIORITY[a.kind] || a.id.localeCompare(b.id))
-  if (!sorted.length) return []
-  const extent = sorted.reduce((value, marker) => ({ minX: Math.min(value.minX, marker.x), maxX: Math.max(value.maxX, marker.x), minZ: Math.min(value.minZ, marker.z), maxZ: Math.max(value.maxZ, marker.z) }), { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity })
-  const span = Math.hypot(extent.maxX - extent.minX, extent.maxZ - extent.minZ)
-  let separation = MIN_MARKER_DISTANCE / options.pixelsPerUnit
-  let groups: { anchor: WorldMarker; members: WorldMarker[] }[] = []
-  for (;;) {
-    groups = []
-    for (const marker of sorted) {
-      const near = groups.find(group => Math.hypot(marker.x - group.anchor.x, marker.z - group.anchor.z) < separation)
-      if (near) near.members.push(marker)
-      else groups.push({ anchor: marker, members: [marker] })
+export interface WorldMapCluster {
+  readonly anchor: WorldMarker
+  readonly markers: readonly WorldMarker[]
+  readonly splitZoom?: number
+}
+
+interface WorldMapClusterLevel {
+  readonly zoom: number
+  readonly byMarker: ReadonlyMap<string, WorldMapCluster>
+}
+
+// Merge complete groups from the next finer level. A location can never migrate between siblings on zoom
+function mergeMapClusters(children: readonly WorldMapCluster[], separation: number, nextZoom?: number): WorldMapCluster[] {
+  const buckets = new Map<string, WorldMapCluster[]>()
+  const members = new Map<WorldMapCluster, WorldMarker[]>()
+  for (const child of children) {
+    const { x, z } = child.anchor
+    const col = Math.floor(x / separation)
+    const row = Math.floor(z / separation)
+    let nearest: WorldMapCluster | undefined
+    let distance = separation ** 2
+    for (let i = col - 1; i <= col + 1; i++) for (let j = row - 1; j <= row + 1; j++) {
+      for (const group of buckets.get(`${i},${j}`) ?? []) {
+        const squared = (x - group.anchor.x) ** 2 + (z - group.anchor.z) ** 2
+        if (squared < distance) { nearest = group; distance = squared }
+      }
     }
-    if (groups.length <= maxGroups) break
-    separation = Math.min(span + 1, separation * 1.5)
+    if (nearest) {
+      const combined = members.get(nearest)!
+      for (const marker of child.markers) combined.push(marker)
+    } else {
+      members.set(child, [...child.markers])
+      const key = `${col},${row}`
+      const bucket = buckets.get(key) ?? []
+      bucket.push(child)
+      buckets.set(key, bucket)
+    }
   }
-  // Fixed anchors keep neighboring hit targets apart even at grid boundaries
-  return groups.map(({ anchor, members }) => ({ id: members.length === 1 ? anchor.id : `cluster:${anchor.id}`, x: anchor.x, z: anchor.z, kind: anchor.kind, markers: members }))
+  return [...members].map(([child, markers]) => markers.length === child.markers.length
+    ? child
+    : { anchor: child.anchor, markers, splitZoom: nextZoom })
+}
+
+export function createWorldMapClusterLevels(markers: readonly WorldMarker[], fitScale: number): WorldMapClusterLevel[] {
+  if (!Number.isFinite(fitScale) || fitScale <= 0) return []
+  const sorted = [...markers].sort((a, b) => MARKER_PRIORITY[b.kind] - MARKER_PRIORITY[a.kind] || a.id.localeCompare(b.id))
+  let groups: WorldMapCluster[] = sorted.map(anchor => ({ anchor, markers: [anchor] }))
+  const levels: WorldMapClusterLevel[] = []
+  for (let i = ZOOM_STOPS.length - 1; i >= 0; i--) {
+    const zoom = ZOOM_STOPS[i]!
+    groups = mergeMapClusters(groups, PIN_SPACING_PIXELS / (fitScale * zoom), ZOOM_STOPS[i + 1])
+    const byMarker = new Map<string, WorldMapCluster>()
+    for (const group of groups) for (const marker of group.markers) byMarker.set(marker.id, group)
+    levels.push({ zoom, byMarker })
+  }
+  return levels
+}
+
+export function worldMapClustersInView(levels: readonly WorldMapClusterLevel[], zoom: number, visible: readonly WorldMarker[], selectedId?: string) {
+  const level = levels.find(level => level.zoom <= zoom)
+  const pins = new Map<WorldMapCluster, WorldMarker>()
+  if (level) for (const marker of visible) {
+    const group = level.byMarker.get(marker.id)!
+    const previous = pins.get(group)
+    // A group that straddles the screen edge still needs a reachable pin. Prefer its canonical anchor when visible
+    if (!previous || marker.id === selectedId || (marker === group.anchor && previous.id !== selectedId)) pins.set(group, marker)
+  }
+  return pins
 }
 
 export function worldMapTargetRef(target: WorldMapTarget, catalogs: readonly CatalogSnapshot[], bundled: readonly BundledLibraryMod[] = []): CatalogRef | undefined {

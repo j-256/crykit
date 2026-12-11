@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeWorldMap, createWorldSpatialIndex, filterWorldMarkers, markerSearch, queryWorldSpatialIndex, worldMapClusters, worldMapModLayer, worldMapTargetRef } from './world-map'
+import { composeWorldMap, createWorldSpatialIndex, filterWorldMarkers, markerSearch, queryWorldSpatialIndex, createWorldMapClusterLevels, worldMapClustersInView, worldMapModLayer, worldMapTargetRef } from './world-map'
 import type { WorldMapManifest, WorldMapModLayer, WorldMarker } from './world-map'
 import type { CatalogSnapshot } from './types'
 
@@ -196,27 +196,42 @@ describe('world map search and rendering bounds', () => {
     expect(queryWorldSpatialIndex(index, { x: 0, z: 0, width: -1, height: 10 })).toEqual([])
   })
 
-  it('reveals detail as zoom increases and keeps every candidate within the render group limit', () => {
-    const points = [marker(1, { x: 0, z: 0, kind: 'crystal' }), marker(2, { x: 50, z: 50, kind: 'npc' }), marker(3, { x: 100, z: 100, kind: 'sign' }), marker(4, { x: -100, z: -100, kind: 'encounter' })]
-    expect(worldMapClusters(points, { zoom: 1, pixelsPerUnit: 1 }).flatMap(cluster => cluster.markers.map(value => value.kind))).toEqual(['crystal'])
-    expect(worldMapClusters(points, { zoom: 3, pixelsPerUnit: 1 }).flatMap(cluster => cluster.markers.map(value => value.kind))).toEqual(['crystal', 'npc'])
-    const close = worldMapClusters(points, { zoom: 8, pixelsPerUnit: 10, maxGroups: 1 })
-    expect(close).toHaveLength(1)
-    expect(close[0]!.markers).toHaveLength(4)
-    expect(close[0]!.kind).toBe('crystal')
-    const many = Array.from({ length: 1000 }, (_, id) => marker(id, { x: (id % 100) * 5, z: Math.floor(id / 100) * 5 }))
-    const capped = worldMapClusters(many, { zoom: 8, pixelsPerUnit: 100, maxGroups: 30 })
-    expect(capped.length).toBeLessThanOrEqual(30)
-    expect(capped.flatMap(cluster => cluster.markers)).toHaveLength(many.length)
-    expect(worldMapClusters(points, { zoom: 8, pixelsPerUnit: 0 })).toEqual([])
+  it('partitions every enabled placement once at every zoom and only splits existing groups', () => {
+    const kinds = ['chest', 'crystal', 'sign', 'encounter', 'npc', 'resource', 'object'] as const
+    const points = Array.from({ length: 1000 }, (_, i) => marker(i, { x: i % 50 - 25, z: Math.floor(i / 50) - 10, kind: kinds[i % kinds.length]! }))
+    const levels = createWorldMapClusterLevels(points, 1)
+    const reversed = createWorldMapClusterLevels([...points].reverse(), 1)
+    let previous: (typeof levels)[number] | undefined
+    for (const level of [...levels].reverse()) {
+      const pins = worldMapClustersInView(levels, level.zoom, points)
+      expect([...pins.keys()].flatMap(group => group.markers.map(member => member.id)).sort()).toEqual(points.map(member => member.id).sort())
+      const sameLevel = reversed.find(other => other.zoom === level.zoom)!
+      for (const group of pins.keys()) {
+        expect(sameLevel.byMarker.get(group.anchor.id)?.markers).toEqual(group.markers)
+        if (previous) expect(new Set(group.markers.map(member => previous?.byMarker.get(member.id))).size).toBe(1)
+        if (group.splitZoom) {
+          const finer = levels.find(other => other.zoom === group.splitZoom)!
+          expect(new Set(group.markers.map(member => finer.byMarker.get(member.id))).size).toBeGreaterThan(1)
+        }
+      }
+      previous = level
+    }
   })
 
-  it('keeps mixed marker hit targets apart across spatial cell boundaries', () => {
-    const points = [marker(1, { x: 51, z: 0, kind: 'crystal' }), marker(2, { x: 53, z: 0, kind: 'chest' }), marker(3, { x: 53, z: 1, kind: 'boss' }), marker(4, { x: 105, z: 0, kind: 'chest' })]
-    const groups = worldMapClusters(points, { zoom: 8, pixelsPerUnit: 1 })
-    expect(groups.flatMap(group => group.markers)).toHaveLength(points.length)
-    expect(groups).toHaveLength(2)
-    for (let index = 0; index < groups.length; index++) for (const other of groups.slice(index + 1)) expect(Math.hypot(groups[index]!.x - other.x, groups[index]!.z - other.z)).toBeGreaterThanOrEqual(52)
+  it('keeps nearby groups apart, including across spatial cell boundaries', () => {
+    const points = [marker(1, { x: 29, z: 0, kind: 'crystal' }), marker(2, { x: 31, z: 0 }), marker(3, { x: 31, z: 1, kind: 'boss' }), marker(4, { x: 60, z: 0 })]
+    const levels = createWorldMapClusterLevels(points, 1)
+    const pins = worldMapClustersInView(levels, 1, points)
+    expect([...pins.values()]).toEqual([points[0], points[3]])
+    const group = [...pins.keys()][0]!
+    // The same complete group stays reachable when its anchor leaves the viewport or a member is selected
+    expect(worldMapClustersInView(levels, 1, [points[1]!]).get(group)).toBe(points[1])
+    expect(worldMapClustersInView(levels, 1, points, points[2]!.id).get(group)).toBe(points[2])
+    expect(group.markers).toHaveLength(3)
+    const stacked = [marker(5), marker(6, { x: 5, z: 5, y: 101 })]
+    const stack = [...worldMapClustersInView(createWorldMapClusterLevels(stacked, 1), 1, stacked).keys()][0]!
+    expect(stack.markers).toHaveLength(2)
+    expect(stack.splitZoom).toBeUndefined()
   })
 
   it('links imported targets to the exact pinned revision', () => {

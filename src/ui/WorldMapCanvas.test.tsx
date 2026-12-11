@@ -93,9 +93,10 @@ it('updates the location list once a wheel zoom settles', async () => {
 
 it.each(['wheel', 'pinch'])('keeps a numbered pin together until %s zoom settles', async input => {
   vi.useFakeTimers()
-  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 400))
+  const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
+  const height = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
   try {
-    const markers = [45, 55].map(x => ({ id: String(x), entityId: x, kind: 'chest' as const, sourceId: 'base', sourceName: 'Vanilla', change: 'base' as const, name: String(x), region: null, biomeId: 0, layer: 0, x, y: 0, z: 50, description: '', targets: [] }))
+    const markers = [47, 53].map(x => ({ id: String(x), entityId: x, kind: 'chest' as const, sourceId: 'base', sourceName: 'Vanilla', change: 'base' as const, name: String(x), region: null, biomeId: 0, layer: 0, x, y: 0, z: 50, description: '', targets: [] }))
     await act(async () => root.render(<Map source={{ ...manifest, markers }} beforeEffects="load"/>))
     const viewport = container.querySelector<HTMLDivElement>('.world-map-viewport')!
     const pin = viewport.querySelector('.world-map-marker--cluster')!
@@ -119,7 +120,7 @@ it.each(['wheel', 'pinch'])('keeps a numbered pin together until %s zoom settles
     expect(viewport.querySelector('.world-map-marker--cluster')).toBeNull()
     expect(viewport.querySelectorAll('.world-map-marker')).toHaveLength(2)
   } finally {
-    rect.mockRestore()
+    width.mockRestore(); height.mockRestore()
     vi.useRealTimers()
   }
 })
