@@ -1,3 +1,4 @@
+import { PC_CALCULATION_SCOPE } from './calculation-rules'
 import { describe, expect, it } from 'vitest'
 import { TEST_CATALOG_ID, TEST_CATALOG_REVISION_ID, testCatalogRef } from './catalog.test-helpers'
 import { createBuildPlan, ensureBuildPlanningGameSetup, SUGGESTED_BUILD_SLOTS } from './build-planning'
@@ -19,9 +20,10 @@ describe('build planning without observations', () => {
     const gameSetup = localData.gameSetups[localData.planningGameSetupRevisionId!]!
     expect(gameSetup.slots.every((slot) => slot.provenance === 'suggested')).toBe(true)
     expect(gameSetup.platform.state).toBe('unknown')
-    expect(gameSetup.gameVersion).toEqual({ state: 'known', value: '1.6.6' })
+    expect(gameSetup.gameVersion.state === 'known' && `PC ${gameSetup.gameVersion.value}`).toBe(PC_CALCULATION_SCOPE)
     expect(gameSetup.difficulty).toEqual({ version: 1, selection: { state: 'known', value: 0 } })
     const rules = resolveGameRules(gameSetup, [])
+    expect(rules).toMatchObject({ pairedWeaponBonuses: true, userResourceTiming: 'turnStart' })
     expect(rules.difficulty?.name).toBe('Normal')
     expect(difficultyHitChance(50, rules)).toBe(50)
     expect(gameSetup.mods.state).toBe('unknown')

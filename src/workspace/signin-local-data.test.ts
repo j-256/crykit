@@ -16,7 +16,7 @@ function workspace(localData: LocalData = createStarterLocalData()): WorkspaceSt
 
 // These cases catch sample-tag shortcuts and comparisons against generated IDs instead of semantic content
 it('skips empty and untouched starter data across distinct generated identities', () => {
-  for (const local of [createBlankLocalData(), createSampleLocalData(CURRENT_CATALOG), createStarterLocalData(), createStarterLocalData()]) {
+  for (const local of [createBlankLocalData(), createSampleLocalData(CURRENT_CATALOG), createSampleLocalData(CURRENT_CATALOG, undefined, 'legacy-version'), createStarterLocalData(), createStarterLocalData()]) {
     expect(classifySigninLocalData(workspace(local))).toMatchObject({ meaningful: false, builds: 0, progress: 0, other: 0, rootKeys: [], reasons: [] })
   }
 })

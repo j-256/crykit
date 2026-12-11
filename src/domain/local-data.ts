@@ -1,3 +1,4 @@
+import { CURRENT_PC_GAME_VERSION, CONSOLE_GAME_VERSION } from './gameplay-compatibility'
 import { LAUNCH_DATA_GENERATION } from './data-generation'
 import {
   asTimestamp,
@@ -405,7 +406,7 @@ const UNKNOWN_STRING: Knowledge<string> = { state: 'unknown' }
 const UNKNOWN_STRINGS: Knowledge<readonly string[]> = { state: 'unknown' }
 export const DEFAULT_PP_LIMIT = 10
 export const DEFAULT_PP_COSTS_NONNEGATIVE = true
-export const DEFAULT_GAME_VERSION = '1.6.6'
+export const DEFAULT_GAME_VERSION = CURRENT_PC_GAME_VERSION
 export const DEFAULT_GAME_MODE = 'Standard'
 export const DEFAULT_GAME_DIFFICULTY: NonNullable<GameSetupRevision['difficulty']> = Object.freeze({ version: 1, selection: Object.freeze({ state: 'known', value: 0 }) })
 
@@ -456,7 +457,7 @@ export function addGameSetupRevision(localData: LocalData, input: AddGameSetupRe
     revision,
     label: input.label.trim() || 'Untitled Game Setup',
     platform: input.platform ?? UNKNOWN_STRING,
-    gameVersion: input.gameVersion ?? { state: 'known', value: DEFAULT_GAME_VERSION },
+    gameVersion: input.gameVersion ?? { state: 'known', value: input.platform?.state === 'known' && input.platform.value === 'Nintendo Switch' ? CONSOLE_GAME_VERSION : DEFAULT_GAME_VERSION },
     mode: input.mode ?? { state: 'known', value: DEFAULT_GAME_MODE },
     ...(input.difficulty === undefined ? {} : { difficulty: input.difficulty }),
     mods: input.mods ?? UNKNOWN_STRINGS,

@@ -9,7 +9,8 @@ import { saveTeam } from './teams'
 import type { BuildId, BuildRevisionId, CatalogEntityKind, CatalogRef, CatalogSnapshot, CharacterId, EntityId, EntityRef, LocalData, SourceRef, Timestamp } from './types'
 
 export const LEGACY_STARTER_SETUP_LABEL = 'Sample starter Game Setup'
-const STARTER_SETUP_LABEL = 'Starter Game Setup'
+export const LEGACY_STARTER_VERSION = '1.6.6'
+export const STARTER_SETUP_LABEL = 'Starter Game Setup'
 const SAMPLE_CHECKPOINT_NAME = 'Starter loadout'
 const SAMPLE_NOTE = 'Sample data for exploring CryKit. Replace it with your own observations.'
 const SAMPLE_SOURCE: SourceRef = { sourceId: 'sample-starter-team', locator: 'Built-in sample playthrough', applicability: SAMPLE_NOTE }
@@ -44,11 +45,11 @@ function sampleRef(catalog: CatalogSnapshot, id: string, kind: CatalogEntityKind
   return { kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: id as EntityId }
 }
 
-export function createSampleLocalData(catalog: CatalogSnapshot, timestamp?: Timestamp | string, labels: 'legacy' | 'current' = 'current'): LocalData {
+export function createSampleLocalData(catalog: CatalogSnapshot, timestamp?: Timestamp | string, format: 'legacy' | 'legacy-version' | 'current' = 'current'): LocalData {
   let localData = createBlankLocalData({ now: timestamp })
   const now = localData.createdAt
   const catalogLock = { [catalog.id]: catalog.revisionId }
-  localData = addGameSetupRevision(localData, { label: labels === 'legacy' ? LEGACY_STARTER_SETUP_LABEL : STARTER_SETUP_LABEL, difficulty: DEFAULT_GAME_DIFFICULTY, slots: SUGGESTED_BUILD_SLOTS, catalogLock, now })
+  localData = addGameSetupRevision(localData, { label: format === 'legacy' ? LEGACY_STARTER_SETUP_LABEL : STARTER_SETUP_LABEL, gameVersion: format === 'current' ? undefined : { state: 'known', value: LEGACY_STARTER_VERSION }, difficulty: DEFAULT_GAME_DIFFICULTY, slots: SUGGESTED_BUILD_SLOTS, catalogLock, now })
   const gameSetupRevisionId = localData.planningGameSetupRevisionId!
   const gameSetupId = localData.gameSetups[gameSetupRevisionId]!.gameSetupId
   localData = createPlaythrough(localData, { label: 'Sample playthrough', currentGameSetupRevisionId: gameSetupRevisionId, now })
@@ -77,7 +78,7 @@ export function createSampleLocalData(catalog: CatalogSnapshot, timestamp?: Time
       equipment, passives: { state: 'known', value: [] }, sources: [SAMPLE_SOURCE], note: SAMPLE_NOTE, now,
     })
     localData = createBuild(localData, {
-      id: buildId, gameSetupId, title: labels === 'legacy' ? `${member.name}: sample ${catalog.entities[member.classId]!.name}` : member.name,
+      id: buildId, gameSetupId, title: format === 'legacy' ? `${member.name}: sample ${catalog.entities[member.classId]!.name}` : member.name,
       tags: ['sample'], now,
     })
     localData = saveBuildRevision(localData, {

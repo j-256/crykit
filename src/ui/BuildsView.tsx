@@ -44,7 +44,7 @@ import { BuildBehaviorEditor } from './BuildBehaviorEditor'
 import { BuildModSelectionGate } from './BuildModSelectionGate'
 import type { BuildBehavior } from '../domain/build-behavior'
 import { CURRENT_CATALOG } from '../catalog/bundled'
-import { DEFAULT_GAME_DIFFICULTY, DEFAULT_GAME_MODE, DEFAULT_PP_LIMIT } from '../domain/local-data'
+import { DEFAULT_GAME_DIFFICULTY, DEFAULT_GAME_MODE, DEFAULT_GAME_VERSION, DEFAULT_PP_LIMIT } from '../domain/local-data'
 import { WorkspacePrimaryAction, WorkspaceTitle } from './WorkspaceHeader'
 import { BuildTitleInput } from './BuildTitleInput'
 import { useNavigationNotice } from './useNavigationNotice'
@@ -156,7 +156,7 @@ function RevisionEditor(props: RevisionEditorProps) {
     const setup = props.sharedTeam ? requestedSetup : revision ? props.localData.gameSetups[revision.gameSetupRevisionId] : requestedSetup
     // An empty retained layout is an exact context, not permission to revive removed equipment slots
     if (setup) return { ...buildBehavior(setup), slots: setup.slots.length || revision?.content.retainedSelections ? setup.slots : SUGGESTED_BUILD_SLOTS }
-    return { label: 'Custom Game Setup', platform: { state: 'unknown' }, gameVersion: { state: 'unknown' }, mode: { state: 'known', value: DEFAULT_GAME_MODE }, difficulty: DEFAULT_GAME_DIFFICULTY, mods: { state: 'unknown' }, ppLimit: { state: 'known', value: DEFAULT_PP_LIMIT }, ppCostsNonNegative: { state: 'known', value: true }, slots: SUGGESTED_BUILD_SLOTS, catalogLock: { [CURRENT_CATALOG.id]: CURRENT_CATALOG.revisionId } } satisfies BuildBehavior
+    return { label: 'Custom Game Setup', platform: { state: 'unknown' }, gameVersion: { state: 'known', value: DEFAULT_GAME_VERSION }, mode: { state: 'known', value: DEFAULT_GAME_MODE }, difficulty: DEFAULT_GAME_DIFFICULTY, mods: { state: 'unknown' }, ppLimit: { state: 'known', value: DEFAULT_PP_LIMIT }, ppCostsNonNegative: { state: 'known', value: true }, slots: SUGGESTED_BUILD_SLOTS, catalogLock: { [CURRENT_CATALOG.id]: CURRENT_CATALOG.revisionId } } satisfies BuildBehavior
   }, [props.sharedTeam, props.sharedBehavior, props.sourceRevision, props.build, props.localData, requestedSetup])
   const [behavior, setBehavior] = useBuildInputState<BuildBehavior>('behavior', baselineBehavior)
   const [draftIdentity] = useBuildInputState('draftIdentity', () => ({ id: createId<GameSetupRevisionId>('draftBehavior'), gameSetupId: createId<GameSetupId>('draftPreset') }))

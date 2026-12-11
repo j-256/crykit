@@ -44,7 +44,7 @@ test('build details separate fixed class ratings from level stats and keep editi
   const calculated = page.getByRole('region', { name: 'Calculated stats', exact: true })
   await expect(calculated.locator('.calculation-coverage')).toHaveJSProperty('open', false)
   await calculated.getByText('Calculation sources and coverage', { exact: true }).click()
-  await expect(calculated.getByText(`Base stat formulas come from the ${PC_CALCULATION_SCOPE} package. The 1.6.6 rules omit paired-weapon bonuses and use current resources for damage.`, { exact: true })).toBeVisible()
+  await expect(calculated.getByText(`Uses ${PC_CALCULATION_SCOPE} rules and supported mods from this Game Setup.`, { exact: true })).toBeVisible()
   await calculated.getByText('Calculation sources and coverage', { exact: true }).click()
   await expect(calculated.locator('.calculation-coverage')).toHaveJSProperty('open', false)
   await expect(calculated.getByText("Resting stats, without active statuses or turn effects.", { exact: true })).toBeVisible()
