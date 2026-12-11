@@ -1,5 +1,7 @@
 import { withEditorCheckpoint } from './planning-header-helpers'
-import { readLocalData as storedData } from './local-data-helpers'
+import { createSampleLocalData } from '../src/domain/sample-data'
+import { CURRENT_CATALOG } from '../src/catalog/bundled'
+import { readLocalData as storedData, replacePlannerFixture } from './local-data-helpers'
 import { openStatBreakdown } from './calculation-presentation-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { MOBILE_TEST_TAG } from './test-tags'
@@ -14,7 +16,7 @@ async function openSample(page: Page) {
 test('existing 1.6.6 Builds open with numeric level-60 drafts without rewriting the saved checkpoint', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto('/#/builds/library')
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
-  const before = await storedData(page)
+  const before = await replacePlannerFixture(page, createSampleLocalData(CURRENT_CATALOG, undefined, 'legacy-version'))
   const build = Object.values(before.builds).find(build => build.title === SAMPLE_BUILD)!
   const original = before.buildRevisions[build.latestRevisionId!]!
   expect(original.content.calculation).toBeUndefined()

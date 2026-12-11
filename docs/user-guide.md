@@ -18,7 +18,7 @@ Use **Data & Settings > Choose mods** to search available versions or continue w
 
 ### Choose a Playthrough and Game Setup
 
-**Game Setups** describe the game rules used for planning: base game version, difficulty, and enabled mods. Open **Builds > Game Setups** or **Data & Settings > Saved Setups** to create or edit a reusable setup. **Start a Build** uses the chosen setup as a starting point. Each saved checkpoint keeps its exact rules, so later edits do not change earlier plans.
+**Game Setups** describe the game rules used for planning: base game version, difficulty, and enabled mods. Open **Builds > Game Setups** or **Data & Settings > Saved Setups** to create or edit a reusable setup. **Start a Build** uses the chosen setup as a starting point. New planning setups use the reviewed PC 1.7.0.1 calculations by default. Each saved checkpoint keeps its exact rules, so later edits do not change earlier plans.
 
 The editor puts **Game version** and **Difficulty** first. **Enter exact version** accepts a version not listed. **Base game details** contains platform and mode. New setups default to **Standard** mode and **Normal** difficulty, including the sample starter setup and fresh Build settings. Opening or copying a saved setup retains its recorded difficulty, including Unknown; imports and older setups with no recorded difficulty stay unknown. **Mods** contains ordered imported revisions, with named choices under **Mods without imported files** for cases where a mod file is unavailable. A mod name alone does not establish its calculation effects. **Rules from game data** shows supported changes and coverage gaps. PP budgets and equipment layouts are not arbitrary configuration controls.
 
