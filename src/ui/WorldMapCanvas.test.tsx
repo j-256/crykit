@@ -82,7 +82,7 @@ it('updates the location list once a wheel zoom settles', async () => {
     for (const deltaY of [-60, -60, 30]) {
       await act(async () => viewport.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true })))
     }
-    expect(viewport.querySelector('.world-map-scale strong')?.textContent).toBe('1.3×')
+    expect(container.querySelector('.world-map-scale strong')?.textContent).toBe('1.3×')
     expect(onVisibleChange).not.toHaveBeenCalled()
     await act(async () => vi.runAllTimers())
     expect(onVisibleChange).toHaveBeenCalledTimes(1)
@@ -112,7 +112,7 @@ it.each(['wheel', 'pinch'])('keeps a numbered pin together until %s zoom settles
       await act(async () => { pointer('pointerdown', 1, 150); pointer('pointerdown', 2, 250) })
       await act(async () => pointer('pointermove', 2, 310))
     }
-    expect(viewport.querySelector('.world-map-scale strong')?.textContent).toBe('1.6×')
+    expect(container.querySelector('.world-map-scale strong')?.textContent).toBe('1.6×')
     expect(viewport.querySelector('.world-map-marker--cluster')).toBe(pin)
     if (input === 'wheel') await act(async () => vi.runAllTimers())
     else await act(async () => pointer('pointerup', 2, 310))
