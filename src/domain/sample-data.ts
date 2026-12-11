@@ -45,6 +45,19 @@ function sampleRef(catalog: CatalogSnapshot, id: string, kind: CatalogEntityKind
   return { kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: id as EntityId }
 }
 
+export function isLegacySamplePlanningSetup(data: LocalData): boolean {
+  const id = data.planningGameSetupRevisionId
+  const setup = id && data.gameSetups[id]
+  if (!setup || setup.revision !== 1 || setup.createdAt !== data.createdAt || setup.platform.state !== 'unknown'
+    || setup.gameVersion.state !== 'known' || setup.gameVersion.value !== LEGACY_STARTER_VERSION
+    || ![STARTER_SETUP_LABEL, LEGACY_STARTER_SETUP_LABEL].includes(setup.label)) return false
+
+  // The built-in sample pins this immutable revision at creation; a similarly named user preset has its own ID
+  return Object.values(data.buildRevisions).some(revision => revision.gameSetupRevisionId === id
+    && revision.createdAt === data.createdAt && revision.revision === 1 && revision.note === SAMPLE_CHECKPOINT_NAME
+    && revision.content.contextAssumptions.includes(SAMPLE_NOTE) && data.builds[revision.buildId]?.tags.includes('sample'))
+}
+
 export function createSampleLocalData(catalog: CatalogSnapshot, timestamp?: Timestamp | string, format: 'legacy' | 'legacy-version' | 'current' = 'current'): LocalData {
   let localData = createBlankLocalData({ now: timestamp })
   const now = localData.createdAt
