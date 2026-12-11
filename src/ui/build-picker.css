@@ -105,3 +105,14 @@
 .build-selection-details__summary li + li {
   margin-top: .25rem;
 }
+
+.picker-class-proficiencies.build-class-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 8px; }
+.picker-class-proficiencies > span { grid-column: 1 / -1; }
+.picker-class-proficiencies__row { display: grid; grid-template-columns: subgrid; align-items: start; }
+.picker-class-proficiencies__row > :first-child { line-height: 24px; }
+.picker-class-proficiencies__icons { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.picker-class-proficiencies__icons .build-class-facts__types { display: contents; }
+/* Hidden tooltip boxes otherwise extend the scrollable list beyond the last icon */
+.picker-class-proficiencies .build-class-facts__equipment:not(:hover)::after { display: none; }
+.picker-result small.picker-class-command { margin: 0; }
+.picker-class-command .build-class-facts__command { margin: 0; vertical-align: middle; }
