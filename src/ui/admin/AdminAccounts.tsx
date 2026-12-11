@@ -1,3 +1,4 @@
+import { Select } from '../Select'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { AdminClient } from './admin-client'
 import {
@@ -94,7 +95,7 @@ export default function AdminAccounts({
       >
         <label>
           Find by{' '}
-          <select
+          <Select
             value={kind}
             onChange={(event) => {
               setKind(event.target.value as typeof kind)
@@ -106,7 +107,7 @@ export default function AdminAccounts({
             <option value="email">Exact email</option>
             <option value="username">Exact username</option>
             <option value="accountId">Account ID</option>
-          </select>
+          </Select>
         </label>
         <label>
           Value{' '}
@@ -118,7 +119,7 @@ export default function AdminAccounts({
         </label>
         <label>
           Access{' '}
-          <select
+          <Select
             value={access}
             onChange={(event) => {
               setAccess(event.target.value)
@@ -129,7 +130,7 @@ export default function AdminAccounts({
             {['pending', 'active', 'read-only', 'blocked', 'deleting'].map((item) => (
               <option key={item}>{item}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <button type="submit">Search</button>
         <button
@@ -230,7 +231,7 @@ export default function AdminAccounts({
           <ObservationNote value={detail} />
           <label>
             Reason{' '}
-            <select
+            <Select
               value={reason}
               onChange={(event) => setReason(event.target.value as typeof reason)}
             >
@@ -238,19 +239,19 @@ export default function AdminAccounts({
               <option value="security">Security</option>
               <option value="abuse">Abuse</option>
               <option value="user-request">User request</option>
-            </select>
+            </Select>
           </label>
           <div className="admin-control">
             <label>
               Cloud access{' '}
-              <select
+              <Select
                 value={policy}
                 onChange={(event) => setPolicy(event.target.value as typeof policy)}
               >
                 <option value="active">Active</option>
                 <option value="read-only">Read only</option>
                 <option value="blocked">Blocked</option>
-              </select>
+              </Select>
             </label>
             <button
               type="button"

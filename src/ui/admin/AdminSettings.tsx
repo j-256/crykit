@@ -1,3 +1,4 @@
+import { Select } from '../Select'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { AdminClient } from './admin-client'
 import { adminErrorMessage } from './admin-client'
@@ -106,7 +107,7 @@ function CapacityBytesField({
             onChange(parsedNext)
           }}
         />
-        <select
+        <Select
           aria-label={`${label} unit`}
           value={unit}
           disabled={disabled}
@@ -125,7 +126,7 @@ function CapacityBytesField({
           {byteUnits.map((option) => (
             <option key={option}>{option}</option>
           ))}
-        </select>
+        </Select>
       </span>
       <p>
         Observed: {size(observed)} · Draft: {bytes === null ? 'Invalid' : roundedDraft ?? size(bytes)}

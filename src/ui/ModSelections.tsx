@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useState } from 'react'
 import { SWITCH_MOD_PACKS } from '../catalog/mods'
 import { assertModConfiguration, modState, normalizeModName, recordedModNames, updateModSelections, type ModConfiguration, type ModSelection } from '../domain/mods'
@@ -12,7 +13,7 @@ export function ModSelections({ value, onChange, sourceNames = [] }: { readonly 
   const choice = (name: string) => {
     if (sourceNames.some(source => normalizeModName(source) === normalizeModName(name))) return <p className="field__hint" key={normalizeModName(name)}>{name}: change its setting on the source-version card above.</p>
     const state = modState(value, name)
-    return <label className="game-setup-mod-choice" key={normalizeModName(name)}><span>{name}</span><select aria-label={name} data-mod-state={state} onChange={event => onChange(updateModSelections(value, [{ name, state: event.target.value as ModSelection['state'] }]))} value={state}><option value="unknown">Unknown</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option>{state === 'conflicting' && <option disabled value="conflicting">Conflicting</option>}</select></label>
+    return <label className="game-setup-mod-choice" key={normalizeModName(name)}><span>{name}</span><Select aria-label={name} data-mod-state={state} onChange={event => onChange(updateModSelections(value, [{ name, state: event.target.value as ModSelection['state'] }]))} value={state}><option value="unknown">Unknown</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option>{state === 'conflicting' && <option disabled value="conflicting">Conflicting</option>}</Select></label>
   }
   const add = () => {
     try {

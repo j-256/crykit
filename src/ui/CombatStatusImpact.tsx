@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { statColorStyle } from './stat-colors'
 import type { ActiveStatusImpact, ActiveStatusImpactChoice, StatusImpactValues } from '../domain/combat-status-impact'
 import { Field } from './components'
@@ -58,7 +59,7 @@ export function CombatStatusImpact({ choices, selected, impact, onSelect }: {
   const unknown = metrics.some(metric => metric.before === null || metric.after === null)
   return <section className="combat-impact" aria-label="Status impact">
     <div className="combat-impact__heading"><h5>Status impact</h5><span>{selected.recipient === 'user' ? 'Your character' : 'Target'}</span></div>
-    {choices.length > 1 ? <Field label="Compare active status"><select value={selected.key} onChange={event => onSelect(event.target.value)}>{choices.map(choice => <option value={choice.key} key={choice.key}>{choice.name} ({choice.recipient === 'user' ? 'your character' : 'target'})</option>)}</select></Field> : <strong className="combat-impact__name">{selected.name}</strong>}
+    {choices.length > 1 ? <Field label="Compare active status"><Select value={selected.key} onChange={event => onSelect(event.target.value)}>{choices.map(choice => <option value={choice.key} key={choice.key}>{choice.name} ({choice.recipient === 'user' ? 'your character' : 'target'})</option>)}</Select></Field> : <strong className="combat-impact__name">{selected.name}</strong>}
     {changed.length > 0 ? <dl className="combat-impact__metrics">{changed.map(metric => <ImpactRow metric={metric} name={selected.name} automatic={impact.automaticStatus !== 'none'} key={metric.key}/>)}</dl> : <p className="field__hint">{unknown ? 'No known change to this ability\'s damage, chances, or costs. Some outcomes are unresolved.' : 'No change to this ability\'s damage, chances, or costs.'}</p>}
     {impact.notes.map(note => <p className="field__hint" key={note}>{note}</p>)}
     <p className="field__hint">Removes one status at a time, keeping other conditions the same. The differences do not add together.</p>

@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { STARTER_CATALOG_ID } from '../catalog/catalog-ids'
 import { preferredStarterCatalog } from '../catalog/bundled'
@@ -87,7 +88,7 @@ export function TravelUnlocksView({ localData, catalogs, saveBlocked, focusedRec
     }}>Location & requirements</a>
   }
   return <ProgressPage count={acquiredCount} summaryNote={unconfirmedCount > 0 ? `${unconfirmedCount} imported observations need confirmation` : undefined} total={entries.length} variant="unlocks">
-    <div className="unlock-toolbar"><Field label="Find an unlock"><input onChange={event => setQuery(event.target.value)} placeholder="Instrument, stone, or capability item" type="search" value={query}/></Field><Field label="Acquisition filter"><select onChange={event => setFilter(event.target.value as AcquisitionFilter)} value={filter}><option value={ACQUISITION_FILTER.all}>All items</option><option value={ACQUISITION_FILTER.notAcquired}>Not acquired / needs confirmation</option><option value={ACQUISITION_FILTER.acquired}>Acquired</option></select></Field></div>
+    <div className="unlock-toolbar"><Field label="Find an unlock"><input onChange={event => setQuery(event.target.value)} placeholder="Instrument, stone, or capability item" type="search" value={query}/></Field><Field label="Acquisition filter"><Select onChange={event => setFilter(event.target.value as AcquisitionFilter)} value={filter}><option value={ACQUISITION_FILTER.all}>All items</option><option value={ACQUISITION_FILTER.notAcquired}>Not acquired / needs confirmation</option><option value={ACQUISITION_FILTER.acquired}>Acquired</option></Select></Field></div>
     {error && <InlineNotice title="Acquisition not saved" tone="danger">{error}</InlineNotice>}
     {!entries.length && <InlineNotice title="Travel references unavailable" tone="warning">Restore the bundled catalog to record this checklist.</InlineNotice>}
     {entries.length > 0 && visible.length === 0 && <InlineNotice title="No matching unlocks">Clear the search or change the acquisition filter to see more items.</InlineNotice>}

@@ -1,3 +1,4 @@
+import { Select } from '../Select'
 import { useEffect, useState } from 'react'
 import type { AdminClient } from './admin-client'
 import {
@@ -84,7 +85,7 @@ export default function AdminJobs({
       >
         <label>
           Find by{' '}
-          <select
+          <Select
             value={kind}
             onChange={(event) => {
               setKind(event.target.value as typeof kind)
@@ -95,7 +96,7 @@ export default function AdminJobs({
           >
             <option value="jobId">Job ID</option>
             <option value="accountId">Account ID</option>
-          </select>
+          </Select>
         </label>
         <label>
           Value{' '}
@@ -107,7 +108,7 @@ export default function AdminJobs({
         </label>
         <label>
           Type{' '}
-          <select
+          <Select
             value={type}
             onChange={(event) => {
               setType(event.target.value)
@@ -118,11 +119,11 @@ export default function AdminJobs({
             {['email', 'deletion', 'cleanup'].map((item) => (
               <option key={item}>{item}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Outcome{' '}
-          <select
+          <Select
             value={outcome}
             onChange={(event) => {
               setOutcome(event.target.value)
@@ -133,7 +134,7 @@ export default function AdminJobs({
             {['pending', 'queued', 'running', 'waiting', 'failed', 'complete'].map((item) => (
               <option key={item}>{item}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <button type="submit">Search</button>
         <button

@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { LocalData } from '../domain'
 import { createPublicSnapshot, createPublicShareUrl, type PublicShareTarget } from '../interchange/public-share'
@@ -150,7 +151,7 @@ function HostedPublication({ token, repository, snapshot }: { readonly token: Pr
   }
   return <section className="stack" aria-label="Hosted publication">
     <h3>Hosted link</h3><p>Unlisted: anyone with the link can view or copy it. Edits stay private until you choose Update shared version. Stop sharing makes this hosted link unavailable.</p>
-    <Field label="Published link"><select aria-label="Published link" value={selected} disabled={busy || Boolean(retry)} onChange={event => { setSelected(event.target.value); setIncludeAttribution(false); setMessage(''); setError('') }}><option value="">Create a new hosted link</option>{shares.map(row => <option key={row.shareId} value={row.shareId}>{row.title} · {row.shareId} · {row.state}</option>)}</select></Field>
+    <Field label="Published link"><Select aria-label="Published link" value={selected} disabled={busy || Boolean(retry)} onChange={event => { setSelected(event.target.value); setIncludeAttribution(false); setMessage(''); setError('') }}><option value="">Create a new hosted link</option>{shares.map(row => <option key={row.shareId} value={row.shareId}>{row.title} · {row.shareId} · {row.state}</option>)}</Select></Field>
     {next && <Button disabled={busy} onClick={() => loadMore(next)}>Load more links</Button>}
     <label className="check-row"><input type="checkbox" checked={includeAttribution} disabled={busy || Boolean(retry)} onChange={event => setIncludeAttribution(event.target.checked)}/>Include my public screen name</label>
     <p className="field__hint">Uses your current permitted screen name. Your email and account identity are never included.</p>

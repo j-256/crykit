@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useMemo, useRef, useState } from 'react'
 import { BUNDLED_MOD_LIBRARY } from '../catalog/mod-library-metadata'
 import type { BuildBehavior } from '../domain/build-behavior'
@@ -73,7 +74,7 @@ function BuildModCard({ project, requirement, value, catalogs, busy, pending, on
   return <section aria-label={`Mod ${name}`} className="build-mod-card stack" data-build-mod={name}>
     <div className="split"><strong>{name}</strong><Badge tone={state === 'enabled' && pin ? 'positive' : state === 'disabled' ? 'neutral' : 'warning'}>{state === 'enabled' && !pin ? 'Enabled name; choose a version' : state === 'unknown' ? 'Not enabled for this build' : state}</Badge></div>
     {requirement && <p>Required by {requirement.selections.join(', ')}.</p>}
-    <Field hint="This checkpoint keeps the selected source version." label={`Version of ${name}`}><select aria-label={`Version of ${name}`} disabled={busy} onChange={event => setDraft(event.target.value)} value={selected}>{pin && !source && <option value={pin.catalogRevisionId}>Saved version unavailable</option>}{versions.map(version => <option key={version.id} value={version.id}>{version.label}</option>)}</select></Field>
+    <Field hint="This checkpoint keeps the selected source version." label={`Version of ${name}`}><Select aria-label={`Version of ${name}`} disabled={busy} onChange={event => setDraft(event.target.value)} value={selected}>{pin && !source && <option value={pin.catalogRevisionId}>Saved version unavailable</option>}{versions.map(version => <option key={version.id} value={version.id}>{version.label}</option>)}</Select></Field>
     {supportsCrystalEditVersion(version) && version < CURRENT_CRYSTAL_EDIT_VERSION && <p>This mod uses an older format. CryKit adapts supported settings for calculations without changing the original file.</p>}
     {!supportsCrystalEditVersion(version) && <p>Calculation support for format {version ?? 'unknown'} is unsupported. The source is kept, but totals are unavailable.</p>}
     {issues.length > 0 && <InlineNotice title="Calculation support needs review" tone="warning"><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></InlineNotice>}

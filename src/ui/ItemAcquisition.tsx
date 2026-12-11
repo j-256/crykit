@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { referenceGuidance, type ReferenceGuidanceRecord } from '../catalog/reference-guidance'
 import { GuidanceText } from './ReferenceGuidance'
 import { useMemo, type ReactNode } from 'react'
@@ -63,7 +64,7 @@ export function ItemAcquisition({ catalog, entity, onOpenDefinition }: { catalog
   const generalDirections = directions.filter(record => !shopFor(record))
   if (entity.kind !== 'item') return null
   return <section aria-label="How to obtain" className="panel item-acquisition">
-    <div className="panel__header"><h3>How to obtain</h3>{identity && <label className="acquisition-mode"><span>Game mode</span><select onChange={event => navigation.navigate({ ...navigation.route, query: { ...navigation.route.query, [MODE_QUERY]: [event.target.value] } }, { replace: true })} value={mode?.value ?? ''}>{!mode && <option value="">Choose game mode</option>}{MODES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}</div>
+    <div className="panel__header"><h3>How to obtain</h3>{identity && <label className="acquisition-mode"><span>Game mode</span><Select onChange={event => navigation.navigate({ ...navigation.route, query: { ...navigation.route.query, [MODE_QUERY]: [event.target.value] } }, { replace: true })} value={mode?.value ?? ''}>{!mode && <option value="">Choose game mode</option>}{MODES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>}</div>
     <div className="panel__body stack">
       {result.routes.length === 0 && directions.length === 0 && <p>No source here says how to obtain this item. It may still be obtainable.</p>}
       {GROUPS.map(group => {

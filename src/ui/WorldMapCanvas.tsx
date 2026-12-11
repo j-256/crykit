@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { worldMapImage } from '../catalog/world-map'
 import { createWorldSpatialIndex, queryWorldSpatialIndex, createWorldMapClusterLevels, worldMapClustersInView, MAX_WORLD_MAP_ZOOM, type WorldMapCluster, type WorldMapManifest, type WorldMarker } from '../domain/world-map'
@@ -289,9 +290,9 @@ export function WorldMapCanvas({ manifest, markers, layerId, onLayerChange, sele
     <div className="world-map-controls" role="group" aria-label="Map view controls">
       {onLayerChange && <label className="world-map-layer-picker" title="Map layer">
         <Icon name="layers"/>
-        <select aria-label="Map layer" value={layerId} onChange={event => onLayerChange(Number(event.target.value))}>
+        <Select aria-label="Map layer" value={layerId} onChange={event => onLayerChange(Number(event.target.value))}>
           {manifest.layers.map(layer => <option key={layer.id} value={layer.id}>{layer.label}</option>)}
-        </select>
+        </Select>
       </label>}
       <div className="world-map-zoom"><button aria-label="Zoom in" disabled={view.zoom >= MAX_WORLD_MAP_ZOOM} onClick={() => changeZoom(ZOOM_STEP)} title="Zoom in (+)" type="button">+</button><button aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => changeZoom(1 / ZOOM_STEP)} title="Zoom out (-)" type="button">−</button><button aria-label="Fit map" onClick={fit} title="Fit map (Home)" type="button"><Icon name="compass"/></button>
         <button aria-label={fullscreenLabel} onClick={() => { void toggleFullscreen() }} ref={fullscreenButton} title={fullscreenLabel} type="button"><Icon name={fullscreen ? 'exit-fullscreen' : 'enter-fullscreen'}/></button>

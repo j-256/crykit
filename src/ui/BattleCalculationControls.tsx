@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { StatText } from './StatText'
 import { statColorStyle } from './stat-colors'
 import { useState } from 'react'
@@ -37,7 +38,7 @@ export function BattleTargetPicker({ context, battle, onChange }: {
   const targetMode = battle.target === 'self' ? 'self' : battle.target || choosingMonster ? 'monster' : ''
   return <div className="battle-target">
     <Field label="Battle target">
-      {onChange ? <select
+      {onChange ? <Select
         aria-label="Battle target"
         data-battle-field="target"
         value={targetMode}
@@ -51,7 +52,7 @@ export function BattleTargetPicker({ context, battle, onChange }: {
         <option value="">Choose a target</option>
         <option value="self">Self</option>
         <option value="monster">Monster</option>
-      </select> : <span>{battle.target === 'self' ? 'Self' : entityName(context.localData, context.catalogs, battle.target, 'Unknown')}</span>}
+      </Select> : <span>{battle.target === 'self' ? 'Self' : entityName(context.localData, context.catalogs, battle.target, 'Unknown')}</span>}
     </Field>
     {onChange && battle.target !== 'self' && <CalculationPicker
       gameSetup={context.gameSetup}
@@ -249,7 +250,7 @@ export function BattleCalculationControls({ battle, maxima, onChange, ...context
           <h5>Threat and charging conditions</h5>
           <div className="battle-input-grid">
             {Object.entries(conditionLabels).map(([key, label]) => <Field label={label} key={key}>
-              {onChange ? <select
+              {onChange ? <Select
                 aria-label={label}
                 data-battle-field={key}
                 value={battle[key as keyof typeof conditionLabels] === null ? '' : String(battle[key as keyof typeof conditionLabels])}
@@ -258,7 +259,7 @@ export function BattleCalculationControls({ battle, maxima, onChange, ...context
                 <option value="">Unknown</option>
                 <option value="true">Yes</option>
                 <option value="false">No</option>
-              </select> : <span>{battle[key as keyof typeof conditionLabels] === null ? 'Unknown' : battle[key as keyof typeof conditionLabels] ? 'Yes' : 'No'}</span>}
+              </Select> : <span>{battle[key as keyof typeof conditionLabels] === null ? 'Unknown' : battle[key as keyof typeof conditionLabels] ? 'Yes' : 'No'}</span>}
             </Field>)}
           </div>
         </div>

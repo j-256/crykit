@@ -394,6 +394,8 @@ The view keeps imported outfit conditions unevaluated and recognizes preview sup
 
 ## Interface and artwork
 
+Use the shared `Select` for single-value fields. Supply ordinary `option` and `optgroup` children so labels, disabled choices, form values, and change handlers stay on the form control. Searchable equipment pickers, free-text tag suggestions, and action menus share the `Dropdown` popup and keep their own keyboard behavior. The popup measures its contents against the visible viewport and scrolls when the choices exceed the space on either side of the field.
+
 Immediate-save tile boards use the shared [queued tile update pattern](queued-tile-updates.md). Reuse its hook, application save queue, stable rendering, and verification approach when adding another board.
 
 Definition pickers decode the bundled discovery index when first opened, showing a loading status while retaining loaded definitions. They reuse catalog metadata while their catalog snapshots remain unchanged. Replacing a snapshot refreshes descriptions, categories, source labels and native reference links. Every local data change still refreshes stock, personal definitions, enabled mod state and Game Setup pin labels. Global search builds its index when opened. Reference detail pages project only the exact selected record and its requested enemy mode; the list view builds the full search index. Keep this separation when extending search so startup and rapid progress saves do not rebuild the entire bundled search library. The provider regression coverage checks metadata reuse and label refresh together; browser coverage checks queued saves without extending assertion deadlines.

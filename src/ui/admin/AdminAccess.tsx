@@ -1,3 +1,4 @@
+import { Select } from '../Select'
 import { useState } from 'react'
 import { AdminAuditActionSchema } from '../../account/admin-protocol'
 import type { AdminClient } from './admin-client'
@@ -200,7 +201,7 @@ export default function AdminAccess({
       <div className="admin-search">
         <label>
           Action{' '}
-          <select
+          <Select
             value={action}
             onChange={(event) => {
               setAction(event.target.value)
@@ -211,11 +212,11 @@ export default function AdminAccess({
             {AdminAuditActionSchema.options.map((item) => (
               <option key={item}>{item}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Outcome{' '}
-          <select
+          <Select
             value={outcome}
             onChange={(event) => {
               setOutcome(event.target.value)
@@ -226,7 +227,7 @@ export default function AdminAccess({
             {['complete', 'queued', 'denied', 'read'].map((item) => (
               <option key={item}>{item}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <button
           type="button"
