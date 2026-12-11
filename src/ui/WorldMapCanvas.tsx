@@ -7,6 +7,8 @@ export const MAP_KIND_ICONS: Readonly<Record<WorldMarker['kind'], IconName>> = {
 export const MAP_KIND_LABELS: Readonly<Record<WorldMarker['kind'], string>> = { chest: 'Chests', npc: 'NPCs', resource: 'Resources', shop: 'Shops', boss: 'Bosses', crystal: 'Crystals', home: 'Home points', entrance: 'Entrances', encounter: 'Encounters', sign: 'Signs', object: 'Objects' }
 const MAX_ZOOM = 32
 const ZOOM_STEP = 1.6
+const WHEEL_IDLE_MS = 120
+const PAN_THRESHOLD_PIXELS = 4
 const KEYBOARD_PAN_PIXELS = 70
 const MARKER_MARGIN_PIXELS = 40
 const MAX_RENDERED_GROUPS = 160
@@ -20,6 +22,12 @@ interface Gesture { readonly points: Map<number, ScreenPoint>; startPoints: Map<
 const distance = (a: ScreenPoint, b: ScreenPoint) => Math.hypot(a.x - b.x, a.y - b.y)
 const midpoint = (a: ScreenPoint, b: ScreenPoint): ScreenPoint => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 
+// Camera coordinates start at the inner border edge; a one-pixel anchor error grows with every zoom step
+function viewportPoint(element: HTMLDivElement, event: { clientX: number; clientY: number }): ScreenPoint {
+  const rect = element.getBoundingClientRect()
+  return { x: event.clientX - rect.left - element.clientLeft, y: event.clientY - rect.top - element.clientTop }
+}
+
 export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect, onVisibleChange, coordinatePick, onGestureChange }: { readonly manifest: WorldMapManifest; readonly markers: readonly WorldMarker[]; readonly layerId: number; readonly selected?: WorldMarker; readonly onSelect: (marker: WorldMarker) => void; readonly onVisibleChange: (markers: readonly WorldMarker[]) => void; readonly coordinatePick?: { readonly label: string; readonly onPick: (point: { readonly x: number; readonly z: number }) => void }; readonly onGestureChange?: (pending: boolean) => void }) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const imageRef = useRef<HTMLImageElement>(null)
@@ -29,18 +37,34 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
   const [imageResult, setImageResult] = useState<{ key: string; status: 'ready' | 'error' }>()
   const [retry, setRetry] = useState(0)
   const [expanded, setExpanded] = useState<WorldMapCluster>()
+  const [gestureActive, setGestureActive] = useState(false)
+  const [wheelStart, setWheelStart] = useState<View>()
+  const [pinchStart, setPinchStart] = useState<View>()
+  const wheelTimer = useRef<number | undefined>(undefined)
   const gesture = useRef<Gesture | null>(null)
   const gestureChange = useRef(onGestureChange)
   gestureChange.current = onGestureChange
-  useEffect(() => () => { if (gesture.current) gestureChange.current?.(false) }, [])
+  useEffect(() => () => {
+    window.clearTimeout(wheelTimer.current)
+    if (gesture.current) gestureChange.current?.(false)
+  }, [])
   const fitScale = Math.max(0.01, Math.min(size.width / bounds.width, size.height / bounds.height))
   const scale = fitScale * view.zoom
   const viewRef = useRef(view)
   viewRef.current = view
   const index = useMemo(() => createWorldSpatialIndex(markers), [markers])
-  const visible = useMemo(() => queryWorldSpatialIndex(index, { x: view.x - (size.width / 2 + MARKER_MARGIN_PIXELS) / scale, z: view.z - (size.height / 2 + MARKER_MARGIN_PIXELS) / scale, width: (size.width + MARKER_MARGIN_PIXELS * 2) / scale, height: (size.height + MARKER_MARGIN_PIXELS * 2) / scale }), [index, scale, size, view.x, view.z])
-  const maxGroups = Math.max(8, Math.min(MAX_RENDERED_GROUPS, Math.floor(Math.min(size.width, bounds.width * scale) * Math.min(size.height, bounds.height * scale) / GROUP_AREA_PIXELS)))
-  const clusters = useMemo(() => worldMapClusters(visible.filter(marker => marker.id !== selected?.id && Math.abs(marker.x - view.x) * scale <= size.width / 2 && Math.abs(marker.z - view.z) * scale <= size.height / 2), { zoom: view.zoom, pixelsPerUnit: scale, maxGroups }), [visible, selected?.id, view, scale, size, maxGroups])
+  // Keep cluster anchors and counts stable during continuous zoom; only their screen positions follow the live camera
+  const clusterView = pinchStart ?? wheelStart ?? view
+  const clusterScale = fitScale * clusterView.zoom
+  // Round the cluster query out to world-anchored strips so small pans only translate existing symbols
+  const step = MARKER_MARGIN_PIXELS / clusterScale
+  const left = Math.floor((clusterView.x - size.width / (2 * clusterScale)) / step) * step
+  const top = Math.floor((clusterView.z - size.height / (2 * clusterScale)) / step) * step
+  const right = Math.ceil((clusterView.x + size.width / (2 * clusterScale)) / step) * step
+  const bottom = Math.ceil((clusterView.z + size.height / (2 * clusterScale)) / step) * step
+  const candidates = useMemo(() => queryWorldSpatialIndex(index, { x: left, z: top, width: right - left, height: bottom - top }), [index, left, top, right, bottom])
+  const maxGroups = Math.max(8, Math.min(MAX_RENDERED_GROUPS, Math.floor(Math.min(size.width, bounds.width * clusterScale) * Math.min(size.height, bounds.height * clusterScale) / GROUP_AREA_PIXELS)))
+  const clusters = useMemo(() => worldMapClusters(candidates.filter(marker => marker.id !== selected?.id), { zoom: clusterView.zoom, pixelsPerUnit: clusterScale, maxGroups }), [candidates, selected?.id, clusterView.zoom, clusterScale, maxGroups])
   const terrainLayer = manifest.layers.find(layer => layer.id === layerId)
   const image = terrainLayer ? worldMapImage(terrainLayer) : ''
   // Cached image events can precede passive effects, so a later reset must not overwrite readiness
@@ -50,7 +74,13 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
     // Events from a detached request cannot replace the active image's result
     if (element === imageRef.current) setImageResult({ key: imageKey, status })
   }
-  useEffect(() => { onVisibleChange(visible) }, [visible, onVisibleChange])
+  // The location list describes the settled viewport; sorting and painting it during a gesture competes with the map
+  useEffect(() => {
+    if (gestureActive || wheelStart) return
+    const width = (size.width + MARKER_MARGIN_PIXELS * 2) / scale
+    const height = (size.height + MARKER_MARGIN_PIXELS * 2) / scale
+    onVisibleChange(queryWorldSpatialIndex(index, { x: view.x - width / 2, z: view.z - height / 2, width, height }))
+  }, [gestureActive, wheelStart, index, size, scale, view.x, view.z, onVisibleChange])
   useEffect(() => { setExpanded(undefined) }, [layerId, markers, view])
   useEffect(() => {
     const element = viewportRef.current
@@ -84,34 +114,45 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
     if (!element) return
     const wheel = (event: WheelEvent) => {
       event.preventDefault()
-      const rect = element.getBoundingClientRect()
+      const start = viewRef.current
+      setWheelStart(previous => previous ?? start)
+      window.clearTimeout(wheelTimer.current)
+      wheelTimer.current = window.setTimeout(() => setWheelStart(undefined), WHEEL_IDLE_MS)
+      const anchor = viewportPoint(element, event)
       const amount = Math.exp(-Math.max(-180, Math.min(180, event.deltaY)) * 0.003)
-      setView(previous => zoomAt(previous, previous.zoom * amount, { x: event.clientX - rect.left, y: event.clientY - rect.top }))
+      setView(previous => zoomAt(previous, previous.zoom * amount, anchor))
     }
     element.addEventListener('wheel', wheel, { passive: false })
     return () => element.removeEventListener('wheel', wheel)
     // The native listener needs the latest measured viewport
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitScale, size.width, size.height])
-  const screenPoint = (event: PointerEvent<HTMLDivElement>): ScreenPoint => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
-  }
   const resetGesture = (current: Gesture) => { current.startPoints = new Map(current.points); current.startView = viewRef.current }
   const pointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest('button') || event.button !== 0) return
-    event.currentTarget.setPointerCapture(event.pointerId)
+    const button = (event.target as Element).closest('button')
+    if (event.button !== 0 || (button && !button.matches('.world-map-marker'))) return
     const current = gesture.current ?? { points: new Map(), startPoints: new Map(), startView: viewRef.current, moved: false }
-    current.points.set(event.pointerId, screenPoint(event))
+    current.points.set(event.pointerId, viewportPoint(event.currentTarget, event))
+    if (current.points.size > 1) current.moved = true
+    // Keep a stationary marker press on its native button for click and focus. A pinch owns both contacts
+    if (current.moved) {
+      for (const id of current.points.keys()) event.currentTarget.setPointerCapture(id)
+    } else {
+      (button ?? event.currentTarget).setPointerCapture(event.pointerId)
+    }
     resetGesture(current)
+    if (current.points.size === 2) setPinchStart(wheelStart ?? current.startView)
     gesture.current = current
     // A quiet-save handoff must not replace the Editor between pointer press and release
-    if (current.points.size === 1) onGestureChange?.(true)
+    if (current.points.size === 1) {
+      setGestureActive(true)
+      onGestureChange?.(true)
+    }
   }
   const pointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const current = gesture.current
     if (!current?.points.has(event.pointerId)) return
-    current.points.set(event.pointerId, screenPoint(event))
+    current.points.set(event.pointerId, viewportPoint(event.currentTarget, event))
     const starts = [...current.startPoints.values()]
     const points = [...current.points.values()]
     if (starts.length >= 2 && points.length >= 2) {
@@ -126,7 +167,10 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
     } else if (starts[0] && points[0]) {
       const dx = points[0].x - starts[0].x
       const dy = points[0].y - starts[0].y
-      if (Math.hypot(dx, dy) > 4) current.moved = true
+      if (!current.moved && Math.hypot(dx, dy) <= PAN_THRESHOLD_PIXELS) return
+      current.moved = true
+      // Reclustering may remove the pressed marker as soon as the terrain moves
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId)
       const startScale = fitScale * current.startView.zoom
       setView(clamp({ ...current.startView, x: current.startView.x - dx / startScale, z: current.startView.z - dy / startScale }))
     }
@@ -134,17 +178,22 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
   const pointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const current = gesture.current
     if (!current?.points.has(event.pointerId)) return
-    if (event.type === 'pointerup' && current.points.size === 1 && !current.moved && coordinatePick && imageStatus === 'ready') {
-      const point = screenPoint(event)
-      // Artwork is positioned inside the border, while pointer coordinates start at its outer edge
-      const x = Math.floor(viewRef.current.x + (point.x - event.currentTarget.clientLeft - size.width / 2) / scale)
-      const z = Math.floor(viewRef.current.z + (point.y - event.currentTarget.clientTop - size.height / 2) / scale)
+    // Moving capture from a marker to the viewport emits a bubbling loss for the old owner
+    if (event.type === 'lostpointercapture' && event.currentTarget.hasPointerCapture(event.pointerId)) return
+    if (event.type === 'pointerup' && !(event.target as Element).closest('.world-map-marker') && current.points.size === 1 && !current.moved && coordinatePick && imageStatus === 'ready') {
+      const point = viewportPoint(event.currentTarget, event)
+      const x = Math.floor(viewRef.current.x + (point.x - size.width / 2) / scale)
+      const z = Math.floor(viewRef.current.z + (point.y - size.height / 2) / scale)
       // Empty viewport margins are not world cells, and cancelled gestures must never author edits
       if (x >= bounds.x && x < bounds.x + bounds.width && z >= bounds.z && z < bounds.z + bounds.height) coordinatePick.onPick({ x, z })
     }
     current.points.delete(event.pointerId)
-    if (!current.points.size) { gesture.current = null; onGestureChange?.(false) }
-    else resetGesture(current)
+    if (current.points.size === 1) setPinchStart(undefined)
+    if (!current.points.size) {
+      gesture.current = null
+      setGestureActive(false)
+      onGestureChange?.(false)
+    } else resetGesture(current)
   }
   const changeZoom = (factor: number) => setView(previous => zoomAt(previous, previous.zoom * factor, { x: size.width / 2, y: size.height / 2 }))
   const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -156,7 +205,14 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
     else if (event.key === 'Home' || event.key === '0') { event.preventDefault(); fit() }
   }
   const fit = () => setView({ x: bounds.x + bounds.width / 2, z: bounds.z + bounds.height / 2, zoom: 1 })
-  const position = (point: { x: number; z: number }): CSSProperties => ({ left: size.width / 2 + (point.x - view.x) * scale, top: size.height / 2 + (point.z - view.z) * scale })
+  // Project directly into viewport space so the compositor rounds each pin once, even when the camera moves thousands of world pixels
+  const position = (point: { x: number; z: number }): CSSProperties => ({
+    transform: `translate3d(${size.width / 2 + (point.x - view.x) * scale}px, ${size.height / 2 + (point.z - view.z) * scale}px, 0) translate(-50%, -50%)`,
+  })
+  const terrainStyle = {
+    width: bounds.width * scale, height: bounds.height * scale,
+    transform: `translate(${size.width / 2 + (bounds.x - view.x) * scale}px, ${size.height / 2 + (bounds.z - view.z) * scale}px)`,
+  }
   const labels = useMemo(() => {
     if (view.zoom < 2.5 || view.zoom > 7) return []
     const displayed: { x: number; z: number; id: number; name: string; layer: number }[] = []
@@ -172,12 +228,12 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
     return displayed
   }, [manifest.regions, layerId, size, scale, view, clusters])
   return <div className="world-map-stage">
-    <div aria-label="Interactive world map" aria-describedby="world-map-controls-help" className={`world-map-viewport${coordinatePick ? ' world-map-viewport--picking' : ''}`} onDoubleClick={event => { if (!coordinatePick && !(event.target as HTMLElement).closest('button')) { const rect = event.currentTarget.getBoundingClientRect(); setView(previous => zoomAt(previous, previous.zoom * ZOOM_STEP, { x: event.clientX - rect.left, y: event.clientY - rect.top })) } }} onKeyDown={keyboard} onLostPointerCapture={pointerUp} onPointerCancel={pointerUp} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} ref={viewportRef} role="region" tabIndex={0}>
-      <div aria-hidden="true" className="world-map-terrain" style={{ width: bounds.width, height: bounds.height, transform: `translate(${size.width / 2 + (bounds.x - view.x) * scale}px, ${size.height / 2 + (bounds.z - view.z) * scale}px) scale(${scale})` }}>
-        {image && <img alt="" draggable={false} height={bounds.height} key={imageKey} onError={event => finishImage(event.currentTarget, 'error')} onLoad={event => finishImage(event.currentTarget, 'ready')} ref={imageRef} src={image} width={bounds.width}/>}
+    <div aria-label="Interactive world map" aria-describedby="world-map-controls-help" className={`world-map-viewport${view.zoom > 1 ? ' world-map-viewport--pannable' : ''}${coordinatePick ? ' world-map-viewport--picking' : ''}`} onDoubleClick={event => { if (!coordinatePick && !(event.target as HTMLElement).closest('button')) { const anchor = viewportPoint(event.currentTarget, event); setView(previous => zoomAt(previous, previous.zoom * ZOOM_STEP, anchor)) } }} onDragStart={event => event.preventDefault()} onKeyDown={keyboard} onLostPointerCapture={pointerUp} onPointerCancel={pointerUp} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} ref={viewportRef} role="region" tabIndex={0}>
+      <div className="world-map-terrain" style={terrainStyle}>
+        {image && <img alt="" draggable={false} height={bounds.height} key={imageKey} onError={event => finishImage(event.currentTarget, 'error')} onLoad={event => finishImage(event.currentTarget, 'ready')} ref={imageRef} src={image} style={{ transform: `scale(${scale})` }} width={bounds.width}/>}
       </div>
       {imageStatus === 'ready' && <div aria-hidden="true" className="world-map-region-labels">{labels.map(region => <span className="world-map-region-label" key={region.id} style={position(region)}>{region.name}</span>)}</div>}
-      {imageStatus === 'ready' && clusters.filter(cluster => !selected || Math.hypot(cluster.x - selected.x, cluster.z - selected.z) * scale >= SELECTED_CLEARANCE_PIXELS).map(cluster => {
+      {imageStatus === 'ready' && clusters.filter(cluster => Math.abs(cluster.x - view.x) * scale <= size.width / 2 && Math.abs(cluster.z - view.z) * scale <= size.height / 2 && (!selected || Math.hypot(cluster.x - selected.x, cluster.z - selected.z) * scale >= SELECTED_CLEARANCE_PIXELS)).map(cluster => {
         const first = cluster.markers[0]!
         const modded = cluster.markers.some(marker => marker.change !== 'base')
         const count = cluster.markers.length
@@ -191,6 +247,6 @@ export function WorldMapCanvas({ manifest, markers, layerId, selected, onSelect,
       <div className="world-map-zoom" onPointerDown={event => event.stopPropagation()}><button aria-label="Zoom in" disabled={view.zoom >= MAX_ZOOM} onClick={() => changeZoom(ZOOM_STEP)} title="Zoom in (+)" type="button">+</button><button aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => changeZoom(1 / ZOOM_STEP)} title="Zoom out (-)" type="button">−</button><button aria-label="Fit map" onClick={fit} title="Fit map (Home)" type="button"><Icon name="compass"/></button></div>
       <div className="world-map-scale" aria-live="off"><span>{view.zoom < 3 ? 'World' : view.zoom < 8 ? 'Region' : 'Detail'}</span><strong>{view.zoom.toFixed(1)}×</strong></div>
     </div>
-    <p className="world-map-help" id="world-map-controls-help"><span>{coordinatePick ? `${coordinatePick.label} · Drag to explore` : 'Drag to explore · Scroll or pinch to zoom'}</span><span>Arrow keys to pan · + / - to zoom · Home to fit</span></p>
+    <p className="world-map-help" id="world-map-controls-help"><span>{coordinatePick && `${coordinatePick.label} · `}{view.zoom > 1 ? 'Drag to explore' : 'Zoom in to pan'} · Scroll or pinch to zoom</span><span>Arrow keys to pan · + / - to zoom · Home to fit</span></p>
   </div>
 }

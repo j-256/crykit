@@ -55,6 +55,7 @@ it('releases gesture ownership after the last pointer, capture loss or unmount',
   await act(async () => root.render(<WorldMapCanvas manifest={manifest} markers={[]} layerId={0} onSelect={ignore} onVisibleChange={ignore} onGestureChange={pending => ownership.push(pending)}/>))
   const viewport = container.querySelector<HTMLDivElement>('.world-map-viewport')!
   viewport.setPointerCapture = () => {}
+  viewport.hasPointerCapture = () => false
   const pointer = (type: string, pointerId: number) => {
     const event = new MouseEvent(type, { bubbles: true, button: 0 })
     Object.defineProperty(event, 'pointerId', { value: pointerId })
@@ -69,4 +70,56 @@ it('releases gesture ownership after the last pointer, capture loss or unmount',
   await act(async () => pointer('pointerdown', 4))
   await act(async () => root.render(<></>))
   expect(ownership).toEqual([true, false, true, false, true, false])
+})
+
+it('updates the location list once a wheel zoom settles', async () => {
+  vi.useFakeTimers()
+  try {
+    const onVisibleChange = vi.fn()
+    await act(async () => root.render(<WorldMapCanvas manifest={manifest} markers={[]} layerId={0} onSelect={ignore} onVisibleChange={onVisibleChange}/>))
+    const viewport = container.querySelector<HTMLDivElement>('.world-map-viewport')!
+    onVisibleChange.mockClear()
+    for (const deltaY of [-60, -60, 30]) {
+      await act(async () => viewport.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true })))
+    }
+    expect(viewport.querySelector('.world-map-scale strong')?.textContent).toBe('1.3×')
+    expect(onVisibleChange).not.toHaveBeenCalled()
+    await act(async () => vi.runAllTimers())
+    expect(onVisibleChange).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each(['wheel', 'pinch'])('keeps a numbered pin together until %s zoom settles', async input => {
+  vi.useFakeTimers()
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 400))
+  try {
+    const markers = [45, 55].map(x => ({ id: String(x), entityId: x, kind: 'chest' as const, sourceId: 'base', sourceName: 'Vanilla', change: 'base' as const, name: String(x), region: null, biomeId: 0, layer: 0, x, y: 0, z: 50, description: '', targets: [] }))
+    await act(async () => root.render(<Map source={{ ...manifest, markers }} beforeEffects="load"/>))
+    const viewport = container.querySelector<HTMLDivElement>('.world-map-viewport')!
+    const pin = viewport.querySelector('.world-map-marker--cluster')!
+    expect(pin.textContent?.trim()).toBe('2')
+    viewport.setPointerCapture = () => {}
+    const pointer = (type: string, pointerId: number, clientX: number) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX, clientY: 200 })
+      Object.defineProperty(event, 'pointerId', { value: pointerId })
+      viewport.dispatchEvent(event)
+    }
+    if (input === 'wheel') {
+      await act(async () => viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: -150, clientX: 200, clientY: 200 })))
+    } else {
+      await act(async () => { pointer('pointerdown', 1, 150); pointer('pointerdown', 2, 250) })
+      await act(async () => pointer('pointermove', 2, 310))
+    }
+    expect(viewport.querySelector('.world-map-scale strong')?.textContent).toBe('1.6×')
+    expect(viewport.querySelector('.world-map-marker--cluster')).toBe(pin)
+    if (input === 'wheel') await act(async () => vi.runAllTimers())
+    else await act(async () => pointer('pointerup', 2, 310))
+    expect(viewport.querySelector('.world-map-marker--cluster')).toBeNull()
+    expect(viewport.querySelectorAll('.world-map-marker')).toHaveLength(2)
+  } finally {
+    rect.mockRestore()
+    vi.useRealTimers()
+  }
 })
