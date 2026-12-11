@@ -59,6 +59,101 @@ test('world map navigation supports clustered zoom, keyboard exploration, and un
   await page.screenshot({ path: testInfo.outputPath('world-map-caves.png'), fullPage: true })
 })
 
+test('wheel zoom keeps the terrain point under the cursor through a reversal', async ({ page }) => {
+  await page.goto('/#/map')
+  await expectTerrain(page)
+  const viewport = page.getByRole('region', { name: 'Interactive world map', exact: true })
+  await viewport.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await viewport.scrollIntoViewIfNeeded()
+  const box = (await viewport.boundingBox())!
+  const x = Math.round(box.x + box.width * 0.6)
+  const y = Math.round(box.y + box.height * 0.52)
+  const image = viewport.locator('.world-map-terrain img')
+  const initial = (await image.boundingBox())!
+  const u = (x - initial.x) / initial.width
+  const v = (y - initial.y) / initial.height
+  await page.mouse.move(x, y)
+  for (const delta of [-140, -140, -140, 140, 140, 140]) {
+    const before = (await image.boundingBox())!.width
+    await page.mouse.wheel(0, delta)
+    await expect.poll(async () => Math.sign((await image.boundingBox())!.width - before)).toBe(-Math.sign(delta))
+    const current = (await image.boundingBox())!
+    expect(current.x + u * current.width).toBeCloseTo(x, 0)
+    expect(current.y + v * current.height).toBeCloseTo(y, 0)
+  }
+})
+
+test('a drag starting on a map marker pans through release and leaves marker clicks available', async ({ page }) => {
+  await page.goto('/#/map')
+  await expectTerrain(page)
+  const viewport = page.getByRole('region', { name: 'Interactive world map', exact: true })
+  const scale = viewport.locator('.world-map-scale strong')
+  await viewport.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await expect(scale).toHaveText('1.6×')
+  const cluster = viewport.getByRole('button', { name: /locations near .+\. Zoom in$/ }).first()
+  await cluster.hover()
+  const box = (await cluster.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  const terrain = viewport.locator('.world-map-terrain')
+  const transform = () => terrain.evaluate(element => element.style.transform)
+  const initial = await transform()
+  await page.mouse.down()
+  await page.mouse.move(x + 30, y + 15, { steps: 4 })
+  await expect.poll(transform).not.toBe(initial)
+  const firstMove = await transform()
+  await page.mouse.move(x + 70, y + 35, { steps: 4 })
+  await expect.poll(transform).not.toBe(firstMove)
+  await page.mouse.up()
+  await expect(scale).toHaveText('1.6×')
+  const released = await transform()
+  await page.mouse.move(x, y)
+  expect(await transform()).toBe(released)
+  expect(await page.evaluate(() => window.getSelection()?.isCollapsed)).toBe(true)
+  expect(await terrain.evaluate(element => element.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true })))).toBe(false)
+  await cluster.click()
+  await expect(scale).toHaveText('3.2×')
+})
+
+test('a location icon stays anchored to its terrain point while panning and zooming', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto('/#/map?mods=none')
+  await expectTerrain(page)
+  await page.getByRole('searchbox', { name: 'Search map', exact: true }).fill('Knockout Stick Sara Sara Bazaar')
+  await page.getByRole('button', { name: 'Show Knockout Stick on map', exact: true }).click()
+  const viewport = page.getByRole('region', { name: 'Interactive world map', exact: true })
+  await viewport.scrollIntoViewIfNeeded()
+  const marker = viewport.getByRole('button', { name: 'Selected location: Knockout Stick', exact: true })
+  const measure = () => marker.evaluate((element: HTMLButtonElement) => {
+    const icon = element.getBoundingClientRect()
+    const terrain = element.closest('.world-map-viewport')!.querySelector('.world-map-terrain img')!.getBoundingClientRect()
+    return { x: icon.x + icon.width / 2, y: icon.y + icon.height / 2, width: icon.width,
+      terrainX: terrain.x, terrainY: terrain.y, terrainWidth: terrain.width, terrainHeight: terrain.height,
+      layoutOrigin: [element.offsetLeft, element.offsetTop] }
+  })
+  const initial = await measure()
+  const u = (initial.x - initial.terrainX) / initial.terrainWidth
+  const v = (initial.y - initial.terrainY) / initial.terrainHeight
+  const expectAnchored = async () => {
+    const current = await measure()
+    expect(current.x).toBeCloseTo(current.terrainX + u * current.terrainWidth, 0)
+    expect(current.y).toBeCloseTo(current.terrainY + v * current.terrainHeight, 0)
+    expect(current.width).toBeCloseTo(initial.width, 1)
+    // A moving layout origin rounds independently from the terrain transform and makes a stationary pin wobble
+    expect(current.layoutOrigin).toEqual(initial.layoutOrigin)
+  }
+  await page.mouse.move(initial.x, initial.y)
+  await page.mouse.down()
+  for (const offset of [30, 70, 40]) {
+    await page.mouse.move(initial.x + offset, initial.y - offset / 2, { steps: 3 })
+    await expectAnchored()
+  }
+  expect((await measure()).terrainX).not.toBe(initial.terrainX)
+  await page.mouse.up()
+  await viewport.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await expect.poll(async () => (await measure()).terrainWidth).toBeGreaterThan(initial.terrainWidth)
+  await expectAnchored()
+})
+
 test('overlapping chest choices stay reachable and map controls resist native scrolling', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   const MAX_NEARBY_CLUSTER_ATTEMPTS = 6
   await page.goto('/#/map?mods=none')
@@ -83,6 +178,20 @@ test('overlapping chest choices stay reachable and map controls resist native sc
   expect(controlsAfter!.x).toBeCloseTo(controlsBefore!.x, 1)
   expect(controlsAfter!.y).toBeCloseTo(controlsBefore!.y, 1)
   const clusters = viewport.getByRole('button', { name: /locations near .+\. Choose a location$/ })
+  // A scaled layer can magnify rasterized digits even when the button has the correct final size
+  const scales = await clusters.first().locator('.world-map-marker-count').evaluate(count => {
+    const result = []
+    const viewport = count.closest('.world-map-viewport')
+    for (let node: Element | null = count; node && node !== viewport; node = node.parentElement) {
+      const transform = getComputedStyle(node).transform
+      if (transform !== 'none') {
+        const matrix = new DOMMatrixReadOnly(transform)
+        result.push([matrix.a, matrix.d])
+      }
+    }
+    return result
+  })
+  for (const scale of scales) expect(scale).toEqual([1, 1])
   const chooser = viewport.getByRole('region', { name: 'Nearby map locations', exact: true })
   const knockoutChoice = chooser.getByRole('button', { name: /^Knockout Stick Vanilla/ })
   const attempts = Math.min(await clusters.count(), MAX_NEARBY_CLUSTER_ATTEMPTS)
