@@ -35,15 +35,16 @@ test('world map navigation supports clustered zoom, keyboard exploration, and un
   const clusters = viewport.getByRole('button', { name: /locations near .+\. Zoom in$/ })
   expect(await clusters.count()).toBeGreaterThan(0)
   await clusters.first().click()
-  await expect(scale).toHaveText('2.0×')
+  await expect.poll(async () => Number.parseFloat(await scale.innerText())).toBeGreaterThan(1)
+  await page.getByRole('button', { name: 'Fit map', exact: true }).click()
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
-  await expect(scale).toHaveText('3.2×')
+  await expect(scale).toHaveText('1.6×')
   await page.getByRole('button', { name: 'Zoom out', exact: true }).click()
-  await expect(scale).toHaveText('2.0×')
+  await expect(scale).toHaveText('1.0×')
   if (!isMobile) {
     await viewport.focus()
     await page.keyboard.press('+')
-    await expect(scale).toHaveText('3.2×')
+    await expect(scale).toHaveText('1.6×')
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('Home')
   } else await page.getByRole('button', { name: 'Fit map', exact: true }).tap()
@@ -57,6 +58,31 @@ test('world map navigation supports clustered zoom, keyboard exploration, and un
   await expect(page.getByLabel('Map layer', { exact: true })).toHaveValue('1')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('world-map-caves.png'), fullPage: true })
+})
+
+test('zoom refines the locations already counted on the filtered map', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto('/#/map?mods=none')
+  await expectTerrain(page)
+  const viewport = page.getByRole('region', { name: 'Interactive world map' })
+  const countPins = () => viewport.locator('.world-map-marker').evaluateAll(pins => pins.reduce((sum, pin) => sum + Number(pin.querySelector('.world-map-marker-count')?.textContent ?? 1), 0))
+  const listTotal = page.locator('.world-map-results header span')
+  await expect.poll(countPins).toBeGreaterThan(0)
+  const overview = await countPins()
+  await expect(listTotal).toHaveText(`${overview} locations`)
+  await page.getByRole('button', { name: 'Signs', exact: true }).click()
+  await expect.poll(countPins).toBeGreaterThan(overview)
+  const filteredTotal = await countPins()
+  let previous = filteredTotal
+  const zoom = page.getByRole('button', { name: 'Zoom in', exact: true })
+  while (await zoom.isEnabled()) {
+    await zoom.click()
+    const current = await countPins()
+    expect(current).toBeLessThanOrEqual(previous)
+    await expect(listTotal).toHaveText(`${current} ${current === 1 ? 'location' : 'locations'}`)
+    previous = current
+  }
+  await page.getByRole('button', { name: 'Fit map', exact: true }).click()
+  await expect.poll(countPins).toBe(filteredTotal)
 })
 
 test('shared signs reveal their category and focus the pin in a fresh tab and on reload', { tag: MOBILE_TEST_TAG }, async ({ page, context }) => {
@@ -151,7 +177,7 @@ test('a drag starting on a map marker pans through release and leaves marker cli
   expect(await page.evaluate(() => window.getSelection()?.isCollapsed)).toBe(true)
   expect(await terrain.evaluate(element => element.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true })))).toBe(false)
   await cluster.click()
-  await expect(scale).toHaveText('3.2×')
+  await expect.poll(async () => Number.parseFloat(await scale.innerText())).toBeGreaterThan(1.6)
 })
 
 test('a location icon stays anchored to its terrain point while panning and zooming', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
@@ -194,7 +220,6 @@ test('a location icon stays anchored to its terrain point while panning and zoom
 })
 
 test('overlapping chest choices stay reachable and map controls resist native scrolling', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
-  const MAX_NEARBY_CLUSTER_ATTEMPTS = 6
   await page.goto('/#/map?mods=none')
   await expectTerrain(page)
   await page.getByRole('searchbox', { name: 'Search map', exact: true }).fill('Knockout Stick Sara Sara Bazaar')
@@ -243,18 +268,16 @@ test('overlapping chest choices stay reachable and map controls resist native sc
   await chooser.getByRole('button', { name: 'Close nearby locations' }).click()
   await expect(opener).toBeFocused()
   const knockoutChoice = chooser.getByRole('button', { name: /^Knockout Stick Vanilla/ })
-  const attempts = Math.min(await clusters.count(), MAX_NEARBY_CLUSTER_ATTEMPTS)
-  for (let index = 0; index < attempts; index += 1) {
-    await clusters.nth(index).click()
-    await expect(chooser).toBeVisible()
-    if (await knockoutChoice.count()) break
-    await chooser.getByRole('button', { name: 'Close nearby locations', exact: true }).click()
-  }
+  await page.getByRole('button', { name: 'Show Knockout Stick on map', exact: true }).click()
+  const selected = viewport.getByRole('button', { name: 'Selected location: Knockout Stick', exact: true })
+  await expect(selected).toHaveAccessibleDescription(/Choose a location/)
+  await selected.click()
   await expect(knockoutChoice).toBeVisible()
   await expect(knockoutChoice).toContainText('Height 101')
   await expect(chooser.getByRole('button', { name: /^Potion Vanilla/ })).toContainText('Height 106')
   const mapBounds = (await viewport.boundingBox())!
-  expect(controlsAfter!.y + controlsAfter!.height).toBeLessThanOrEqual(mapBounds.y)
+  const toolbar = (await controls.boundingBox())!
+  expect(toolbar.y + toolbar.height).toBeLessThanOrEqual(mapBounds.y)
   for (const target of [chooser, knockoutChoice, chooser.getByRole('button', { name: 'Close nearby locations', exact: true })]) {
     const bounds = (await target.boundingBox())!
     expect(bounds.x).toBeGreaterThanOrEqual(mapBounds.x)
