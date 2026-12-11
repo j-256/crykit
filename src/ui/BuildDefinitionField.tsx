@@ -1,9 +1,9 @@
 import { Select } from './Select'
 import { statColorStyle } from './stat-colors'
 import { BuildLibraryImport } from './BuildLibraryImport'
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react'
 import { passiveRoles } from '../domain/passive-roles'
-import { nativeDisplayName } from '../domain/native-game'
+import { nativeDefinitionLabel, nativeDisplayName } from '../domain/native-game'
 import { entityDefinitionKey, logicalEntityKey } from '../domain'
 import type { BuildRevisionContent, CatalogEntityKind, EntityRef, GameSetupRevision, SlotDefinition } from '../domain/types'
 import { modListPriority } from '../domain/mods'
@@ -33,7 +33,19 @@ export interface DefinitionChoiceGroup {
   readonly label: string
   readonly refs: readonly EntityRef[]
 }
+// The optional clear choice precedes index zero so definition indices stay stable across groups
+const EMPTY_CHOICE_INDEX = -1
 const NO_PRIORITY_GROUPS: readonly DefinitionChoiceGroup[] = []
+
+function BuildPickerToolbar({ activeCount, onChooseLibrary, children }: PropsWithChildren<{ activeCount: number; onChooseLibrary?: () => void }>) {
+  const [expanded, setExpanded] = useState(false)
+  const id = useId()
+  return <div className="build-picker-toolbar">
+    <button aria-controls={id} aria-expanded={expanded} className="build-picker-filter-toggle" onClick={() => setExpanded(!expanded)} type="button"><Icon name="chevron-down"/>Search filters{activeCount > 0 && <small>{activeCount} active</small>}</button>
+    <BuildLibraryImport onChooseLibrary={onChooseLibrary}/>
+    <div className="build-picker-filters__controls" hidden={!expanded} id={id}>{children}</div>
+  </div>
+}
 
 export function BuildDefinitionField({ label, allowedKinds, value, open, query, resultLimit, allowEmpty = true, showSelectionDetails = true, gameSetup, equipmentPermissions, equipmentSlot, buildContent, equipmentSlots, passiveIndex, excludedRefs, priorityGroups = NO_PRIORITY_GROUPS, otherGroupLabel = 'Other choices', onOpen, onClose, onDismiss, onQueryChange, onResultLimitChange, onChange, onInspect, onConfigureMod }: {
   label: string
@@ -78,7 +90,7 @@ export function BuildDefinitionField({ label, allowedKinds, value, open, query, 
   const selectionPending = useRef(false)
   const modSelection = useBuildModSelection()
   const id = useId()
-  const [activeIndex, setActiveIndex] = useState(-1)
+  const [activeIndex, setActiveIndex] = useState<number>()
   const [includeAlternatives, setIncludeAlternatives] = useState(false)
   const [includeUnavailable, setIncludeUnavailable] = useState(true)
   const [compatibleOnly, setCompatibleOnly] = useState(true)
@@ -150,8 +162,9 @@ export function BuildDefinitionField({ label, allowedKinds, value, open, query, 
     return groups
   }, [])
   const hasMore = candidates.length > resultLimit
+  const firstIndex = allowEmpty ? EMPTY_CHOICE_INDEX : 0
   const lastIndex = hasMore ? visible.length : visible.length - 1
-  useEffect(() => { setActiveIndex(-1) }, [query, open, equipmentPermissions, gameSetup, category, compatibleOnly, includeAlternatives, includeUnavailable, sort, withinPp, equippedElsewhere, priorityGroups])
+  useEffect(() => { setActiveIndex(undefined) }, [query, open, equipmentPermissions, gameSetup, category, compatibleOnly, includeAlternatives, includeUnavailable, sort, withinPp, equippedElsewhere, priorityGroups])
   useLayoutEffect(() => { if (open) inputRef.current?.select() }, [open])
   useEffect(() => { if (open) selectionPending.current = false }, [open])
   const closePicker = () => { inputRef.current?.focus({ preventScroll: true }); onClose() }
@@ -166,8 +179,8 @@ export function BuildDefinitionField({ label, allowedKinds, value, open, query, 
     else accept()
   }
   const move = (index: number) => {
-    if (!visible.length) return
-    const next = Math.max(0, Math.min(lastIndex, index))
+    if (lastIndex < firstIndex) return
+    const next = Math.max(firstIndex, Math.min(lastIndex, index))
     setActiveIndex(next)
     onInspect(visible[next])
     document.getElementById(`${id}-option-${next}`)?.scrollIntoView({ block: 'nearest' })
@@ -176,16 +189,18 @@ export function BuildDefinitionField({ label, allowedKinds, value, open, query, 
     <label htmlFor={id}>{label}</label>
     <div className="build-field__input">
       <span className="build-field__artwork">{selected ? <DefinitionArtwork catalogs={catalogs} localData={localData} value={selected.ref}/> : <Icon name={FIELD_ICONS[label] ?? (allowedKinds.includes('passive') ? 'spark' : 'box')}/>}</span>
-      <input aria-activedescendant={open && activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined} aria-autocomplete="list" aria-controls={open ? `${id}-list` : undefined} aria-expanded={open} aria-haspopup="listbox" autoComplete="off" data-definition-trigger="true" id={id} onChange={(event) => onQueryChange(event.target.value)} onClick={() => { if (!open) onOpen() }} onFocus={() => { if (skipNextFocus.current) { skipNextFocus.current = false; return } onInspect(selected); if (!open) onOpen() }} onKeyDown={(event) => {
+      <input aria-activedescendant={open && activeIndex !== undefined ? `${id}-option-${activeIndex}` : undefined} aria-autocomplete="list" aria-controls={open ? `${id}-list` : undefined} aria-expanded={open} aria-haspopup="listbox" autoComplete="off" data-definition-trigger="true" id={id} onChange={(event) => onQueryChange(event.target.value)} onClick={() => { if (!open) onOpen() }} onFocus={() => { if (skipNextFocus.current) { skipNextFocus.current = false; return } onInspect(selected); if (!open) onOpen() }} onKeyDown={(event) => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault()
           if (!open) onOpen()
-          else move(activeIndex < 0 && event.key === 'ArrowUp' ? lastIndex : activeIndex + (event.key === 'ArrowDown' ? 1 : -1))
+          else if (activeIndex === undefined) move(event.key === 'ArrowUp' ? lastIndex : 0)
+          else move(activeIndex + (event.key === 'ArrowDown' ? 1 : -1))
         }
         if (open && (event.key === 'Home' || event.key === 'End')) { event.preventDefault(); move(event.key === 'Home' ? 0 : lastIndex) }
         if (event.key === 'Enter') {
           event.preventDefault()
-          if (open && visible[activeIndex]) choose(visible[activeIndex].ref)
+          if (open && allowEmpty && activeIndex === EMPTY_CHOICE_INDEX) choose(null)
+          else if (open && activeIndex !== undefined && visible[activeIndex]) choose(visible[activeIndex].ref)
           else if (open && candidates.length === 1) choose(candidates[0]!.ref)
           else if (open && hasMore && activeIndex === visible.length) onResultLimitChange(resultLimit + BUILD_DEFINITION_PAGE_SIZE)
         }
@@ -193,29 +208,27 @@ export function BuildDefinitionField({ label, allowedKinds, value, open, query, 
       {value && allowEmpty ? <button aria-label={`Clear ${label}`} onClick={() => { onInspect(undefined); onChange(null); if (open) onDismiss() }} type="button"><Icon name="close"/></button> : <Icon name="search"/>}
     </div>
     <Dropdown anchorRef={inputRef} className="build-definition-dropdown" id={`${id}-list`} initialFocusRef={inputRef} onClose={closePicker} onDismiss={onDismiss} open={open} role="listbox" title={`Choose ${label}`}>
-      <BuildLibraryImport onChooseLibrary={onConfigureMod ? () => { onDismiss(); onConfigureMod('') } : undefined}/>
-      <details className="build-picker-filters">
-        <summary>Search filters{activeFilterCount > 0 && <small>{activeFilterCount} active</small>}</summary>
-        <div className="build-picker-filters__controls">
-          {equipmentSlot && <div className="build-picker-filters__selects"><label>Equipment category<Select data-draft-exempt onChange={event => setCategory(event.target.value)} value={category}><option value="">All categories</option>{categories.map(key => <option key={key} value={key}>{referenceCategoryLabel(key)}</option>)}</Select></label><label>Sort results<Select data-draft-exempt onChange={event => setSort(event.target.value)} value={sort}><option value="name">Name</option>{PICKER_STAT_FIELDS.map(stat => <option key={stat} style={statColorStyle(stat)} value={stat}>Highest listed {stat}</option>)}</Select></label></div>}
-          {equipmentPermissions && <label className="check-row"><input checked={compatibleOnly} data-draft-exempt onChange={event => setCompatibleOnly(event.target.checked)} type="checkbox"/>Hide known equipment conflicts</label>}
-          {equipmentPermissions && <small className="field__hint">Keeps unknown compatibility visible. Uncheck to see conflicting choices.</small>}
-          {passiveIndex !== undefined && <><label className="check-row"><input checked={withinPp} data-draft-exempt disabled={remainingPp === undefined} onChange={event => setWithinPp(event.target.checked)} type="checkbox"/>Within remaining PP{remainingPp !== undefined ? ` (${remainingPp} PP for this selection)` : ' (budget unresolved)'}</label><small className="field__hint">Includes the PP freed by this replacement. Hides passives with unknown costs.</small></>}
-          <details className="build-picker-filters__broader"><summary>Broader planning options</summary><label className="check-row"><input checked={includeUnavailable} data-draft-exempt onChange={event => setIncludeUnavailable(event.target.checked)} type="checkbox"/>Include disabled or unconfirmed mods</label><label className="check-row"><input checked={includeAlternatives} data-draft-exempt onChange={event => setIncludeAlternatives(event.target.checked)} type="checkbox"/>Include other sources and mode variants</label></details>
-        </div>
-      </details>
+      <BuildPickerToolbar activeCount={activeFilterCount} onChooseLibrary={onConfigureMod ? () => { onDismiss(); onConfigureMod('') } : undefined}>
+        {equipmentSlot && <div className="build-picker-filters__selects"><label>Equipment category<Select data-draft-exempt onChange={event => setCategory(event.target.value)} value={category}><option value="">All categories</option>{categories.map(key => <option key={key} value={key}>{referenceCategoryLabel(key)}</option>)}</Select></label><label>Sort results<Select data-draft-exempt onChange={event => setSort(event.target.value)} value={sort}><option value="name">Name</option>{PICKER_STAT_FIELDS.map(stat => <option key={stat} style={statColorStyle(stat)} value={stat}>Highest listed {stat}</option>)}</Select></label></div>}
+        {equipmentPermissions && <label className="check-row"><input checked={compatibleOnly} data-draft-exempt onChange={event => setCompatibleOnly(event.target.checked)} type="checkbox"/>Hide known equipment conflicts</label>}
+        {equipmentPermissions && <small className="field__hint">Keeps unknown compatibility visible. Uncheck to see conflicting choices.</small>}
+        {passiveIndex !== undefined && <><label className="check-row"><input checked={withinPp} data-draft-exempt disabled={remainingPp === undefined} onChange={event => setWithinPp(event.target.checked)} type="checkbox"/>Within remaining PP{remainingPp !== undefined ? ` (${remainingPp} PP for this selection)` : ' (budget unresolved)'}</label><small className="field__hint">Includes the PP freed by this replacement. Hides passives with unknown costs.</small></>}
+        <label className="check-row"><input checked={includeUnavailable} data-draft-exempt onChange={event => setIncludeUnavailable(event.target.checked)} type="checkbox"/>Include disabled or unconfirmed mods</label>
+        <label className="check-row"><input checked={includeAlternatives} data-draft-exempt onChange={event => setIncludeAlternatives(event.target.checked)} type="checkbox"/>Include other sources and mode variants</label>
+      </BuildPickerToolbar>
       <div className="picker-results">
         {bundledSearchPending && <p role="status">Loading mod choices...</p>}
         {bundledSearchError && <InlineNotice title="Mod choices unavailable" tone="warning">{bundledSearchError} Reload to try again.</InlineNotice>}
         <div className="build-picker-results-summary" role="presentation"><small>{candidates.length} {candidates.length === 1 ? 'result' : 'results'}{candidates.length === 1 ? ' · Enter to select' : ''}</small>{hiddenConflicts.length > 0 && <button onClick={() => setCompatibleOnly(false)} type="button">Show {hiddenConflicts.length} {hiddenConflicts.length === 1 ? 'conflict' : 'conflicts'}</button>}</div>
-        {allowEmpty && <button aria-selected={value === null} className="picker-result picker-result--empty" onMouseDown={(event) => event.preventDefault()} onClick={() => choose(null)} role="option" tabIndex={-1} type="button"><span className="picker-result__content"><strong>Leave empty</strong></span></button>}
+        {allowEmpty && <button aria-selected={value === null} className={`picker-result picker-result--empty${activeIndex === EMPTY_CHOICE_INDEX ? ' picker-result--active' : ''}`} id={`${id}-option-${EMPTY_CHOICE_INDEX}`} onPointerEnter={event => { if (!selectionPending.current && event.pointerType !== 'touch') { setActiveIndex(EMPTY_CHOICE_INDEX); onInspect(undefined) } }} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(null)} role="option" tabIndex={-1} type="button"><span className="picker-result__content"><strong>Leave empty</strong></span></button>}
         {visibleGroups.map((group, groupIndex) => <div aria-labelledby={group.label ? `${id}-group-${groupIndex}` : undefined} key={group.key} role={group.label ? 'group' : undefined}>
           {group.label && <div className="build-picker-group-heading" id={`${id}-group-${groupIndex}`}>{group.label}</div>}
           {group.options.map((option, offset) => {
             const index = group.start + offset
+            const classSource = option.kind === 'class' ? nativeDefinitionLabel(option.record) : undefined
             const assessment = permissionAssessments.get(option.key)
             const modReason = modPlanningReason(option.modAvailability)
-            return <button aria-selected={value ? entityDefinitionKey(value) === option.key : false} className={`picker-result${activeIndex === index ? ' picker-result--active' : ''}`} data-mod-state={option.modAvailability?.requiredMod ? option.modAvailability.state : undefined} data-permission-state={assessment?.status} id={`${id}-option-${index}`} key={option.key} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(option.ref)} onPointerEnter={event => { if (!open || selectionPending.current || event.pointerType === 'touch') return; setActiveIndex(index); onInspect(option) }} role="option" tabIndex={-1} type="button"><DefinitionArtwork catalogs={catalogs} localData={localData} value={option.ref}/><span className="picker-result__content"><span className="picker-result__heading"><strong>{optionName(option)}</strong>{option.kind === 'innate' && !option.modAvailability?.requiredMod && <HistoricalInnateLearningBadge record={option.record}/>}{option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} showState={false} state={option.modAvailability.state}/>}{['passive', 'innate'].includes(option.kind) && <small className="picker-result__cost">{ppCostLabel(option)}</small>}</span><small>{definitionKindLabel(option.kind)} · {definitionChoiceSourceLabel(option)}</small>{pickerHandedness(option) && <small className="picker-result__handedness">{pickerHandedness(option)}</small>}{modReason && <small className="picker-result__mod-reason">{modReason}</small>}{assessment?.reason && <small className="picker-result__permission">{assessment.reason}</small>}{sort !== 'name' && <small>Listed {sort}: {pickerListedStat(option, sort) ?? 'Unknown'}</small>}{searchMatches.get(option.key)?.explanation && <small className="picker-result__match">{searchMatches.get(option.key)!.explanation}</small>}{label !== 'Sub-command' && <small className="picker-result__description"><BuildSelectionFacts interactiveHelp={false} option={option}/></small>}</span></button>
+            return <button aria-selected={value ? entityDefinitionKey(value) === option.key : false} className={`picker-result${activeIndex === index ? ' picker-result--active' : ''}`} data-mod-state={option.modAvailability?.requiredMod ? option.modAvailability.state : undefined} data-permission-state={assessment?.status} id={`${id}-option-${index}`} key={option.key} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(option.ref)} onPointerEnter={event => { if (!open || selectionPending.current || event.pointerType === 'touch') return; setActiveIndex(index); onInspect(option) }} role="option" tabIndex={-1} type="button"><DefinitionArtwork catalogs={catalogs} localData={localData} value={option.ref}/><span className="picker-result__content"><span className="picker-result__heading"><strong>{optionName(option)}</strong>{classSource && <small className="picker-result__source" title={definitionChoiceSourceLabel(option)}>{classSource}</small>}{option.kind === 'innate' && !option.modAvailability?.requiredMod && <HistoricalInnateLearningBadge record={option.record}/>}{option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} showState={false} state={option.modAvailability.state}/>}{['passive', 'innate'].includes(option.kind) && <small className="picker-result__cost">{ppCostLabel(option)}</small>}</span>{!classSource && <small>{definitionKindLabel(option.kind)} · {definitionChoiceSourceLabel(option)}</small>}{pickerHandedness(option) && <small className="picker-result__handedness">{pickerHandedness(option)}</small>}{modReason && <small className="picker-result__mod-reason">{modReason}</small>}{assessment?.reason && <small className="picker-result__permission">{assessment.reason}</small>}{sort !== 'name' && <small>Listed {sort}: {pickerListedStat(option, sort) ?? 'Unknown'}</small>}{searchMatches.get(option.key)?.explanation && <small className="picker-result__match">{searchMatches.get(option.key)!.explanation}</small>}{label !== 'Sub-command' && <small className={option.kind === 'class' ? 'picker-result__class-facts' : 'picker-result__description'}><BuildSelectionFacts interactiveHelp={false} option={option}/></small>}</span></button>
           })}
         </div>)}
         {!candidates.length && !bundledSearchPending && <div className="definition-dropdown__empty" role="presentation">{hiddenConflicts.length ? <><strong>{hiddenConflicts.length} matching {hiddenConflicts.length === 1 ? 'choice is' : 'choices are'} hidden by equipment conflicts.</strong><ul>{conflictReasons.slice(0, MAX_CONFLICT_EXAMPLES).map(reason => <li key={reason}>{reason}</li>)}</ul><p>{needsDualWield ? 'Choose a class that grants Dual Wield, or choose a permitted off-hand item. Off hand can also stay empty.' : 'Change your class or equipment, or uncheck Hide known equipment conflicts.'}</p></> : duplicatePassives.length ? <>That passive is already equipped. Clear its other slot or choose another.</> : <>No matches. Try another name, stat, or effect, or change Search filters.</>}</div>}

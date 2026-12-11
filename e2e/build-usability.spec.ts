@@ -49,7 +49,6 @@ test('build choices expose native facts, mod scope, and duplicate passive filter
   await expect(classPicker).toHaveAttribute('aria-expanded', 'false')
   await classPicker.fill('Synthetic Class')
   await openBuildPickerFilters(page)
-  await page.getByText('Broader planning options', { exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Include disabled or unconfirmed mods', exact: true })).toBeChecked()
   const syntheticClassResult = page.getByRole('listbox').getByRole('option').filter({ has: page.locator('strong', { hasText: /^Synthetic Class$/ }) })
   await expect(syntheticClassResult.locator('.picker-result__heading').getByText(`Mod: ${INLINE_BADGE_MOD_NAME}`, { exact: true })).toBeVisible()

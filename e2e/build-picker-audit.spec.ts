@@ -60,7 +60,7 @@ test('equipment choices reserve the first screen for results and support sole-re
   await expect(command).toHaveValue('Hunt (Hunter)')
   await page.getByRole('combobox', { name: 'Head', exact: true }).click()
   const list = page.getByRole('listbox', { name: 'Choose Head', exact: true })
-  await expect(list.locator('.build-picker-filters')).not.toHaveAttribute('open')
+  await expect(list.getByRole('button', { name: /^Search filters/ })).toHaveAttribute('aria-expanded', 'false')
   const rows = list.getByRole('option').filter({ has: page.locator('.picker-result__heading') })
   await expect(rows.nth(2)).toBeVisible()
   await expect.poll(() => list.evaluate(popup => {
@@ -70,4 +70,36 @@ test('equipment choices reserve the first screen for results and support sole-re
     const itemBounds = third.getBoundingClientRect()
     return itemBounds.top >= bounds.top && itemBounds.bottom <= bounds.bottom
   })).toBe(true)
+})
+
+test('class filters open in one step and keep the picker toolbar in place', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto('/#/builds/library/new')
+  const field = page.getByRole('combobox', { name: 'Class', exact: true })
+  await field.click()
+  const picker = page.getByRole('listbox', { name: 'Choose Class' })
+  const filters = picker.getByRole('button', { name: 'Search filters' })
+  const upload = picker.getByRole('button', { name: 'Add files' })
+  const offset = async () => {
+    const button = (await upload.boundingBox())!
+    const toggle = (await filters.boundingBox())!
+    return [button.x - toggle.x, button.y - toggle.y]
+  }
+  const before = await offset()
+  await filters.click()
+  await expect(filters).toHaveAttribute('aria-expanded', 'true')
+  await expect(picker.getByRole('checkbox', { name: 'Include disabled or unconfirmed mods' })).toBeInViewport()
+  const alternatives = picker.getByRole('checkbox', { name: 'Include other sources and mode variants' })
+  await expect(alternatives).toBeInViewport()
+  expect(await offset()).toEqual(before)
+  await alternatives.check()
+  await expect(filters).toContainText('1 active')
+  await filters.click()
+  await expect(alternatives).toBeHidden()
+  const aegis = picker.getByRole('option').filter({ has: page.getByText('Aegis', { exact: true }) }).filter({ hasText: 'PC 1.7.0.1' }).first()
+  await expect(aegis).toContainText('Command: Chivalry')
+  await expect(aegis.getByRole('img', { name: 'Off hand: Shields' })).toBeVisible()
+  await expect(aegis).not.toContainText('Accessories')
+  await expect(aegis).not.toContainText('job 10')
+  await expect(aegis.getByTitle(/job 10$/)).toBeVisible()
+  await expect(field).toHaveValue('')
 })

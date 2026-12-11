@@ -61,7 +61,7 @@ test('build details separate fixed class ratings from level stats and keep editi
   await swords.focus()
   await expect.poll(() => swords.evaluate(icon => getComputedStyle(icon, '::after').content)).toBe('"Swords"')
   await expect.poll(() => swords.evaluate(icon => getComputedStyle(icon, '::after').opacity)).toBe('1')
-  await expect(classFacts.getByRole('img', { name: 'Accessories: Shields', exact: true })).toHaveAttribute('tabindex', '0')
+  await expect(classFacts.getByRole('img', { name: 'Off hand: Shields', exact: true })).toHaveAttribute('tabindex', '0')
   const body = page.locator('.build-field').filter({ has: page.getByRole('combobox', { name: 'Body', exact: true }) })
   await expect(body.locator('.build-selection-facts')).toContainText('Defense')
   await expect(body.locator('.build-selection-facts')).not.toContainText('Cost')

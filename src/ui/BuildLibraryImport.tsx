@@ -36,7 +36,7 @@ function OwnedBuildLibraryImport({ onChooseLibrary }: { readonly onChooseLibrary
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) }
     finally { setBusy(false) }
   }
-  return <div className={`stack build-library-import${preview || error ? ' build-library-import--expanded' : ''}`} onChange={event => event.stopPropagation()}>
+  return <div className="build-library-import" onChange={event => event.stopPropagation()}>
     <div className="cluster"><IconButton disabled={busy || pending} icon="upload" label="Add files" onClick={() => file.current?.click()}/>{onChooseLibrary && <IconButton disabled={busy || pending} icon="archive" label="Choose from library" onClick={onChooseLibrary}/>}</div>
     <input hidden ref={file} aria-label="Import Build mod JSON" accept=".json,application/json" type="file" onChange={event => { const selected = event.target.files?.[0]; if (selected) void prepare(selected) }}/>
     {preview && <section aria-label="Import Build mod choices"><p>Add {modCatalogTitle(preview.proposed.catalogs[0]!)} to your library. Your Build stays unsaved.</p><Button disabled={busy || pending} onClick={() => void commit()} type="button">{busy ? 'Adding mod...' : 'Add mod JSON'}</Button><Button disabled={busy || pending} onClick={() => setPreview(undefined)} type="button" tone="quiet">Cancel import</Button></section>}

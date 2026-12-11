@@ -23,7 +23,7 @@ import { Sources } from './Sources'
 import { externalSources } from './source-display'
 import { CommandAbilities } from './CommandAbilities'
 
-const PERMISSION_GROUP_LABELS = Object.freeze({ Weapons: 'Weapons', 'Armor & headgear': 'Armor', 'Accessories & shields': 'Accessories' })
+const PERMISSION_GROUP_LABELS = Object.freeze({ Weapons: 'Weapons', 'Armor & headgear': 'Armor', 'Accessories & shields': 'Off hand' })
 
 function classPermissionFacts(option: DefinitionOption) {
   const field = [CLASS_FIELDS.equipment, CRYSTAL_EDIT_FIELDS.equipment].find(field => Object.hasOwn(option.record.fields, field))
@@ -33,6 +33,8 @@ function classPermissionFacts(option: DefinitionOption) {
   if (value.state !== 'known' || !Array.isArray(value.value) || value.value.length === 0 || !value.value.every(type => typeof type === 'string' && Object.hasOwn(EQUIPMENT_CATEGORIES, type))) return [{ label: 'Equipment permissions', field, value }]
   const groups = new Map<string, string[]>()
   for (const type of value.value) {
+    // Generic accessory permission adds no class distinction; individual items can still carry restrictions
+    if (type === 'Accessory') continue
     const category = EQUIPMENT_CATEGORIES[type as keyof typeof EQUIPMENT_CATEGORIES]
     const label = PERMISSION_GROUP_LABELS[category.group]
     groups.set(label, [...(groups.get(label) ?? []), category.label])
@@ -57,7 +59,7 @@ function ClassSummaryFact({ label, value, interactiveHelp }: ReturnType<typeof d
     const iconKey = fieldIconKey(label, text)
     return <span className="build-class-facts__command">{iconKey ? <GameIcon iconKey={iconKey}/> : <Icon name="tome"/>}<span>Command: {text}</span></span>
   }
-  if (/^(weapons?|armors?|accessories)$/i.test(label) && value.state === 'known') {
+  if (/^(weapons?|armors?|off hand)$/i.test(label) && value.state === 'known') {
     const entries = typeof value.value === 'string' ? value.value.split(',').map(part => part.trim()).filter(Boolean) : Array.isArray(value.value) && value.value.every(part => typeof part === 'string') ? value.value as readonly string[] : undefined
     if (entries?.length) return <span className="build-class-facts__types">{entries.map((name, index) => {
       const iconKey = fieldIconKey(label, name)

@@ -19,7 +19,6 @@ async function choose(page: Page, label: string, name: string, options: { readon
   }
   if (options.includeUnavailable) {
     await openBuildPickerFilters(page)
-    await results.getByText('Broader planning options', { exact: true }).click()
     await results.getByRole('checkbox', { name: 'Include disabled or unconfirmed mods', exact: true }).check()
   }
   const choices = results.getByRole('option').filter({ has: page.getByText(name, { exact: true }) })

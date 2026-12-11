@@ -542,7 +542,8 @@ select[multiple] option { padding: 6px 8px; border-radius: 3px; }
 .build-innate-toggle strong { color: var(--text); font-size: .75rem; }
 .build-innate-toggle small { color: var(--text-faint); font-size: .67rem; line-height: 1.35; }
 .build-selection-facts { white-space: pre-line; }
-.build-class-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px; }
+.build-class-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 5px; }
+.build-class-facts__command { margin-inline-end: 7px; }
 .build-class-facts__command, .build-class-facts__types { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .build-class-facts__command > svg { width: 20px; height: 20px; }
 .build-class-facts__equipment { position: relative; display: inline-flex; align-items: center; border-radius: 3px; }
