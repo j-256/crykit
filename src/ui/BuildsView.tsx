@@ -12,7 +12,7 @@ import { resolveGameRules } from '../domain/game-rules'
 import { composeModCatalog, composeModLayers, expandModCatalogs, modCatalogRevision, modCatalogTitle } from '../domain/mod-layers'
 import { sameValue } from '../domain/definition-values'
 import { MoneyText } from './MoneyText'
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import { buildBehavior, sameBuildBehavior, compareBuildRevisions, createId, effectiveScenarioAssignments, entityDefinitionKey, logicalEntityKey, requirePlaythrough, selectedPlaythrough, sameLogicalEntity, TEAM_SIZE, validateBuildContent } from '../domain'
 import type { Build, BuildId, BuildRevision, BuildRevisionId, BuildRevisionContent, BuildSelection, GameSetupId, GameSetupRevision, GameSetupRevisionId, CatalogEntityKind, CatalogSnapshot, EntityRef, LocalData, ScenarioKind, TeamScenario, ValidationReport } from '../domain/types'
 import { Badge, Button, EmptyState, Field, IconButton, InlineNotice, ScreenHeader, Segmented } from './components'
@@ -288,8 +288,13 @@ function RevisionEditorBody({ hasNewBuildDetails, sharedTeam = false, build, sou
   )
   const emptyNewBuild = hasNewBuildDetails === false && inputsMatchBaseline
   const unchangedCheckpoint = Boolean(build && latest && inputsMatchBaseline)
-  useEffect(() => {
-    if ((emptyNewBuild || unchangedCheckpoint) && dirtyRef.current) updateDirty(false)
+  // A save acknowledgement can arrive alongside the next keystroke. The checkpoint comparison
+  // owns discard and navigation protection before the player can act on the updated editor
+  const changedCheckpoint = Boolean(build && latest && !inputsMatchBaseline)
+  useLayoutEffect(() => {
+    if (busy) return
+    if (changedCheckpoint && !dirtyRef.current) updateDirty(true)
+    else if ((emptyNewBuild || unchangedCheckpoint) && dirtyRef.current) updateDirty(false)
   })
   // Restoring an older checkpoint changes the latest revision even if its contents are untouched
   const duplicateCheckpoint = unchangedCheckpoint && latest?.id === build?.latestRevisionId
@@ -467,7 +472,7 @@ function RevisionEditorBody({ hasNewBuildDetails, sharedTeam = false, build, sou
       <p>Your unsaved changes to this build will be lost.</p>
       <div className="cluster"><Button onClick={() => setConfirmDiscard(false)} type="button">Keep editing</Button><Button onClick={() => { setConfirmDiscard(false); discard() }} tone="secondary" type="button">Discard changes</Button></div>
     </Sheet>
-    <div className="form-actions"><Button disabled={busy || loadingMod || importPending || unchangedCheckpoint} onClick={() => !embedded && dirtyRef.current ? setConfirmDiscard(true) : discard()} tone="quiet" type="button">{embedded ? 'Cancel and return to Team' : onCancel ? 'Cancel and discard' : 'Discard edits'}</Button><WorkspacePrimaryAction><Button disabled={busy || loadingMod || importPending || duplicateCheckpoint || emptyNewBuild} form={formId} icon="check" type="submit">{busy ? 'Saving...' : embedded ? 'Save member and return to Team' : build ? 'Save new revision' : 'Save build'}</Button></WorkspacePrimaryAction></div>
+    <div className="form-actions"><Button disabled={busy || loadingMod || importPending || unchangedCheckpoint} onClick={() => !embedded && (changedCheckpoint || dirtyRef.current) ? setConfirmDiscard(true) : discard()} tone="quiet" type="button">{embedded ? 'Cancel and return to Team' : onCancel ? 'Cancel and discard' : 'Discard edits'}</Button><WorkspacePrimaryAction><Button disabled={busy || loadingMod || importPending || duplicateCheckpoint || emptyNewBuild} form={formId} icon="check" type="submit">{busy ? 'Saving...' : embedded ? 'Save member and return to Team' : build ? 'Save new revision' : 'Save build'}</Button></WorkspacePrimaryAction></div>
   </form></BuildModSelectionGate>
 }
 
