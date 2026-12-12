@@ -1,7 +1,7 @@
 import { PC_CALCULATION_SCOPE } from '../src/domain/calculation-rules'
 import { CURRENT_NATIVE_LABEL, CURRENT_GAME_VERSION } from './reference-helpers'
 import { importSyntheticLibrary } from './mod-library-fixtures'
-import { openStatBreakdown } from './calculation-presentation-helpers'
+import { openClassGrowth, openStatBreakdown } from './calculation-presentation-helpers'
 import { openBuildPickerFilters } from './build-picker-helpers'
 import { openBuildActions, withEditorCheckpoint } from './planning-header-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
@@ -29,8 +29,7 @@ test('build details separate fixed class ratings from level stats and keep editi
   const stats = page.getByRole('region', { name: 'Class stats', exact: true })
   await expect(stats.getByRole('heading', { name: 'Warrior stats', exact: true })).toBeVisible()
   await openStatBreakdown(page)
-  const growth = page.locator('.share-class-growth > summary')
-  if (await growth.isVisible()) await growth.click()
+  await openClassGrowth(page)
   const classRatings = page.locator('.primary-class-growth')
   await expect(classRatings).toBeVisible()
   await expect(classRatings.locator('.stat-rating')).toHaveCount(10)
@@ -124,8 +123,7 @@ test('level and allocated growth change numeric stats while class ratings remain
   await openStatBreakdown(page)
   const stats = page.getByRole('region', { name: 'Class stats', exact: true })
   await openStatBreakdown(page)
-  const growth = page.locator('.share-class-growth > summary')
-  if (await growth.isVisible()) await growth.click()
+  await openClassGrowth(page)
   const classRatings = page.locator('.primary-class-growth').locator('.rating-stars')
   await expect(classRatings.first()).toBeVisible()
   const ratings = await classRatings.evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')))

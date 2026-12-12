@@ -1,3 +1,4 @@
+import { openClassGrowth } from './calculation-presentation-helpers'
 import { skipInitialModSetup, waitForPlannerReady, readLocalData as storedData } from './local-data-helpers'
 import { chooseTeamCheckpoint } from './team-helpers'
 import { expect, test, type Locator } from '@playwright/test'
@@ -115,6 +116,7 @@ test('character sub-commands identify the source class without implying equipmen
   await expect(details).toContainText('Black Magic')
   await expect(details).not.toContainText('equipment permissions')
   await expect(details.locator('.stat-ratings')).toHaveCount(0)
+  await openClassGrowth(page)
   await expect(page.getByRole('region', { name: 'Warrior growth', exact: true })).toBeVisible()
   await expect(details.locator('.build-selection-details > .definition-list > .definition-row').filter({ has: page.locator('dt', { hasText: /^(Weapons|Armor)$/ }) })).toHaveCount(0)
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()

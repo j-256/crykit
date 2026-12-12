@@ -36,6 +36,7 @@ export function LoadoutSheet({ content, slots, localData, catalogs, gameSetup, v
   const uploadCalculationSources = gameSetup?.modComposition?.layers.some(layer => layer.enabled && !modCatalogForPin(catalogs, layer)) ? onUploadMod : undefined
   // The Build editor owns the page heading; shared Builds and party loadouts sit under a section heading
   const SectionHeading = sectionHeadingLevel === 2 ? 'h2' : 'h3'
+  const primaryGrowth = <PrimaryClassGrowth catalogs={catalogs} headingLevel={sectionHeadingLevel === 2 ? 3 : 4} localData={localData} primaryClass={content.primaryClass}/>
   const compact = useCompactBuildLayout()
   const classSection = useRef<HTMLElement>(null)
   const equipmentSection = useRef<HTMLElement>(null)
@@ -58,7 +59,7 @@ export function LoadoutSheet({ content, slots, localData, catalogs, gameSetup, v
       </nav>
       <div className="build-sheet__layout">
         <div className="build-sheet__slots">
-          <section aria-label="Class and command" className="build-sheet__group" ref={classSection} tabIndex={-1}><SectionHeading className="build-sheet__group-heading"><Icon name="crystal"/>Class & command</SectionHeading>{primaryClassField}{!readOnly && !compact && <PrimaryClassGrowth catalogs={catalogs} headingLevel={sectionHeadingLevel === 2 ? 3 : 4} localData={localData} primaryClass={content.primaryClass}/>}{subCommandField}{(readOnly || compact) && content.primaryClass && <details className="share-class-growth"><summary>Class growth</summary><PrimaryClassGrowth catalogs={catalogs} localData={localData} primaryClass={content.primaryClass}/></details>}</section>
+          <section aria-label="Class and command" className="build-sheet__group" ref={classSection} tabIndex={-1}><SectionHeading className="build-sheet__group-heading"><Icon name="crystal"/>Class & command</SectionHeading>{primaryClassField}{!readOnly && !compact && primaryGrowth}{subCommandField}{(readOnly || compact) && content.primaryClass && <details className="share-class-growth"><summary>Class growth</summary>{primaryGrowth}</details>}</section>
           <section aria-label="Equipment" className="build-sheet__group" ref={equipmentSection} tabIndex={-1}><SectionHeading className="build-sheet__group-heading"><Icon name="sword"/>Equipment</SectionHeading><div className="build-sheet__equipment">{equipmentFields}</div></section>
           <section aria-label="Passives" className="build-sheet__group" ref={passiveSection} tabIndex={-1}><SectionHeading className="build-sheet__group-heading"><Icon name="spark"/>Equipped passives</SectionHeading>{passiveTools}<div className="build-sheet__passives">{passiveFields}</div></section>
         </div>

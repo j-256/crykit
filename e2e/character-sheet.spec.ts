@@ -1,7 +1,7 @@
 import { CURRENT_GAME_VERSION } from './reference-helpers'
 import { BUNDLED_CATALOGS } from '../src/catalog/bundled'
 import { LAUNCH_DATA_GENERATION } from '../src/domain/data-generation'
-import { openStatBreakdown } from './calculation-presentation-helpers'
+import { openClassGrowth, openStatBreakdown } from './calculation-presentation-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 import { skipInitialModSetup, selectedPlaythrough, replacePlannerData, choosePlaythrough, waitForPlannerReady } from './local-data-helpers'
@@ -431,6 +431,7 @@ test('the grouped member sheet aligns loadout sections and learning shares a sin
   await page.getByRole('article', { name: 'Rowan', exact: true }).getByRole('link', { name: 'Rowan', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Rowan', exact: true })).toBeVisible()
   await openStatBreakdown(page)
+  await openClassGrowth(page)
   await expect(page.getByRole('region', { name: 'Warrior growth', exact: true }).locator('.stat-rating').first()).toBeVisible()
   await expect(page.getByRole('region', { name: 'Stats at selected level', exact: true })).toBeVisible()
   await expect(page.getByRole('tab')).toHaveCount(0)
