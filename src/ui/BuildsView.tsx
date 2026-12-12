@@ -155,9 +155,9 @@ function RevisionEditor(props: RevisionEditorProps) {
     const revision = props.sourceRevision ?? (props.build?.latestRevisionId ? props.localData.buildRevisions[props.build.latestRevisionId] : undefined)
     const setup = props.sharedTeam ? requestedSetup : revision ? props.localData.gameSetups[revision.gameSetupRevisionId] : requestedSetup
     // An empty retained layout is an exact context, not permission to revive removed equipment slots
-    if (setup) return { ...buildBehavior(setup), ...(!props.sharedTeam && !revision && startingSetup.useCurrentPC ? { platform: { state: 'known' as const, value: 'PC' }, gameVersion: { state: 'known' as const, value: DEFAULT_GAME_VERSION } } : {}), slots: setup.slots.length || revision?.content.retainedSelections ? setup.slots : SUGGESTED_BUILD_SLOTS }
+    if (setup) return { ...buildBehavior(setup), slots: setup.slots.length || revision?.content.retainedSelections ? setup.slots : SUGGESTED_BUILD_SLOTS }
     return { label: 'Custom Game Setup', platform: { state: 'unknown' }, gameVersion: { state: 'known', value: DEFAULT_GAME_VERSION }, mode: { state: 'known', value: DEFAULT_GAME_MODE }, difficulty: DEFAULT_GAME_DIFFICULTY, mods: { state: 'unknown' }, ppLimit: { state: 'known', value: DEFAULT_PP_LIMIT }, ppCostsNonNegative: { state: 'known', value: true }, slots: SUGGESTED_BUILD_SLOTS, catalogLock: { [CURRENT_CATALOG.id]: CURRENT_CATALOG.revisionId } } satisfies BuildBehavior
-  }, [props.sharedTeam, props.sharedBehavior, props.sourceRevision, props.build, props.localData, requestedSetup, startingSetup.useCurrentPC])
+  }, [props.sharedTeam, props.sharedBehavior, props.sourceRevision, props.build, props.localData, requestedSetup])
   const [behavior, setBehavior] = useBuildInputState<BuildBehavior>('behavior', baselineBehavior)
   const [draftIdentity] = useBuildInputState('draftIdentity', () => ({ id: createId<GameSetupRevisionId>('draftBehavior'), gameSetupId: createId<GameSetupId>('draftPreset') }))
   const draftId = draftIdentity.id

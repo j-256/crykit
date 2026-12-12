@@ -1,3 +1,4 @@
+import { gameVersionLabel } from './gameplay-compatibility'
 import { sameValue } from './definition-values'
 import { DEFAULT_PP_LIMIT, addGameSetupRevision } from './local-data'
 import { MAX_SHORT_TEXT_LENGTH } from './limits'
@@ -17,7 +18,7 @@ function comparableBehavior(behavior: BuildBehavior) {
   // Display receipts add evidence without changing the source pins or planning behavior
   const names = (values: readonly string[]) => [...new Set(values.map(normalizeModName))].sort()
   const list = (value: Knowledge<readonly string[]> | undefined) => value?.state === 'known' ? { ...value, value: names(value.value) } : value ?? { state: 'unknown' }
-  return { ...configuration, difficulty: configuration.difficulty ?? { version: 1, selection: { state: 'unknown' } }, ppLimit: configuration.ppLimit ?? { state: 'known', value: DEFAULT_PP_LIMIT }, mods: list(configuration.mods), disabledMods: list(configuration.disabledMods), customMods: names(configuration.customMods ?? []), definitionOverrides: configuration.definitionOverrides ?? [] }
+  return { ...configuration, gameVersion: configuration.gameVersion.state === 'known' ? { ...configuration.gameVersion, value: gameVersionLabel(configuration.gameVersion.value) } : configuration.gameVersion, difficulty: configuration.difficulty ?? { version: 1, selection: { state: 'unknown' } }, ppLimit: configuration.ppLimit ?? { state: 'known', value: DEFAULT_PP_LIMIT }, mods: list(configuration.mods), disabledMods: list(configuration.disabledMods), customMods: names(configuration.customMods ?? []), definitionOverrides: configuration.definitionOverrides ?? [] }
 }
 
 export function sameBuildBehavior(left: BuildBehavior | undefined, right: BuildBehavior | undefined): boolean {

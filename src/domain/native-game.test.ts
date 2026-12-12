@@ -13,7 +13,8 @@ describe('native gameplay definitions', () => {
     for (const platform of ['Windows', 'macOS']) for (const version of ['1.6.9', '1.6.9.0']) expect(nativeGameplayScopeLabel(platform, version)).toBe('PC 1.6.9.0')
     for (const platform of ['Windows', 'macOS']) expect(nativeGameplayScopeLabel(platform, '1.7.0.1')).toBe('PC 1.7.0.1')
     for (const [platform, version, expected] of [
-      ['Windows', '1.6.6', 'PC 1.6.6'],
+      ['Windows', '1.6.6', 'PC 1.6.6.0'],
+      ['Windows', '1.6.6.0', 'PC 1.6.6.0'],
       ['Windows', '1.6.9.1', 'Windows 1.6.9.1'],
       ['macOS', '1.7.0', 'macOS 1.7.0'],
       ['Linux', '1.6.9', 'PC 1.6.9.0'],

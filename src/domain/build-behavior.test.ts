@@ -25,6 +25,7 @@ describe('checkpoint-owned behavior', () => {
     expect(reused.setup).toBe(first.setup)
     expect(sameBuildBehavior(behavior, { ...behavior, ppLimit: undefined })).toBe(true)
     expect(sameBuildBehavior(behavior, { ...behavior, gameVersion: { state: 'unknown' } })).toBe(false)
+    expect(sameBuildBehavior({ ...behavior, gameVersion: known('1.6.6') }, { ...behavior, gameVersion: known('1.6.6.0') })).toBe(true)
     expect(sameBuildBehavior(behavior, { ...behavior, ppLimit: known(11) })).toBe(false)
   })
 

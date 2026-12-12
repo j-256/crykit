@@ -1,3 +1,4 @@
+import { gameVersionLabel } from '../domain/gameplay-compatibility'
 import { Select } from './Select'
 import { modListPriority, type DefinitionModAvailability } from '../domain/mods'
 import { definitionModAvailability } from '../catalog/mods'
@@ -146,7 +147,7 @@ export function SkillScreenshotImport({ localData, catalogs, onImport }: { reado
       {/* Map selection changes how squares are interpreted, so show its scope before parsing files */}
       <section aria-label="Screenshot mapping setup" className="stack screenshot-import__configuration">
         {drafts.length === 0 ? <Field hint="Use class layouts confirmed for your game. Your saved layouts are kept." label="Class maps"><Select aria-label="Class maps" disabled={busy} onChange={event => setMapSetId(event.target.value)} value={mapSetId}><option value="">Saved playthrough maps only</option>{CONFIRMED_SKILL_MAP_SETS.map(set => <option key={set.id} value={set.id}>{set.label}</option>)}</Select></Field> : <p><strong>Class maps:</strong> {mapSet?.label ?? 'Saved playthrough maps only'}</p>}
-        {mapSet && <div><p>{mapSet.platform}. Game version: {mapSet.gameVersion ?? 'unreported'}.</p><p><strong>Enabled:</strong> {mapSet.enabledMods.join(', ')}</p><p><strong>Disabled:</strong> {mapSet.disabledMods.join(', ')}</p></div>}
+        {mapSet && <div><p>{mapSet.platform}. Game version: {mapSet.gameVersion ? gameVersionLabel(mapSet.gameVersion) : 'unreported'}.</p><p><strong>Enabled:</strong> {mapSet.enabledMods.join(', ')}</p><p><strong>Disabled:</strong> {mapSet.disabledMods.join(', ')}</p></div>}
       </section>
       {drafts.length === 0 && <Field hint="Full 16:9 PNG or JPEG captures. Duplicates are skipped; source files are unchanged." label="Skill screenshots"><input aria-label="Skill screenshots" accept="image/png,image/jpeg,.png,.jpg,.jpeg" disabled={busy || drafts.length > 0} multiple onChange={event => { const files = [...(event.target.files ?? [])]; if (files.length) void selectFiles(files); event.target.value = '' }} type="file"/></Field>}
       <ul aria-label="Skill square colors" className="screenshot-import__legend"><li><span className="screenshot-import__swatch" data-state="learned"/>Learned</li><li><span className="screenshot-import__swatch" data-state="available"/>Available, not learned</li><li><span className="screenshot-import__swatch" data-state="locked"/>Locked</li></ul>

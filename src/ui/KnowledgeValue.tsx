@@ -1,3 +1,4 @@
+import { gameVersionLabel } from '../domain/gameplay-compatibility'
 import { StatText } from './StatText'
 import { statColorStyle } from './stat-colors'
 import { Money, MoneyText } from './MoneyText'
@@ -25,6 +26,7 @@ function StructuredValue({ value, field, nativeSource = false, moneyFormat = 'co
   const native = nativeSource || field === NATIVE_RECORD_FIELD
   if (value === null) return <span>Not set in source</span>
   if (typeof value === 'string') {
+    if (field === 'Game version') return <span>{gameVersionLabel(value)}</span>
     if (field === 'Scales with' || field === 'Affected resource' || field === 'Charge time' || field === 'Cost' && /(?:HP|MP|AP|CT|CD)\b/.test(value)) return <StatText cost={field === 'Cost'}>{value}</StatText>
     const parts = value.split(/(,\s*)/)
     if (field && parts.some(part => fieldIconKey(field, part))) return <span className="icon-values">{parts.map((part, index) => /^,\s*$/.test(part) ? <span key={index}>{part}</span> : <span className="icon-label" key={index}><GameIcon iconKey={fieldIconKey(field, part)}/><span><MoneyText>{part}</MoneyText></span></span>)}</span>

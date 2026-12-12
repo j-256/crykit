@@ -7,7 +7,7 @@ import { zipSync } from 'fflate'
 import { DEFAULT_CATALOG } from '../src/catalog/bundled'
 import { createSampleLocalData } from '../src/domain/sample-data'
 import type { LocalData } from '../src/domain/types'
-import { skipInitialModSetup, createBlankPlaythrough, openGameSetupSection, replacePlannerData, selectedPlaythrough, readLocalData } from './local-data-helpers'
+import { skipInitialModSetup, createBlankPlaythrough, openGameSetupSection, replacePlannerFixture, replacePlannerData, selectedPlaythrough, readLocalData } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
 
 const settings = (page: Page) => page.getByRole('region', { name: 'Data & Settings', exact: true })
@@ -17,6 +17,58 @@ async function readData(page: Page): Promise<LocalData> {
   await expect(page.getByRole('heading', { name: 'Opening Crystal Kit', exact: true })).toHaveCount(0)
   return readLocalData(page)
 }
+
+test('an old starter gets one current preset revision while saved checkpoints keep their original rules', async ({ page }) => {
+  await page.goto('/#/settings/game-setup')
+  const legacy = createSampleLocalData(DEFAULT_CATALOG, undefined, 'legacy-version')
+  await replacePlannerFixture(page, legacy)
+  await page.reload()
+  const card = page.locator('.game-setup-library__item').filter({ has: page.getByRole('heading', { name: 'Starter Game Setup', exact: true }) })
+  await expect(card).toContainText(`Version ${CURRENT_GAME_VERSION} · Revision 2`)
+  await card.getByRole('button', { name: 'Start a Build' }).click()
+  await expect(page.locator('.build-behavior > summary')).toContainText(CURRENT_GAME_VERSION)
+  const before = await readData(page)
+  const original = legacy.planningGameSetupRevisionId!
+  expect(before.gameSetups[original]).toEqual(legacy.gameSetups[original])
+  expect(before.buildRevisions).toEqual(legacy.buildRevisions)
+  await page.goto(`/#/settings/game-setup?gameSetup=${original}`)
+  const select = settings(page).getByRole('combobox', { name: 'Game version', exact: true })
+  await expect(select).toHaveValue('1.6.6.0')
+  await expect(select.locator('option')).toHaveText(['Unknown', CURRENT_GAME_VERSION, '1.6.6.0'])
+  await page.getByRole('button', { name: 'Enter exact version' }).click()
+  await expect(page.getByRole('textbox', { name: 'Exact game version' })).toHaveValue('1.6.6.0')
+  await expect(save(page)).toBeDisabled()
+  expect((await readData(page)).gameSetups).toEqual(before.gameSetups)
+})
+
+test('a failed starter upgrade keeps the original preset available and retries on reopening', async ({ page }) => {
+  await page.goto('/#/settings/game-setup')
+  const legacy = createSampleLocalData(DEFAULT_CATALOG, undefined, 'legacy-version')
+  await replacePlannerFixture(page, legacy)
+  await page.reload()
+  await expect(page.locator('.game-setup-library__item')).toContainText('Revision 2')
+  await settings(page).getByRole('button', { name: 'History', exact: true }).click()
+  await page.getByRole('checkbox', { name: /Restore the previous saved planner state/ }).check()
+  await page.getByRole('button', { name: 'Undo latest', exact: true }).click()
+  await expect.poll(async () => (await readData(page)).gameSetups).toEqual(legacy.gameSetups)
+  await settings(page).getByRole('button', { name: 'Saved Setups', exact: true }).click()
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      if (!sessionStorage.getItem('starter-upgrade-failed') && this.name === 'active' && this.transaction.db.name === 'crykit-catalog-sources-1-coordinator') {
+        sessionStorage.setItem('starter-upgrade-failed', '1')
+        throw new DOMException('Synthetic starter upgrade failure', 'QuotaExceededError')
+      }
+      return put.apply(this, args)
+    }
+  })
+  await page.reload()
+  await expect(page.locator('.game-setup-library__item')).toContainText('Version 1.6.6.0 · Revision 1')
+  expect((await readData(page)).gameSetups).toEqual(legacy.gameSetups)
+  await page.reload()
+  await expect(page.locator('.game-setup-library__item')).toContainText(`Version ${CURRENT_GAME_VERSION} · Revision 2`)
+  expect((await readData(page)).buildRevisions).toEqual(legacy.buildRevisions)
+})
 
 test('Playthrough assignment and Game Setup editing open distinct screens', async ({ page }) => {
   await page.goto('/#/settings/game-setup?scope=playthrough')
@@ -126,7 +178,7 @@ test('saving a setup is independent and applying it to a playthrough is explicit
   const original = await readData(page)
   const source = original.gameSetups[original.planningGameSetupRevisionId!]!
   await panel.getByRole('button', { name: 'New Game Setup', exact: true }).click()
-  await expect(panel.getByRole('combobox', { name: 'Game version', exact: true })).toHaveValue('')
+  await expect(panel.getByRole('combobox', { name: 'Game version', exact: true })).toHaveValue(CURRENT_GAME_VERSION)
   await expect(panel.getByLabel('Game mode', { exact: true })).toHaveValue('Standard')
   await expect(panel.getByRole('combobox', { name: 'Difficulty', exact: true })).toHaveValue('0')
   await expect(panel.getByRole('combobox', { name: 'Difficulty', exact: true }).locator('option:checked')).toHaveText('Normal')
@@ -136,7 +188,7 @@ test('saving a setup is independent and applying it to a playthrough is explicit
   const saved = await readData(page)
   const setup = Object.values(saved.gameSetups).find(value => !original.gameSetups[value.id])!
   expect(setup.gameSetupId).not.toBe(source.gameSetupId)
-  expect(setup.gameVersion).toEqual({ state: 'unknown' })
+  expect(setup.gameVersion).toEqual({ state: 'known', value: CURRENT_GAME_VERSION })
   expect(setup.mode).toEqual({ state: 'known', value: 'Standard' })
   expect(setup.difficulty).toEqual({ version: 1, selection: { state: 'known', value: 0 } })
   expect(saved.gameSetups[source.id]).toEqual(source)

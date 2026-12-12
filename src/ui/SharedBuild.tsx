@@ -62,6 +62,6 @@ export function SharedBuild({ revision, preview, onUploadMod, onReviewSetup }: {
       notes={<>{content.calculation && <BuildDisclosure label="Calculation inputs"><CalculationInputs catalogs={catalogs} localData={localData} plan={content.calculation} genders={rules.genders}/></BuildDisclosure>}{(revision.note || content.rotationNotes || content.contextAssumptions.length > 0) && <BuildDisclosure label="Build notes and assumptions"><div className="share-notes">{revision.note && <p>{revision.note}</p>}{content.rotationNotes && <p>{content.rotationNotes}</p>}{content.contextAssumptions.map((note, index) => <p key={index}>{note}</p>)}</div></BuildDisclosure>}</>}
     />
     {report.status !== 'invalid' && validity}
-    {!onReviewSetup && <><BuildModFiles setup={setup} catalogs={catalogs} onOpen={onUploadMod}/><BuildDisclosure ref={setupRef} tabIndex={-1} label={`Game Setup: ${setup.label}`}><dl className="definition-list">{setupFacts.map(({ label, value }) => <div className="definition-row" key={label}><dt>{label}</dt><dd><KnowledgeValue showSources value={value}/></dd></div>)}</dl></BuildDisclosure></>}
+    {!onReviewSetup && <><BuildModFiles setup={setup} catalogs={catalogs} onOpen={onUploadMod}/><BuildDisclosure ref={setupRef} tabIndex={-1} label={`Game Setup: ${setup.label}`}><dl className="definition-list">{setupFacts.map(({ label, value }) => <div className="definition-row" key={label}><dt>{label}</dt><dd><KnowledgeValue field={label} showSources value={value}/></dd></div>)}</dl></BuildDisclosure></>}
   </div>
 }

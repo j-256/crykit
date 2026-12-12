@@ -35,6 +35,7 @@ import type { CatalogId, TeamId } from './domain/types'
 import { TeamsView } from './ui/TeamsView'
 import { SaveFailureAlert } from './ui/SaveFailureAlert'
 import { saveTeamMember, type SaveTeamMemberInput } from './domain/team-member'
+import { pendingStarterUpgrades, upgradeStarterSetup } from './domain/sample-data'
 import { createPlaythroughWithSetup } from './domain/game-setups'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -263,7 +264,20 @@ export default function App() {
   useEffect(() => {
     let live = true
     recordWorkspaceStartup(WORKSPACE_STARTUP_PHASE.plannerLoading)
-    void loadLocalData().then((loaded) => {
+    void loadLocalData().then(async (loaded) => {
+      if (!live) return
+      const upgraded = upgradeStarterSetup(loaded.localData)
+      if (upgraded !== loaded.localData) {
+        try {
+          const write = await saveLocalDataWithStatus(upgraded, loaded.localData.revision)
+          loaded = { ...loaded, ...write, revision: write.localData.revision }
+          if (live && workspace.isCurrent()) workspace.flushSync()
+        } catch (error) {
+          // Another tab may have committed this same upgrade. Keep the planner usable on a failed write
+          loaded = await loadLocalData()
+          if (live && pendingStarterUpgrades(loaded.localData).length) setSaveError(formatAppError(error, 'The starter Game Setup could not be updated. Reopen the planner to retry.'))
+        }
+      }
       if (!live) return
       recordWorkspaceStartup(WORKSPACE_STARTUP_PHASE.plannerLoaded)
       loadedDataRef.current = loaded

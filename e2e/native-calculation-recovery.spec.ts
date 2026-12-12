@@ -16,7 +16,13 @@ async function openSample(page: Page) {
 test('existing 1.6.6 Builds open with numeric level-60 drafts without rewriting the saved checkpoint', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto('/#/builds/library')
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
-  const before = await replacePlannerFixture(page, createSampleLocalData(CURRENT_CATALOG, undefined, 'legacy-version'))
+  const legacy = createSampleLocalData(CURRENT_CATALOG, undefined, 'legacy-version')
+  await replacePlannerFixture(page, legacy)
+  await page.reload()
+  await expect(page.locator('.build-card').first()).toBeVisible()
+  const before = await storedData(page)
+  expect(before.buildRevisions).toEqual(legacy.buildRevisions)
+  expect(before.gameSetups[legacy.planningGameSetupRevisionId!]).toEqual(legacy.gameSetups[legacy.planningGameSetupRevisionId!])
   const build = Object.values(before.builds).find(build => build.title === SAMPLE_BUILD)!
   const original = before.buildRevisions[build.latestRevisionId!]!
   expect(original.content.calculation).toBeUndefined()

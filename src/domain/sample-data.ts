@@ -1,12 +1,12 @@
 import { SUGGESTED_BUILD_SLOTS } from './build-planning'
 import { createBuild, saveBuildRevision } from './builds'
 import { captureCharacter, createCharacter, upsertCharacterClassProgress } from './characters'
-import { createId, DomainError } from './core'
+import { asId, createId, DomainError } from './core'
 import { observeInventory } from './inventory'
-import { addGameSetupRevision, createBlankLocalData, createPlaythrough, DEFAULT_GAME_DIFFICULTY } from './local-data'
+import { addGameSetupRevision, createBlankLocalData, createPlaythrough, DEFAULT_GAME_DIFFICULTY, DEFAULT_GAME_VERSION, updateGameSetupRevision } from './local-data'
 import { createScenario } from './scenarios'
 import { saveTeam } from './teams'
-import type { BuildId, BuildRevisionId, CatalogEntityKind, CatalogRef, CatalogSnapshot, CharacterId, EntityId, EntityRef, LocalData, SourceRef, Timestamp } from './types'
+import type { BuildId, BuildRevisionId, CatalogEntityKind, CatalogRef, CatalogSnapshot, CharacterId, EntityId, EntityRef, GameSetupRevision, GameSetupRevisionId, LocalData, SourceRef, Timestamp } from './types'
 
 export const LEGACY_STARTER_SETUP_LABEL = 'Sample starter Game Setup'
 export const LEGACY_STARTER_VERSION = '1.6.6'
@@ -45,24 +45,43 @@ function sampleRef(catalog: CatalogSnapshot, id: string, kind: CatalogEntityKind
   return { kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: id as EntityId }
 }
 
-export function isLegacySamplePlanningSetup(data: LocalData): boolean {
-  const id = data.planningGameSetupRevisionId
-  const setup = id && data.gameSetups[id]
-  if (!setup || setup.revision !== 1 || setup.createdAt !== data.createdAt || setup.platform.state !== 'unknown'
+export function isLegacyStarterSetup(data: LocalData, setup?: GameSetupRevision): boolean {
+  if (!setup || setup.revision !== 1 || setup.platform.state !== 'unknown'
     || setup.gameVersion.state !== 'known' || setup.gameVersion.value !== LEGACY_STARTER_VERSION
     || ![STARTER_SETUP_LABEL, LEGACY_STARTER_SETUP_LABEL].includes(setup.label)) return false
 
   // The built-in sample pins this immutable revision at creation; a similarly named user preset has its own ID
-  return Object.values(data.buildRevisions).some(revision => revision.gameSetupRevisionId === id
-    && revision.createdAt === data.createdAt && revision.revision === 1 && revision.note === SAMPLE_CHECKPOINT_NAME
+  const sampleCheckpoint = Object.values(data.buildRevisions).some(revision => revision.gameSetupRevisionId === setup.id
+    && revision.createdAt === setup.createdAt && revision.revision === 1 && revision.note === SAMPLE_CHECKPOINT_NAME
     && revision.content.contextAssumptions.includes(SAMPLE_NOTE) && data.builds[revision.buildId]?.tags.includes('sample'))
+  if (sampleCheckpoint) return true
+  return Object.values(data.playthroughs).some(playthrough => Object.values(playthrough.characters).some(character =>
+    Object.values(character.snapshots).some(snapshot => snapshot.gameSetupRevisionId === setup.id && snapshot.recordedAt === setup.createdAt
+      && snapshot.note === SAMPLE_NOTE && snapshot.sources.some(source => source.sourceId === SAMPLE_SOURCE.sourceId))))
+}
+
+export function pendingStarterUpgrades(data: LocalData): GameSetupRevision[] {
+  const setups = Object.values(data.gameSetups)
+  return setups.filter(starter => isLegacyStarterSetup(data, starter)
+    && !setups.some(setup => setup.gameSetupId === starter.gameSetupId && setup.revision > starter.revision))
+}
+
+export function upgradeStarterSetup(data: LocalData): LocalData {
+  let result = data
+  for (const starter of pendingStarterUpgrades(data)) {
+    // The constructor UUID identifies the same successor on every device, including after a backup restore
+    const id = asId<GameSetupRevisionId>(starter.id.replace(/^gameSetupRevision_/, 'starterRules_'))
+    if (result.gameSetups[id]) continue
+    result = updateGameSetupRevision(result, { sourceRevisionId: starter.id, id, gameVersion: { state: 'known', value: DEFAULT_GAME_VERSION }, activate: data.planningGameSetupRevisionId === starter.id })
+  }
+  return result
 }
 
 export function createSampleLocalData(catalog: CatalogSnapshot, timestamp?: Timestamp | string, format: 'legacy' | 'legacy-version' | 'current' = 'current'): LocalData {
   let localData = createBlankLocalData({ now: timestamp })
   const now = localData.createdAt
   const catalogLock = { [catalog.id]: catalog.revisionId }
-  localData = addGameSetupRevision(localData, { label: format === 'legacy' ? LEGACY_STARTER_SETUP_LABEL : STARTER_SETUP_LABEL, gameVersion: format === 'current' ? undefined : { state: 'known', value: LEGACY_STARTER_VERSION }, difficulty: DEFAULT_GAME_DIFFICULTY, slots: SUGGESTED_BUILD_SLOTS, catalogLock, now })
+  localData = addGameSetupRevision(localData, { label: format === 'legacy' ? LEGACY_STARTER_SETUP_LABEL : STARTER_SETUP_LABEL, gameVersion: { state: 'known', value: format === 'current' ? DEFAULT_GAME_VERSION : LEGACY_STARTER_VERSION }, difficulty: DEFAULT_GAME_DIFFICULTY, slots: SUGGESTED_BUILD_SLOTS, catalogLock, now })
   const gameSetupRevisionId = localData.planningGameSetupRevisionId!
   const gameSetupId = localData.gameSetups[gameSetupRevisionId]!.gameSetupId
   localData = createPlaythrough(localData, { label: 'Sample playthrough', currentGameSetupRevisionId: gameSetupRevisionId, now })
