@@ -1,6 +1,6 @@
 import { SUGGESTED_BUILD_SLOTS } from './build-planning'
 import { createId } from './core'
-import { createGameSetupRevision, createPlaythrough, DEFAULT_GAME_DIFFICULTY, DEFAULT_GAME_MODE, DEFAULT_PP_COSTS_NONNEGATIVE, DEFAULT_PP_LIMIT, selectPlaythrough, type CreatePlaythroughInput } from './local-data'
+import { createGameSetupRevision, createPlaythrough, DEFAULT_GAME_DIFFICULTY, DEFAULT_GAME_MODE, DEFAULT_GAME_VERSION, DEFAULT_PP_COSTS_NONNEGATIVE, DEFAULT_PP_LIMIT, selectPlaythrough, type CreatePlaythroughInput } from './local-data'
 import type { CatalogSnapshot, GameSetupRevision, GameSetupRevisionId, LocalData } from './types'
 import type { LibraryDefaults } from '../workspace/file-types'
 import { applyLibraryDefaultsToNewSetup } from './mod-library-actions'
@@ -18,7 +18,7 @@ export function createPlaythroughWithSetup(localData: LocalData, input: CreatePl
   let next = localData
   const setupId = input.currentGameSetupRevisionId ?? createId<GameSetupRevisionId>('gameSetupRevision')
   if (!input.currentGameSetupRevisionId) {
-    const behavior = { label: `${input.label.trim()} settings`, platform: { state: 'unknown' as const }, gameVersion: { state: 'unknown' as const }, mode: { state: 'known' as const, value: DEFAULT_GAME_MODE }, difficulty: DEFAULT_GAME_DIFFICULTY, mods: { state: 'unknown' as const }, ppLimit: { state: 'known' as const, value: DEFAULT_PP_LIMIT }, ppCostsNonNegative: { state: 'known' as const, value: DEFAULT_PP_COSTS_NONNEGATIVE }, slots: SUGGESTED_BUILD_SLOTS, catalogLock: input.catalogLock }
+    const behavior = { label: `${input.label.trim()} settings`, platform: { state: 'unknown' as const }, gameVersion: { state: 'known' as const, value: DEFAULT_GAME_VERSION }, mode: { state: 'known' as const, value: DEFAULT_GAME_MODE }, difficulty: DEFAULT_GAME_DIFFICULTY, mods: { state: 'unknown' as const }, ppLimit: { state: 'known' as const, value: DEFAULT_PP_LIMIT }, ppCostsNonNegative: { state: 'known' as const, value: DEFAULT_PP_COSTS_NONNEGATIVE }, slots: SUGGESTED_BUILD_SLOTS, catalogLock: input.catalogLock }
     const configured = input.defaultMods ? applyLibraryDefaultsToNewSetup(behavior, input.defaultMods.defaults, input.defaultMods.catalogs) : behavior
     next = createGameSetupRevision(next, { ...configured, id: setupId, activate: false, now: input.now, expectedRevision: input.expectedRevision })
   }

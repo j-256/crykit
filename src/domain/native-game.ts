@@ -1,7 +1,7 @@
 import type { CatalogEntity, CatalogEntityKind, CatalogId, CatalogRevisionId, CatalogSnapshot, EntityId, GameSetupRevision, JsonValue, Knowledge, SourceRef, Timestamp } from './types'
 import { CLASS_FIELDS, classFields } from './crystal-edit.ts'
 import { baseGameEntityId } from './entity-identities.ts'
-import { isPCPlatform, supportsNativeGameplayScope } from './gameplay-compatibility.ts'
+import { gameVersionLabel, isPCPlatform, supportsNativeGameplayScope } from './gameplay-compatibility.ts'
 
 export const NATIVE_GAME_CATALOG_ID = 'crystal-project-windows' as CatalogId
 export const NATIVE_RECORD_FIELD = 'Native source record'
@@ -76,8 +76,8 @@ export function nativeIdentity(entity: Pick<CatalogEntity, 'fields'> & Partial<P
 
 export function nativeGameplayScopeLabel(platform: string | undefined, version: string | undefined): string {
   // PC includes the approved Linux assumption; stored extraction identities remain unchanged
-  if (platform && version && isPCPlatform(platform) && supportsNativeGameplayScope(platform, version)) return `PC ${version === '1.6.9' ? '1.6.9.0' : version}`
-  return `${platform ?? 'Platform unresolved'} ${version ?? '(version unresolved)'}`
+  if (platform && version && isPCPlatform(platform) && supportsNativeGameplayScope(platform, version)) return `PC ${version === '1.6.9' ? '1.6.9.0' : gameVersionLabel(version)}`
+  return `${platform ?? 'Platform unresolved'} ${version ? gameVersionLabel(version) : '(version unresolved)'}`
 }
 
 export function nativeDefinitionLabel(entity: Pick<CatalogEntity, 'fields'> & Partial<Pick<CatalogEntity, 'legacy'>>): string | undefined {
@@ -126,7 +126,7 @@ export function nativeScopeUncertainty(catalog: Pick<CatalogSnapshot, 'legacy'>,
   const platformDiffers = setup.platform.state === 'known' && setup.platform.value !== source.platform
   const versionDiffers = setup.gameVersion.state === 'known' && setup.gameVersion.value !== source.gameVersion
   if (!platformDiffers && !versionDiffers) return undefined
-  const context = [setup.platform.state === 'known' ? setup.platform.value : undefined, setup.gameVersion.state === 'known' ? setup.gameVersion.value : undefined].filter(Boolean).join(' ')
+  const context = [setup.platform.state === 'known' ? setup.platform.value : undefined, setup.gameVersion.state === 'known' ? gameVersionLabel(setup.gameVersion.value) : undefined].filter(Boolean).join(' ')
   return `Game Setup applicability has not been recorded for ${context}. Reference facts retain the pinned ${nativeGameplayScopeLabel(source.platform, source.gameVersion)} source scope.`
 }
 

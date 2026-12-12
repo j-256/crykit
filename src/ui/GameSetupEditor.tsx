@@ -10,7 +10,7 @@ import { useDefinitionLibrary } from './definitions'
 import { modState, normalizeModName, recordedModNames, updateModSelections } from '../domain/mods'
 import type { BuildCalculationPlan, CatalogEntityKind, EquipmentRole, GameSetupRevision, GameSetupRevisionId, Knowledge, LocalData, ModComposition, PersonalRef, SlotId, SlotProvenance, SourceRef } from '../domain/types'
 import { CONFIRMED_SWITCH_MOD_SETUP, SWITCH_MOD_PACKS } from '../catalog/mods'
-import { CONSOLE_GAME_VERSION } from '../domain/gameplay-compatibility'
+import { CONSOLE_GAME_VERSION, gameVersionLabel } from '../domain/gameplay-compatibility'
 import { Button, Field, InlineNotice } from './components'
 import { Icon } from './icons'
 import { formatAppError, knowledgeLabel } from './model'
@@ -85,6 +85,7 @@ export function gameSetupOverrideConflicts(localData: LocalData, draft: GameSetu
 
 export function GameRulesFields({ localData, value: draft, current, focus, disabled = false, onChange: update, modsEditor, calculation }: { localData: LocalData; value: GameSetupDraft; current?: Pick<GameSetupRevision, 'modComposition'>; focus?: GameSetupFocus; disabled?: boolean; onChange: (values: Partial<GameSetupDraft>) => void; modsEditor?: ReactNode; calculation?: BuildCalculationPlan }) {
   const [exactVersion, setExactVersion] = useState(false)
+  const [typedVersion, setTypedVersion] = useState<string>()
   const versionId = useId()
   const formRef = useRef<HTMLDivElement>(null)
   const library = useDefinitionLibrary()
@@ -111,7 +112,8 @@ export function GameRulesFields({ localData, value: draft, current, focus, disab
   const layers = draft.modComposition?.layers ?? []
   const enabledLayers = layers.filter(layer => layer.enabled).length
   const version = draft.gameVersion.state === 'known' ? draft.gameVersion.value : ''
-  const versions = [...new Set([DEFAULT_GAME_VERSION, CONSOLE_GAME_VERSION, ...Object.values(localData.gameSetups).flatMap(setup => setup.gameVersion.state === 'known' ? [setup.gameVersion.value] : [])])]
+  const displayedVersion = draft.gameVersion.state === 'known' ? { ...draft.gameVersion, value: gameVersionLabel(version) } : draft.gameVersion
+  const versions = [...new Set([DEFAULT_GAME_VERSION, CONSOLE_GAME_VERSION, ...Object.values(localData.gameSetups).flatMap(setup => setup.gameVersion.state === 'known' ? [gameVersionLabel(setup.gameVersion.value)] : [])])]
   const difficulty = draft.difficulty?.selection ?? { state: 'unknown' as const }
   const difficultyValue = difficulty.state === 'known' ? String(difficulty.value) : ''
   const legacyRules = draft.ppLimit.state !== 'known' || draft.ppLimit.value !== DEFAULT_PP_LIMIT || draft.slots.length !== PC_GAME_RULES.equipmentSlots || draft.slots.some((slot, index) => slot.equipmentRole !== SUGGESTED_BUILD_SLOTS[index]?.equipmentRole)
@@ -119,7 +121,11 @@ export function GameRulesFields({ localData, value: draft, current, focus, disab
     <fieldset className="game-setup-fields-group stack" disabled={disabled}>
       <section aria-label="Game context" className="game-setup-basics stack" data-game-setup-focus="setup">
         <div className="grid-2 game-setup-fields">
-          <div className="stack game-setup-version"><ContextChoice label="Game version" value={draft.gameVersion} choices={versions} onChange={gameVersion => update({ gameVersion })}/><Button aria-controls={exactVersion ? versionId : undefined} aria-expanded={exactVersion} onClick={() => setExactVersion(value => !value)} tone="quiet" type="button">{exactVersion ? 'Hide exact version' : 'Enter exact version'}</Button>{exactVersion && <Field hint="Use the base game version shown in your game." label="Exact game version"><input aria-label="Exact game version" id={versionId} onChange={event => update({ gameVersion: textKnowledge(event.target.value) })} placeholder={`For example: ${DEFAULT_GAME_VERSION}`} value={version}/></Field>}</div>
+          <div className="stack game-setup-version"><ContextChoice label="Game version" value={displayedVersion} choices={versions} onChange={gameVersion => update({ gameVersion })}/><Button aria-controls={exactVersion ? versionId : undefined} aria-expanded={exactVersion} onClick={() => setExactVersion(value => !value)} tone="quiet" type="button">{exactVersion ? 'Hide exact version' : 'Enter exact version'}</Button>{exactVersion && <Field hint="Use the base game version shown in your game." label="Exact game version"><input aria-label="Exact game version" id={versionId} onBlur={() => setTypedVersion(undefined)} onChange={event => {
+            // Keep the typed prefix editable while the draft uses the canonical version for saving and calculations
+            setTypedVersion(event.target.value)
+            update({ gameVersion: textKnowledge(gameVersionLabel(event.target.value.trim())) })
+          }} placeholder={`For example: ${DEFAULT_GAME_VERSION}`} value={typedVersion ?? gameVersionLabel(version)}/></Field>}</div>
           <Field label="Difficulty" hint={preservedHint(difficulty) ?? 'Choose the in-game setting. Its effects come from game and mod data.'}><Select aria-label="Difficulty" onChange={event => update({ difficulty: { version: 1, selection: event.target.value === '' ? { state: 'unknown' } : { state: 'known', value: Number(event.target.value) } } })} value={difficultyValue}><option value="">Unknown or custom</option>{difficulty.state === 'known' && !rules.difficulties.some(value => value.id === difficulty.value) && <option value={difficultyValue}>Unavailable difficulty {difficulty.value}</option>}{rules.difficulties.map(value => <option key={value.id} value={value.id}>{value.name}</option>)}</Select></Field>
         </div>
         <details className="game-setup-base-details"><summary>Base game details · {knowledgeLabel(draft.platform)} · {knowledgeLabel(draft.mode)}</summary><div className="grid-2 game-setup-disclosure__body"><ContextChoice label="Platform" value={draft.platform} choices={PLATFORMS} onChange={platform => update({ platform })}/><ContextChoice label="Game mode" value={draft.mode} choices={MODES} onChange={mode => update({ mode })}/></div></details>

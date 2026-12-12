@@ -269,7 +269,7 @@ for (const fixture of [
     const scope = dialog.getByRole('region', { name: 'Screenshot mapping setup', exact: true })
     await expect(maps).toBeVisible()
     await expect(maps).toHaveValue(CONFIRMED_SWITCH_MOD_SETUP.id)
-    await expect(scope.getByText('Nintendo Switch. Game version: 1.6.6.', { exact: true })).toBeVisible()
+    await expect(scope.getByText('Nintendo Switch. Game version: 1.6.6.0.', { exact: true })).toBeVisible()
     await expect(scope.getByText(`Enabled: ${CONFIRMED_SWITCH_MOD_SETUP.enabledMods.join(', ')}`, { exact: true })).toBeVisible()
     await expect(scope.getByText(`Disabled: ${CONFIRMED_SWITCH_MOD_SETUP.disabledMods.join(', ')}`, { exact: true })).toBeVisible()
     expect((await maps.boundingBox())!.y).toBeLessThan((await dialog.getByLabel('Skill screenshots', { exact: true }).boundingBox())!.y)

@@ -76,7 +76,7 @@ test('Playthrough switching isolates tracked records while sharing Game Setups a
   await createBlankPlaythrough(page)
   const blank = await readLocalData(page)
   const blankPlaythrough = selectedPlaythrough(blank)
-  expect(blank.gameSetups[blankPlaythrough.currentGameSetupRevisionId!]!.gameVersion).toEqual({ state: 'unknown' })
+  expect(blank.gameSetups[blankPlaythrough.currentGameSetupRevisionId!]!.gameVersion).toEqual({ state: 'known', value: '1.7.0.1' })
   await expect(page.getByRole('button', { name: /^Game Setup:/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Party plan: None selected', exact: true })).toBeVisible()
   const scenarios = await openContext(page, 'Party plan')

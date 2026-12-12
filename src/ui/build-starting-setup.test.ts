@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CATALOG } from '../catalog/bundled'
-import { createSampleLocalData } from '../domain/sample-data'
+import { createSampleLocalData, upgradeStarterSetup } from '../domain/sample-data'
 import { createPlaythroughWithSetup } from '../domain/game-setups'
 import { buildStartingSetup } from './build-starting-setup'
 
@@ -17,11 +17,18 @@ describe('new Build starting rules', () => {
   it.each(['legacy', 'legacy-version'] as const)('uses current PC rules only for a new draft from the %s sample template', format => {
     const data = createSampleLocalData(DEFAULT_CATALOG, undefined, format)
     const id = data.planningGameSetupRevisionId!
-    expect(buildStartingSetup(data).useCurrentPC).toBe(true)
-    expect(buildStartingSetup(data, id).useCurrentPC).toBeUndefined()
-    expect(buildStartingSetup({ ...data, buildRevisions: {} }).useCurrentPC).toBeUndefined()
-    const build = Object.values(data.builds)[0]!
-    expect(buildStartingSetup({ ...data, builds: { ...data.builds, [build.id]: { ...build, tags: [] } } }).useCurrentPC).toBeUndefined()
+    const upgraded = upgradeStarterSetup(data)
+    const next = upgraded.gameSetups[upgraded.planningGameSetupRevisionId!]!
+    expect(next.gameVersion).toEqual({ state: 'known', value: '1.7.0.1' })
+    expect(next.gameSetupId).toBe(data.gameSetups[id]!.gameSetupId)
+    expect(next.revision).toBe(2)
+    expect(upgradeStarterSetup(upgraded)).toBe(upgraded)
+    expect(upgraded.buildRevisions).toEqual(data.buildRevisions)
+    expect(upgraded.playthroughs).toEqual(data.playthroughs)
+    expect(buildStartingSetup({ ...upgraded, planningGameSetupRevisionId: id }).id).toBe(next.id)
+    expect(buildStartingSetup(upgraded, id).id).toBe(id)
+    expect(upgradeStarterSetup({ ...data, buildRevisions: {} }).planningGameSetupRevisionId).toBe(next.id)
+    expect(upgradeStarterSetup({ ...data, buildRevisions: {}, playthroughs: {} }).gameSetups).toBe(data.gameSetups)
     expect(data.gameSetups[id]?.gameVersion).toEqual({ state: 'known', value: '1.6.6' })
   })
 

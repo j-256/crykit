@@ -1,3 +1,4 @@
+import { gameVersionLabel } from '../domain/gameplay-compatibility'
 import { Select } from './Select'
 import { useState, type Ref } from 'react'
 import { CONFIRMED_SWITCH_MOD_SETUP, SWITCH_MOD_PACKS } from '../catalog/mods'
@@ -45,7 +46,7 @@ export function BuildBehaviorEditor({ localData, value, onChange, content, onMod
       : { ...base, label: CONFIRMED_SWITCH_MOD_SETUP.label, platform: { state: 'known', value: CONFIRMED_SWITCH_MOD_SETUP.platform }, gameVersion: { state: 'unknown' }, mode: { state: 'known', value: DEFAULT_GAME_MODE }, mods: { state: 'known', value: CONFIRMED_SWITCH_MOD_SETUP.enabledMods }, disabledMods: { state: 'known', value: CONFIRMED_SWITCH_MOD_SETUP.disabledMods } })
   }
   return <details className="build-behavior panel" onToggle={event => setOpen(event.currentTarget.open)} open={open} ref={detailsRef}>
-    <summary><span><strong>Game Setup</strong><small>{match?.label ?? value.label}{value.gameVersion.state === 'known' && ` · ${knowledgeLabel(value.gameVersion)}`}{(recordedModNames(value).length > 0 || Boolean(value.modComposition?.layers.length)) && ` · ${gameSetupModSummary(value, library.catalogs)}`}</small></span><Icon name="chevron-down"/></summary>
+    <summary><span><strong>Game Setup</strong><small>{match?.label ?? value.label}{value.gameVersion.state === 'known' && ` · ${knowledgeLabel(value.gameVersion, gameVersionLabel)}`}{(recordedModNames(value).length > 0 || Boolean(value.modComposition?.layers.length)) && ` · ${gameSetupModSummary(value, library.catalogs)}`}</small></span><Icon name="chevron-down"/></summary>
     <div className="panel__body stack">
       <Field label="Copy Game Setup" hint="Other Builds and your Playthrough keep their rules."><Select aria-label="Copy Game Setup" onChange={event => preset(event.target.value)} value={selected}><option value={PRESET.CUSTOM}>Custom rules</option><optgroup label="Starting points"><option value={PRESET.VANILLA}>Unmodified game</option><option value={PRESET.NINTENDO}>{CONFIRMED_SWITCH_MOD_SETUP.label}</option>{actual && <option value={PRESET.PLAYTHROUGH}>From playthrough: {playthrough?.label}</option>}</optgroup><optgroup label="Saved Game Setups">{choices.map(setup => <option key={setup.id} value={setup.id}>{setup.label} · r{setup.revision}</option>)}</optgroup></Select></Field>
       <GameRulesFields calculation={content.calculation} current={origin} localData={localData} onChange={update} value={draft} modsEditor={<BuildModsEditor content={content} value={value} onChange={onChange} onBusyChange={onModBusyChange}/>}/>

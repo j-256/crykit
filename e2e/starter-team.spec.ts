@@ -231,7 +231,7 @@ test('the Switch 1.6.6 proxy stays scoped away from unsupported versions', async
   await openCurrentGameSetup(panel)
   await openGameSetupSection(panel, 'Game context')
   await panel.getByLabel('Platform', { exact: true }).selectOption('Nintendo Switch')
-  await panel.getByLabel('Game version', { exact: true }).selectOption('1.6.6')
+  await panel.getByLabel('Game version', { exact: true }).selectOption('1.6.6.0')
   await saveAndApplyGameSetup(panel)
   await expect(page.getByText('Saved locally', { exact: true })).toBeAttached()
   await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
@@ -243,7 +243,7 @@ test('the Switch 1.6.6 proxy stays scoped away from unsupported versions', async
   expect(switchScenario).toBeDefined()
   const switchSetup = beforeUnsupported.gameSetups[switchScenario.gameSetupRevisionId]!
   expect(switchSetup.platform).toEqual({ state: 'known', value: 'Nintendo Switch' })
-  expect(switchSetup.gameVersion).toEqual({ state: 'known', value: '1.6.6' })
+  expect(switchSetup.gameVersion).toEqual({ state: 'known', value: '1.6.6.0' })
   await page.goto('/#/settings/game-setup?scope=playthrough')
   await openCurrentGameSetup(panel)
   await openGameSetupSection(panel, 'Game context')
