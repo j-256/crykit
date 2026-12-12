@@ -11,7 +11,7 @@ async function sampleBuildUrl(page: Page): Promise<string> {
   await skipInitialModSetup(page)
   const card = page.locator('.build-card').filter({ has: page.getByRole('button', { name: 'Tavi', exact: true }) })
   await card.getByRole('button', { name: 'Share build', exact: true }).click()
-  return page.getByRole('dialog', { name: 'Share build', exact: true }).getByLabel('Share URL', { exact: true }).inputValue()
+  return page.getByRole('dialog', { name: 'Share build', exact: true }).getByLabel('Portable URL', { exact: true }).inputValue()
 }
 
 test('a shared Build leads with one loadout and supports keyboard inspection and secondary sources', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {

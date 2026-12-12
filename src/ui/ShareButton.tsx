@@ -24,6 +24,7 @@ export function ShareButton({ localData, target, disabled = false, triggerContai
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle')
   const inputRef = useRef<HTMLInputElement>(null)
   const capacityId = useId()
+  const portableHintId = useId()
   const targetId = target.kind === 'build' ? target.revisionId : ('teamId' in target ? `${target.teamId}:${'teamRevisionId' in target ? target.teamRevisionId : ''}` : target.scenarioId)
   const result = useMemo(() => {
     if (!open) return undefined
@@ -47,7 +48,7 @@ export function ShareButton({ localData, target, disabled = false, triggerContai
   const trigger = <Button disabled={disabled} onClick={() => { setCopyState('idle'); setIncludeNotes(false); setOpen(true) }} tone="secondary" type="button">{target.kind === 'team' ? 'Share team' : 'Share build'}</Button>
   return <>
     {triggerContainer === undefined ? trigger : triggerContainer && createPortal(trigger, triggerContainer)}
-    <Sheet description="Preview the saved snapshot before sharing. Private edits do not change a published version." footer={<><Button onClick={close} tone="quiet">Close</Button><Button disabled={!result?.url} onClick={() => void copy()}>{copyState === 'copied' ? 'Copied' : 'Copy link'}</Button></>} onClose={close} open={open} title={target.kind === 'team' ? 'Share team' : 'Share build'}>
+    <Sheet description="Preview the saved snapshot before sharing. Private edits do not change a published version." footer={<><Button onClick={close} tone="quiet">Close</Button><Button disabled={!result?.url} onClick={() => void copy()}>{copyState === 'copied' ? 'Portable link copied' : 'Copy portable link'}</Button></>} onClose={close} open={open} title={target.kind === 'team' ? 'Share team' : 'Share build'}>
       <div className="stack share-preview">
         <p>Includes saved selections, names, source requirements, and calculation inputs. Private definitions, descriptions, source files, artwork, inventory, and learning are omitted.</p>
         <label className="check-row"><input checked={includeNotes} onChange={event => { setIncludeNotes(event.target.checked); setCopyState('idle') }} type="checkbox"/>Include written notes</label>
@@ -55,15 +56,15 @@ export function ShareButton({ localData, target, disabled = false, triggerContai
         {result?.snapshot && <div><h3>Required mods</h3>{result.snapshot.setup.layers.length ? <ul>{result.snapshot.setup.layers.map((layer, index) => <li key={index}>{layer.title} · {layer.catalogRevisionId}</li>)}</ul> : <p>No mod layers captured.</p>}{result.snapshot.receipts.some(receipt => receipt.ref.kind === 'personal') && <p>Matching personal definitions are required for selected custom entries.</p>}</div>}
         {includeNotes && result?.snapshot?.notes && <details open><summary>Notes to be shared</summary>{result.snapshot.notes.checkpoint && <p>{result.snapshot.notes.checkpoint}</p>}{result.snapshot.notes.slots.map((slot, index) => slot && <div key={index}>{slot.rotationNotes && <p>{slot.rotationNotes}</p>}{slot.checkpoint && <p>{slot.checkpoint}</p>}{slot.contextAssumptions.map((note, noteIndex) => <p key={noteIndex}>{note}</p>)}</div>)}</details>}
         {open && workspace?.token && <HostedPublication key={`${workspace.token.accountId}:${workspace.token.generation}`} token={workspace.token} repository={workspace.repository} snapshot={result?.snapshot}/>}
-        <p>Portable links cannot be revoked. Copies someone saves remain theirs even after you stop a hosted link.</p>
         {result?.error && <InlineNotice title="Link unavailable" tone="danger">{result.error}</InlineNotice>}
         {result?.url && <>
-          <Field label="Share URL"><input onFocus={event => event.currentTarget.select()} readOnly ref={inputRef} value={result.url}/></Field>
+          <Field label="Portable URL"><input aria-describedby={portableHintId} onFocus={event => event.currentTarget.select()} readOnly ref={inputRef} value={result.url}/></Field>
+          <small id={portableHintId}>Anyone with this link can open the saved snapshot. Portable links cannot be revoked.</small>
           <div className="share-capacity"><label htmlFor={capacityId}>Link length: {result.url.length.toLocaleString()} / {MAX_SHARE_URL_LENGTH.toLocaleString()} characters</label><progress id={capacityId} max={MAX_SHARE_URL_LENGTH} value={result.url.length}/><small>{Math.floor((1 - result.url.length / MAX_SHARE_URL_LENGTH) * 100)}% of the link budget remains. Some messaging apps may limit long links.</small></div>
           <a className="button button--secondary" href={result.url} rel="noopener noreferrer" target="_blank">Open preview</a>
         </>}
-        {copyState === 'copied' && <p role="status">Share link copied.</p>}
-        {copyState === 'manual' && <InlineNotice title="Copy the selected link">Clipboard access was unavailable. Copy the Share URL above.</InlineNotice>}
+        {copyState === 'copied' && <p role="status">Portable link copied.</p>}
+        {copyState === 'manual' && <InlineNotice title="Copy the selected link">Clipboard access was unavailable. Copy the Portable URL above.</InlineNotice>}
       </div>
     </Sheet>
   </>
@@ -146,7 +147,7 @@ function HostedPublication({ token, repository, snapshot }: { readonly token: Pr
     })
   }
   const copyHosted = async () => {
-    if (!share) return
+    if (share?.state !== 'active' || busy || retry) return
     const signal = controller.current.signal
     try {
       await navigator.clipboard.writeText(share.url)
@@ -157,13 +158,13 @@ function HostedPublication({ token, repository, snapshot }: { readonly token: Pr
     }
   }
   return <section className="stack" aria-label="Hosted publication">
-    <h3>Hosted link</h3><p>Unlisted: anyone with the link can view or copy it. Edits stay private until you choose Update shared version. Stop sharing makes this hosted link unavailable.</p>
+    <h3>Hosted link</h3><p>Unlisted: anyone with the link can view or copy it. Edits stay private until you choose Update shared version. Stop sharing disables this link. Recipients keep any copies they saved.</p>
     <Field label="Published link"><Select aria-label="Published link" value={selected} disabled={busy || Boolean(retry)} onChange={event => { setSelected(event.target.value); setIncludeAttribution(false); setMessage(''); setError('') }}><option value="">Create a new hosted link</option>{shares.map(row => <option key={row.shareId} value={row.shareId}>{row.title} · {row.shareId} · {row.state}</option>)}</Select></Field>
     {next && <Button disabled={busy} onClick={() => loadMore(next)}>Load more links</Button>}
     <label className="check-row"><input type="checkbox" checked={includeAttribution} disabled={busy || Boolean(retry)} onChange={event => setIncludeAttribution(event.target.checked)}/>Include my public screen name</label>
     <p className="field__hint">Uses your current permitted screen name. Your email and account identity are never included.</p>
     <div className="cluster"><Button disabled={busy || Boolean(retry) || !snapshot || Boolean(share && share.state !== 'active')} onClick={publish}>{share ? 'Update shared version' : 'Share'}</Button>{share && share.state !== 'stopped' && <Button disabled={busy || Boolean(retry)} onClick={stop}>{share.state === 'stopping' ? 'Retry Stop sharing' : 'Stop sharing'}</Button>}{retry && <Button disabled={busy} onClick={() => void perform(retry)}>Retry publication request</Button>}</div>
-    {share && <><Field label="Hosted URL"><input readOnly ref={urlRef} value={share.url} onFocus={event => event.currentTarget.select()}/></Field><Button onClick={() => void copyHosted()}>Copy hosted link</Button></>}
+    {share?.state === 'active' && <><Field label="Hosted URL"><input readOnly ref={urlRef} value={share.url} onFocus={event => event.currentTarget.select()}/></Field><Button disabled={busy || Boolean(retry)} onClick={() => void copyHosted()}>Copy hosted link</Button></>}
     {message && <p role="status">{message}</p>}{error && <InlineNotice title="Hosted publication" tone="warning">{error}</InlineNotice>}
   </section>
 }

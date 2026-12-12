@@ -153,7 +153,7 @@ for (const proof of ['private-state', 'hosted-navigation'] as const) test(`real 
       await card.getByRole('button', { name: 'Share team', exact: true }).click()
       const share = page.getByRole('dialog', { name: 'Share team', exact: true })
       await expect(share).toBeVisible()
-      const shareUrl = await share.getByRole('textbox', { name: 'Share URL', exact: true }).inputValue()
+      const shareUrl = await share.getByRole('textbox', { name: 'Portable URL', exact: true }).inputValue()
       sensitive.add(new URL(shareUrl).hash.slice('#/share/v6/'.length))
       coverage.push('actual portable share generation and private names in rendered dialog/form')
       await page.keyboard.press('Escape')

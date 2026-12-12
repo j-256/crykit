@@ -535,7 +535,7 @@ test.describe('saves editor revisions into Mods, derives rules, and preserves pi
     const build = Object.values(pinned.builds).find(build => build.title === 'Synthetic pinned rules')!
     await page.goto(`/#/builds/library/${build.id}`)
     await openBuildShare(page)
-    const shareUrl = await page.getByRole('dialog', { name: 'Share build', exact: true }).getByLabel('Share URL', { exact: true }).inputValue()
+    const shareUrl = await page.getByRole('dialog', { name: 'Share build', exact: true }).getByLabel('Portable URL', { exact: true }).inputValue()
     await page.goto(shareUrl)
     await expect(page.getByRole('heading', { name: 'Synthetic pinned rules', exact: true }).first()).toBeVisible()
     await openStatBreakdown(page)
