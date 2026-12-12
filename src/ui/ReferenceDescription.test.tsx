@@ -5,6 +5,7 @@ import { CURRENT_CATALOG } from '../catalog/bundled'
 import { nativeDescription } from '../catalog/native-description'
 import { nativeMechanic } from '../catalog/native-mechanics'
 import type { CatalogEntity, EntityId } from '../domain/types'
+import { BattleStartEquipment } from './EquipmentEffects'
 import { ReferenceDescription } from './ReferenceDescription'
 
 const entity = (id: string) => CURRENT_CATALOG.entities[id]!
@@ -44,6 +45,17 @@ describe('readable reference descriptions', () => {
     expect(html).not.toContain('base database')
     const dress = entity('base:equipment:134')
     expect(renderToStaticMarkup(<ReferenceDescription catalog={CURRENT_CATALOG} entity={dress}/>)).not.toContain('Sources for Description')
+  })
+
+  it('requires matching native records on both sides of a battle-start equipment link', () => {
+    const knife = entity('base:equipment:184')
+    const ambush = entity('base:status:61')
+    for (const changed of [knife, ambush]) {
+      const modified = { ...changed, rawDescription: 'Local replacement' }
+      const catalog = { ...CURRENT_CATALOG, entities: { ...CURRENT_CATALOG.entities, [changed.id]: modified } }
+      const html = renderToStaticMarkup(<BattleStartEquipment catalog={catalog} status={catalog.entities[ambush.id]!} onOpenDefinition={() => {}}/>)
+      expect(html).toBe('')
+    }
   })
 
   it('keeps class master directions separate from descriptions and acquisition notes', () => {

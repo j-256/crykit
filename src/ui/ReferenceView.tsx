@@ -1,5 +1,7 @@
 import { Select } from './Select'
-import { EquipmentEffectEvidence } from './EquipmentEffects'
+import { NATIVE_GAME_DATA } from '../catalog/native-game'
+import { ReferenceGuidance } from './ReferenceGuidance'
+import { BattleStartEquipment, EquipmentEffectEvidence } from './EquipmentEffects'
 import { StatText } from './StatText'
 import { MissingSourceNotice } from './MissingSourceNotice'
 import { starterEntitySourceLabel } from '../catalog/provenance'
@@ -132,6 +134,10 @@ function DetailView({ item, modAvailability, onOpenDefinition }: { item: Referen
   const record = nativeSourceRecord(item.entity)
   const sourceLabel = starterEntitySourceLabel(item.entity)
   const description = nativeDescription(item.entity)
+  const status = nativeIdentity(item.entity)?.database === 'status' && description
+  const statusCategory = status && typeof record?.Category === 'number' && NATIVE_GAME_DATA.enums.SangStatusCategory?.[record.Category]
+  const statusBadge = statusCategory === 'Buff' || statusCategory === 'Debuff' || statusCategory === 'Stance' ? statusCategory : undefined
+  const isClass = item.entity.kind === 'class'
   // Database absence stays in the source record rather than repeating as gameplay copy
   const generatedDescription = description !== undefined && (typeof record?.Description !== 'string' || !record.Description.trim())
   const nativeFacts = nativeFieldFacts(item.catalog, item.entity)
@@ -140,7 +146,7 @@ function DetailView({ item, modAvailability, onOpenDefinition }: { item: Referen
   const summary = nativeEquipmentSummary(item.entity, equipment, nativeFacts)
   const visibleFacts = [...new Map([...visibleDefinitionFacts(item.entity).map(([field, value]) => [field, nativeFacts.find(fact => fact.field === field)?.value ?? value] as const), ...equipment?.facts.map(fact => [fact.field, fact.value] as const) ?? []])]
   const archivedFacts = visibleFacts.filter(([field, value]) => field === 'Description' && value.state === 'known' && typeof value.value === 'string' && (descriptionTextMatches(value.value, referenceDescription(item.entity)) || description?.complete && value.value === item.entity.rawDescription))
-  const facts = visibleFacts.filter(([field]) => !(field === 'Description' && generatedDescription) && !nativeFacts.some(fact => fact.field === field && fact.redundantWith) && !archivedFacts.some(([archived]) => archived === field) && (!equipment?.archivedFields.some(([archived]) => archived === field) || equipment.facts.some(fact => fact.field === field)))
+  const facts = visibleFacts.filter(([field]) => !(statusBadge && field === 'Category') && !(field === 'Description' && generatedDescription) && !nativeFacts.some(fact => fact.field === field && fact.redundantWith) && !archivedFacts.some(([archived]) => archived === field) && (!equipment?.archivedFields.some(([archived]) => archived === field) || equipment.facts.some(fact => fact.field === field)))
   const verifiedNativeFacts = [...nativeFacts, ...equipment?.facts ?? []]
   const sourcesDiffer = facts.some(([, value]) => value.state === 'conflicting')
   const uncertain = sourcesDiffer || facts.some(([, value]) => value.state === 'unknown') || Boolean(description && !description.complete)
@@ -148,16 +154,18 @@ function DetailView({ item, modAvailability, onOpenDefinition }: { item: Referen
   const artwork = <CatalogArtwork catalogId={item.catalog.id} detailed entity={item.entity}/>
   const monsterList = ability && ability.monsters.length > 0 && <ul>{ability.monsters.map(monster => <li key={monster.id}><DefinitionLink definitionRef={{ ...target, entityId: monster.id }} onOpenDefinition={onOpenDefinition}><CatalogArtwork catalogId={item.catalog.id} compact entity={monster}/>{nativeDisplayName(monster)}</DefinitionLink></li>)}</ul>
   const factSections = !enemy && <ReferenceDefinitionFacts ability={ability} corroboration={{ catalog: item.catalog, entity: item.entity }} definition={item.entity} facts={summary ? facts.filter(([field]) => !summary.summaryFields.has(field)) : facts} requirementsInSummary={summary?.hasProficiency} planningFacts={nativeFacts} verifiedNativeFacts={verifiedNativeFacts}>
+    {isClass && <ReferenceGuidance catalog={item.catalog} entity={item.entity} kind="master-directions"/>}
+    {isClass && <ClassResearch catalog={item.catalog} definitionRef={target} entity={item.entity} key={referenceDefinitionKey(item)}/>}
     {monsterList && <section aria-label="Used by" className="ability-users"><h3>Used by</h3>{ability.monsters.length > INLINE_MONSTER_LIMIT ? <details><summary>{ability.monsters.length} monsters</summary>{monsterList}</details> : monsterList}</section>}
   </ReferenceDefinitionFacts>
-  const sourcePanel = <DefinitionSourcesPanel key={referenceDefinitionKey(item)} label={`Sources for ${nativeDisplayName(item.entity)}`} sources={sourceRefs} includeNativeSources={Boolean(description?.equipmentLines || ability?.power || description && typeof record?.AbilityID === 'number')} uncertain={uncertain} hasExternalContent={item.claims.length > 0 || hasExternalCatalogArtwork(item.catalog.id, item.entity)}>{description?.equipmentLines && <EquipmentEffectEvidence catalog={item.catalog} entity={item.entity} lines={description.equipmentLines}/>} {uncertain && <NativeClassSourceDetails catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}<BundledModSourceDetails entity={item.entity}/><CatalogArtworkSource catalogId={item.catalog.id} entity={item.entity}/>{item.claims.length > 0 && <DefinitionClaimsPanel claims={item.claims}/>}</DefinitionSourcesPanel>
+  const sourcePanel = <DefinitionSourcesPanel key={referenceDefinitionKey(item)} label={`Sources for ${nativeDisplayName(item.entity)}`} sources={sourceRefs} includeNativeSources={Boolean(status || description?.equipmentLines || ability?.power || description && typeof record?.AbilityID === 'number')} uncertain={uncertain} hasExternalContent={item.claims.length > 0 || hasExternalCatalogArtwork(item.catalog.id, item.entity)}>{status && status.lines.length > 0 && <section><h4>Game description</h4><p style={{ whiteSpace: 'pre-line' }}><StatText>{status.lines.join('\n')}</StatText></p></section>}{description?.equipmentLines && <EquipmentEffectEvidence catalog={item.catalog} entity={item.entity} lines={description.equipmentLines}/>} {uncertain && <NativeClassSourceDetails catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}<BundledModSourceDetails entity={item.entity}/><CatalogArtworkSource catalogId={item.catalog.id} entity={item.entity}/>{item.claims.length > 0 && <DefinitionClaimsPanel claims={item.claims}/>}</DefinitionSourcesPanel>
   return <div className={`panel__body stack reference-detail${enemy ? ' reference-detail--enemy' : ''}`}>
     {enemy ? <NativeEnemyHero catalog={item.catalog} settingsControl={settings.control} entity={item.entity} preview={settings.preview} meta={<>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{sourcePanel}</>} name={<h2>{nativeDisplayName(item.entity)}</h2>} description={record?.Description ? <ReferenceDescription catalog={item.catalog} entity={item.entity} hideGeneratedSummary/> : undefined}/> : <div className={summary ? 'reference-equipment' : 'reference-identity'}>
       {summary && artwork}
       <div className="reference-title">{!summary && artwork}<h2>{nativeDisplayName(item.entity)}</h2></div>
-      <div className="reference-card__meta"><Badge>{summary?.type ?? definitionKindLabel(item.entity.kind)}</Badge><span className="reference-source-label">{nativeLabel ?? sourceLabel ?? modCatalogTitle(item.catalog)}</span>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{!nativeLabel && !sourceLabel && <Badge tone={knowledgeTone(item.catalog.applicability)}>{item.catalog.applicability.state === 'known' ? item.catalog.applicability.value : 'Applicability unknown'}</Badge>}{sourcesDiffer && <Badge tone="warning">Sources differ</Badge>}{sourcePanel}</div>
+      <div className="reference-card__meta"><Badge>{summary?.type ?? statusBadge ?? definitionKindLabel(item.entity.kind)}</Badge><span className="reference-source-label">{nativeLabel ?? sourceLabel ?? modCatalogTitle(item.catalog)}</span>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{!nativeLabel && !sourceLabel && <Badge tone={knowledgeTone(item.catalog.applicability)}>{item.catalog.applicability.state === 'known' ? item.catalog.applicability.value : 'Applicability unknown'}</Badge>}{sourcesDiffer && <Badge tone="warning">Sources differ</Badge>}{sourcePanel}</div>
       {ability?.effects.map(effect => <p className="reference-ability-effect" key={effect}><StatText>{effect}</StatText></p>)}
-      <ReferenceDescription catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition} omitGeneratedLines={ability && [ability.costLine, ability.scopeLine, ...ability.returnLines, description?.power && `${description.power.label}: ${description.power.expression}`]} hideGeneratedSummary/>
+      <ReferenceDescription catalog={item.catalog} entity={item.entity} showClassMaster={!isClass} onOpenDefinition={onOpenDefinition} omitGeneratedLines={ability && [ability.costLine, ability.scopeLine, ...ability.returnLines, description?.power && `${description.power.label}: ${description.power.expression}`]} hideGeneratedSummary/>
       {summary?.hasProficiency && <div className="equipment-proficiency">
         <p>Requires {summary.type.toLowerCase()} proficiency.</p>
         {summary.classes.length > 0 && <details><summary>Classes with this proficiency</summary><ul className="proficient-classes">{summary.classes.map(job => {
@@ -168,12 +176,12 @@ function DetailView({ item, modAvailability, onOpenDefinition }: { item: Referen
       </div>}
       {item.entity.aliases.length > 0 && <small>Aliases: {item.entity.aliases.join(', ')}</small>}
     </div>}
-    {ability && factSections}
+    {status && <BattleStartEquipment catalog={item.catalog} status={item.entity} onOpenDefinition={onOpenDefinition}/>}
+    {(ability || isClass) && factSections}
     {item.entity.kind === 'item' && <ItemAcquisition key={`acquisition:${referenceDefinitionKey(item)}`} catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}
     {enemy && <NativeEnemyStats entity={item.entity} preview={settings.preview}/>}
     <NativeDefinitionDetails catalog={item.catalog} enemyMode={settings.nativeMode} entity={item.entity} onOpenDefinition={onOpenDefinition} technicalDetails={enemy ? <><DefinitionFactsPanel moneyFormat="integer" corroboration={{ catalog: item.catalog, entity: item.entity }} verifiedNativeFacts={nativeFacts} facts={facts}/><DefinitionPlanningPanel definition={item.entity} verifiedNativeFacts={nativeFacts}/></> : undefined}/>
-    <ClassResearch catalog={item.catalog} definitionRef={target} entity={item.entity} key={referenceDefinitionKey(item)}/>
-    {!ability && factSections}
+    {!ability && !isClass && factSections}
     <DataIssueLink item={item}/>
   </div>
 }

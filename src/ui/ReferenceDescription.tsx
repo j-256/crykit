@@ -4,7 +4,7 @@ import { referenceGuidance } from '../catalog/reference-guidance'
 import { ReferenceGuidance } from './ReferenceGuidance'
 import { nativeDescription, referenceDescription } from '../catalog/native-description'
 import { nativeMechanic } from '../catalog/native-mechanics'
-import { nativeSourceRecord } from '../domain/native-game'
+import { nativeIdentity, nativeSourceRecord } from '../domain/native-game'
 import type { CatalogEntity, CatalogSnapshot, EntityRef } from '../domain/types'
 import { MoneyText } from './MoneyText'
 import { SourceReferences } from './KnowledgeValue'
@@ -17,7 +17,7 @@ export function descriptionTextMatches(left: string | undefined, right: string |
   return Boolean(left?.trim() && right?.trim() && left.replace(/\s+/g, ' ').trim() === right.replace(/\s+/g, ' ').trim())
 }
 
-export function ReferenceDescription({ entity, catalog, onOpenDefinition, compact = false, omitGeneratedLines, fallback = 'No description supplied.', hideGeneratedSummary = false }: { entity: CatalogEntity; onOpenDefinition?: (ref: EntityRef) => void; catalog?: CatalogSnapshot; compact?: boolean; omitGeneratedLines?: readonly (string | undefined)[]; fallback?: string; hideGeneratedSummary?: boolean }) {
+export function ReferenceDescription({ entity, catalog, onOpenDefinition, compact = false, omitGeneratedLines, fallback = 'No description supplied.', hideGeneratedSummary = false, showClassMaster = true }: { entity: CatalogEntity; onOpenDefinition?: (ref: EntityRef) => void; catalog?: CatalogSnapshot; compact?: boolean; omitGeneratedLines?: readonly (string | undefined)[]; fallback?: string; hideGeneratedSummary?: boolean; showClassMaster?: boolean }) {
   const record = nativeSourceRecord(entity)
   const native = nativeDescription(entity)
   const guidanceCatalog = catalog ?? CURRENT_CATALOG
@@ -33,12 +33,16 @@ export function ReferenceDescription({ entity, catalog, onOpenDefinition, compac
     return externalSources(matchesField && field.sources?.length ? field.sources : entity.sources)
   }
   const displayed = omitGeneratedLines && native?.lines.length ? native.lines.filter(line => !omitGeneratedLines.includes(line) || line === record?.Description || line === record?.Flavor).join('\n') : description
+  // Preserve the game's generated wording in Sources while clarifying whose turns consume duration here
+  const playerText = native && nativeIdentity(entity)?.database === 'status' && record?.DecrementOnEachUserTurn === true
+    ? displayed?.split('\n').map(line => line === 'Ticks down on turn.' && line !== record.Description && line !== record.Flavor ? "Duration decreases on each of the holder's turns." : line).join('\n')
+    : displayed
   const sources = sourcesFor(description ?? '')
-  const text = native?.equipmentLines && catalog ? <EquipmentEffects catalog={catalog} entity={entity} lines={native.equipmentLines} onOpenDefinition={onOpenDefinition}/> : <p style={{ whiteSpace: 'pre-line' }}><MoneyText stats={Boolean(native)}>{displayed ?? fallback}</MoneyText></p>
+  const text = native?.equipmentLines && catalog ? <EquipmentEffects catalog={catalog} entity={entity} lines={native.equipmentLines} onOpenDefinition={onOpenDefinition}/> : <p style={{ whiteSpace: 'pre-line' }}><MoneyText stats={Boolean(native)}>{playerText ?? fallback}</MoneyText></p>
   return <div className="reference-description">
     {displayed !== '' && (description || supplemental.length === 0) && (!compact && description && !native?.lines.length && !mechanic && sources.length ? <Sources anchor={text} label="Sources for Description"><SourceReferences sources={sources}/></Sources> : text)}
     {!compact && <ReferenceGuidance catalog={guidanceCatalog} entity={entity} kind="destination"/>}
-    {!compact && <ReferenceGuidance catalog={guidanceCatalog} entity={entity} kind="master-directions"/>}
+    {!compact && showClassMaster && <ReferenceGuidance catalog={guidanceCatalog} entity={entity} kind="master-directions"/>}
     {!compact && mechanic?.calculationLinks?.length ? <p>{mechanic.calculationLinks.map(link => <a key={link.href} href={link.href} rel="noreferrer" target="_blank">{link.label} </a>)}</p> : null}
   </div>
 }

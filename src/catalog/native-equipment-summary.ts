@@ -13,7 +13,7 @@ import { NATIVE_GAME_DATA } from './native-game'
 interface ProficientClass { databaseId: number; name: string; iconKey?: string }
 
 // A sparse mode inherits base records, but a missing or changed override cannot stand in for the reviewed target
-export function equipmentReferenceTarget(catalog: CatalogSnapshot, family: 'job' | 'status', id: number, mode: string) {
+export function equipmentReferenceTarget(catalog: CatalogSnapshot, family: 'job' | 'status' | 'equipment', id: number, mode: string) {
   const target = nativeCatalogTarget(catalog, family, id, mode)
   const expected = nativeDescriptionRecord(NATIVE_GAME_DATA, family, id, mode)
   return expected && target && sameValue(nativeSourceRecord(target), expected) ? target : undefined
