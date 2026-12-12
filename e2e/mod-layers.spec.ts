@@ -101,6 +101,7 @@ test('ordered mod layers supply effective definitions while saved builds retain 
   await expect(options.getByRole('option').filter({ has: page.locator('strong', { hasText: /^Second Fighter$/ }) })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Cancel and discard', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Discard your build edits?' }).getByRole('button', { name: 'Discard changes', exact: true }).click()
   const offline = await openSettings(page, 'Offline & Storage')
   await offline.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
   await expectOfflineReady(offline)

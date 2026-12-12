@@ -152,6 +152,7 @@ test('open build drafts block every context change without losing edited selecti
   expect(await readLocalData(page)).toEqual(saved)
   await expect(page.getByRole('button', { name: /^Party plan:/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Cancel and discard', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Discard your build edits?' }).getByRole('button', { name: 'Discard changes', exact: true }).click()
   await page.goto('/#/builds/teams')
   await chooseContext(page, 'Party plan', 'None selected')
 })
