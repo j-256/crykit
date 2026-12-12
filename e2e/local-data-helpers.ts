@@ -96,6 +96,7 @@ export async function replacePlannerData(panel: Locator): Promise<void> {
 
 // Use the supported native import boundary instead of writing a retired planner database
 export async function replacePlannerFixture(page: Page, localData: LocalData, additionalCatalogs: readonly CatalogSnapshot[] = []): Promise<LocalData> {
+  await waitForPlannerReady(page)
   const previousUrl = page.url()
   await page.goto('/#/settings/data')
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
