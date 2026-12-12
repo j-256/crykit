@@ -43,8 +43,10 @@ test('build choices expose native facts, mod scope, and duplicate passive filter
   await expect(page.getByLabel('Difficulty', { exact: true }).locator('option:checked')).toHaveText('Normal')
   const classPicker = page.getByRole('combobox', { name: 'Class', exact: true })
   await classPicker.click()
-  await expect(page.getByRole('listbox', { name: 'Choose Class', exact: true })).toBeVisible()
-  await page.mouse.click(20, 20)
+  const list = page.getByRole('listbox', { name: 'Choose Class', exact: true })
+  await expect(list).toBeVisible()
+  const bounds = (await list.boundingBox())!
+  await page.mouse.click(bounds.x - 1, bounds.y + 1)
   await expect(page.getByRole('listbox', { name: 'Choose Class', exact: true })).not.toBeVisible()
   await expect(classPicker).toHaveAttribute('aria-expanded', 'false')
   await classPicker.fill('Synthetic Class')

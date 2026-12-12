@@ -8,7 +8,7 @@ const COMPACT_MIN_WIDTH = 320
 const COMPACT_MAX_WIDTH = 360
 const openDropdowns: HTMLDivElement[] = []
 
-export function Dropdown({ open, id, title, labelledBy, anchorRef, initialFocusRef, onClose, onDismiss, role = 'dialog', size = 'standard', className = '', children }: PropsWithChildren<{ open: boolean; id: string; title: string; labelledBy?: string; anchorRef: RefObject<HTMLElement | null>; initialFocusRef: RefObject<HTMLElement | null>; onClose: () => void; onDismiss: () => void; role?: 'dialog' | 'listbox'; size?: 'standard' | 'compact' | 'field'; className?: string }>) {
+export function Dropdown({ open, id, title, labelledBy, anchorRef, initialFocusRef, onClose, onDismiss, role = 'dialog', size = 'standard', className = '', children }: PropsWithChildren<{ open: boolean; id: string; title: string; labelledBy?: string; anchorRef: RefObject<HTMLElement | null>; initialFocusRef: RefObject<HTMLElement | null>; onClose: () => void; onDismiss: () => void; role?: 'dialog' | 'listbox'; size?: 'standard' | 'compact' | 'field' | 'wide'; className?: string }>) {
   const popupRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   const dismissRef = useRef(onDismiss)
@@ -33,6 +33,8 @@ export function Dropdown({ open, id, title, labelledBy, anchorRef, initialFocusR
       if (size === 'field') {
         popup.style.minWidth = `${Math.min(bounds.width, availableWidth)}px`
         popup.style.width = 'max-content'
+      } else if (size === 'wide') {
+        popup.style.width = `${Math.min(MAX_WIDTH, availableWidth)}px`
       } else {
         const minimum = size === 'compact' ? COMPACT_MIN_WIDTH : MIN_WIDTH
         const maximum = size === 'compact' ? COMPACT_MAX_WIDTH : MAX_WIDTH
