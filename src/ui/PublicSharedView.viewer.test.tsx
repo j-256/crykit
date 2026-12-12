@@ -82,7 +82,7 @@ it('switches the focused Team member and clears the sheet for an empty position'
   expect(container.querySelector('[aria-label="Selected Team member"]')?.textContent).toContain('No build in this slot')
 })
 it('resets the selected member and inspection when opening a different shared snapshot', async () => {
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
+  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }))
   const { snapshots } = nativeFixture()
   const first = snapshots.find(value => value.title === 'Rowan')!
   const second = snapshots.find(value => value.title === 'Tavi')!
