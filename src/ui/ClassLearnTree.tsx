@@ -20,7 +20,7 @@ function connectorPath(from: ExportedTreeNode, to: ExportedTreeNode): string {
   return `M ${start.x} ${start.y + (from.nodeType === LEARN_NODE_TYPES.gate ? 0 : TREE_LAYOUT.nodeHeight / 2)} L ${end.x} ${end.y - (to.nodeType === LEARN_NODE_TYPES.gate ? 0 : TREE_LAYOUT.nodeHeight / 2)}`
 }
 
-export function ClassLearnTree({ entity, catalog, sourceEntity }: { entity: CatalogEntity | PersonalDefinition; catalog?: CatalogSnapshot; sourceEntity?: CatalogEntity }) {
+export function ClassLearnTree({ entity, catalog, sourceEntity, initiallyOpen }: { initiallyOpen?: boolean; entity: CatalogEntity | PersonalDefinition; catalog?: CatalogSnapshot; sourceEntity?: CatalogEntity }) {
   const arrowId = useId().replace(/:/g, '')
   const tree = exportedTree(entity)
   const graph = learnTreeGraph(tree)
@@ -35,7 +35,7 @@ export function ClassLearnTree({ entity, catalog, sourceEntity }: { entity: Cata
   const sources = unresolved.size > 0 || [...skills.values()].some(skill => !skill.definition) ? recordedSources : externalSources(recordedSources)
   const help = <p className="learn-tree-help">Learn every linked prerequisite to unlock a skill. LP is the learning cost. Select a skill for details.</p>
   if (!graph.nodes.length) return null
-  return <details className="class-learn-tree"><summary>Learn tree</summary>
+  return <details open={initiallyOpen} className="class-learn-tree"><summary>Learn tree</summary>
     {sources.length > 0 ? <Sources anchor={help} label={`Sources for ${entity.name} learning`}><SourceReferences includeGameExports sources={sources}/></Sources> : help}
     <div aria-label="Scrollable learn tree" className="learn-tree-scroll" role="group" tabIndex={0}>
       <div className="learn-tree" style={{ height, minWidth: columns * TREE_LAYOUT.minColumnWidth, maxWidth: columns * TREE_LAYOUT.maxColumnWidth }}>

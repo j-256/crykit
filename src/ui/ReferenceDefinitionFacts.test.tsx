@@ -36,6 +36,19 @@ describe('Reference gameplay hierarchy', () => {
     expect(JSON.stringify({ definition, facts })).toBe(before)
   })
 
+  it('omits only class grants already shown in equipment permissions', () => {
+    const rogue = DEFAULT_CATALOG.entities['base:job:2']!
+    const field = 'Class equipment types'
+    const facts = [[field, { state: 'known', value: ['Dagger'] }]] as const
+    const definition: CatalogEntity = { ...rogue, grants: { state: 'known', value: ['equipment:Dagger', 'equipment:Axe', 'Custom grant'] } }
+    const html = renderToStaticMarkup(<ReferenceDefinitionFacts definition={definition} facts={facts}/>)
+    expect(html).not.toContain('equipment:Dagger')
+    expect(html).toContain('equipment:Axe')
+    expect(html).toContain('Custom grant')
+    const missing = renderToStaticMarkup(<ReferenceDefinitionFacts definition={definition} facts={[[field, { state: 'unknown', reason: 'Missing equipment list' }]]}/>)
+    expect(missing).toContain('equipment:Dagger')
+  })
+
   it('keeps unresolved and conflicting gameplay facts explicit with their source evidence', () => {
     const definition = DEFAULT_CATALOG.entities['base:equipment:134']!
     const facts: readonly (readonly [string, Knowledge<unknown>])[] = [

@@ -1,7 +1,8 @@
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { nativeDescription } from '../catalog/native-description'
 import { equipmentReferenceTarget } from '../catalog/native-equipment-summary'
-import { nativeIdentity, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
+import { NATIVE_GAME_DATA } from '../catalog/native-game'
+import { nativeIdentity, nativeRecord, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
 import type { BattleStartStatus } from '../domain/native-description/model'
 import type { CatalogEntity, CatalogSnapshot, EntityRef } from '../domain/types'
 import { SourceReferences } from './KnowledgeValue'
@@ -47,6 +48,24 @@ export function EquipmentEffects({ catalog, entity, lines, onOpenDefinition }: E
       {!bonus && line.effects.map((effect, i) => <p key={i}><StatText>{effect}</StatText></p>)}
     </div>
   })}</div>
+}
+
+export function BattleStartEquipment({ catalog, status, onOpenDefinition }: { catalog: CatalogSnapshot; status: CatalogEntity; onOpenDefinition: (ref: EntityRef) => void }) {
+  const grants = useMemo(() => {
+    const identity = nativeIdentity(status)
+    if (identity?.database !== 'status' || !nativeDescription(status)) return []
+    return Object.values(catalog.entities).flatMap(entity => {
+      const gear = nativeIdentity(entity)
+      if (gear?.database !== 'equipment') return []
+      const mods = nativeSourceRecord(entity)?.StatMods
+      if (!Array.isArray(mods) || !mods.some(mod => nativeRecord(mod) && NATIVE_GAME_DATA.enums.SangStatModTag?.[String(mod.Tag)] === 'StatusAuto' && mod.Value1 === identity.databaseId)) return []
+      // Both directions must resolve to these exact records. A mode can replace the item or its status
+      if (equipmentReferenceTarget(catalog, 'equipment', gear.databaseId, identity.mode) !== entity) return []
+      return nativeDescription(entity)?.equipmentLines?.flatMap(line => typeof line !== 'string' && line.statusId === identity.databaseId && statusTarget(catalog, entity, line) === status ? [{ entity, qualifier: line.durationAndChance }] : []) ?? []
+    })
+  }, [catalog, status])
+  if (!grants.length) return null
+  return <section className="status-equipment" aria-label="Granted at battle start"><h3>Granted at battle start</h3><ul>{grants.map(({ entity, qualifier }, index) => <li key={`${entity.id}:${index}`}><DefinitionLink preserveQuery definitionRef={{ kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: entity.id }} onOpenDefinition={onOpenDefinition}><CatalogArtwork catalogId={catalog.id} compact entity={entity}/>{entity.name}</DefinitionLink>{qualifier}</li>)}</ul></section>
 }
 
 export function EquipmentEffectEvidence({ catalog, entity, lines }: EquipmentProps) {
