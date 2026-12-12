@@ -1,3 +1,4 @@
+import { openClassGrowth } from './calculation-presentation-helpers'
 import { expect, test } from '@playwright/test'
 import { formatAppRoute } from '../src/ui/navigation/routes'
 import type { PageRoute } from '../src/ui/navigation/types'
@@ -51,6 +52,7 @@ test('primary sections and complementary landmarks have a meaningful outline', {
   await page.getByRole('combobox', { name: 'Class', exact: true }).fill('Rogue')
   const classes = page.getByRole('listbox', { name: 'Choose Class', exact: true })
   await classes.getByRole('option').filter({ has: page.getByText('Rogue', { exact: true }) }).filter({ hasText: 'base database' }).click({ timeout: 5_000 })
+  await openClassGrowth(page)
   await expect(page.getByRole('heading', { level: 3, name: 'Rogue growth', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Checks & Notes', exact: true }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Checks & Notes', exact: true })).toBeAttached()

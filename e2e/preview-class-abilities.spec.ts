@@ -1,3 +1,4 @@
+import { openClassGrowth } from './calculation-presentation-helpers'
 import { expect, test, type Page, type Locator } from '@playwright/test'
 import { createBlankPlaythrough, skipInitialModSetup } from './local-data-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
@@ -36,6 +37,7 @@ test('class inspection lists command abilities with costs and accessible effect 
   await createBlankPlaythrough(page)
   await page.goto('/#/builds/library/new')
   await chooseNative(page, 'Class', 'Warrior')
+  await openClassGrowth(page)
   const growth = page.getByRole('region', { name: 'Warrior growth', exact: true })
   const ratings = await growth.locator('.rating-stars').evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')))
   await chooseNative(page, 'Sub-command', 'Cleric', 'White Magic (Cleric)')
