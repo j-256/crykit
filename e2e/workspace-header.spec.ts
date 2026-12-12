@@ -185,7 +185,7 @@ test('header Rename saves with Enter and Escape cancels only the title draft', {
 })
 
 test('a new Build title in the header alone activates the navigation guard', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
-  await page.goto('/#/builds/library/new')
+  await page.goto('/#/builds/new')
   const newBuildUrl = page.url()
   const header = page.locator('.context-bar')
   const title = header.getByRole('textbox', { name: 'Build title', exact: true })

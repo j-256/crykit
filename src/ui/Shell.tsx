@@ -21,7 +21,7 @@ import { parseAppRoute, routeDestination, routeForDestination, routeWithOverlay,
 
 export type { Destination } from './navigation'
 
-interface MenuDestination { readonly id: Destination; readonly label: string; readonly icon: IconName }
+interface MenuDestination { readonly id: Destination | 'party-plans'; readonly label: string; readonly icon: IconName }
 
 const ACCOUNT_ROUTE: AppRoute = { page: { page: 'settings', section: 'account' }, overlays: [], query: {} }
 const DATA_ROUTE: AppRoute = { page: { page: 'settings', section: 'data' }, overlays: [], query: {} }
@@ -37,6 +37,7 @@ const MAIN_DESTINATIONS: readonly MenuDestination[] = [
 ]
 const TRACKING_DESTINATIONS: readonly MenuDestination[] = [
   { id: 'characters', label: 'Characters', icon: 'character' },
+  { id: 'party-plans', label: 'Party plans', icon: 'team' },
   { id: 'inventory', label: 'Inventory', icon: 'chest' },
   { id: 'progress', label: 'Progress', icon: 'crystal' },
 ]
@@ -150,7 +151,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const partyPage = navigation.route.page.page === 'builds' && ['teams', 'scenario', 'scenario-new'].includes(navigation.route.page.view)
   const tracking = (navigation.route.page.page === 'teams' && navigation.route.page.view === 'adopt') || partyPage || TRACKING_DESTINATIONS.some(item => item.id === destination)
   const headerSlots = useMemo(() => props.accountPending || tracking ? null : { active: true, target: headerTarget, primaryTarget, setPrimaryTarget, titleTarget, setTitleTarget, setUnsavedObject }, [props.accountPending, tracking, headerTarget, primaryTarget, titleTarget])
-  const activeDestination = navigation.route.page.page === 'settings' ? undefined : partyPage ? 'characters' : destination
+  const activeDestination = navigation.route.page.page === 'settings' ? undefined : partyPage ? 'party-plans' : destination
   const searchOpen = navigation.route.overlays.some((overlay) => overlay.kind === 'search')
   const page = navigation.route.page
   const accountPage = page.page === 'settings' && page.section === 'account'
@@ -193,7 +194,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const saveStatus = showSaveStatus && <div aria-live="polite" className={`context-status context-status--${statusState}`} title={saveExplanation}><span className="context-status__dot"/>{saveLabel}</div>
   const entrySaved = referenceEntry && statusState === 'saved'
   const developmentControls = loaded && <DevelopmentRefresh blocked={loaded.developmentRefreshBlocked} onRefresh={loaded.onDevelopmentRefresh}/>
-  const destinationLink = (item: MenuDestination) => <NavigationLink aria-current={activeDestination === item.id ? 'page' : undefined} className="nav-link" key={item.id} onNavigate={chooseDestination} route={routeForDestination(item.id)} title={item.label}><Icon name={item.icon}/><span>{item.label}</span></NavigationLink>
+  const destinationLink = (item: MenuDestination) => <NavigationLink aria-current={activeDestination === item.id ? 'page' : undefined} className="nav-link" key={item.id} onNavigate={chooseDestination} route={item.id === 'party-plans' ? { page: { page: 'builds', view: 'teams' }, overlays: [], query: {} } : routeForDestination(item.id)} title={item.label}><Icon name={item.icon}/><span>{item.label}</span></NavigationLink>
   const dataLink = <NavigationLink aria-current={page.page === 'settings' && !accountPage ? 'page' : undefined} className="nav-link rail__data" route={DATA_ROUTE} onNavigate={chooseDestination}><Icon name="settings"/><span>Data &amp; Settings</span></NavigationLink>
   const accountLink = <NavigationLink aria-current={accountPage ? 'page' : undefined} className="nav-link rail__account" route={ACCOUNT_ROUTE} onNavigate={chooseDestination}><Icon name="user"/><span>Account</span></NavigationLink>
   const sidebarItem = (item: MenuDestination) => {

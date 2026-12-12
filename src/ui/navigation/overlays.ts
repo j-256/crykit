@@ -5,7 +5,7 @@ import { parseEntityRefPath, formatEntityRefPath } from './entities.ts'
 
 const MAX_QUERY_KEYS = 128
 
-const MAX_QUERY_VALUES = 256
+export const MAX_QUERY_VALUES = 256
 
 const MAX_QUERY_VALUE_LENGTH = 4_096
 

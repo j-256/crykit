@@ -1,3 +1,4 @@
+import { recordId } from '../src/ui/navigation/segments'
 import { readFile } from 'node:fs/promises'
 import { strFromU8, unzipSync, zipSync } from 'fflate'
 import { expect, type Locator, type Page } from '@playwright/test'
@@ -179,7 +180,8 @@ export async function applySavedGameSetup(panel: Locator): Promise<void> {
   await expect(panel.getByRole('button', { name: 'Save Game Setup', exact: true })).toBeDisabled()
   const page = panel.page()
   const editorUrl = page.url()
-  const setupId = new URLSearchParams(new URL(editorUrl).hash.split('?')[1]).get('gameSetup')
+  const key = new URLSearchParams(new URL(editorUrl).hash.split('?')[1]).get('setup')
+  const setupId = key && recordId(key, 'gameSetupRevision')
   if (!setupId) throw new Error('The editor has no saved Game Setup revision')
   await panel.getByRole('button', { name: 'Playthrough', exact: true }).click()
   await panel.getByRole('combobox', { name: 'Game Setup to apply', exact: true }).selectOption(setupId)
@@ -203,4 +205,12 @@ export async function skipInitialModSetup(page: Page): Promise<void> {
   await expect(selector).toBeVisible()
   await selector.getByRole('button', { name: 'Skip for now', exact: true }).click()
   await expect(selector).not.toBeVisible()
+}
+
+export function checkpointFromUrl(data: LocalData, url: string) {
+  const match = /^#\/builds\/revision\/([^/?]+)/.exec(new URL(url).hash)
+  const revisionId = recordId(match?.[1], 'buildRevision')
+  const revision = revisionId && data.buildRevisions[revisionId]
+  if (!revision) throw new Error('The URL must identify a saved checkpoint')
+  return revision
 }

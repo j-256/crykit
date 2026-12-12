@@ -1,10 +1,42 @@
 import { ShareIdSchema, hostedSharePath } from '../../account/share-identity'
 import { PUBLIC_SHARE_LIMITS, PUBLIC_SHARE_ROUTE_PREFIX, PUBLIC_SHARE_VERSION } from '../../interchange/public-share-schema'
 import { type EntityRouteNameResolver, bundledEntityRouteName } from '../entity-route-names'
-import { type AppRoute, type PageRoute, BUILDS_ROUTE } from './types.ts'
+import { type AppRoute, type PageRoute, type RouteQuery, BUILDS_ROUTE } from './types.ts'
 import { unresolved, parsePage, recoveryFor, formatPage } from './pages.ts'
 import { parseOverlays, overlaysSupported, queryFromParams, appendQuery, hasOverlayQuery, formatOverlayPath } from './overlays.ts'
-import { MAX_ROUTE_LENGTH, DEFAULT_PICKER_LIMIT } from './segments.ts'
+import { formatMapQuery, mapLocation, readMapQuery } from './map'
+import { MAX_ROUTE_LENGTH, DEFAULT_PICKER_LIMIT, boundedOpaque, recordId, recordKey } from './segments.ts'
+
+function queryIdentity(page: PageRoute) {
+  if (page.page === 'map' || page.page === 'settings' && page.section === 'game-setup' || page.page === 'builds' && page.view === 'build-new') return { field: 'gameSetup', key: 'setup', prefix: 'gameSetupRevision' }
+  if (page.page === 'builds' && page.view === 'scenario-new') return { field: 'forRevision', key: 'revision', prefix: 'buildRevision' }
+  if (page.page === 'builds' && page.view === 'record-current') return { field: 'character', key: 'member', prefix: 'character' }
+}
+
+function readPageQuery(page: PageRoute, query: RouteQuery): RouteQuery | undefined {
+  const identity = queryIdentity(page)
+  if (!identity || !query[identity.key]) return query
+  const { key, field, prefix } = identity
+  const value = query[key][0]
+  const id = value.startsWith('~') ? boundedOpaque(value.slice(1)) : recordId(value, prefix)
+  if (!id || query[field] || query[key].length !== 1) return undefined
+  const result = { ...query, [field]: [id] }
+  delete result[key]
+  return result
+}
+
+function formatPageQuery(page: PageRoute, query: RouteQuery): RouteQuery {
+  const identity = queryIdentity(page)
+  if (!identity || query[identity.field]?.length !== 1) return query
+  const { key, field, prefix } = identity
+  const id = query[field][0]
+  // Query values receive their percent encoding from URLSearchParams
+  if (!boundedOpaque(id)) return query
+  const compact = recordKey(id, prefix)
+  const result = { ...query, [key]: [compact.startsWith('~') ? '~' + id : compact] }
+  delete result[field]
+  return result
+}
 
 export function parseAppRoute(hash: string): AppRoute {
   // Intake owns email secrets; generic route/error state must never retain their raw paths
@@ -32,11 +64,20 @@ export function parseAppRoute(hash: string): AppRoute {
   const path = rawPath.replace(/^\/?/, '/')
   const segments = path.split('/').filter(Boolean)
   const params = new URLSearchParams(rawQuery)
-  const parsed = parsePage(segments, path)
+  const location = segments[0] === 'map' ? mapLocation(segments) : undefined
+  const parsed = location ? { page: { page: 'map' as const }, consumed: location.consumed } : parsePage(segments, path)
   if (parsed.page.page === 'unresolved') return { page: parsed.page, overlays: [], query: {} }
   const overlays = parseOverlays(segments, parsed.consumed, params)
   if (!overlays || !overlaysSupported(parsed.page, overlays)) return { page: unresolved(path, recoveryFor(segments)), overlays: [], query: {} }
-  const query = queryFromParams(params, overlays.length > 0)
+  // An incomplete ordered mod list changes the world. Reject query truncation before resolving a map
+  const raw = queryFromParams(params, overlays.length > 0)
+  if (parsed.page.page === 'map') {
+    const expected = overlays.length ? [...params.keys()].filter(key => key.startsWith('page.')).length : params.size
+    if (Object.values(raw).flat().length !== expected) return { page: unresolved('/map', 'map'), overlays: [], query: {} }
+  }
+  const decoded = readPageQuery(parsed.page, raw)
+  const query = decoded && parsed.page.page === 'map' ? readMapQuery(decoded, location?.marker) : decoded
+  if (!query) return { page: unresolved(path, recoveryFor(segments)), overlays: [], query: {} }
   if (parsed.page.page === 'settings' && parsed.page.section === 'game-setup' && query.scope?.[0] === 'playthrough') return { page: { page: 'settings', section: 'playthrough' }, overlays, query: {}, legacy: true }
   return { page: parsed.page, overlays, query, ...(parsed.legacy ? { legacy: true as const } : {}) }
 }
@@ -44,7 +85,8 @@ export function parseAppRoute(hash: string): AppRoute {
 export function formatAppRoute(route: AppRoute, resolveName: EntityRouteNameResolver = bundledEntityRouteName): string {
   if (route.page.page === 'hosted-share') return hostedSharePath(route.page.shareId, route.page.kind)
   const params = new URLSearchParams()
-  appendQuery(params, route.query, route.overlays.length ? 'page.' : '')
+  const map = route.page.page === 'map' ? formatMapQuery(route.query) : undefined
+  appendQuery(params, formatPageQuery(route.page, map?.params ?? route.query), route.overlays.length ? 'page.' : '')
   const queryOverlays = route.overlays.flatMap((overlay, index) => hasOverlayQuery(overlay) ? [{ overlay, index }] : [])
   const lastQueryOverlay = queryOverlays.at(-1)?.index
   for (const { overlay, index } of queryOverlays) {
@@ -52,8 +94,9 @@ export function formatAppRoute(route: AppRoute, resolveName: EntityRouteNameReso
     if (overlay.query) params.set(queryKey, overlay.query)
     if (overlay.kind === 'definition-picker' && overlay.resultLimit !== DEFAULT_PICKER_LIMIT) params.set(index === lastQueryOverlay ? 'limit' : `picker.${index}.limit`, String(overlay.resultLimit))
   }
-  const query = params.toString()
-  return `#${formatPage(route.page, resolveName)}${formatOverlayPath(route.overlays, resolveName)}${query ? `?${query}` : ''}`
+  // Only compact mod values have a restricted alphabet that allows these literal delimiters
+  const query = map ? params.toString().replace(/(?:^|&)(?:page\.)?mod=[^&]*/g, pin => pin.replace('%40', '@').replace('%3A', ':')) : params.toString()
+  return `#${formatPage(route.page, resolveName)}${map?.path ?? ''}${formatOverlayPath(route.overlays, resolveName)}${query ? `?${query}` : ''}`
 }
 
 // App hashes win when leaving a clean share through an ordinary anchor; unrelated fragments are not routes

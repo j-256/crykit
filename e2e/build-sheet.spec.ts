@@ -2,7 +2,7 @@ import { importSyntheticLibrary, SYNTHETIC_LIBRARY_ROOTS } from './mod-library-f
 import { openBuildPickerFilters } from './build-picker-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
-import { skipInitialModSetup, selectedPlaythrough, createBlankPlaythrough } from './local-data-helpers'
+import { checkpointFromUrl, skipInitialModSetup, selectedPlaythrough, createBlankPlaythrough } from './local-data-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { strFromU8, unzipSync } from 'fflate'
@@ -91,7 +91,7 @@ test('loadout columns stay stable before inspection and after clearing or reopen
 test('a blank playthrough can plan unowned gear directly and reopen it offline', { tag: MOBILE_TEST_TAG }, async ({ page, context }, testInfo) => {
   // The full build, backup, offline reload, and second revision exceed the short browser case budget on CI
   test.setTimeout(OFFLINE_BUILD_JOURNEY_TIMEOUT_MS)
-  await expect(page).toHaveURL(/#\/builds\/library$/)
+  await expect(page).toHaveURL(/#\/builds$/)
   await expect(page.getByRole('button', { name: /^Party plan:/ })).toHaveCount(0)
   await importSyntheticLibrary(page, false, [SYNTHETIC_LIBRARY_ROOTS[0]!])
   await page.goto('/#/builds/library')
@@ -114,7 +114,7 @@ test('a blank playthrough can plan unowned gear directly and reopen it offline',
   await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeVisible()
   await expect(page.locator('.build-readiness')).not.toHaveAttribute('open')
   const before = await exportLocalData(page)
-  const buildId = decodeURIComponent(/#\/builds\/library\/([^/]+)/.exec(page.url())?.[1] ?? '')
+  const buildId = checkpointFromUrl(before, page.url()).buildId
   const build = before.builds[buildId]
   expect(build).toMatchObject({ title: 'Warrior build', archived: false })
   const originalRevision = Object.values(before.buildRevisions).find(revision => revision.buildId === buildId)!
@@ -203,7 +203,7 @@ test('inline search accepts only exact choices and supports keyboard, touch, and
   await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeVisible()
   const saved = await exportLocalData(page)
   expect(saved.personalDefinitions).toEqual({})
-  const buildId = decodeURIComponent(/#\/builds\/library\/([^/]+)/.exec(page.url())?.[1] ?? '')
+  const buildId = checkpointFromUrl(saved, page.url()).buildId
   const equipment = Object.values(saved.buildRevisions).find(revision => revision.buildId === buildId)!.content.equipment
   expect(Object.values(equipment).filter(Boolean)).toHaveLength(1)
 })
@@ -246,7 +246,7 @@ test('failed creation retains the sheet and retry saves one build and checkpoint
   await page.getByRole('button', { name: 'Save build', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeVisible()
   const saved = await exportLocalData(page)
-  const buildId = decodeURIComponent(/#\/builds\/library\/([^/]+)/.exec(page.url())?.[1] ?? '')
+  const buildId = checkpointFromUrl(saved, page.url()).buildId
   expect(saved.builds[buildId]).toBeDefined()
   expect(Object.values(saved.buildRevisions).filter(revision => revision.buildId === buildId)).toHaveLength(1)
   expect(selectedPlaythrough(saved).inventory).toEqual({})

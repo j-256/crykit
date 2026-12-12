@@ -102,7 +102,7 @@ test('recorded mod help opens settings and preserves the snapshot after a mod ch
   await saveAndApplyGameSetup(settings)
   await expect(page.getByText('Saved locally', { exact: true })).toBeAttached()
   await settings.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/characters/${CHARACTER}/current$`))
+  await expect(page).toHaveURL(new RegExp(`/characters/id/~${CHARACTER}$`))
   await expect(summary.locator('[data-mod-badge="Equipment Expansion"] .badge')).toHaveText('Mod: Equipment Expansion')
   await expect(summary.locator('.mod-badge__state')).toHaveText('Enabled status not recorded')
   await expect(page.getByText('Slot context has changed', { exact: true })).toBeVisible()

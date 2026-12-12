@@ -6,7 +6,7 @@ test('home opens the build library and separates tracking on desktop and touch',
   if (isMobile) await page.setViewportSize({ width: 320, height: 740 })
   await page.goto('/')
   await skipInitialModSetup(page)
-  await expect(page).toHaveURL(/#\/builds\/library$/)
+  await expect(page).toHaveURL(/#\/builds$/)
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
   const library = page.getByRole('region', { name: 'Build Library', exact: true })
   const warriorButton = page.getByRole('button', { name: 'Rowan', exact: true })
@@ -23,10 +23,10 @@ test('home opens the build library and separates tracking on desktop and touch',
   await expect(page.getByRole('button', { name: 'Playthrough: Sample playthrough', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Party plan:/ })).toHaveCount(0)
   const menu = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true })
-  const destinations = ['Builds', 'Teams', 'Reference', 'World Map', 'Mods', 'Save Editor', 'Characters', 'Inventory', 'Progress']
+  const destinations = ['Builds', 'Teams', 'Reference', 'World Map', 'Mods', 'Save Editor', 'Characters', 'Party plans', 'Inventory', 'Progress']
   const controls = menu.getByRole('link').or(menu.getByRole('button'))
   await expect(controls).toHaveText(isMobile ? [...destinations, 'More'] : destinations)
-  await expect(menu.getByRole('group', { name: 'Tracking', exact: true }).locator('.nav-link')).toHaveText(['Characters', 'Inventory', 'Progress'])
+  await expect(menu.getByRole('group', { name: 'Tracking', exact: true }).locator('.nav-link')).toHaveText(['Characters', 'Party plans', 'Inventory', 'Progress'])
   await expect(menu.getByRole('link', { name: 'Builds', exact: true })).toHaveAttribute('aria-current', 'page')
   if (isMobile) {
     const mainBounds = (await page.locator('.main-shell').boundingBox())!
@@ -111,7 +111,7 @@ test('direct settings return to Builds and saved build tracking requires an expl
   const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await expect(settings).toBeVisible()
   await settings.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  await expect(page).toHaveURL(/#\/builds\/library$/)
+  await expect(page).toHaveURL(/#\/builds$/)
   await page.getByRole('region', { name: 'Build Library', exact: true }).getByRole('button', { name: 'Rowan', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Class', exact: true })).toHaveValue('Warrior')
   await expect(page.getByRole('button', { name: /^Record on / })).not.toBeVisible()
