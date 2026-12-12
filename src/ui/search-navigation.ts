@@ -40,7 +40,7 @@ export function searchTargetForRoute(route: AppRoute): UniversalSearchTarget | u
   if (page.page === 'reference' && page.view === 'detail') return { kind: 'definition', ref: page.ref }
   if (page.page === 'inventory' && page.view === 'edit') return { kind: 'inventory', positionId: page.positionId }
   if (page.page === 'characters' && page.view !== 'list' && page.view !== 'new') return { kind: 'character', characterId: page.characterId }
-  if (page.page === 'builds' && (page.view === 'build' || page.view === 'revision-new' || page.view === 'revision' || page.view === 'revision-edit' || page.view === 'record-current')) return { kind: 'build', buildId: page.buildId }
+  if (page.page === 'builds' && (page.view === 'build' || page.view === 'revision-new' || page.view === 'revision' || page.view === 'revision-edit' || page.view === 'record-current') && page.buildId) return { kind: 'build', buildId: page.buildId }
   if (page.page === 'builds' && page.view === 'scenario') return { kind: 'scenario', scenarioId: page.scenarioId }
   if (page.page === 'teams' && 'teamId' in page) return { kind: 'team', teamId: page.teamId }
   if (page.page === 'progress' && page.view === 'edit') return { kind: 'progress', recordId: page.recordId }

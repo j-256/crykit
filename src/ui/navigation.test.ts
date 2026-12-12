@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogRef, EntityRef } from '../domain/types'
 import type { AppRoute, PageRoute } from './navigation'
-import { formatAppRoute, isReferenceResearchRoute, parentRoute, parseAppRoute, routeDestination, routeForDestination, routeTitle } from './navigation'
+import { formatAppRoute, isReferenceResearchRoute, isRouteWithin, parentRoute, parseAppRoute, routeDestination, routeForDestination, routeTitle } from './navigation'
 import { PUBLIC_SHARE_LIMITS, PUBLIC_SHARE_ROUTE_PREFIX } from '../interchange/public-share-schema'
 import { DEFAULT_CATALOG } from '../catalog/bundled'
 import { createEntityRouteNameResolver, entityRouteSlug, isEntityRouteSlug, MAX_ENTITY_SLUG_LENGTH } from './entity-route-names'
@@ -54,7 +54,7 @@ describe('semantic navigation routes', () => {
     const hash = '#/map?gameSetup=synthetic-setup&layer=caves&marker=chest%3A123&mods=first&mods=second'
     const map = parseAppRoute(hash)
     expect(map).toEqual({ page: { page: 'map' }, overlays: [], query: { gameSetup: ['synthetic-setup'], layer: ['caves'], marker: ['chest:123'], mods: ['first', 'second'] } })
-    expect(formatAppRoute(map)).toBe(hash)
+    expect(formatAppRoute(map)).toBe('#/map?layer=caves&marker=chest%3A123&mods=first&mods=second&setup=%7Esynthetic-setup')
     expect(routeDestination(map)).toBe('map')
     expect(routeTitle(map)).toBe('World Map | CryKit')
     expect(formatAppRoute(routeForDestination('map'))).toBe('#/map')
@@ -268,7 +268,7 @@ describe('semantic navigation routes', () => {
 
     for (const page of pages) {
       const formatted = formatAppRoute(route(page))
-      expect(formatted).toContain('%')
+      expect(formatted).toContain(page.page === 'builds' && page.view === 'revision' ? '%6Eew' : '/~')
       expectRoundTrip(route(page))
     }
   })
@@ -289,7 +289,7 @@ describe('semantic navigation routes', () => {
   it('canonicalizes character roots and rejects removed character subpages', () => {
     const root = parseAppRoute('#/characters/character-example')
     expect(root).toMatchObject({ page: { page: 'characters', view: 'character', characterId: 'character-example', tab: 'current' }, legacy: true })
-    expect(formatAppRoute(root)).toBe('#/characters/character-example/current')
+    expect(formatAppRoute(root)).toBe('#/characters/id/~character-example')
     for (const section of ['classes', 'knowledge', 'magic']) expect(parseAppRoute(`#/characters/character-example/${section}`).page.page).toBe('unresolved')
   })
 
@@ -385,4 +385,51 @@ it('round-trips clean kind hints and strips non-authoritative share query and fr
     expect(parseAppRoute(formatAppRoute(value))).toEqual(value)
     expect(parseAppRoute(`/${prefix}/${id}/extra`).page.page).toBe('unresolved')
   }
+})
+
+describe('compact record links', () => {
+  const key = 'ABEiM0RVZneImaq7zN3u_w'
+  const uuid = '00112233-4455-6677-8899-aabbccddeeff'
+
+  it('preserves every UUID byte and keeps opaque imports distinct', () => {
+    expect(parseAppRoute(`#/builds/revision/${key}`).page).toEqual({ page: 'builds', view: 'revision-edit', revisionId: 'buildRevision_' + uuid })
+    for (const hash of [
+      `#/builds/revision/${key}/from/~source`, `#/builds/revision/${key}/record-current?member=${key}`,
+      `#/builds/new?setup=${key}`, `#/party-plans/new?revision=${key}`, `#/party-plans/${key}`,
+      `#/teams/id/${key}/edit`, `#/teams/id/~${key}`, '#/teams/id/~~old', '#/builds/~old%20%2F%201',
+      `#/inventory/${key}/edit`, `#/progress/records/${key}/edit`, `#/characters/id/${key}/history/compare/~a/~b`,
+    ]) {
+      const parsed = parseAppRoute(hash)
+      expect(parsed.page.page).not.toBe('unresolved')
+      expect(formatAppRoute(parsed)).toBe(hash)
+    }
+    expect(parseAppRoute(`#/teams/${key}`).page).toEqual(parseAppRoute(`#/teams/id/~${key}`).page)
+    expect(formatAppRoute(parentRoute(parseAppRoute(`#/builds/revision/${key}/record-current?member=${key}`))!)).toBe(`#/builds/revision/${key}`)
+    expect(parseAppRoute('#/builds/compare/r/~left').page.page).toBe('unresolved')
+    expect(parseAppRoute(`#/builds/revision/${key.slice(0, -1)}x`).page.page).toBe('unresolved')
+  })
+
+  it('protects drafts across tab and checkpoint changes while permitting picker descendants', () => {
+    const sheet = parseAppRoute('#/characters/id/~rowan')
+    expect(isRouteWithin(parseAppRoute('#/characters/id/~rowan/history'), sheet)).toBe(false)
+    expect(isRouteWithin(parseAppRoute('#/characters/id/~rowan/pick/slot/hand'), sheet)).toBe(true)
+    expect(isRouteWithin(parseAppRoute('#/builds/revision/~a/from/~b'), parseAppRoute('#/builds/revision/~a'))).toBe(false)
+  })
+
+  it('keeps exact mod identities, load order and explicit viewports through overlays', () => {
+    const source = 'ce1-' + 'a'.repeat(64)
+    const revision = 'j1-' + 'b'.repeat(64) + '-p3'
+    const hash = `#/map/imported/${source}/5000/search?page.mod=a@v1&page.mod=imported:${source}@${revision}&page.layer=4&q=ore`
+    const parsed = parseAppRoute(hash)
+    expect(parsed.query).toEqual({
+      marker: [`crystal-project/imported/${source}:entity:5000`],
+      mods: [JSON.stringify(['crystal-project/mod/a', 'v1']), JSON.stringify(['crystal-project/imported/' + source, revision])],
+      layer: ['4'],
+    })
+    expect(formatAppRoute(parsed)).toBe(hash)
+    expect(formatAppRoute(parseAppRoute('#/map?marker=base%3Aentity%3A590&layer=0'))).toBe('#/map/base/590?layer=0')
+    for (const bad of ['mod=a@latest', 'mod=a@v1&mods=none', 'marker=region%3A1', 'mod=imported:abc@v1', 'mods=none&mods=bad', 'layer=0&layer=1', 'mod=' + 'a'.repeat(4097), 'mod=a@v1&'.repeat(257)]) {
+      expect(parseAppRoute('#/map/base/1?' + bad).page.page).toBe('unresolved')
+    }
+  })
 })

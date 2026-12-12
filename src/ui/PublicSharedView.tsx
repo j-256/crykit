@@ -218,7 +218,7 @@ function CopiedCheckpointActions({ snapshot, checkpoint, viewer, onEdit, onDraft
       }
       notify(false)
       const local = viewer.planner.localData
-      if (result.kind === 'build' && checkpoint.kind === 'build') writeNavigationRoute({ page: { page: 'builds', view: 'revision-edit', buildId: local.buildRevisions[checkpoint.revisionId]!.buildId, revisionId: result.revisionId }, overlays: [], query: {} }, 'replace')
+      if (result.kind === 'build' && checkpoint.kind === 'build') writeNavigationRoute({ page: { page: 'builds', view: 'revision-edit', revisionId: result.revisionId }, overlays: [], query: {} }, 'replace')
       if (result.kind === 'team' && checkpoint.kind === 'team') writeNavigationRoute({ page: { page: 'teams', view: 'team', teamId: local.teamRevisions[checkpoint.revisionId]!.teamId }, overlays: [], query: {} }, 'replace')
       return true
     } catch (reason) { if (live.current) setError(reason instanceof Error ? reason.message : 'The checkpoint could not be saved.'); return false }

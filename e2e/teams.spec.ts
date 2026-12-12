@@ -78,7 +78,7 @@ test('plans and shares four checkpoints with no tracked characters and retries a
   expect(await storedData(page)).toEqual(before)
   await expect(page.getByLabel('Team name')).toHaveValue('Synthetic independent Team')
   await page.getByRole('button', { name: 'Save Team', exact: true }).click()
-  await expect(page).toHaveURL(/#\/teams\/team_/)
+  await expect(page).toHaveURL(/#\/teams\/id\/[\w-]{22}/)
   const after = await storedData(page)
   const team = Object.values(after.teams).find(team => team.title === 'Synthetic independent Team')!
   if (team.kind !== 'shared') throw new Error('Expected a Team-owned shared checkpoint')
@@ -114,7 +114,7 @@ test('plans and shares four checkpoints with no tracked characters and retries a
   await page.goto(url)
   await expect(page.getByRole('region', { name: /^Shared team slot/ })).toHaveCount(4)
   await page.getByRole('button', { name: 'Save a copy', exact: true }).click()
-  await expect(page).toHaveURL(/#\/teams\/team_/)
+  await expect(page).toHaveURL(/#\/teams\/id\/[\w-]{22}/)
   const copied = await storedData(page)
   expect(Object.keys(copied.teams)).toHaveLength(Object.keys(after.teams).length + 1)
   expect(copied.playthroughs).toEqual(before.playthroughs)

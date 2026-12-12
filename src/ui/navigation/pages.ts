@@ -2,12 +2,10 @@ import { type InventoryPositionId, type CharacterId, type CharacterSnapshotId, t
 import { type EntityRouteNameResolver } from '../entity-route-names'
 import { PUBLIC_SHARE_ROUTE_PREFIX, PUBLIC_SHARE_LIMITS } from '../../interchange/public-share-schema'
 import { type Destination, type UnresolvedPageRoute, type PageRoute, PROGRESS_PAGES } from './types.ts'
-import { MAX_ROUTE_LENGTH, overlayStartsAt, decodeSegment, encodeIdentitySegment, encodeSegment, COLLECTION_ID_RESERVED_SEGMENTS } from './segments.ts'
+import { MAX_ROUTE_LENGTH, recordId, recordKey, overlayStartsAt, decodeSegment, encodeIdentitySegment, encodeSegment, COLLECTION_ID_RESERVED_SEGMENTS } from './segments.ts'
 import { parseEntityRefPath, formatEntityRefPath } from './entities.ts'
 
 const REVISION_ID_RESERVED_SEGMENTS = new Set(['new'])
-
-const COMPARE_LEFT_ID_RESERVED_SEGMENTS = new Set(['search', 'pick', 'definitions', 'corrections', 'correct'])
 
 export function unresolved(requestedPath: string, recovery: Destination, reason: UnresolvedPageRoute['reason'] = 'unknown-route'): PageRoute {
   return { page: 'unresolved', requestedPath: requestedPath.slice(0, MAX_ROUTE_LENGTH), reason, recovery }
@@ -20,6 +18,51 @@ export function recoveryFor(segments: readonly string[]): Destination {
 
 export function parsePage(segments: readonly string[], requestedPath: string): { readonly page: PageRoute; readonly consumed: number; readonly legacy?: true } {
   const bad = (recovery = recoveryFor(segments), reason?: UnresolvedPageRoute['reason']) => ({ page: unresolved(requestedPath, recovery, reason), consumed: segments.length })
+  const [root, action, key, tail] = segments
+  if (root === 'party-plans') {
+    if (overlayStartsAt(segments, 1)) return { page: { page: 'builds', view: 'teams' }, consumed: 1 }
+    if (action === 'new') return { page: { page: 'builds', view: 'scenario-new' }, consumed: 2 }
+    const scenarioId = recordId(action, 'scenario') as ScenarioId | undefined
+    return scenarioId ? { page: { page: 'builds', view: 'scenario', scenarioId }, consumed: 2 } : bad()
+  }
+  if (root === 'builds') {
+    if (overlayStartsAt(segments, 1)) return { page: { page: 'builds', view: 'library' }, consumed: 1 }
+    if (action === 'new') return { page: { page: 'builds', view: 'build-new' }, consumed: 2 }
+    if (action === 'revision') {
+      const revisionId = recordId(key, 'buildRevision') as BuildRevisionId | undefined
+      if (!revisionId) return bad()
+      if (tail === 'record-current') return { page: { page: 'builds', view: 'record-current', revisionId }, consumed: 4 }
+      if (tail === 'from') {
+        const baseRevisionId = recordId(segments[4], 'buildRevision') as BuildRevisionId | undefined
+        return baseRevisionId ? { page: { page: 'builds', view: 'revision-edit', revisionId, baseRevisionId }, consumed: 5 } : bad()
+      }
+      return { page: { page: 'builds', view: 'revision-edit', revisionId }, consumed: 3 }
+    }
+    if (action === 'compare' && key === 'r') {
+      const leftRevisionId = recordId(tail, 'buildRevision') as BuildRevisionId | undefined
+      const rightRevisionId = recordId(segments[4], 'buildRevision') as BuildRevisionId | undefined
+      return leftRevisionId && rightRevisionId ? { page: { page: 'builds', view: 'compare-pair', leftRevisionId, rightRevisionId }, consumed: 5 } : bad()
+    }
+    const buildId = recordId(action, 'build') as BuildId | undefined
+    if (buildId) {
+      if (key === 'revisions' && tail === 'new') return { page: { page: 'builds', view: 'revision-new', buildId }, consumed: 4 }
+      return { page: { page: 'builds', view: 'build', buildId }, consumed: 2 }
+    }
+  }
+  if (root === 'inventory' && key === 'edit') {
+    const positionId = recordId(action, 'inventory') as InventoryPositionId | undefined
+    return positionId ? { page: { page: 'inventory', view: 'edit', positionId }, consumed: 3 } : bad()
+  }
+  if (root === 'progress' && action === 'records' && tail === 'edit') {
+    const record = recordId(key, 'progress') as ProgressRecordId | undefined
+    return record ? { page: { page: 'progress', view: 'edit', recordId: record }, consumed: 4 } : bad()
+  }
+  if (root === 'teams' && action === 'id' && !overlayStartsAt(segments, 2) && key !== 'edit' && key !== 'adopt') {
+    const teamId = recordId(key, 'team') as TeamId | undefined
+    if (!teamId) return bad()
+    if (tail === 'edit' || tail === 'adopt') return { page: { page: 'teams', view: tail, teamId }, consumed: 4 }
+    return { page: { page: 'teams', view: 'team', teamId }, consumed: 3 }
+  }
   if (segments[0] === 'save-editor') return overlayStartsAt(segments, 1) ? { page: { page: 'save-editor' }, consumed: 1 } : bad('save-editor')
   if (segments[0] === 'map') return overlayStartsAt(segments, 1) ? { page: { page: 'map' }, consumed: 1 } : bad('map')
   if (segments[0] === 'mods') {
@@ -40,8 +83,16 @@ export function parsePage(segments: readonly string[], requestedPath: string): {
   if (segments[0] === 'characters') {
     if (overlayStartsAt(segments, 1)) return { page: { page: 'characters', view: 'list' }, consumed: 1 }
     if (segments[1] === 'new') return { page: { page: 'characters', view: 'new' }, consumed: 2 }
-    const characterId = decodeSegment(segments[1] ?? '')
+    // Both spellings share the same tab and action grammar after expanding the compact member key
+    const compact = action === 'id' && key !== undefined && key !== 'current' && key !== 'history'
+    const characterId = compact ? recordId(key, 'character') : decodeSegment(segments[1] ?? '')
     if (!characterId) return bad('characters', 'malformed-identifier')
+    const offset = compact && tail === 'history' ? 1 : 0
+    if (compact) {
+      if (tail === 'history') segments = [root, key, ...segments.slice(3)]
+      else if (tail === 'snapshots' && segments[4] !== 'new') segments = [root, key, 'history', ...segments.slice(3)]
+      else segments = [root, key, 'current', ...segments.slice(3)]
+    }
     const tab = segments[2]
     const currentPage = { page: 'characters', view: 'character', characterId: characterId as CharacterId, tab: 'current' } as const
     if (tab === undefined) return { page: currentPage, consumed: 2, legacy: true }
@@ -62,16 +113,16 @@ export function parsePage(segments: readonly string[], requestedPath: string): {
       }
     }
     if (tab === 'history') {
-      if (overlayStartsAt(segments, 3)) return { page: { page: 'characters', view: 'character', characterId: characterId as CharacterId, tab }, consumed: 3 }
+      if (overlayStartsAt(segments, 3)) return { page: { page: 'characters', view: 'character', characterId: characterId as CharacterId, tab }, consumed: 3 + offset }
       if (segments[3] === 'snapshots') {
-        const snapshotId = decodeSegment(segments[4] ?? '')
-        return snapshotId ? { page: { page: 'characters', view: 'snapshot', characterId: characterId as CharacterId, snapshotId: snapshotId as CharacterSnapshotId }, consumed: 5 } : bad('characters', 'malformed-identifier')
+        const snapshotId = compact ? recordId(segments[4], 'characterSnapshot') : decodeSegment(segments[4] ?? '')
+        return snapshotId ? { page: { page: 'characters', view: 'snapshot', characterId: characterId as CharacterId, snapshotId: snapshotId as CharacterSnapshotId }, consumed: 5 + offset } : bad('characters', 'malformed-identifier')
       }
       if (segments[3] === 'compare') {
-        if (overlayStartsAt(segments, 4)) return { page: { page: 'characters', view: 'snapshot-compare', characterId: characterId as CharacterId }, consumed: 4 }
-        const leftSnapshotId = decodeSegment(segments[4] ?? '')
-        const rightSnapshotId = decodeSegment(segments[5] ?? '')
-        return leftSnapshotId && rightSnapshotId ? { page: { page: 'characters', view: 'snapshot-pair', characterId: characterId as CharacterId, leftSnapshotId: leftSnapshotId as CharacterSnapshotId, rightSnapshotId: rightSnapshotId as CharacterSnapshotId }, consumed: 6 } : bad('characters', 'malformed-identifier')
+        if (overlayStartsAt(segments, 4)) return { page: { page: 'characters', view: 'snapshot-compare', characterId: characterId as CharacterId }, consumed: 4 + offset }
+        const leftSnapshotId = compact ? recordId(segments[4], 'characterSnapshot') : decodeSegment(segments[4] ?? '')
+        const rightSnapshotId = compact ? recordId(segments[5], 'characterSnapshot') : decodeSegment(segments[5] ?? '')
+        return leftSnapshotId && rightSnapshotId ? { page: { page: 'characters', view: 'snapshot-pair', characterId: characterId as CharacterId, leftSnapshotId: leftSnapshotId as CharacterSnapshotId, rightSnapshotId: rightSnapshotId as CharacterSnapshotId }, consumed: 6 + offset } : bad('characters', 'malformed-identifier')
       }
     }
     return bad('characters', segments.some((segment) => segment === 'catalog' || segment === 'personal') ? 'malformed-entity-reference' : 'unknown-route')
@@ -152,7 +203,7 @@ export function formatPage(page: PageRoute, resolveName: EntityRouteNameResolver
   if (page.page === 'save-editor') return '/save-editor'
   if (page.page === 'map') return '/map'
   if (page.page === 'mods') return page.view === 'editor' ? '/mods/editor' : '/mods'
-  if (page.page === 'teams') return page.view === 'list' ? '/teams' : page.view === 'new' ? '/teams/new' : `/teams/${encodeIdentitySegment(page.teamId, COLLECTION_ID_RESERVED_SEGMENTS)}${page.view === 'adopt' ? '/adopt' : page.view === 'edit' ? '/edit' : ''}`
+  if (page.page === 'teams') return page.view === 'list' ? '/teams' : page.view === 'new' ? '/teams/new' : `/teams/id/${recordKey(page.teamId, 'team')}${page.view === 'adopt' ? '/adopt' : page.view === 'edit' ? '/edit' : ''}`
   if (page.page === 'hosted-share') return `/s/${page.shareId}`
   if (page.page === 'share') {
     if (!/^[A-Za-z0-9_-]+$/.test(page.encoded) || PUBLIC_SHARE_ROUTE_PREFIX.length + page.encoded.length > PUBLIC_SHARE_LIMITS.url) throw new Error('Share route is invalid')
@@ -161,41 +212,50 @@ export function formatPage(page: PageRoute, resolveName: EntityRouteNameResolver
   if (page.page === 'inventory') {
     if (page.view === 'new') return '/inventory/new'
     if (page.view === 'event-new') return '/inventory/events/new'
-    if (page.view === 'edit') return `/inventory/items/${encodeSegment(page.positionId)}/edit`
+    if (page.view === 'edit') return `/inventory/${recordKey(page.positionId, 'inventory')}/edit`
     return '/inventory'
   }
   if (page.page === 'characters') {
     if (page.view === 'new') return '/characters/new'
     if (page.view === 'list') return '/characters'
-    const root = `/characters/${encodeIdentitySegment(page.characterId, COLLECTION_ID_RESERVED_SEGMENTS)}`
-    if (page.view === 'snapshot-new') return `${root}/current/snapshots/new`
-    if (page.view === 'snapshot') return `${root}/history/snapshots/${encodeSegment(page.snapshotId)}`
+    const root = `/characters/id/${recordKey(page.characterId, 'character')}`
+    if (page.view === 'snapshot-new') return `${root}/snapshots/new`
+    if (page.view === 'snapshot') return `${root}/snapshots/${recordKey(page.snapshotId, 'characterSnapshot')}`
     if (page.view === 'snapshot-compare') return `${root}/history/compare`
-    if (page.view === 'snapshot-pair') return `${root}/history/compare/${encodeIdentitySegment(page.leftSnapshotId, COMPARE_LEFT_ID_RESERVED_SEGMENTS)}/${encodeSegment(page.rightSnapshotId)}`
-    if (page.view === 'skill-screenshots') return `${root}/current/skills/screenshots`
-    if (page.view === 'class-new') return `${root}/current/classes/new`
-    if (page.view === 'class-edit') return `${root}/current/classes/${formatEntityRefPath(page.ref, resolveName)}/edit`
-    if (page.view === 'learning-new') return `${root}/current/skills/${page.learningKind}/new`
-    if (page.view === 'learning-edit') return `${root}/current/skills/${page.learningKind}/${formatEntityRefPath(page.ref, resolveName)}/edit`
-    return `${root}/${page.tab}`
+    if (page.view === 'snapshot-pair') return `${root}/history/compare/${recordKey(page.leftSnapshotId, 'characterSnapshot')}/${recordKey(page.rightSnapshotId, 'characterSnapshot')}`
+    if (page.view === 'skill-screenshots') return `${root}/skills/screenshots`
+    if (page.view === 'class-new') return `${root}/classes/new`
+    if (page.view === 'class-edit') return `${root}/classes/${formatEntityRefPath(page.ref, resolveName)}/edit`
+    if (page.view === 'learning-new') return `${root}/skills/${page.learningKind}/new`
+    if (page.view === 'learning-edit') return `${root}/skills/${page.learningKind}/${formatEntityRefPath(page.ref, resolveName)}/edit`
+    return page.tab === 'history' ? `${root}/history` : root
   }
   if (page.page === 'builds') {
-    if (page.view === 'library') return '/builds/library'
-    if (page.view === 'build-new') return '/builds/library/new'
-    if (page.view === 'build') return `/builds/library/${encodeIdentitySegment(page.buildId, COLLECTION_ID_RESERVED_SEGMENTS)}`
-    if (page.view === 'revision-new') return `/builds/library/${encodeIdentitySegment(page.buildId, COLLECTION_ID_RESERVED_SEGMENTS)}/revisions/new`
+    if (page.view === 'library') return '/builds'
+    if (page.view === 'build-new') return '/builds/new'
+    if (page.view === 'build') return `/builds/${recordKey(page.buildId, 'build')}`
+    if (page.view === 'revision-new') return `/builds/${recordKey(page.buildId, 'build')}/revisions/new`
     if (page.view === 'revision') return `/builds/library/${encodeIdentitySegment(page.buildId, COLLECTION_ID_RESERVED_SEGMENTS)}/revisions/${encodeIdentitySegment(page.revisionId, REVISION_ID_RESERVED_SEGMENTS)}`
-    if (page.view === 'revision-edit') return `/builds/library/${encodeIdentitySegment(page.buildId, COLLECTION_ID_RESERVED_SEGMENTS)}/revisions/${encodeIdentitySegment(page.revisionId, REVISION_ID_RESERVED_SEGMENTS)}/edit${page.baseRevisionId ? `/from/${encodeSegment(page.baseRevisionId)}` : ''}`
-    if (page.view === 'record-current') return `/builds/library/${encodeIdentitySegment(page.buildId, COLLECTION_ID_RESERVED_SEGMENTS)}/revisions/${encodeIdentitySegment(page.revisionId, REVISION_ID_RESERVED_SEGMENTS)}/record-current`
-    if (page.view === 'teams') return '/builds/teams'
-    if (page.view === 'scenario-new') return '/builds/teams/new'
-    if (page.view === 'scenario') return `/builds/teams/${encodeIdentitySegment(page.scenarioId, COLLECTION_ID_RESERVED_SEGMENTS)}`
-    if (page.view === 'compare-pair') return `/builds/compare/${encodeIdentitySegment(page.leftRevisionId, COMPARE_LEFT_ID_RESERVED_SEGMENTS)}/${encodeSegment(page.rightRevisionId)}`
+    if (page.view === 'revision-edit' || page.view === 'record-current') {
+      // Preserve the owner constraint on incoming legacy links until the workspace validates it
+      if (page.buildId) {
+        const root = `/builds/library/${encodeIdentitySegment(page.buildId, COLLECTION_ID_RESERVED_SEGMENTS)}/revisions/${encodeIdentitySegment(page.revisionId, REVISION_ID_RESERVED_SEGMENTS)}`
+        if (page.view === 'record-current') return `${root}/record-current`
+        return `${root}/edit${page.baseRevisionId ? `/from/${encodeSegment(page.baseRevisionId)}` : ''}`
+      }
+      const root = `/builds/revision/${recordKey(page.revisionId, 'buildRevision')}`
+      if (page.view === 'record-current') return `${root}/record-current`
+      return page.baseRevisionId ? `${root}/from/${recordKey(page.baseRevisionId, 'buildRevision')}` : root
+    }
+    if (page.view === 'teams') return '/party-plans'
+    if (page.view === 'scenario-new') return '/party-plans/new'
+    if (page.view === 'scenario') return `/party-plans/${recordKey(page.scenarioId, 'scenario')}`
+    if (page.view === 'compare-pair') return `/builds/compare/r/${recordKey(page.leftRevisionId, 'buildRevision')}/${recordKey(page.rightRevisionId, 'buildRevision')}`
     return '/builds/compare'
   }
   if (page.page === 'progress') {
     if (page.view === 'new') return '/progress/new'
-    if (page.view === 'edit') return `/progress/${encodeIdentitySegment(page.recordId, COLLECTION_ID_RESERVED_SEGMENTS)}/edit`
+    if (page.view === 'edit') return `/progress/records/${recordKey(page.recordId, 'progress')}/edit`
     const progressPage = PROGRESS_PAGES.find(entry => entry.page.view === page.view)!
     return `/progress/${progressPage.segment}`
   }

@@ -236,13 +236,13 @@ test('build drafts resist navigation and recording current preserves level and t
   const editor = page.locator('.build-sheet')
   await editor.getByLabel('Rotation or use notes').fill('Retain this unsaved draft')
   await page.evaluate(() => { window.location.hash = '/inventory' })
-  await expect(page).toHaveURL(/#\/builds\/library\/new$/)
+  await expect(page).toHaveURL(/#\/builds\/new$/)
   await expect(editor.getByLabel('Rotation or use notes')).toHaveValue('Retain this unsaved draft')
   if (!isMobile) {
     const settings = await openData(page)
     await expect(settings).not.toBeVisible()
     await expect(page.getByText('Unsaved edits are still open', { exact: true })).toBeVisible()
-    await expect(page).toHaveURL(/#\/builds\/library\/new$/)
+    await expect(page).toHaveURL(/#\/builds\/new$/)
     await expect(editor.getByLabel('Rotation or use notes')).toHaveValue('Retain this unsaved draft')
   }
   await page.locator('.context-bar').getByRole('button', { name: /^Save (build|new revision)$/ }).click()

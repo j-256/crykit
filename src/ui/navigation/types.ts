@@ -33,8 +33,8 @@ export type BuildsPageRoute =
   | { readonly page: 'builds'; readonly view: 'build'; readonly buildId: BuildId }
   | { readonly page: 'builds'; readonly view: 'revision-new'; readonly buildId: BuildId }
   | { readonly page: 'builds'; readonly view: 'revision'; readonly buildId: BuildId; readonly revisionId: BuildRevisionId }
-  | { readonly page: 'builds'; readonly view: 'revision-edit'; readonly buildId: BuildId; readonly revisionId: BuildRevisionId; readonly baseRevisionId?: BuildRevisionId }
-  | { readonly page: 'builds'; readonly view: 'record-current'; readonly buildId: BuildId; readonly revisionId: BuildRevisionId }
+  | { readonly page: 'builds'; readonly view: 'revision-edit'; readonly buildId?: BuildId; readonly revisionId: BuildRevisionId; readonly baseRevisionId?: BuildRevisionId }
+  | { readonly page: 'builds'; readonly view: 'record-current'; readonly buildId?: BuildId; readonly revisionId: BuildRevisionId }
   | { readonly page: 'builds'; readonly view: 'teams' }
   | { readonly page: 'builds'; readonly view: 'scenario-new' }
   | { readonly page: 'builds'; readonly view: 'scenario'; readonly scenarioId: ScenarioId }

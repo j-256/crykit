@@ -1,7 +1,8 @@
+import { recordKey } from '../src/ui/navigation/segments'
 import { importSyntheticLibrary, SYNTHETIC_INNATE_ROOT, SYNTHETIC_LIBRARY_ROOTS } from './mod-library-fixtures'
 import { openBuildPickerFilters } from './build-picker-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
-import { skipInitialModSetup, openBuildGameSetup, saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, chooseFourTeamMembers, createBlankPlaythrough, openGameSetupSection, waitForPlannerReady } from './local-data-helpers'
+import { checkpointFromUrl, skipInitialModSetup, openBuildGameSetup, saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, chooseFourTeamMembers, createBlankPlaythrough, openGameSetupSection, waitForPlannerReady } from './local-data-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { strFromU8, unzipSync } from 'fflate'
@@ -256,7 +257,7 @@ test('new and existing build drafts survive Reference research, history, and ret
   await page.getByRole('button', { name: 'Loadout', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Main hand', exact: true })).toHaveValue('Muramasa')
   await navigate(page, 'Inventory')
-  await expect(page).toHaveURL(/#\/builds\/library\/new$/)
+  await expect(page).toHaveURL(/#\/builds\/new$/)
   await page.getByRole('button', { name: 'Save build', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Save new revision', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Loadout', exact: true }).click()
@@ -348,7 +349,7 @@ test('readiness creates a team pinned to the saved build when the current Game S
   await settings.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
   const archive = unzipSync(await readFile((await (await download).path())!))
   const localData = (JSON.parse(strFromU8(archive['bundle.json']!)) as { localData: LocalData }).localData
-  const buildId = decodeURIComponent(/#\/builds\/library\/([^/]+)/.exec(buildUrl)?.[1] ?? '')
+  const buildId = checkpointFromUrl(localData, buildUrl).buildId
   const revision = Object.values(localData.buildRevisions).find(candidate => candidate.buildId === buildId)!
   const team = Object.values(selectedPlaythrough(localData).scenarios).find(candidate => candidate.label === 'Synthetic pinned readiness')!
   expect(team.gameSetupRevisionId).toBe(revision.gameSetupRevisionId)
@@ -398,7 +399,7 @@ test('readiness and recording actions follow the displayed editor checkpoint', a
     await openReadiness()
   }
 
-  await page.goto(`${secondUrl}/from/${firstRevision}`)
+  await page.goto(`${secondUrl}/from/${recordKey(firstRevision, 'buildRevision')}`)
   await expect(checkpoint).toHaveValue(firstRevision)
   await expect(page.getByRole('combobox', { name: 'Main hand', exact: true })).toHaveValue('Muramasa')
   await openReadiness()

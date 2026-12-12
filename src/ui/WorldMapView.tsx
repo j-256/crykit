@@ -11,11 +11,14 @@ import type { CatalogSnapshot, LocalData, ModCatalogPin } from '../domain/types'
 import { Button, Field, InlineNotice, ScreenHeader } from './components'
 import { Sources } from './Sources'
 import { Icon } from './icons'
-import { useNavigation } from './navigation'
+import { formatAppRoute, useNavigation } from './navigation'
 import { ReferenceLink } from './ReferenceLink'
 import { MAP_KIND_ICONS, MAP_KIND_LABELS, WorldMapCanvas } from './WorldMapCanvas'
 import { useWorkspace } from './WorkspaceProvider'
 import { assertActiveProfile } from '../account/profile'
+import { MAX_QUERY_VALUES } from './navigation/overlays'
+import { MAX_ROUTE_LENGTH } from './navigation/segments'
+import { ownRecordValue } from './model'
 import './world-map.css'
 
 const PREVIEW_SETUP = 'preview'
@@ -40,9 +43,21 @@ function regionMarker(region: WorldMapManifest['regions'][number]): WorldMarker 
 function MarkerSource({ marker }: { readonly marker: WorldMarker }) {
   return <span className={`world-map-source-badge${marker.change === 'base' ? '' : ' world-map-source-badge--mod'}`}><span aria-hidden="true">{marker.change === 'base' ? '◆' : 'M'}</span>{marker.change === 'base' ? 'Vanilla' : marker.sourceName}{marker.change === 'modified' && <small>Modified</small>}</span>
 }
-function MarkerDetails({ marker, manifest, catalogs, onClose }: { readonly marker: WorldMarker; readonly manifest: WorldMapManifest; readonly catalogs: readonly CatalogSnapshot[]; readonly onClose: () => void }) {
+function MarkerDetails({ marker, manifest, catalogs, onClose, link }: { readonly link?: string; readonly marker: WorldMarker; readonly manifest: WorldMapManifest; readonly catalogs: readonly CatalogSnapshot[]; readonly onClose: () => void }) {
   const navigation = useNavigation()
   const [copyState, setCopyState] = useState('')
+  const copyLocation = async () => {
+    if (!link) {
+      setCopyState('Resolve the map source choices before copying this location.')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopyState('Location link copied')
+    } catch {
+      setCopyState(link)
+    }
+  }
   const isRegion = marker.id.startsWith('region:')
   const layerName = manifest.layers.find(layer => layer.id === marker.layer)?.label
   return <section aria-label="Map location details" className="world-map-details">
@@ -59,7 +74,7 @@ function MarkerDetails({ marker, manifest, catalogs, onClose }: { readonly marke
     {marker.conditions && marker.conditions.length > 0 && <div className="world-map-requirements"><h3>Interaction conditions</h3><p>Separate interactions and rewards may use different conditions.</p><ul>{marker.conditions.map((condition, index) => <li key={index}>{condition}</li>)}</ul></div>}
     {marker.warnings && marker.warnings.length > 0 && <InlineNotice title="Some details are unrecorded" tone="warning"><ul>{marker.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></InlineNotice>}
     <p className="world-map-state-note">Viewing a location does not mark chests opened, bosses defeated, or story progress.</p>
-    <div className="world-map-details__actions"><Button icon="compass" onClick={() => { void navigator.clipboard.writeText(window.location.href).then(() => setCopyState('Location link copied'), () => setCopyState('Copy the address from your browser to share this location')) }} tone="secondary">Copy location link</Button>{marker.sourceId !== 'base' && <Button icon="tome" onClick={() => navigation.navigate({ page: { page: 'reference', view: 'list' }, overlays: [], query: { 'library-mod': [marker.sourceId] } })} tone="quiet">Browse source mod</Button>}</div>{copyState && <p className="field__hint" role="status">{copyState}</p>}
+    <div className="world-map-details__actions"><Button icon="compass" onClick={copyLocation} tone="secondary">Copy location link</Button>{marker.sourceId !== 'base' && <Button icon="tome" onClick={() => navigation.navigate({ page: { page: 'reference', view: 'list' }, overlays: [], query: { 'library-mod': [marker.sourceId] } })} tone="quiet">Browse source mod</Button>}</div>{copyState && (copyState === link ? <input aria-label="Copy location URL" readOnly value={link} onFocus={event => event.target.select()}/> : <p className="field__hint" role="status">{copyState}</p>)}
   </section>
 }
 
@@ -73,7 +88,7 @@ export default function WorldMapView({ localData, catalogs }: { readonly localDa
   const [manifest, setManifest] = useState<WorldMapManifest>()
   const [baseError, setBaseError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [layers, setLayers] = useState<readonly WorldMapModLayer[]>([])
+  const [loaded, setLoaded] = useState<{ pins: readonly ModCatalogPin[]; layers: readonly WorldMapModLayer[] }>()
   const [modLoading, setModLoading] = useState(false)
   const [modError, setModError] = useState('')
   const [query, setQuery] = useState('')
@@ -84,7 +99,7 @@ export default function WorldMapView({ localData, catalogs }: { readonly localDa
   const deferredQuery = useDeferredValue(query)
   const choices = useMemo(() => modChoices(catalogs), [catalogs])
   const setupId = navigation.route.query.gameSetup?.[0] ?? PREVIEW_SETUP
-  const setup = setupId === PREVIEW_SETUP ? undefined : localData?.gameSetups[setupId]
+  const setup = setupId === PREVIEW_SETUP || !localData ? undefined : ownRecordValue(localData.gameSetups, setupId)
   const expansion = BUNDLED_MOD_LIBRARY.find(mod => mod.key === 'equipment-expansion')
   const defaultMod = expansion && choices.find(choice => choice.pin.catalogId === expansion.id && choice.payloadChecksum === expansion.payloadChecksum)
   const previewKeys = navigation.route.query.mods?.[0] === 'none' ? [] : navigation.route.query.mods ?? (defaultMod ? [defaultMod.key] : [])
@@ -102,6 +117,8 @@ export default function WorldMapView({ localData, catalogs }: { readonly localDa
   }), [pinKeys, choices])
   const updateQuery = (changes: Readonly<Record<string, readonly string[] | undefined>>) => {
     const next = { ...navigation.route.query }
+    // Closing the detail pane should keep the layer that the selected marker supplied
+    if ('marker' in changes && !changes.marker && !('layer' in changes) && layerId !== 0) next.layer = [String(layerId)]
     for (const [key, value] of Object.entries(changes)) { if (value === undefined) delete next[key]; else next[key] = key === 'mods' && value.length === 0 ? ['none'] : value }
     navigation.navigate({ ...navigation.route, query: next }, { replace: true })
   }
@@ -115,11 +132,13 @@ export default function WorldMapView({ localData, catalogs }: { readonly localDa
     let cancelled = false
     setModLoading(true)
     setModError('')
-    setLayers([])
-    void Promise.all(pins.map(pin => loadModLayer(pin, catalogs))).then(value => { if (!cancelled) { setLayers(value); setModLoading(false) } }, () => { if (!cancelled) { setModError('A selected mod source could not be opened. Its placements have not been substituted.'); setModLoading(false) } })
+    setLoaded(undefined)
+    void Promise.all(pins.map(pin => loadModLayer(pin, catalogs))).then(value => { if (!cancelled) { setLoaded({ pins, layers: value }); setModLoading(false) } }, () => { if (!cancelled) { setModError('A selected mod source could not be opened. Its placements have not been substituted.'); setModLoading(false) } })
     return () => { cancelled = true }
   }, [pins, catalogs, loadModLayer])
-  const composed = useMemo(() => manifest ? composeWorldMap(manifest, layers) : undefined, [manifest, layers])
+  // A previous selection can finish loading before the effect for a new URL starts
+  const layers = loaded?.pins === pins ? loaded.layers : undefined
+  const composed = useMemo(() => manifest ? composeWorldMap(manifest, layers ?? []) : undefined, [manifest, layers])
   const selectedId = navigation.route.query.marker?.[0]
   const regionMarkers = useMemo(() => composed?.regions.map(regionMarker) ?? [], [composed?.regions])
   const selected = composed?.markers.find(marker => marker.id === selectedId) ?? regionMarkers.find(marker => marker.id === selectedId)
@@ -142,34 +161,58 @@ export default function WorldMapView({ localData, catalogs }: { readonly localDa
   const matches = useMemo(() => searching ? [...regionMarkers.filter(marker => !hiddenSources.includes(marker.sourceId) && markerSearch(marker, deferredQuery)), ...(composed?.markers ?? []).filter(marker => markerSearch(marker, deferredQuery) && kinds.includes(marker.kind) && !hiddenSources.includes(marker.sourceId))] : visible, [searching, deferredQuery, regionMarkers, composed?.markers, kinds, hiddenSources, visible])
   const results = useMemo(() => [...matches].sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id)).slice(0, RESULT_LIMIT), [matches])
   const onVisibleChange = useCallback((markers: readonly WorldMarker[]) => setVisible(markers), [])
-  const select = (marker: WorldMarker) => updateQuery({ marker: [marker.id], ...(marker.layer === null ? {} : { layer: [String(marker.layer)] }) })
+  const select = (marker: WorldMarker) => updateQuery({ marker: [marker.id], layer: marker.layer === null ? [String(layerId)] : undefined })
   const toggleMod = (key: string) => {
     const choice = choices.find(value => value.key === key)
     const remaining = pinKeys.filter(value => value !== key && (!choice || choices.find(candidate => candidate.key === value)?.pin.catalogId !== choice.pin.catalogId))
     updateQuery({ gameSetup: undefined, mods: pinKeys.includes(key) ? remaining : [...remaining, key], marker: undefined })
   }
   const reorderMod = (key: string, delta: number) => { const ordered = [...pinKeys]; const index = ordered.indexOf(key); const destination = index + delta; if (index < 0 || destination < 0 || destination >= ordered.length) return; [ordered[index], ordered[destination]] = [ordered[destination]!, ordered[index]!]; updateQuery({ gameSetup: undefined, mods: ordered, marker: undefined }) }
-  const configurationWarnings = [
-    ...composed?.warnings ?? [],
+  const sourceWarnings = [
     ...(setupId !== PREVIEW_SETUP && !setup ? ['This Game Setup is unavailable. Its mods could not be selected.'] : []),
     ...(setup && !setup.modComposition && setup.mods.state === 'known' ? setup.mods.value.flatMap(name => { const matches = choices.filter(choice => normalizeModName(choice.title) === normalizeModName(name)); return matches.length === 1 ? [] : [`${name}: ${matches.length ? 'multiple source revisions match this name' : 'no exact mod source is available'}. Choose its exact revision in the map preview.`] }) : []),
     ...(setup && !setup.modComposition && setup.mods.state !== 'known' ? ['This Game Setup does not record its mods. Choose source versions to preview.'] : []),
     ...(pinKeys.length !== pins.length ? ['A requested mod revision is invalid and could not be opened.'] : []),
+  ]
+  const selectionWarnings = [
+    ...sourceWarnings,
     ...(navigation.route.query.layer && !validLayer && manifest ? ['The requested map layer is unavailable. Showing the overworld.'] : []),
   ]
+  const configurationWarnings = [...composed?.warnings ?? [], ...selectionWarnings]
+  // Match the loader's failed-source sentinel. Coverage notes on usable mods do not change their identity
+  const unavailable = layers?.some(layer => layer.warnings.length && !layer.entities.length && !layer.definitions.length)
+  const resolved = !!localData && !!layers && !unavailable && !modLoading && !modError && !selectionWarnings.length
+  const explicitLayer = navigation.route.query.layer
+  const redundantLayer = explicitLayer && validLayer && (selectedId ? selected?.layer === layerId : layerId === 0)
+  useEffect(() => {
+    // Wait for the ordered composition before inferring a layer, since mods can move a marker
+    if (resolved && redundantLayer && !navigation.route.overlays.length) updateQuery({ layer: undefined })
+  }, [resolved, redundantLayer, navigation.route])
+
+  // A recipient cannot resolve a private setup ID or the sender's implicit default
+  const locationHash = selected && resolved && formatAppRoute({
+    page: { page: 'map' },
+    overlays: [],
+    query: {
+      marker: [selected.id],
+      mods: pins.length ? pins.map(mapModPinKey) : ['none'],
+      ...(explicitLayer && !redundantLayer ? { layer: explicitLayer } : {}),
+    },
+  })
+  const link = locationHash && pins.length + (explicitLayer && !redundantLayer ? 1 : 0) <= MAX_QUERY_VALUES && locationHash.length <= MAX_ROUTE_LENGTH ? new URL(locationHash, window.location.origin + window.location.pathname).href : undefined
   const presets = localData ? latestGameSetups(localData) : []
   return <div className="world-map-page">
     <ScreenHeader eyebrow="Explore" title="World Map" description="Find items, people, and places."/>
-    <div className="world-map-toolbar"><div className="world-map-search"><Icon name="search"/><input aria-label="Search map" onChange={event => setQuery(event.target.value)} placeholder="Find an item, NPC, boss, or place..." type="search" value={query}/>{query && <button aria-label="Clear map search" onClick={() => setQuery('')} type="button"><Icon name="close"/></button>}</div>{localData && <Field label="Game Setup"><Select aria-label="Game Setup" onChange={event => updateQuery({ gameSetup: event.target.value === PREVIEW_SETUP ? undefined : [event.target.value], marker: undefined })} value={setup?.id ?? PREVIEW_SETUP}><option value={PREVIEW_SETUP}>Map preview</option>{presets.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}{setup && !presets.some(value => value.id === setup.id) && <option value={setup.id}>{setup.label} · r{setup.revision}</option>}</Select></Field>}</div>
+    <div className="world-map-toolbar"><div className="world-map-search"><Icon name="search"/><input aria-label="Search map" onChange={event => setQuery(event.target.value)} placeholder="Find an item, NPC, boss, or place..." type="search" value={query}/>{query && <button aria-label="Clear map search" onClick={() => setQuery('')} type="button"><Icon name="close"/></button>}</div>{localData && <Field label="Game Setup"><Select aria-label="Game Setup" onChange={event => updateQuery({ gameSetup: event.target.value === PREVIEW_SETUP ? undefined : [event.target.value], mods: undefined, marker: undefined })} value={setup?.id ?? PREVIEW_SETUP}><option value={PREVIEW_SETUP}>Map preview</option>{presets.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}{setup && !presets.some(value => value.id === setup.id) && <option value={setup.id}>{setup.label} · r{setup.revision}</option>}</Select></Field>}</div>
     <div aria-label="Map marker filters" className="world-map-kind-filters" role="group">{ALL_KINDS.map(kind => <button aria-pressed={kinds.includes(kind)} className={`world-map-filter world-map-filter--${kind}`} key={kind} onClick={() => setKinds(previous => previous.includes(kind) ? previous.filter(value => value !== kind) : [...previous, kind])} type="button"><Icon name={MAP_KIND_ICONS[kind]}/><span>{MAP_KIND_LABELS[kind]}</span></button>)}</div>
-    {localData && <details className="world-map-mods"><summary><Icon name="layers"/><span>{setup ? `${setup.label} · pinned mods` : 'Preview mod layers'}</span><strong>{pinKeys.length === 0 ? 'Vanilla' : `${pinKeys.length} enabled`}</strong>{modLoading && <span role="status">Loading...</span>}</summary><div className="world-map-mods__body"><p>{setup ? "Uses this Game Setup's enabled mods in their saved order. Previewing changes does not save them." : 'Preview bundled or imported mods. Later mods take priority. Saved Game Setups stay unchanged.'}</p><div className="world-map-enabled-mods">{pinKeys.map((key, index) => {
+    {localData && <details className="world-map-mods"><summary><Icon name="layers"/><span>{setup ? `${setup.label} · pinned mods` : 'Preview mod layers'}</span><strong>{sourceWarnings.length ? 'Unresolved' : pinKeys.length === 0 ? 'Vanilla' : `${pinKeys.length} enabled`}</strong>{modLoading && <span role="status">Loading...</span>}</summary><div className="world-map-mods__body"><p>{setup ? "Uses this Game Setup's enabled mods in their saved order. Previewing changes does not save them." : 'Preview bundled or imported mods. Later mods take priority. Saved Game Setups stay unchanged.'}</p><div className="world-map-enabled-mods">{pinKeys.map((key, index) => {
       const choice = choices.find(value => value.key === key)
       return <div className="world-map-enabled-mod" key={key}><span className="world-map-layer-order">{index + 1}</span><span>{choice?.title ?? 'Pinned mod revision'}{choice?.version && <small>v{choice.version}</small>}</span><button aria-label={`Move ${choice?.title ?? 'mod'} earlier`} disabled={index === 0} onClick={() => reorderMod(key, -1)} type="button">↑</button><button aria-label={`Move ${choice?.title ?? 'mod'} later`} disabled={index === pinKeys.length - 1} onClick={() => reorderMod(key, 1)} type="button">↓</button><button aria-label={`Remove ${choice?.title ?? 'mod'} from map preview`} onClick={() => toggleMod(key)} type="button"><Icon name="close"/></button></div>
     })}</div><input aria-label="Search map mods" onChange={event => setModQuery(event.target.value)} placeholder="Find a bundled or imported mod" type="search" value={modQuery}/><div className="world-map-mod-choices">{choices.filter(choice => `${choice.title} ${choice.version ?? ''}`.toLocaleLowerCase().includes(modQuery.trim().toLocaleLowerCase())).map(choice => <label className="world-map-mod-choice" key={choice.key}><input checked={pinKeys.includes(choice.key)} onChange={() => toggleMod(choice.key)} type="checkbox"/><span>{choice.title}<small>{choice.version ? `v${choice.version} · ` : ''}{choice.imported ? 'Imported revision' : 'Bundled source'}</small></span></label>)}</div><Button onClick={() => updateQuery({ gameSetup: undefined, mods: [], marker: undefined })} tone="quiet">Preview vanilla only</Button></div></details>}
     {modError && <InlineNotice title="Mod layer unavailable" tone="warning">{modError}</InlineNotice>}
     {configurationWarnings.length > 0 && <details className="world-map-coverage"><summary><Icon name="info"/>Map coverage notes ({configurationWarnings.length})</summary><ul>{configurationWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
     {baseError ? <InlineNotice title="Map unavailable" tone="danger">{baseError}<Button onClick={() => setLoadAttempt(value => value + 1)} tone="secondary">Retry world map</Button></InlineNotice> : !manifest || !composed ? <div className="world-map-opening" role="status"><Icon name="compass"/><p>Opening the world...</p></div> : <>
-      <div className="world-map-layout"><WorldMapCanvas layerId={layerId} onLayerChange={layer => updateQuery({ layer: [String(layer)], marker: undefined })} manifest={{ ...manifest, regions: visibleRegions }} markers={filtered} onSelect={select} onVisibleChange={onVisibleChange} selected={selected?.layer === layerId && (!selectedKind || kinds.includes(selectedKind)) && !hiddenSources.includes(selected.sourceId) ? selected : undefined}/><aside aria-label="Map details and filters" className="world-map-sidebar">{selected ? <MarkerDetails catalogs={catalogs} key={selected.id} manifest={manifest} marker={selected} onClose={() => updateQuery({ marker: undefined })}/> : <div className="world-map-discover"><Icon name="compass"/><h2>Explore the map</h2><p>Select a numbered pin to explore its locations, or search for a place or item.</p><div className="world-map-legend"><span><i className="world-map-legend-dot"/>Vanilla locations</span><span><i className="world-map-legend-dot world-map-legend-dot--mod"/>Mod locations <b>M</b></span></div></div>}
+      <div className="world-map-layout"><WorldMapCanvas layerId={layerId} onLayerChange={layer => updateQuery({ layer: [String(layer)], marker: undefined })} manifest={{ ...manifest, regions: visibleRegions }} markers={filtered} onSelect={select} onVisibleChange={onVisibleChange} selected={selected?.layer === layerId && (!selectedKind || kinds.includes(selectedKind)) && !hiddenSources.includes(selected.sourceId) ? selected : undefined}/><aside aria-label="Map details and filters" className="world-map-sidebar">{selected ? <MarkerDetails link={link} catalogs={catalogs} key={link ?? selected.id} manifest={manifest} marker={selected} onClose={() => updateQuery({ marker: undefined })}/> : <div className="world-map-discover"><Icon name="compass"/><h2>Explore the map</h2><p>Select a numbered pin to explore its locations, or search for a place or item.</p><div className="world-map-legend"><span><i className="world-map-legend-dot"/>Vanilla locations</span><span><i className="world-map-legend-dot world-map-legend-dot--mod"/>Mod locations <b>M</b></span></div></div>}
         <div className="world-map-source-filters"><fieldset><legend>Show sources</legend><div className="world-map-source-filters__options">{sources.map(([id, name]) => <label key={id}><input checked={!hiddenSources.includes(id)} onChange={() => setHiddenSources(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id])} type="checkbox"/><span>{id === 'base' ? 'Vanilla' : name}</span></label>)}</div></fieldset></div>
       </aside></div>
       {selectedId && !selected && !modLoading && <InlineNotice title="Location unavailable" tone="warning">This marker is not present in the selected source layers.<Button onClick={() => updateQuery({ marker: undefined })} tone="quiet">Clear selection</Button></InlineNotice>}

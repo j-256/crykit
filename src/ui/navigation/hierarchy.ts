@@ -59,7 +59,12 @@ export function parentRoute(route: AppRoute): AppRoute | undefined {
   if (page.page === 'builds') {
     if (page.view === 'build-new') return { ...route, page: { page: 'builds', view: 'library' } }
     if (page.view === 'revision-new') return { ...route, page: { page: 'builds', view: 'build', buildId: page.buildId } }
-    if (page.view === 'revision-edit' || page.view === 'record-current') return { ...route, page: { page: 'builds', view: 'revision', buildId: page.buildId, revisionId: page.revisionId } }
+    if (page.view === 'record-current') {
+      const { character: _member, ...query } = route.query
+      return { ...route, page: { ...page, view: 'revision-edit' }, query }
+    }
+    if (page.view === 'revision-edit' && !page.buildId) return BUILDS_ROUTE
+    if (page.view === 'revision-edit' && page.buildId) return { ...route, page: { page: 'builds', view: 'revision', buildId: page.buildId, revisionId: page.revisionId } }
     if (page.view === 'revision') return { ...route, page: { page: 'builds', view: 'build', buildId: page.buildId } }
     if (page.view === 'build') return { ...route, page: { page: 'builds', view: 'library' } }
     if (page.view === 'scenario-new' || page.view === 'scenario') return { ...route, page: { page: 'builds', view: 'teams' } }
@@ -72,6 +77,8 @@ export function parentRoute(route: AppRoute): AppRoute | undefined {
 }
 
 export function isRouteWithin(route: AppRoute, scope: AppRoute, matchQuery = false): boolean {
+  // A sheet and its history can share a path prefix. Only overlays belong to the same draft
+  if (formatAppRoute({ ...route, overlays: [], query: {} }) !== formatAppRoute({ ...scope, overlays: [], query: {} })) return false
   const routeHash = formatAppRoute(route)
   const scopeHash = formatAppRoute(scope)
   const routePath = routeHash.split('?', 1)[0]

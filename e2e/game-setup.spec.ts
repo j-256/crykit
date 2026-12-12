@@ -108,7 +108,7 @@ test('context is visible, unchanged drafts do not save, and discard protects nav
     expect(bounds!.height).toBeLessThan(90)
   }
   await panel.getByRole('button', { name: 'Playthrough', exact: true }).click()
-  await expect(page).toHaveURL(/settings\/game-setup\?gameSetup=/)
+  await expect(page).toHaveURL(/settings\/game-setup\?setup=/)
   await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
   await expect(panel.getByRole('button', { name: 'Discard and go back', exact: true })).toBeVisible()
   await panel.getByRole('button', { name: 'Keep editing', exact: true }).click()

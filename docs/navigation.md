@@ -2,7 +2,7 @@
 
 Crystal Kit uses semantic hash routes so links work on static hosts, in a subdirectory, and with the prepared offline application. The path after `#` identifies a page, selected record, settings section, or modal action. Record links retain exact identities instead of using names as unique keys.
 
-The app opens at the Build Library without selecting a Build. The main menu groups Builds, Teams, Reference, World Map, Mods, and Save Editor under Toolkit, followed by a Tracking group containing Characters, Inventory, and Progress. The expanded sidebar lists Class seals, Travel & unlocks, Summons, and Quintar breeding as nested links under Progress, highlighting the selected page. Collapsing the sidebar hides these subitems; the Progress pages also provide their own navigation tabs. Mobile navigation preserves the main destination order in a horizontally scrollable row, with a divider before Tracking. The fixed **More** control opens every destination and Data & Settings without scrolling that row. Every destination keeps a visible label and keyboard access. Explicit page and record links still open their requested destinations. Build Library, team scenarios, comparison views, character views, and settings sections have separate routes. Inventory observations, character captures and learning records, Build creation and editing, progress edits, custom-definition edits, and Game Setup collection also have their own addresses.
+The app opens at the Build Library without selecting a Build. The main menu groups Builds, Teams, Reference, World Map, Mods, and Save Editor under Toolkit, followed by a Tracking group containing Characters, Party plans, Inventory, and Progress. The expanded sidebar lists Class seals, Travel & unlocks, Summons, and Quintar breeding as nested links under Progress, highlighting the selected page. Collapsing the sidebar hides these subitems; the Progress pages also provide their own navigation tabs. Mobile navigation preserves the main destination order in a horizontally scrollable row, with a divider before Tracking. The fixed **More** control opens every destination and Data & Settings without scrolling that row. Every destination keeps a visible label and keyboard access. Explicit page and record links still open their requested destinations. Build Library, Teams, Playthrough party plans, comparison views, character views, and settings sections have separate routes. Inventory observations, character captures and learning records, Build creation and editing, progress edits, custom-definition edits, and Game Setup collection also have their own addresses.
 
 The desktop sidebar scrolls its destination list independently when destinations do not fit. Directional edge cues show when more destinations are above or below the visible list, including arrows in the collapsed sidebar. Search, Data & Settings, and Account remain in a compact footer, with the collapse control beside Account when expanded. Collapsed destination labels appear beside the sidebar on hover or keyboard focus. Backup guidance and export controls are available in Data & Settings.
 
@@ -12,19 +12,61 @@ Save Editor uses `#/save-editor`. The address opens the tool without carrying a 
 
 Map Editor belongs to Mods because it authors Crystal Edit mod records. The expanded desktop sidebar and the Mods page list Mod Library, Map Editor, JSON Editor, and Enum Dictionary in that order. One shared tab menu keeps the same labels, order, and style across the library and editor views on desktop and mobile. Map Editor opens at `#/mods/editor?view=map`, JSON Editor at `#/mods/editor`, and the enum dictionary at `#/mods/editor?view=dictionary`. These editor views share the open project and save queue; switching views or traversing Back and Forward retains the open map history and dictionary search. Pending map coordinates or JSON edits must be resolved before switching between the map and JSON editors. Dictionary research can retain a pending JSON value. Returning to Mod Library leaves the inspector workspace; saved drafts remain available from Files opened in this tool.
 
-World Map uses `#/map`. Selected markers, map layers, and mod previews retain their view parameters in the address. A map link reopens the view without changing any saved Game Setup or Playthrough observations. Imported source choices still require the exact source to exist in the destination browser. Build drafts remain mounted while researching World Map or Reference; use **Return to build draft** to resume, and save before reloading or closing the tab.
+## Map links
 
-Progress pages use `#/progress/seals`, `#/progress/unlocks`, `#/progress/summons`, and `#/progress/quintar`. The `#/progress` root opens the first page in the shared Progress navigation order and replaces the address with that page's explicit path. The Progress menu destination follows the same order. Progress record edit addresses remain `#/progress/<record-id>/edit`.
+Open `#/map` for the default preview. Use **Copy location link** to share the selected place. It replaces a local Game Setup or an implicit default with the enabled sources in load order. A recipient needs the matching imported mod files. Opening a link leaves saved Game Setups and game progress unchanged. Use **Return to build draft** to resume a Build after researching World Map or Reference. Save before reloading or closing the tab.
+
+| Destination | Example |
+| --- | --- |
+| Caves without a selected marker | `#/map?layer=1` |
+| Spawning Meadows, vanilla only | `#/map/region/1?mods=none` |
+| Canal Beast, vanilla only | `#/map/base/138?mods=none` |
+| Door with the overworld in view | `#/map/base/590?mods=none&layer=0` |
+| Native location with two example mods | `#/map/base/138?mod=example-a@v1&mod=example-b@v2` |
+| Location added by the first example mod | `#/map/mod/example-a/5000?mod=example-a@v1&mod=example-b@v2` |
+| Location added by an import | `#/map/imported/<source-key>/5000?mod=imported:<source-key>@<revision>` |
+| Local Game Setup | `#/map/base/138?setup=<setup-key>` |
+
+The path identifies the location. A base entity keeps its identity when a mod changes it. A mod-added entity includes its source because different projects can reuse an entity number. Each `mod` pins one exact source revision. Later entries take priority. Imported keys and revisions retain their full fingerprints so an update cannot silently replace the requested file.
+
+The map can infer the layer when a marker has a known region in the composed map. The address keeps an explicit `layer` when the viewport differs or the layer is unknown. For example, doors 590 and 591 have biome ID zero and no matching region. Their coordinates remain available. An explicit `layer=0` there records the player's view without assigning the doors to the overworld.
+
+## Local records
+
+Record keys preserve the full UUID in URL-safe base64. Other IDs retain their exact text with a leading `~` and URL escaping. Neither form grants access to a record.
+
+| Task | Route |
+| --- | --- |
+| Open the Build Library or create a Build | `#/builds` or `#/builds/new` |
+| Open a Build or a specific checkpoint | `#/builds/<build-key>` or `#/builds/revision/<revision-key>` |
+| Start from another checkpoint of that Build | `#/builds/revision/<revision-key>/from/<base-key>` |
+| Compare checkpoints | `#/builds/compare/r/<left-key>/<right-key>` |
+| Compare with a tracked character | `#/builds/revision/<revision-key>/record-current?member=<character-key>` |
+| Edit or adopt a Team | `#/teams/id/<team-key>/edit` or `#/teams/id/<team-key>/adopt` |
+| Create a party plan from a checkpoint | `#/party-plans/new?revision=<revision-key>` |
+| Open a tracked plan | `#/party-plans/<plan-key>` |
+| Edit inventory or progress | `#/inventory/<position-key>/edit` or `#/progress/records/<record-key>/edit` |
+| Edit a saved Game Setup | `#/settings/game-setup?setup=<setup-key>` |
+
+Progress pages use `#/progress/seals`, `#/progress/unlocks`, `#/progress/summons`, and `#/progress/quintar`. The `#/progress` root opens the first page in the shared Progress navigation order and replaces the address with that page's explicit path. The Progress menu destination follows the same order.
 
 The Progress trackers use variants of a shared page layout for their header, page links, and gold total panel. Class-stage counters and the Quintar next-step panel extend that summary; acquisition confirmation notes remain visible in the unlock variant. The seals panel uses seal artwork, and the Quintar panel follows the next unmarked step's artwork, showing the Golden Quintar when the guide is complete. Each tracker retains its own controls and queued save behavior.
 
-For example, `#/inventory/new` opens the inventory form, `#/builds/teams` opens tracked party plans, and `#/settings/game-setup` opens Game Setup settings. A character's Member screen uses `#/characters/<character-id>/current`, and class and skill records extend that path with `classes/<entity-reference>/edit` or `skills/<knowledge-or-magic>/<entity-reference>/edit`. Snapshot inspection uses `#/characters/<character-id>/history/snapshots/<snapshot-id>`, and comparison uses `#/characters/<character-id>/history/compare/<snapshot-a-id>/<snapshot-b-id>`. Each ID must belong to the selected character; missing snapshots show recovery controls without substituting the current snapshot.
+The Team library at `#/teams` holds reusable groups of four Build slots, independent of a Playthrough. Party plans under Tracking at `#/party-plans` belong to the selected Playthrough and assign checkpoints to its tracked characters. A plan can be a draft or record what the player has applied in game. Adopting a Team maps its four slots to four tracked characters and records their loadouts after confirmation.
 
-A catalog definition preserves its exact catalog and revision pin, followed by slash-separated entity identity segments and a required readable name slug. Bundled definitions use the `v1` alias for that pin: `#/reference/catalog/v1/mod/moonlight-project/ability/565/100-pun-storm` opens Moonlight Project's 100-Pun Storm, and `#/reference/catalog/v1/base/monster/316/brutish-quintar-desert` identifies the native desert variant. Imported catalogs and composed Game Setups retain explicit pins in `#/reference/catalog/<catalog>/<revision>/<entity-path>/<name-slug>`. The identity resolves the definition; the trailing name describes it. Incorrect or outdated name slugs normalize to the definition's canonical slug without adding a history entry. Labels come from the selected catalog revision; reviewed routing labels distinguish the native Brutish Quintar variants. Base definitions use native database IDs such as `base/item/203/quintar-berries`; mod definitions use model IDs scoped to their project, and mode variants retain their additional identity segments before the slug. Arbitrary IDs from imported catalogs use `id/<escaped-id>/<name-slug>`. Identity and name segments containing URL-special characters or action words are escaped so they remain distinct from editor and search actions. Slugless and encoded-colon entity URLs are not accepted. See [publication verification](development.md#publication-verification) for source identity compilation and route contracts.
+Use `#/inventory/new` to open the inventory form and `#/settings/game-setup` to open Game Setup settings. A character's Member screen uses `#/characters/id/<character-key>`, and class and skill records extend that path with `classes/<entity-reference>/edit` or `skills/<knowledge-or-magic>/<entity-reference>/edit`. Snapshot inspection uses `#/characters/id/<character-key>/snapshots/<snapshot-key>`, and comparison uses `#/characters/id/<character-key>/history/compare/<left-key>/<right-key>`. Each ID must belong to the selected character; missing snapshots show recovery controls without substituting the current snapshot.
+
+## Reference links
+
+Reference links identify a definition by its source, exact revision, and record ID. For example, `#/reference/crystal-project/vanilla/v3/monster/316/brutish-quintar-desert` opens the desert variant of Brutish Quintar, and `#/reference/crystal-project/vanilla/v3/item/203/quintar-berries` opens Quintar Berries. The final name makes the link readable. When CryKit resolves the record, it corrects an outdated name in place and preserves browser history.
+
+Bundled mod links use `#/reference/crystal-project/mod/<project>/<revision>/<family>/<id>/<name>`. Imported mod links start with `#/reference/crystal-project/imported/<source-key>/<revision>/` and require the matching source in the recipient's workspace. Vanilla mode variants add `mode/<mode>/` before the record family. Records with opaque IDs use `entries/<escaped-id>/<name>`. Definitions specific to a composed Game Setup use `#/reference/local/catalog/<escaped-catalog>/<escaped-revision>/entries/<escaped-id>/<name>` when they have no exact source record to link to. See [publication verification](development.md#publication-verification) for the route contract checks.
+
+## Editing and browser history
 
 **Use with Tracking** is an optional collapsed section on saved Builds and Teams. Recording a build or adopting a Team requires explicit confirmation that it was applied in game; saving a plan alone never changes tracked state.
 
-The build sheet opens directly at `#/builds/library/new` on desktop and mobile, and saves its initial checkpoint together with the build. Build fields are editable search inputs with anchored selection lists; they do not create free-text definitions. Their picker routes preserve search text through Back and Forward. Existing build and checkpoint links open the inline sheet.
+The build sheet opens directly at `#/builds/new` on desktop and mobile, and saves its initial checkpoint together with the build. Build fields are editable search inputs with anchored selection lists; they do not create free-text definitions. Their picker routes preserve search text through Back and Forward. Existing build and checkpoint links open the inline sheet.
 
 Definition dropdowns and their create/edit dialogs extend the parent route. Universal search has an address too. Back and Forward traverse these layers while keeping the parent form available. A picker route opens a compact dropdown anchored to its field without making the form inert or blurring it. Create and edit actions open centered modal dialogs; returning from an editor restores the dropdown search. Cancel or the close button returns to the parent view; a directly opened dialog has a safe parent destination even without an earlier app history entry.
 

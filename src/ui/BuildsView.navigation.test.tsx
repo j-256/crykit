@@ -40,7 +40,7 @@ async function openScenario(id: string) {
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  window.history.replaceState(null, '', '#/builds/teams')
+  window.history.replaceState(null, '', '#/party-plans')
   frames = new Map()
   nextFrame = 0
   scrolled = []

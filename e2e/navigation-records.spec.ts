@@ -1,3 +1,4 @@
+import { recordKey } from '../src/ui/navigation/segments'
 import { CURRENT_NATIVE_SOURCE_ID, CURRENT_NATIVE_SOURCE_LABEL } from './reference-helpers'
 import { importSyntheticLibrary, SYNTHETIC_LIBRARY_ROOTS } from './mod-library-fixtures'
 import { MOBILE_TEST_TAG } from './test-tags'
@@ -80,8 +81,8 @@ test('inventory edit routes hydrate exact records and reject missing identities'
   const alpha = Object.values(selectedPlaythrough(initial).inventory).find((entry) => entry.observedName === 'Synthetic inventory alpha')!
   const beta = Object.values(selectedPlaythrough(initial).inventory).find((entry) => entry.observedName === 'Synthetic inventory beta')!
 
-  const alphaHash = `#/inventory/items/${encodeURIComponent(alpha.id)}/edit`
-  const betaHash = `#/inventory/items/${encodeURIComponent(beta.id)}/edit`
+  const alphaHash = `#/inventory/${recordKey(alpha.id, 'inventory')}/edit`
+  const betaHash = `#/inventory/${recordKey(beta.id, 'inventory')}/edit`
   await setHash(page, alphaHash)
   const editor = page.getByRole('dialog', { name: 'Edit inventory observation', exact: true })
   await expect(editor.getByRole('button', { name: 'Choose Item definition', exact: true })).toContainText('Synthetic inventory alpha')
@@ -108,7 +109,7 @@ test('inventory edit routes hydrate exact records and reject missing identities'
   expect(selectedPlaythrough(saved).inventory[alpha.id]?.observedName).toBe('Synthetic inventory alpha')
   expect(selectedPlaythrough(saved).inventory[beta.id]?.observedName).toBe('Synthetic inventory beta updated')
 
-  await setHash(page, '#/inventory/items/synthetic-missing-position/edit')
+  await setHash(page, '#/inventory/~synthetic-missing-position/edit')
   await expect(page.getByText('Inventory entry unavailable', { exact: true })).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Edit inventory observation', exact: true })).not.toBeVisible()
 })
@@ -122,12 +123,12 @@ test('progress edit routes hydrate exact records and reject missing identities',
   const alpha = Object.values(selectedPlaythrough(initial).progress).find((entry) => entry.displayName === 'Synthetic progress alpha')!
   const beta = Object.values(selectedPlaythrough(initial).progress).find((entry) => entry.displayName === 'Synthetic progress beta')!
 
-  await setHash(page, `#/progress/${encodeURIComponent(alpha.id)}/edit`)
+  await setHash(page, `#/progress/records/${recordKey(alpha.id, 'progress')}/edit`)
   const editor = page.getByRole('dialog', { name: 'Edit progress record', exact: true })
   await expect(editor.getByRole('textbox', { name: 'Class display name', exact: true })).toHaveValue('Synthetic progress alpha')
   await editor.getByRole('textbox', { name: 'Class display name', exact: true }).fill('Unsaved progress alpha')
 
-  await setHash(page, `#/progress/${encodeURIComponent(beta.id)}/edit`)
+  await setHash(page, `#/progress/records/${recordKey(beta.id, 'progress')}/edit`)
   await expect(editor.getByRole('textbox', { name: 'Class display name', exact: true })).toHaveValue('Synthetic progress beta')
   await editor.getByRole('textbox', { name: 'Class display name', exact: true }).fill('Synthetic progress beta updated')
   await editor.getByRole('button', { name: 'Save changes', exact: true }).click()
@@ -137,7 +138,7 @@ test('progress edit routes hydrate exact records and reject missing identities',
   expect(selectedPlaythrough(saved).progress[alpha.id]?.displayName).toBe('Synthetic progress alpha')
   expect(selectedPlaythrough(saved).progress[beta.id]?.displayName).toBe('Synthetic progress beta updated')
 
-  await setHash(page, '#/progress/synthetic-missing-record/edit')
+  await setHash(page, '#/progress/records/~synthetic-missing-record/edit')
   await expect(page.getByText('Progress record unavailable', { exact: true })).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Edit progress record', exact: true })).not.toBeVisible()
 })

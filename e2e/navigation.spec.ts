@@ -48,18 +48,17 @@ test.beforeEach(async ({ page }) => {
 
 test('character learning and nested definition routes restore exact UI state', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await addCharacter(page, 'Synthetic route keeper')
-  await expect(page).toHaveURL(/#\/characters\/[^/]+\/current$/)
+  await expect(page).toHaveURL(/#\/characters\/id\/[^/]+$/)
 
-  const currentUrl = page.url()
-  await page.goto(currentUrl.replace(/\/current$/, ''))
-  await expect(page).toHaveURL(/#\/characters\/[^/]+\/current$/)
+  await page.reload()
+  await expect(page).toHaveURL(/#\/characters\/id\/[^/]+$/)
   const skills = page.getByRole('button', { name: 'Skills', exact: true })
   await expect(skills).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByRole('region', { name: 'Character skills', exact: true })).toBeVisible()
   await skills.click()
   await expect(skills).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByRole('region', { name: 'Character skills', exact: true })).toHaveCount(0)
-  await expect(page).toHaveURL(/#\/characters\/[^/]+\/current$/)
+  await expect(page).toHaveURL(/#\/characters\/id\/[^/]+$/)
   await skills.click()
   await page.reload()
   await expect(page.getByRole('region', { name: 'Character skills', exact: true })).toBeVisible()
@@ -68,8 +67,8 @@ test('character learning and nested definition routes restore exact UI state', {
   await page.getByRole('button', { name: 'Character', exact: true }).click()
   await page.getByRole('button', { name: 'Capture current sheet', exact: true }).click()
   const capture = page.getByRole('dialog', { name: 'Capture character snapshot', exact: true })
-  await expect(page).toHaveURL(/#\/characters\/[^/]+\/current\/snapshots\/new$/)
-  const characterRoute = page.url().match(/#\/characters\/([^/]+)\/current/)
+  await expect(page).toHaveURL(/#\/characters\/id\/[^/]+\/snapshots\/new$/)
+  const characterRoute = page.url().match(/#\/characters\/id\/([^/]+)/)
   expect(characterRoute).not.toBeNull()
   await capture.getByLabel('Level certainty', { exact: true }).selectOption('known')
   await capture.getByLabel('Level', { exact: true }).fill('17')
@@ -94,12 +93,12 @@ test('character learning and nested definition routes restore exact UI state', {
   await expect(picker).toBeVisible()
   await expect(page).toHaveURL(/\/snapshots\/new\/pick\/primary-class/)
 
-  await page.evaluate((characterId) => { window.location.hash = `#/characters/${characterId}/current/snapshots/new/pick/slot/synthetic-missing-slot` }, characterRoute![1]!)
+  await page.evaluate((characterId) => { window.location.hash = `#/characters/id/${characterId}/snapshots/new/pick/slot/synthetic-missing-slot` }, characterRoute![1]!)
   await expect(capture.getByText('Character field unavailable', { exact: true })).toBeVisible()
   await expect(picker).not.toBeVisible()
   await expect(capture.getByLabel('Level', { exact: true })).toHaveValue('17')
   await capture.getByRole('button', { name: 'Close picker route', exact: true }).click()
-  await expect(page).toHaveURL(/#\/characters\/[^/]+\/current\/snapshots\/new$/)
+  await expect(page).toHaveURL(/#\/characters\/id\/[^/]+\/snapshots\/new$/)
   await expect(capture.getByLabel('Level', { exact: true })).toHaveValue('17')
 })
 
@@ -107,15 +106,15 @@ test('settings routes retain dirty forms and expired previews recover explicitly
   const panel = await openData(page)
   await expect(page).toHaveURL(/#\/settings\/data$/)
   await openCurrentGameSetup(panel)
-  await expect(page).toHaveURL(/#\/settings\/game-setup\?gameSetup=/)
+  await expect(page).toHaveURL(/#\/settings\/game-setup\?setup=/)
   await panel.getByLabel('Game Setup label').fill('Unsaved semantic route Game Setup')
 
   await page.evaluate(() => { window.location.hash = '#/settings/game-setup' })
-  await expect(page).toHaveURL(/#\/settings\/game-setup\?gameSetup=/)
+  await expect(page).toHaveURL(/#\/settings\/game-setup\?setup=/)
   await expect(panel.getByLabel('Game Setup label')).toHaveValue('Unsaved semantic route Game Setup')
 
   await page.goBack()
-  await expect(page).toHaveURL(/#\/settings\/game-setup\?gameSetup=/)
+  await expect(page).toHaveURL(/#\/settings\/game-setup\?setup=/)
   await expect(panel.getByLabel('Game Setup label')).toHaveValue('Unsaved semantic route Game Setup')
   await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
   await panel.getByRole('button', { name: 'Discard and go back', exact: true }).click()
@@ -147,18 +146,18 @@ test('build drafts, checkpoint pickers, and comparisons have restorable routes',
   await addCharacter(page, 'Synthetic routed companion 4')
   await navigate(page, 'Builds')
   await page.getByRole('button', { name: 'New Build', exact: true }).click()
-  await expect(page).toHaveURL(/#\/builds\/library\/new$/)
+  await expect(page).toHaveURL(/#\/builds\/new$/)
   const creation = page.locator('.build-sheet')
   await creation.getByRole('button', { name: 'Checks & Notes', exact: true }).click()
   await creation.getByText('Build details & notes', { exact: true }).click()
   await page.locator('.context-bar').getByLabel('Build title', { exact: true }).fill('Synthetic routed character build')
   const editor = page.locator('.build-sheet')
-  await expect(page).toHaveURL(/#\/builds\/library\/new$/)
+  await expect(page).toHaveURL(/#\/builds\/new$/)
   await editor.getByLabel('Rotation or use notes').fill('Draft retained across nested history')
   await editor.getByRole('button', { name: 'Loadout', exact: true }).click()
   await editor.getByRole('combobox', { name: 'Main hand', exact: true }).click()
   const picker = page.getByRole('listbox', { name: 'Choose Main hand', exact: true })
-  await expect(page).toHaveURL(/\/library\/new\/pick\/slot\/[^?]+/)
+  await expect(page).toHaveURL(/\/builds\/new\/pick\/slot\/[^?]+/)
   await page.getByRole('combobox', { name: 'Main hand', exact: true }).fill('routed choice')
 
   await page.goBack()
@@ -185,8 +184,8 @@ test('build drafts, checkpoint pickers, and comparisons have restorable routes',
   const newRevisionUrl = page.url()
   await page.locator('.context-bar').getByRole('button', { name: /^Save (build|new revision)$/ }).click()
   await expect.poll(() => page.url()).not.toBe(newRevisionUrl)
-  await expect(page).toHaveURL(/\/revisions\/[^/]+\/edit$/)
-  const firstRevisionRoute = page.url().match(/#\/builds\/library\/([^/]+)\/revisions\/([^/?]+)/)
+  await expect(page).toHaveURL(/#\/builds\/revision\/[\w-]{22}$/)
+  const firstRevisionRoute = page.url().match(/#\/builds\/revision\/([\w-]{22})$/)
   expect(firstRevisionRoute).not.toBeNull()
 
   const secondEditor = page.locator('.build-sheet')
@@ -198,22 +197,22 @@ test('build drafts, checkpoint pickers, and comparisons have restorable routes',
   const firstRevisionUrl = page.url()
   await page.locator('.context-bar').getByRole('button', { name: /^Save (build|new revision)$/ }).click()
   await expect.poll(() => page.url()).not.toBe(firstRevisionUrl)
-  const secondRevisionRoute = page.url().match(/#\/builds\/library\/([^/]+)\/revisions\/([^/?]+)/)
+  const secondRevisionRoute = page.url().match(/#\/builds\/revision\/([\w-]{22})$/)
   expect(secondRevisionRoute).not.toBeNull()
-  expect(secondRevisionRoute?.[2]).not.toBe(firstRevisionRoute?.[2])
+  expect(secondRevisionRoute?.[1]).not.toBe(firstRevisionRoute?.[1])
 
-  await page.evaluate(({ buildId, revisionId }) => { window.location.hash = `#/builds/library/${buildId}/revisions/${revisionId}/edit/pick/slot/synthetic-missing-slot` }, { buildId: secondRevisionRoute![1]!, revisionId: secondRevisionRoute![2]! })
+  await setHash(page, `#/builds/revision/${secondRevisionRoute![1]!}/pick/slot/synthetic-missing-slot`)
   await expect(page.getByText('Build field unavailable', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Close picker route', exact: true }).click()
-  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(`#/builds/library/${secondRevisionRoute![1]!}/revisions/${secondRevisionRoute![2]!}/edit`)
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(`#/builds/revision/${secondRevisionRoute![1]!}`)
 
-  await setHash(page, `#/builds/library/${secondRevisionRoute![1]!}/revisions/${secondRevisionRoute![2]!}/record-current`)
+  await setHash(page, `#/builds/revision/${secondRevisionRoute![1]!}/record-current`)
   const recording = page.locator('dialog').filter({ has: page.getByRole('heading', { name: 'Compare and record Build', exact: true }) })
   await expect(recording).toContainText('Synthetic routed character build r2')
   await recording.getByRole('combobox', { name: /^Character/ }).selectOption({ label: 'Synthetic routed character' })
   const confirmation = recording.getByRole('checkbox', { name: /I made these changes in game/ })
   await confirmation.check()
-  await setHash(page, `#/builds/library/${firstRevisionRoute![1]!}/revisions/${firstRevisionRoute![2]!}/record-current`)
+  await setHash(page, `#/builds/revision/${firstRevisionRoute![1]!}/record-current`)
   await expect(recording).toContainText('Synthetic routed character build r1')
   await expect(confirmation).not.toBeChecked()
   await confirmation.check()
@@ -227,17 +226,17 @@ test('build drafts, checkpoint pickers, and comparisons have restorable routes',
   await expect(page).toHaveURL(/#\/builds\/compare$/)
   await page.getByLabel('Revision A').selectOption({ index: 1 })
   await page.getByLabel('Revision B').selectOption({ index: 2 })
-  await expect(page).toHaveURL(/#\/builds\/compare\/[^/]+\/[^/]+$/)
+  await expect(page).toHaveURL(/#\/builds\/compare\/r\/[^/]+\/[^/]+$/)
   const comparisonUrl = page.url()
   await page.reload()
   await expect(page).toHaveURL(comparisonUrl)
   await expect(page.getByLabel('Revision A')).not.toHaveValue('')
   await expect(page.getByLabel('Revision B')).not.toHaveValue('')
 
-  await page.goto('/#/builds/teams')
-  await expect(page).toHaveURL(/#\/builds\/teams$/)
+  await navigate(page, 'Party plans')
+  await expect(page).toHaveURL(/#\/party-plans$/)
   await page.getByRole('button', { name: 'New party plan', exact: true }).click()
-  await expect(page).toHaveURL(/#\/builds\/teams\/new$/)
+  await expect(page).toHaveURL(/#\/party-plans\/new$/)
 })
 
 test('malformed semantic routes recover without choosing a record', async ({ page }) => {
@@ -248,12 +247,12 @@ test('malformed semantic routes recover without choosing a record', async ({ pag
 
 test('prototype-shaped missing IDs use record recovery', async ({ page }) => {
   const routes = [
-    ['#/characters/__proto__/current', 'Character unavailable'],
-    ['#/inventory/items/__proto__/edit', 'Inventory entry unavailable'],
-    ['#/progress/__proto__/edit', 'Progress record unavailable'],
-    ['#/builds/library/__proto__/revisions/new', 'Build unavailable'],
-    ['#/builds/teams/__proto__', 'Party plan unavailable'],
-    ['#/builds/compare/__proto__/constructor', 'Comparison checkpoint unavailable'],
+    ['#/characters/id/~__proto__', 'Character unavailable'],
+    ['#/inventory/~__proto__/edit', 'Inventory entry unavailable'],
+    ['#/progress/records/~__proto__/edit', 'Progress record unavailable'],
+    ['#/builds/~__proto__/revisions/new', 'Build unavailable'],
+    ['#/party-plans/~__proto__', 'Party plan unavailable'],
+    ['#/builds/compare/r/~__proto__/~constructor', 'Comparison checkpoint unavailable'],
   ] as const
 
   for (const [hash, notice] of routes) {

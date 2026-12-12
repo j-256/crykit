@@ -40,3 +40,25 @@ export function overlayStartsAt(segments: readonly string[], index: number): boo
   const segment = segments[index]
   return segment === undefined || segment === 'search' || segment === 'pick' || segment === 'definitions' || segment === 'corrections' || segment === 'correct'
 }
+
+// Only canonical lowercase UUIDs can be reconstructed byte-for-byte from a compact key
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const UUID_KEY = /^[A-Za-z0-9_-]{21}[AQgw]$/
+
+export function recordKey(id: string, prefix: string): string {
+  const uuid = id.slice(prefix.length + 1)
+  // A literal imported ID may itself look like a compact key or a reserved action
+  if (!id.startsWith(prefix + '_') || !UUID.test(uuid)) return '~' + encodeSegment(id)
+  const bytes = uuid.replaceAll('-', '').match(/../g)!.map(pair => parseInt(pair, 16))
+  return btoa(String.fromCharCode(...bytes)).slice(0, -2).replaceAll('+', '-').replaceAll('/', '_')
+}
+
+export function recordId(key: string | undefined, prefix: string): string | undefined {
+  if (!key) return undefined
+  if (key.startsWith('~')) return decodeSegment(key.slice(1))
+  // Check padding bits too so two keys cannot identify the same 16 bytes
+  if (!UUID_KEY.test(key)) return undefined
+  const binary = atob(key.replaceAll('-', '+').replaceAll('_', '/') + '==')
+  const hex = Array.from(binary, byte => byte.charCodeAt(0).toString(16).padStart(2, '0')).join('')
+  return prefix + '_' + [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}

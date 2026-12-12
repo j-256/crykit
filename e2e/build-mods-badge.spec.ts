@@ -99,7 +99,7 @@ test('Build Mods badges consolidate requirements without overflow or changing sa
   }
   await page.getByRole('searchbox', { name: 'Search Build Library', exact: true }).click()
   await expect(tooltip).not.toBeVisible()
-  await expect(page).toHaveURL(/#\/builds\/library$/)
+  await expect(page).toHaveURL(/#\/builds$/)
   expect(await storedData(page)).toEqual(before)
   await page.getByRole('button', { name: MODDED_BUILD_TITLE, exact: true }).click()
   const library = page.locator('.build-library')

@@ -1,4 +1,5 @@
-import { skipInitialModSetup, readLocalData as storedData } from './local-data-helpers'
+import { createTestLocalData } from '../src/domain/test-helpers'
+import { replacePlannerFixture, skipInitialModSetup, readLocalData as storedData } from './local-data-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
@@ -13,6 +14,16 @@ async function previewSyntheticMap(page: Page) {
 async function prepareSyntheticMap(page: Page) {
   await importSyntheticLibrary(page, false, [SYNTHETIC_MAP])
   await page.goto('/#/map'); await expectTerrain(page); await previewSyntheticMap(page)
+}
+
+async function copyLocation(page: Page) {
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (url: string) => { document.body.dataset.copied = url } },
+  }))
+  await page.getByRole('button', { name: 'Copy location link', exact: true }).click()
+  await expect(page.getByText('Location link copied', { exact: true })).toBeVisible()
+  return new URL((await page.locator('body').getAttribute('data-copied'))!)
 }
 
 async function expectTerrain(page: Page) {
@@ -394,6 +405,53 @@ test('native shops, underground bosses, and named regions reveal their exact loc
   expect(await storedData(page)).toEqual(before)
 })
 
+test('a setup with unknown mods cannot be shared as vanilla', async ({ page }) => {
+  await page.goto('/#/map')
+  await expectTerrain(page)
+  const setup = page.getByRole('combobox', { name: 'Game Setup', exact: true })
+  await setup.selectOption({ label: 'Starter Game Setup' })
+  await expect(page.locator('.world-map-mods > summary')).toContainText('Unresolved')
+  await page.getByRole('searchbox', { name: 'Search map', exact: true }).fill('Canal Beast')
+  await page.getByRole('button', { name: 'Show Canal Beast on map', exact: true }).click()
+  await page.getByRole('button', { name: 'Copy location link', exact: true }).click()
+  await expect(page.getByText('Resolve the map source choices before copying this location.')).toBeVisible()
+})
+
+test('a door without a known layer keeps its explicit viewport even on the overworld', async ({ page }) => {
+  await page.goto('/#/map/base/590?mods=none&layer=0')
+  await expectTerrain(page)
+  await expect(page.getByRole('region', { name: 'Map location details' })).toContainText('Door')
+  expect((await copyLocation(page)).hash).toBe('#/map/base/590?mods=none&layer=0')
+})
+
+test('copying a saved map setup pins the world and recovers the cave layer in a fresh browser', async ({ page, browser }) => {
+  await page.goto('/#/map')
+  await expectTerrain(page)
+  await replacePlannerFixture(page, createTestLocalData())
+  const setup = page.getByRole('combobox', { name: 'Game Setup', exact: true })
+  await expect(setup.locator('option').nth(1)).toBeAttached()
+  await setup.selectOption({ index: 1 })
+  await page.getByRole('searchbox', { name: 'Search map', exact: true }).fill('Canal Beast')
+  await page.getByRole('button', { name: 'Show Canal Beast on map', exact: true }).click()
+  await expect(page.getByLabel('Map layer', { exact: true })).toHaveValue('1')
+  const copied = await copyLocation(page)
+  expect(copied.hash).not.toContain(await setup.inputValue())
+  expect(copied.hash).not.toContain('setup=')
+  expect(copied.hash).not.toContain('layer=')
+  expect(copied.hash).toContain('mods=none')
+  const guest = await browser.newPage()
+  try {
+    await guest.goto(copied.href)
+    await expectTerrain(guest)
+    await expect(guest.getByRole('button', { name: 'Selected location: Canal Beast' })).toBeVisible()
+    await guest.getByRole('button', { name: 'Close location details' }).click()
+    await guest.reload()
+    await expect(guest.getByLabel('Map layer', { exact: true })).toHaveValue('1')
+  } finally {
+    await guest.close()
+  }
+})
+
 test('a temporary map source download failure can be retried without replacing local records', async ({ page }) => {
   let failures = 0
   await page.route(/\/assets\/world-map-[^/]+\.json$/, async route => {
@@ -456,7 +514,8 @@ test('Synthetic Map locations retain source badges, filters, reference links, an
   await expect(page.getByRole('dialog', { name: 'Sources for Synthetic map blade location', exact: true })).toContainText('Synthetic Map')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Selected location: Synthetic map blade', exact: true })).toHaveClass(/world-map-marker--mod/)
-  const locationUrl = page.url()
+  const locationUrl = (await copyLocation(page)).href
+  expect(locationUrl).toBe(page.url())
   await page.getByRole('button', { name: 'Close location details', exact: true }).click()
   const sources = page.locator('.world-map-source-filters')
   await sources.getByRole('checkbox', { name: 'Synthetic Map', exact: true }).uncheck()
