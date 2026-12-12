@@ -95,7 +95,7 @@ export function formatAppRoute(route: AppRoute, resolveName: EntityRouteNameReso
     if (overlay.kind === 'definition-picker' && overlay.resultLimit !== DEFAULT_PICKER_LIMIT) params.set(index === lastQueryOverlay ? 'limit' : `picker.${index}.limit`, String(overlay.resultLimit))
   }
   // Only compact mod values have a restricted alphabet that allows these literal delimiters
-  const query = map ? params.toString().replace(/(?:^|&)(?:page\.)?mod=[^&]*/g, pin => pin.replace('%40', '@').replace('%3A', ':')) : params.toString()
+  const query = map ? params.toString().replace(/(?:^|&)(?:page\.)?mod=[^&]*/g, pin => pin.replaceAll('%40', '@').replaceAll('%3A', ':')) : params.toString()
   return `#${formatPage(route.page, resolveName)}${map?.path ?? ''}${formatOverlayPath(route.overlays, resolveName)}${query ? `?${query}` : ''}`
 }
 
