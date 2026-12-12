@@ -110,7 +110,7 @@ test('plans and shares four checkpoints with no tracked characters and retries a
   await page.getByRole('heading', { name: team.title, exact: true }).locator('..').getByRole('button', { name: 'Open Team', exact: true }).click()
   await page.getByRole('button', { name: 'Share team', exact: true }).click()
   const share = page.getByRole('dialog', { name: 'Share team', exact: true })
-  const url = await share.getByLabel('Share URL').inputValue()
+  const url = await share.getByLabel('Portable URL').inputValue()
   await page.goto(url)
   await expect(page.getByRole('region', { name: /^Shared team slot/ })).toHaveCount(4)
   await page.getByRole('button', { name: 'Save a copy', exact: true }).click()

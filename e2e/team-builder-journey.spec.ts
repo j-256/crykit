@@ -113,7 +113,7 @@ test('creates and equips four members from a Team and retains them after reload 
   await page.screenshot({ path: testInfo.outputPath('team-list.png'), fullPage: true })
   await listedTeam.getByRole('button', { name: 'Open Team' }).click()
   await page.getByRole('button', { name: 'Share team', exact: true }).click()
-  const url = await page.getByRole('dialog', { name: 'Share team', exact: true }).getByLabel('Share URL').inputValue()
+  const url = await page.getByRole('dialog', { name: 'Share team', exact: true }).getByLabel('Portable URL').inputValue()
   await testInfo.attach('complete-team-share-url', { body: url, contentType: 'text/plain' })
   const recipientContext = await browser.newContext()
   try {

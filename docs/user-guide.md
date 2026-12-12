@@ -92,7 +92,7 @@ Read-only Build and Team views also let you choose a preview ability and try bat
 
 ## Share a build or team
 
-Choose **Share build** on a build card or an open saved checkpoint, or **Share team** on a saved Team overview, then choose **Copy link**. Build cards share the latest checkpoint. A recipient sees **Read-only snapshot**, can inspect its selections, and can choose **Save a copy**. A new unsaved Build or Team shows **Not yet saved**. Matching Game Setups are reused; a different setup gets a unique name if its name is already taken. Team copies save four build slots directly, without requiring tracked characters. **Include written notes** adds rotation notes, written assumptions, and checkpoint names. Build behavior and calculation inputs are always included, and character observations and inventory remain local. See [share links](share-links.md) for URL capacity, catalog requirements, and privacy.
+Choose **Share build** on a build card or an open saved checkpoint, or **Share team** on a saved Team overview, then choose **Copy portable link**. Build cards share the latest checkpoint. A recipient sees **Read-only snapshot**, can inspect its selections, and can choose **Save a copy**. A new unsaved Build or Team shows **Not yet saved**. Matching Game Setups are reused; a different setup gets a unique name if its name is already taken. Team copies save four build slots directly, without requiring tracked characters. **Include written notes** adds rotation notes, written assumptions, and checkpoint names. Build behavior and calculation inputs are always included, and character observations and inventory remain local. See [share links](share-links.md) for URL capacity, catalog requirements, and privacy.
 
 ## Check a team
 

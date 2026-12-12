@@ -120,6 +120,8 @@ test('hosted owner, recipient and anonymous lifecycle keeps private drafts and c
   await expect(dialog.getByRole('checkbox', { name: 'Include my public screen name' })).not.toBeChecked()
   await dialog.getByRole('button', { name: 'Stop sharing', exact: true }).click()
   await expect(dialog.getByText('Sharing stopped. This hosted link is unavailable.', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Copy hosted link' })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Copy portable link' })).toBeEnabled()
   expect((await read()).status()).toBe(404)
   await recipient.reload()
   await expect(recipient.getByText('Shared snapshot unavailable', { exact: true })).toBeVisible()

@@ -258,7 +258,7 @@ test('battle assumptions survive editing, sharing, saved copies and offline relo
   const results = await outcome.locator('dt, dd').allTextContents()
   await openBuildShare(page)
   const share = page.getByRole('dialog', { name: 'Share build', exact: true })
-  const url = await share.getByLabel('Share URL', { exact: true }).inputValue()
+  const url = await share.getByLabel('Portable URL', { exact: true }).inputValue()
   await page.goto(url)
   await openCombat(page)
   const preview = page.getByRole('region', { name: 'Combat preview', exact: true })
