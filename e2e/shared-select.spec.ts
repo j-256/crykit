@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { MOBILE_TEST_TAG } from './test-tags'
 
 test('map layer picker fits its list, separates focus from selection, and works in fullscreen', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
-  await page.goto('/#/map?mods=none')
+  await page.goto('/#/map')
   const layer = page.getByRole('combobox', { name: 'Map layer' })
   const choices = page.getByRole('listbox', { name: 'Map layer' })
   const caves = choices.getByRole('option', { name: 'Caves', exact: true })

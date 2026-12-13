@@ -8,7 +8,7 @@ import { formatMapQuery, mapLocation, readMapQuery } from './map'
 import { MAX_ROUTE_LENGTH, DEFAULT_PICKER_LIMIT, boundedOpaque, recordId, recordKey } from './segments.ts'
 
 function queryIdentity(page: PageRoute) {
-  if (page.page === 'map' || page.page === 'settings' && page.section === 'game-setup' || page.page === 'builds' && page.view === 'build-new') return { field: 'gameSetup', key: 'setup', prefix: 'gameSetupRevision' }
+  if (page.page === 'settings' && page.section === 'game-setup' || page.page === 'builds' && page.view === 'build-new') return { field: 'gameSetup', key: 'setup', prefix: 'gameSetupRevision' }
   if (page.page === 'builds' && page.view === 'scenario-new') return { field: 'forRevision', key: 'revision', prefix: 'buildRevision' }
   if (page.page === 'builds' && page.view === 'record-current') return { field: 'character', key: 'member', prefix: 'character' }
 }
@@ -69,7 +69,7 @@ export function parseAppRoute(hash: string): AppRoute {
   if (parsed.page.page === 'unresolved') return { page: parsed.page, overlays: [], query: {} }
   const overlays = parseOverlays(segments, parsed.consumed, params)
   if (!overlays || !overlaysSupported(parsed.page, overlays)) return { page: unresolved(path, recoveryFor(segments)), overlays: [], query: {} }
-  // An incomplete ordered mod list changes the world. Reject query truncation before resolving a map
+  // Reject truncation before checking for duplicate coordinates or conflicting destinations
   const raw = queryFromParams(params, overlays.length > 0)
   if (parsed.page.page === 'map') {
     const expected = overlays.length ? [...params.keys()].filter(key => key.startsWith('page.')).length : params.size
@@ -94,8 +94,7 @@ export function formatAppRoute(route: AppRoute, resolveName: EntityRouteNameReso
     if (overlay.query) params.set(queryKey, overlay.query)
     if (overlay.kind === 'definition-picker' && overlay.resultLimit !== DEFAULT_PICKER_LIMIT) params.set(index === lastQueryOverlay ? 'limit' : `picker.${index}.limit`, String(overlay.resultLimit))
   }
-  // Only compact mod values have a restricted alphabet that allows these literal delimiters
-  const query = map ? params.toString().replace(/(?:^|&)(?:page\.)?mod=[^&]*/g, pin => pin.replaceAll('%40', '@').replaceAll('%3A', ':')) : params.toString()
+  const query = params.toString()
   return `#${formatPage(route.page, resolveName)}${map?.path ?? ''}${formatOverlayPath(route.overlays, resolveName)}${query ? `?${query}` : ''}`
 }
 

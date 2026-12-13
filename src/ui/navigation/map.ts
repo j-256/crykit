@@ -1,4 +1,4 @@
-import { parseCatalogSourceId, parseSourceRevision } from '../../domain/source-identity'
+import { parseCatalogSourceId } from '../../domain/source-identity'
 import type { RouteQuery } from './types'
 
 const LOCATION = /^(?:base|region|mod\/[^/]+|imported\/[^/]+)\/(?:0|[1-9]\d*)$/
@@ -21,54 +21,30 @@ function markerPath(marker: string): string | undefined {
   return parsed?.marker === marker ? '/' + path : undefined
 }
 
-// Catalog keys are scoped by origin. An imported fingerprint and a bundled slug may look identical
-function pinName(value: string): string | undefined {
-  try {
-    const pair: unknown = JSON.parse(value)
-    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(part => typeof part === 'string')) return undefined
-    const [catalog, revision] = pair
-    const source = parseCatalogSourceId(catalog)
-    if (!source || (source.origin !== 'mod' && source.origin !== 'imported') || !parseSourceRevision(source.origin, revision)) return undefined
-    return `${source.origin === 'imported' ? 'imported:' : ''}${source.key}@${revision}`
-  } catch {
-    return undefined
-  }
+// A map address carries a destination only, even when an older link includes a local setup or load order
+function locationQuery({ marker, x, z, layer }: RouteQuery): RouteQuery {
+  return { ...(marker && { marker }), ...(x && { x }), ...(z && { z }), ...(layer && { layer }) }
 }
 
-function pinValue(name: string): string | undefined {
-  const parts = name.split('@')
-  if (parts.length !== 2) return undefined
-  const source = name.startsWith('imported:') ? 'imported/' + parts[0].slice('imported:'.length) : 'mod/' + parts[0]
-  const pair = JSON.stringify(['crystal-project/' + source, parts[1]])
-  return pinName(pair) === name ? pair : undefined
+function isCoordinate(values?: readonly string[]) {
+  if (values?.length !== 1) return false
+  const value = Number(values[0])
+  return Number.isFinite(value) && String(value) === values[0]
 }
 
 export function readMapQuery(query: RouteQuery, location?: string): RouteQuery | undefined {
   if (location && query.marker || query.layer && query.layer.length !== 1 || query.marker && query.marker.length !== 1) return undefined
-  if (query.gameSetup && query.gameSetup.length !== 1) return undefined
-  if (query.mods?.includes('none') && query.mods.length !== 1) return undefined
-  const { mod } = query
-  const rest = { ...query }
-  delete rest.mod
-  if (location) rest.marker = [location]
-  if (mod) {
-    if (rest.mods || rest.gameSetup) return undefined
-    const pins = mod.map(pinValue)
-    if (!pins.every(pin => pin !== undefined)) return undefined
-    rest.mods = pins
+  const marker = location ?? query.marker?.[0]
+  // Coordinates are a complete fallback for a source-qualified location, never a way to move a native marker
+  if (query.x || query.z) {
+    if (!marker?.startsWith('crystal-project/') || !markerPath(marker) || !isCoordinate(query.x) || !isCoordinate(query.z) || !query.layer || !/^(0|[1-9]\d*)$/.test(query.layer[0])) return undefined
   }
-  return rest
+  return locationQuery({ ...query, ...(location && { marker: [location] }) })
 }
 
 export function formatMapQuery(query: RouteQuery) {
-  const params = { ...query }
+  const params = { ...locationQuery(query) }
   const path = query.marker?.length === 1 ? markerPath(query.marker[0]) : undefined
   if (path) delete params.marker
-  // Keep a legacy list together if one pin cannot be expressed in the compact grammar
-  const names = query.mods?.map(pinName)
-  if (!params.gameSetup && names?.length && names.every(name => name !== undefined)) {
-    delete params.mods
-    return { path, params: { mod: names, ...params } }
-  }
   return { path, params }
 }

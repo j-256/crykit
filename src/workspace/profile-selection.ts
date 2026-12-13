@@ -8,12 +8,16 @@ export type WorkspaceSelection = { readonly kind: 'guest'; readonly generation: 
 let accountSelected = false
 const accountPreferences = new Map<string, string>()
 export function selectAccountPreferences(value: boolean): void { accountSelected = value; accountPreferences.clear() }
-export function readSelectionPreference(key: string): string | null {
-  return accountSelected ? accountPreferences.get(key) ?? null : window.sessionStorage.getItem(`${LAUNCH_DATA_GENERATION}:${key}`)
+type GuestLifetime = 'tab' | 'device'
+function guestStorage(lifetime: GuestLifetime) {
+  return lifetime === 'device' ? window.localStorage : window.sessionStorage
 }
-export function writeSelectionPreference(key: string, value: string): void {
+export function readSelectionPreference(key: string, lifetime: GuestLifetime = 'tab'): string | null {
+  return accountSelected ? accountPreferences.get(key) ?? null : guestStorage(lifetime).getItem(`${LAUNCH_DATA_GENERATION}:${key}`)
+}
+export function writeSelectionPreference(key: string, value: string, lifetime: GuestLifetime = 'tab'): void {
   if (accountSelected) accountPreferences.set(key, value)
-  else window.sessionStorage.setItem(`${LAUNCH_DATA_GENERATION}:${key}`, value)
+  else guestStorage(lifetime).setItem(`${LAUNCH_DATA_GENERATION}:${key}`, value)
 }
 export function workspaceSelectionKey(selection: WorkspaceSelection): string {
   return selection.kind === 'account' ? `account:${selection.token.accountId}:${selection.token.generation}` : `${selection.kind}:${selection.generation}`
