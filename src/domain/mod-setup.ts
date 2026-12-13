@@ -15,7 +15,10 @@ export function configureModSetup(data: LocalData, selected: readonly CatalogSna
   const current = data.planningGameSetupRevisionId && data.gameSetups[data.planningGameSetupRevisionId]
   if (!current) throw new DomainError('MISSING_GAME_SETUP', 'Choose a starting Game Setup before selecting mods')
   if (new Set(selected.map(catalog => catalog.id)).size !== selected.length || selected.some(isModSearchPreview)) throw new DomainError('INVALID_INPUT', 'Choose one fully loaded source revision per mod')
-  const reset = updateModSelections(current, BUNDLED_MOD_LIBRARY.flatMap(mod => (mod.catalogNames ?? [mod.title]).map(name => ({ name, state: 'unknown' as const }))))
+  // updateModSelections preserves extra fields. Passing the full revision would reuse its setup ID
+  // and hide the new selection behind the original revision in the saved setup picker
+  const currentBehavior = buildBehavior(current)
+  const reset = updateModSelections(currentBehavior, BUNDLED_MOD_LIBRARY.flatMap(mod => (mod.catalogNames ?? [mod.title]).map(name => ({ name, state: 'unknown' as const }))))
   const retainedLayers = current.modComposition?.layers.filter(layer => !BUNDLED_MOD_LIBRARY.some(mod => mod.id === layer.catalogId)) ?? []
   const retainedKeys = new Set(retainedLayers.flatMap(layer => {
     const catalog = catalogs.find(candidate => candidate.id === layer.catalogId && candidate.revisionId === layer.catalogRevisionId)
@@ -23,7 +26,7 @@ export function configureModSetup(data: LocalData, selected: readonly CatalogSna
     return [...modModelRecords(catalog).keys()]
   }))
   const links = current.modComposition?.links.filter(link => retainedKeys.has(link.modelKey) && (link.targetEntityId === null || CURRENT_CATALOG.entities[link.targetEntityId])) ?? []
-  let behavior = { ...buildBehavior(current), ...reset, label: 'Selected mods', catalogLock: { ...current.catalogLock, [CURRENT_CATALOG.id]: CURRENT_CATALOG.revisionId }, modComposition: { baseline: { catalogId: CURRENT_CATALOG.id, catalogRevisionId: CURRENT_CATALOG.revisionId }, layers: retainedLayers, links } } as ReturnType<typeof buildBehavior>
+  let behavior = { ...currentBehavior, ...reset, label: 'Selected mods', catalogLock: { ...current.catalogLock, [CURRENT_CATALOG.id]: CURRENT_CATALOG.revisionId }, modComposition: { baseline: { catalogId: CURRENT_CATALOG.id, catalogRevisionId: CURRENT_CATALOG.revisionId }, layers: retainedLayers, links } } as ReturnType<typeof buildBehavior>
   if (!retainedLayers.length && !selected.length) behavior = { ...behavior, modComposition: undefined }
   for (const catalog of selected) behavior = selectBuildModRevision(behavior, catalog, catalogs)
   const configured = saveBuildBehavior(data, behavior)

@@ -14,7 +14,7 @@ import { prepareModComposition, modModelEntity } from '../../src/domain/mod-laye
 import { SUGGESTED_BUILD_SLOTS } from '../../src/domain/build-planning'
 import { PC_RULES } from '../../src/domain/calculation-rules'
 import type { PublicSnapshot } from '../../src/interchange/public-share-schema'
-import { skipInitialModSetup } from '../local-data-helpers'
+import { expectDirectEntryWithoutModSetup } from '../local-data-helpers'
 
 const source = Buffer.from(JSON.stringify({ ID: 'recipient-owned-t05', Title: 'Recipient source', EditorVersion: 34, PrivateUnselected: 'SENDER_PRIVATE_CANARY_T05', Jobs: [{ ID: 0, Name: 'Recipient class', HPRating: 60, MPRating: 60, StrRating: 60, VitRating: 60, DexRating: 60, AgiRating: 60, MndRating: 60, SpiRating: 60, SpdRating: 60, LckRating: 60, EquipmentTypes: [0], PassiveIDs: [], AbilityIDs: [] }], Equipment: [{ ID: 9, Name: 'Recipient blade', Description: 'OWN_EXACT_EFFECT_T05', EquipmentType: 0, TexturePath: 'Equipment/Recipient', TextureIndex: 0, IsTwoHanded: true, StatMods: [{ Tag: Number(Object.entries(PC_RULES.statMods).find(([, rule]) => rule.name === 'Flat_MPCosts')![0]), Value1: -2, Value2: 0, Value3: 0 }] }] }))
 async function explicitComposition() {
@@ -41,7 +41,7 @@ for (const width of [1280, 390]) test(`guest recipient exact import and independ
   const privateRequests: string[] = []
   page.on('request', request => { if (/\/api\/v1\/sync\/(revisions|uploads)/.test(request.url())) privateRequests.push(request.url()) })
   await page.goto(createPublicShareUrl(await snapshot(), baseURL!))
-  await skipInitialModSetup(page)
+  await expectDirectEntryWithoutModSetup(page)
   await expect(page.getByRole('heading', { name: 'Recipient Team T05', exact: true })).toBeVisible()
   await expect(page.getByText('Empty slot', { exact: true })).toHaveCount(3)
   expect(await page.locator('body').textContent()).not.toContain('OWN_EXACT_EFFECT_T05')
@@ -189,7 +189,7 @@ test('initialized account recipient uses its own files and artwork while sender 
     stranger.on('console', message => publicLogs.push(message.text()))
     stranger.on('request', request => { if (/\/api\/v1\/sync\//.test(request.url())) requests.push(request.url()) })
     await stranger.goto(`${baseURL}/#/s/${published.shareId}`)
-    await skipInitialModSetup(stranger)
+    await expectDirectEntryWithoutModSetup(stranger)
     await expect(stranger.getByRole('heading', { name: shared.title, exact: true })).toBeVisible()
     await expect(stranger.getByText('Calculations unavailable', { exact: true })).toBeVisible()
     await expect(stranger.locator('[data-artwork-source="private"]')).toHaveCount(0)

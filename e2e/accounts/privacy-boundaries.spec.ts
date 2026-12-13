@@ -4,7 +4,7 @@ import { expect, test } from './test-fixture'
 
 // Independent synthetic cases retain the real limiter within each journey
 test.beforeEach(async ({ request }) => { expect((await request.post('/__accounts/control/reset-rate-counters', { data: {} })).ok()).toBe(true) })
-import { readLocalData, skipInitialModSetup, waitForPlannerReady } from '../local-data-helpers'
+import { readLocalData, expectDirectEntryWithoutModSetup, waitForPlannerReady } from '../local-data-helpers'
 
 test('coldGuestEditingSurvivesUnavailableAccountApiAndPasswordRuntime', async ({ page, context }, testInfo) => {
   const blocked: string[] = [], privateTitle = `PRIVATE_O05_GUEST_${crypto.randomUUID()}`
@@ -16,8 +16,7 @@ test('coldGuestEditingSurvivesUnavailableAccountApiAndPasswordRuntime', async ({
     await route.continue()
   })
   await page.goto('/#/builds')
-  await waitForPlannerReady(page)
-  await skipInitialModSetup(page)
+  await expectDirectEntryWithoutModSetup(page)
   await page.getByRole('button', { name: 'New Build', exact: true }).click()
   await page.getByLabel('Build title', { exact: true }).fill(privateTitle)
   await page.getByRole('button', { name: 'Save build', exact: true }).click()

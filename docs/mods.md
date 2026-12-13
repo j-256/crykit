@@ -8,7 +8,12 @@ Use **Mods** to browse mod projects, import exact source revisions, and edit JSO
 
 ## Choose a starting set
 
-When selectable sources are available, **Choose your mods** offers a searchable checkbox list. Searching keeps earlier selections. **Use starter selection** selects available starter projects; **Clear selection** clears the list. **Mod priority** changes the order, with later entries taking precedence where supported records overlap. **Use selected mods** saves the exact source revisions, includes them in Reference and enables them in a new Game Setup together. Failed saves keep your selections for retry. **Skip for now** preserves the earlier setup. Open the list through **Mods > Choose mods**, or import JSON through Mods to add a project. Earlier Builds and character snapshots keep their saved setup.
+On first launch, choose **Continue without mods** for the base game. CryKit includes [GargoyleGuy's projects](../NOTICE.md#gargoyleguys-workshop-projects) as optional sources. Selecting a project in CryKit does not install it in Crystal Project.
+
+- **All Maps!!!** adds Ulia to World Map. It has no separate Reference entries.
+- **Exp/Lxp Limiters** adds Masa to World Map and includes Empty Locket, Empty Ring and Empty Chains in its catalog.
+
+To see just the locations, open **World Map > Preview mod layers**. For a saved setup, open **Mods > Choose mods** and select the projects in the order you use in the game. Searching keeps earlier selections. **Clear selection** clears the list. **Mod priority** changes the order, with later entries taking precedence where supported records overlap. **Use selected mods** saves the exact source revisions, adds their catalog entries to Reference and enables the projects in a new Game Setup together. Failed saves keep your selections for retry. **Skip for now** preserves the earlier setup. Import JSON through Mods to add another project. Earlier Builds and character snapshots keep their saved setup.
 
 Being searchable does not establish that a mod is enabled. Build selection asks to enable the required source revision when needed. **Include learnable innates** uses the source's recorded learning flag; missing flags remain uncertain.
 

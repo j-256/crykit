@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { hash } from './game-assets.mjs'
-import { packArtwork, projectArtwork, runtimeManifest, safeTexturePath, main } from './update-mod-artwork.mjs'
+import { packArtwork, projectArtwork, referencedTexturePacks, runtimeManifest, safeTexturePath, main } from './update-mod-artwork.mjs'
 
 const metadata = { projectId: 'synthetic-artwork', title: 'Synthetic artwork', version: '1' }
 async function texture(color, width = 238, height = 68) {
@@ -11,6 +11,10 @@ async function texture(color, width = 238, height = 68) {
 }
 
 describe('mod artwork extraction', () => {
+  it('loads only supported packs required by direct references', () => {
+    const equipment = ['Equipment/Test', 'Equipment/Other', 'Custom/Asset', '../Other'].map((TexturePath, ID) => ({ ID, TexturePath, TextureIndex: 0 }))
+    assert.deepEqual(referencedTexturePacks([{ root: { Equipment: equipment } }, { root: {} }]), ['Equipment'])
+  })
   it('extracts exact cells and paired class portraits without mixing model families', async () => {
     const red = await texture('red')
     const blue = await texture('blue', 75, 144)

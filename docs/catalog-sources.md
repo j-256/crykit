@@ -60,6 +60,8 @@ The [world map](../src/catalog/world-map.json) uses native placements and author
 
 The Quintar guide retains a compact attributed route and practical capture directions, with every pairing checked against native breeding rules. Native rules supply pairing outcomes, race requirements, readiness, nursery capacity, food, and Incubator behavior. Route choices and landmark directions retain their supplemental attribution rather than being presented as native mechanics. Existing completed-step records are preserved without assigning them to a different recipe.
 
+In Crystal Project PC 1.7.0.1, `EntityNpc.Setup` uses the NPC's X, Y and Z coordinates. `PhysicsEntity.RefreshRegion` reads the biome at the world position through `VoxelWorld.GetBiome`. The exported biome field can be zero even when the NPC has a complete position. CryKit normally uses a known region's layer. For bundled placements with biome zero, it also checks the native terrain. A unique height match at the same X and Z identifies a display layer while the area remains unrecorded. This check cannot establish a modded terrain height or a biome name.
+
 ## Artwork
 
 Native artwork uses explicit numeric database identities, texture paths, and crop regions. [`game-assets.json`](../src/catalog/game-assets.json) retains extraction evidence and coverage gaps; [`game-artwork.json`](../src/catalog/game-artwork.json) is its runtime projection. Local content-addressed PNGs are emitted with the application and prepared for offline use. No game installation, wiki, or CDN is contacted at runtime.
@@ -77,7 +79,7 @@ Private imported mod artwork retains exact source ownership. [`mod-artwork.json`
 
 ## Mod imports and attribution
 
-The launch collection contains no bundled mod definitions or full mod files. Private Crystal Edit imports remain supported and retain their exact source revision, editor format, unknown fields, and project identity. Mod catalog browsing does not enable a mod. See [Crystal Edit imports](crystal-edit.md) and [Mod Inspector](mod-inspector.md).
+[GargoyleGuy's approved projects](../NOTICE.md#gargoyleguys-workshop-projects) ship separately from the native catalog. Their Workshop author and item links use reviewed metadata matched by project ID and file digest. The original JSON remains unchanged. Private Crystal Edit imports remain supported and retain their exact source revision, editor format, unknown fields, and project identity. Mod catalog browsing does not enable a mod. See [Crystal Edit imports](crystal-edit.md) and [Mod Inspector](mod-inspector.md).
 
 Imported sources keep their own rights and attribution. A source or artwork match does not establish platform compatibility or a redistribution grant. The application's AGPL-3.0-only license applies to original application code; source-specific game data, artwork, fonts, and dependencies retain their separate rights.
 

@@ -1,4 +1,5 @@
 import sources from './bundled-mod-sources.json' with { type: 'json' }
+import approvals from './mod-bundle-allowlist.json' with { type: 'json' }
 import defaults from './mod-defaults.json' with { type: 'json' }
 import type { BundledLibraryMod } from '../domain/mod-library'
 import type { CatalogId } from '../domain/types'
@@ -25,10 +26,12 @@ export const STARTER_MOD_PROJECT_IDS = [...new Set(BUNDLED_MOD_SOURCES.filter(so
 
 export const BUNDLED_MOD_LIBRARY: readonly BundledLibraryMod[] = BUNDLED_MOD_SOURCES.map(source => {
   const id = `crystal-project/mod/${source.key}` as CatalogId
+  // Workshop exports may omit the creator and item ID. Bind reviewed attribution to the exact approved bytes
+  const approval = approvals.projects.find(project => project.projectId === source.projectId && project.sourceDigests.includes(source.sha256))
   const receipt = SOURCE_REVISION_RECEIPTS.find(receipt => receipt.id === id && receipt.revisionId === source.revisionId)
   if (parseCatalogSourceId(id)?.origin !== 'mod' || !parseSourceRevision('mod', source.revisionId) || !receipt?.payloadSource) throw new Error('Bundled mods require an immutable source receipt')
   return {
-    id, projectId: source.projectId, revisionId: source.revisionId as BundledLibraryMod['revisionId'], payloadSource: receipt.payloadSource as BundledLibraryMod['payloadSource'], payloadChecksum: receipt.checksum, key: source.key, title: source.title, declaredVersion: source.version, editorVersion: source.editorVersion, sourceDigest: `sha256:${source.sha256}`, steamWorkshopFileId: source.steamWorkshopFileId, models: source.models, catalogNames: [...PROJECTS.get(source.projectId)?.names ?? [], source.title],
+    id, projectId: source.projectId, revisionId: source.revisionId as BundledLibraryMod['revisionId'], payloadSource: receipt.payloadSource as BundledLibraryMod['payloadSource'], payloadChecksum: receipt.checksum, key: source.key, title: source.title, declaredVersion: source.version, editorVersion: source.editorVersion, sourceDigest: `sha256:${source.sha256}`, author: approval?.author, steamWorkshopFileId: approval?.steamWorkshopFileId ?? source.steamWorkshopFileId, models: source.models, catalogNames: [...PROJECTS.get(source.projectId)?.names ?? [], source.title],
     ...(PROJECTS.get(source.projectId)?.sourceRecordField ? { sourceRecordField: PROJECTS.get(source.projectId)!.sourceRecordField } : {}),
     ...(PROJECTS.get(source.projectId)?.nativeBaseReplacements ? { nativeBaseReplacements: true } : {}),
   }

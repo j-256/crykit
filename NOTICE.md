@@ -8,6 +8,10 @@ Crystal Kit is a fan-made toolkit for Crystal Project. It is independent of the 
 
 The native gameplay snapshot retains executable and database fingerprints, version evidence, and numeric identities. The [artwork extraction manifest](src/catalog/game-assets.json) retains texture and crop evidence, and the [runtime manifest](src/catalog/game-artwork.json) drives display bindings. These materials retain source-specific rights; the application's AGPL-3.0-only license does not grant rights to the original game assets or data. See [catalog sources](docs/catalog-sources.md).
 
+## GargoyleGuy's Workshop projects
+
+GargoyleGuy granted permission to include the Crystal Edit JSON for [All Maps!!!](https://steamcommunity.com/sharedfiles/filedetails/?id=3787126266) and [Exp/Lxp Limiters](https://steamcommunity.com/sharedfiles/filedetails/?id=3359004348). The [approved source digests](src/catalog/mod-bundle-allowlist.json) identify the included exports. Each project retains its creator's rights. The application's AGPL-3.0-only license does not cover these projects. The limiter equipment images come from Crystal Project's native artwork. No separate Workshop artwork is included.
+
 ## Supplemental community guidance
 
 Selected descriptions, practical directions, class-master locations, and the Quintar route retain attribution to the [Crystal Project Wiki contributors](https://crystal-project.fandom.com/wiki/Crystal_Project_Wiki). Wiki-derived text retains its [CC-BY-SA terms](https://www.fandom.com/licensing). Exact page revisions and locators accompany the retained guidance. The application license does not replace those terms. Full wiki and modding-guide snapshots are not included.

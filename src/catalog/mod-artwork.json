@@ -1,7 +1,185 @@
 {
   "schemaVersion": 1,
-  "baseTexturePacks": {},
-  "assets": {},
-  "projects": {},
-  "atlases": {}
+  "baseTexturePacks": {
+    "Equipment": {
+      "sha256": "7350e72b2d9a380324d86f9d99d075b89292b1edef3a962d1e7814b60a5d9e0b"
+    }
+  },
+  "assets": {
+    "d7f239e24d8b5ac6ccd358527192b9dd74838e6517beb1fde75b9cd314416493": {
+      "file": "d7f239e24d8b5ac6ccd358527192b9dd74838e6517beb1fde75b9cd314416493.png",
+      "sha256": "d7f239e24d8b5ac6ccd358527192b9dd74838e6517beb1fde75b9cd314416493",
+      "width": 32,
+      "height": 32,
+      "contentBounds": {
+        "x": 0,
+        "y": 4,
+        "width": 32,
+        "height": 26
+      },
+      "license": "Copyrighted third-party mod and Crystal Project artwork; no separate license grant asserted",
+      "atlas": "678768d7b274c5e89b652f5d33820a692c86c4d86ba9c2265c8d1782cff81cc9",
+      "region": {
+        "x": 34,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      }
+    },
+    "e80bf2c84767e0f5b6245724c4dd4d4a2cd9bcf34c395d626f98cbf17f7e5ab4": {
+      "file": "e80bf2c84767e0f5b6245724c4dd4d4a2cd9bcf34c395d626f98cbf17f7e5ab4.png",
+      "sha256": "e80bf2c84767e0f5b6245724c4dd4d4a2cd9bcf34c395d626f98cbf17f7e5ab4",
+      "width": 32,
+      "height": 32,
+      "contentBounds": {
+        "x": 10,
+        "y": 10,
+        "width": 14,
+        "height": 14
+      },
+      "license": "Copyrighted third-party mod and Crystal Project artwork; no separate license grant asserted",
+      "atlas": "678768d7b274c5e89b652f5d33820a692c86c4d86ba9c2265c8d1782cff81cc9",
+      "region": {
+        "x": 68,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      }
+    },
+    "afbdfa7f36a49b4142f180f0f177eb1ab199fde211f51780eded3e3fd1e653eb": {
+      "file": "afbdfa7f36a49b4142f180f0f177eb1ab199fde211f51780eded3e3fd1e653eb.png",
+      "sha256": "afbdfa7f36a49b4142f180f0f177eb1ab199fde211f51780eded3e3fd1e653eb",
+      "width": 32,
+      "height": 32,
+      "contentBounds": {
+        "x": 0,
+        "y": 4,
+        "width": 32,
+        "height": 24
+      },
+      "license": "Copyrighted third-party mod and Crystal Project artwork; no separate license grant asserted",
+      "atlas": "678768d7b274c5e89b652f5d33820a692c86c4d86ba9c2265c8d1782cff81cc9",
+      "region": {
+        "x": 0,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      }
+    }
+  },
+  "projects": {
+    "875ec1eb0a5571e3a3853a246dcd8d97f598e2c4ac1b1564965aaf5138ad64af": {
+      "projectId": "d37fefec-51dc-4d06-a487-501abab14ad6",
+      "payloadSource": {
+        "catalogId": "crystal-project/imported/ce1-f616f8c4f9c1469efdea16fb62d131e3889acbbcdb00a8f0f56ee965d961319e",
+        "catalogRevisionId": "j1-4464ed440a3d2adef8b4b122a106f23f4efc43ca532afe8f68a171a92305daff-p4"
+      },
+      "title": "All Maps!!!",
+      "version": "1.0",
+      "entities": {},
+      "gaps": {}
+    },
+    "1b4f452ef17d30cb37766fb679bafb0e67a6d36e00ae9b71e64ac19e14e3aaaa": {
+      "projectId": "d0ea0cd1-65cb-4525-a25c-c66044325a58",
+      "payloadSource": {
+        "catalogId": "crystal-project/imported/ce1-7d5444dcbbe31e6b7683807d509742242e6257f80cf43c6abf60bc926367d5db",
+        "catalogRevisionId": "j1-47a53f2e9cb2ae0c5399751b215ee506a6707b58134ae91c70b3f1ca3a914571-p4"
+      },
+      "title": "Exp/Lxp Limiters",
+      "version": "1.0",
+      "entities": {
+        "Equipment:591": {
+          "kind": "item",
+          "name": "Empty Locket",
+          "reference": [
+            "Equipment/AccessoryE",
+            0
+          ],
+          "asset": "d7f239e24d8b5ac6ccd358527192b9dd74838e6517beb1fde75b9cd314416493",
+          "rendering": {
+            "extraction": "32x32 indexed game icon cell",
+            "sourceTextures": [
+              {
+                "texturePath": "Equipment/AccessoryE",
+                "textureSha256": "303ef21947ed891744a954fbac720f85fc64d94b17410762537bc37bdb0ab2c5",
+                "region": {
+                  "x": 2,
+                  "y": 2,
+                  "width": 32,
+                  "height": 32
+                },
+                "origin": "base-game-archive",
+                "width": 240,
+                "height": 240
+              }
+            ]
+          }
+        },
+        "Equipment:592": {
+          "kind": "item",
+          "name": "Empty Ring",
+          "reference": [
+            "Equipment/AccessoryC",
+            14
+          ],
+          "asset": "e80bf2c84767e0f5b6245724c4dd4d4a2cd9bcf34c395d626f98cbf17f7e5ab4",
+          "rendering": {
+            "extraction": "32x32 indexed game icon cell",
+            "sourceTextures": [
+              {
+                "texturePath": "Equipment/AccessoryC",
+                "textureSha256": "a7cd25df742493e023d2a55ac31506483d302f157a4e4fea2bed2984d31239b4",
+                "region": {
+                  "x": 2,
+                  "y": 70,
+                  "width": 32,
+                  "height": 32
+                },
+                "origin": "base-game-archive",
+                "width": 240,
+                "height": 240
+              }
+            ]
+          }
+        },
+        "Equipment:593": {
+          "kind": "item",
+          "name": "Empty Chains",
+          "reference": [
+            "Equipment/AccessoryB",
+            25
+          ],
+          "asset": "afbdfa7f36a49b4142f180f0f177eb1ab199fde211f51780eded3e3fd1e653eb",
+          "rendering": {
+            "extraction": "32x32 indexed game icon cell",
+            "sourceTextures": [
+              {
+                "texturePath": "Equipment/AccessoryB",
+                "textureSha256": "cb2b021432ba783a5dfcf43db7a79761b44cf9bf260f9660ff7212c874765069",
+                "region": {
+                  "x": 138,
+                  "y": 104,
+                  "width": 32,
+                  "height": 32
+                },
+                "origin": "base-game-archive",
+                "width": 240,
+                "height": 240
+              }
+            ]
+          }
+        }
+      },
+      "gaps": {}
+    }
+  },
+  "atlases": {
+    "678768d7b274c5e89b652f5d33820a692c86c4d86ba9c2265c8d1782cff81cc9": {
+      "file": "678768d7b274c5e89b652f5d33820a692c86c4d86ba9c2265c8d1782cff81cc9.png",
+      "sha256": "678768d7b274c5e89b652f5d33820a692c86c4d86ba9c2265c8d1782cff81cc9",
+      "width": 100,
+      "height": 32,
+      "license": "Copyrighted third-party mod and Crystal Project artwork; no separate license grant asserted"
+    }
+  }
 }

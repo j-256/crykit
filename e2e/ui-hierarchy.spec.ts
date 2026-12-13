@@ -211,3 +211,55 @@ test('blocked navigation reveals recovery choices and retains deep editor fields
   expect(decodeCrystalSave(await readFile(path)).header.currencyAmount).toBe(789)
   await expect(page.getByRole('heading', { name: 'Save Editor', exact: true })).toBeVisible()
 })
+
+test('skipping setup retires the old workspace before exposing controls for the next action', async ({ page }) => {
+  await page.goto('/')
+  const chooser = page.getByRole('dialog', { name: 'Choose your mods', exact: true })
+  // Observe the first DOM update without the chooser. Retrying a locator would miss a transient stale workspace
+  const closed = await chooser.evaluateHandle(dialog => {
+    const original = document.querySelector('main')!
+    const state = { closed: false, stale: false }
+    const observer = new MutationObserver(() => {
+      if (dialog.isConnected && dialog.hasAttribute('open')) return
+      state.stale = original.isConnected
+      state.closed = true
+      observer.disconnect()
+    })
+    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] })
+    return state
+  })
+  await chooser.getByRole('button', { name: 'Skip for now', exact: true }).click()
+  await expect(chooser).not.toBeVisible()
+  expect(await closed.jsonValue()).toEqual({ closed: true, stale: false })
+  await waitForPlannerReady(page)
+  await expect(page.getByRole('button', { name: 'New Build', exact: true })).toBeEnabled()
+})
+
+test('choosing both Workshop projects persists their order in a fresh Game Setup', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto('/')
+  const chooser = page.getByRole('dialog', { name: 'Choose your mods', exact: true })
+  await chooser.getByRole('button', { name: 'Choose mods', exact: true }).click()
+  for (const name of ['Exp/Lxp Limiters', 'All Maps!!!']) {
+    const input = chooser.getByRole('checkbox', { name, exact: true })
+    await expect(input).not.toBeChecked()
+    await input.check()
+  }
+  await chooser.getByRole('button', { name: 'Use selected mods' }).click()
+  await chooser.getByRole('button', { name: 'Saving choices...', exact: true }).waitFor({ state: 'hidden' })
+  await expect(chooser).not.toBeVisible()
+  await page.goto('/#/map')
+  await page.reload()
+  const setup = page.getByRole('combobox', { name: 'Game Setup', exact: true })
+  await expect(setup.getByRole('option', { name: 'Starter Game Setup', exact: true })).toBeAttached()
+  await setup.selectOption({ label: 'Selected mods' })
+  await expect(page.locator('.world-map-mods > summary')).toContainText('2 enabled')
+  const order = page.locator('.world-map-enabled-mod')
+  await expect(order.first()).toContainText('Exp/Lxp Limiters')
+  await expect(order.last()).toContainText('All Maps!!!')
+  await page.locator('.world-map-mods > summary').click()
+  await expect(page.locator('.world-map-mod-choice')).toHaveCount(BUNDLED_MOD_LIBRARY.length)
+  await expect(page.locator('.world-map-mod-choice').filter({ hasText: 'Bundled source' })).toHaveCount(BUNDLED_MOD_LIBRARY.length)
+  await page.getByRole('searchbox', { name: 'Search map', exact: true }).fill('Masa')
+  await page.getByRole('button', { name: 'Show Masa on map', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Map location details' })).toContainText('Exp/Lxp Limiters')
+})

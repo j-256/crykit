@@ -1,6 +1,6 @@
 import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { expect, test } from '@playwright/test'
-import { readLocalData } from './local-data-helpers'
+import { readLocalData, skipInitialModSetup } from './local-data-helpers'
 
 const INITIAL_TITLE = 'Synthetic page return Build'
 const RETURNED_TITLE = 'Synthetic page return Build edited'
@@ -61,6 +61,7 @@ test('guest Build input remains editable and saves after a persisted page return
 test('guest Builds remain functional after visiting Account without signing in', async ({ page }) => {
   page.setDefaultTimeout(PAGE_RETURN_TIMEOUT_MS)
   await page.goto('/')
+  await skipInitialModSetup(page)
   await expect(page.getByRole('button', { name: 'New Build', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()

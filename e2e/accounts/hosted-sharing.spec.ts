@@ -2,7 +2,7 @@ import { beginSeededAccount, mountSeededAccount } from './signin-helpers'
 import { loadCurrentAccountWorkspace } from './workspace-updates'
 import { openTeamHistory } from '../share-view-helpers'
 import { expectOfflineReady } from '../offline-helpers'
-import { skipInitialModSetup } from '../local-data-helpers'
+import { expectDirectEntryWithoutModSetup } from '../local-data-helpers'
 import { expect, test } from '@playwright/test'
 import type { LocalData } from '../../src/domain/types'
 import type { PublicShare } from '../../src/account/shares-protocol'
@@ -23,7 +23,7 @@ test('hosted owner, recipient and anonymous lifecycle keeps private drafts and c
   await recipient.goto(`${origin}/__accounts-proof/`)
   await expect(recipient.locator('#status')).toHaveText('Browser worker and offline cache ready')
   await recipient.goto(`${origin}/#/settings/storage`)
-  await skipInitialModSetup(recipient)
+  await expectDirectEntryWithoutModSetup(recipient)
   const storage = recipient.getByRole('region', { name: 'Data & Settings', exact: true })
   await storage.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
   await expectOfflineReady(storage)

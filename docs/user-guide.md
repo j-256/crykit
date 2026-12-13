@@ -6,7 +6,7 @@ Start with the [first-build walkthrough](../README.md#try-your-first-build) if y
 
 ## Getting around
 
-The app opens to the build library. Toolkit groups Builds, Teams, Reference, World Map, Mods, and Save Editor in the main menu. Characters, Inventory, and Progress live under Tracking. Buildcrafting works without entering a Playthrough or characters. Tracking connects plans to your observed game state when you choose to use it. On mobile, **More** opens every destination without scrolling the bottom menu.
+The app opens to the build library. On first launch, choose **Continue without mods** for the base game or pick [optional projects](mods.md#choose-a-starting-set). You can change your choices under **Mods > Choose mods**. Toolkit groups Builds, Teams, Reference, World Map, Mods, and Save Editor in the main menu. Characters, Inventory, and Progress live under Tracking. Buildcrafting works without entering a Playthrough or characters. Tracking connects plans to your observed game state when you choose to use it. On mobile, **More** opens every destination without scrolling the bottom menu.
 
 In the sidebar, expand **Mods** or **Progress** to choose a page. Opening a subsection directly expands its group. Choosing a different destination in the sidebar, bottom bar, or **More** starts at the top of that page. Browser Back and Forward restore your last position when returning to a destination in the same visit. Opening or closing a picker leaves the underlying page in place, and saving a progress tile keeps the board where you were working.
 

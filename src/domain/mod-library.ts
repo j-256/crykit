@@ -25,6 +25,7 @@ export interface Mod {
 }
 
 export interface BundledLibraryMod {
+  readonly author?: string
   readonly projectId: string
   readonly id: CatalogId
   readonly revisionId: CatalogRevisionId
