@@ -71,6 +71,11 @@ test('class learning costs retain the reviewed executable boundary', async () =>
   assert.equal(result.learningCostDisplay.executableSha256, native.source.executable.sha256)
   assert.equal(result.learningCostDisplay.jpPerLp, 100)
   assert.equal(result.learningCostDisplay.version, 'PC 1.7.0.1')
+  const source = { ...native.source, platform: 'macOS', gameVersion: '1.7.1.3', executable: { ...native.source.executable, sha256: 'bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74' } }
+  const mac = buildClassTreeIdentities({ ...native, source })
+  assert.equal(mac.learningCostDisplay.version, 'PC 1.7.1.3')
+  assert.equal(mac.learningCostDisplay.executableSha256, source.executable.sha256)
+  for (const mismatch of [{ platform: 'Windows' }, { gameVersion: '1.7.0.1' }]) assert.throws(() => buildClassTreeIdentities({ ...native, source: { ...source, ...mismatch } }), /needs review/)
   assert.throws(() => buildClassTreeIdentities({ ...native, source: { ...native.source, executable: { ...native.source.executable, sha256: 'synthetic-unreviewed' } } }), /needs review/)
 })
 

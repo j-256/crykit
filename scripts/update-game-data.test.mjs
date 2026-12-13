@@ -1,12 +1,29 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { test } from 'node:test'
+import { NATIVE_ENUM_TYPES } from '../src/domain/native-game.ts'
 import * as nativeUpdater from './update-game-data.mjs'
-import { canonicalJson, identityBindingsFor, parseEnumSource } from './update-game-data.mjs'
+import { canonicalJson, identityBindingsFor, enumLabels } from './update-game-data.mjs'
 
-test('enum labels retain explicit, implicit, and signed codes and reject ambiguity', () => {
-  assert.deepEqual(parseEnumSource('enum Synthetic { None = -1, Zero, Five = 5, Six }', 'Synthetic'), { '-1': 'None', 0: 'Zero', 5: 'Five', 6: 'Six' })
-  for (const source of ['enum Synthetic { A = 1, B = 1 }', 'enum Synthetic { A = 1 << 2 }', 'enum Other { A }']) assert.throws(() => parseEnumSource(source, 'Synthetic'))
+test('resolves PC extraction provenance from the installation layout independently of the host', () => {
+  const app = resolve('Crystal Project.app')
+  const content = resolve(app, 'Contents/Resources/Content')
+  for (const input of [app, content]) assert.deepEqual(nativeUpdater.gameInput(input), { content, platform: 'macOS' })
+  const windows = resolve('Crystal Project/Content')
+  assert.deepEqual(nativeUpdater.gameInput(windows), { content: windows, platform: 'Windows' })
+})
+
+test('only accepts reviewed enum types and decimal codes for the exact executable', () => {
+  const executableSha256 = 'a'.repeat(64)
+  const enums = Object.fromEntries(NATIVE_ENUM_TYPES.map(type => [type, { '-1': 'None', 0: 'Zero' }]))
+  const receipt = { schemaVersion: 1, executableSha256, enums }
+  assert.deepEqual(enumLabels(receipt, executableSha256), enums)
+  assert.throws(() => enumLabels(receipt, 'b'.repeat(64)), /executable/)
+  assert.throws(() => enumLabels({ ...receipt, schemaVersion: 2 }, executableSha256), /receipt/)
+  for (const invalid of [{}, { ...enums, extra: {} }, ...[[], {}, { '01': 'Alias' }, { 1: 'invalid label' }].map(values => ({ ...enums, ElementType: values }))]) {
+    assert.throws(() => enumLabels({ ...receipt, enums: invalid }, executableSha256), /enum/)
+  }
 })
 
 test('identity links use reviewed numeric IDs without matching display names', () => {
@@ -40,6 +57,6 @@ test('fresh extraction receipts hash actual projection bytes without inventing a
 test('CLI distinguishes help, usage errors, and offline integrity verification', () => {
   const script = new URL('./update-game-data.mjs', import.meta.url)
   assert.match(execFileSync(process.execPath, ['--experimental-strip-types', script.pathname, '--help'], { encoding: 'utf8' }), /Usage:/)
-  for (const args of [[], ['--unknown'], ['--check', '--input', 'unused']]) assert.equal(spawnSync(process.execPath, ['--experimental-strip-types', script.pathname, ...args]).status, 2)
+  for (const args of [[], ['--unknown'], ['-i', 'unused'], ['--check', '--enums', 'unused'], ['--check', '--input', 'unused']]) assert.equal(spawnSync(process.execPath, ['--experimental-strip-types', script.pathname, ...args]).status, 2)
   assert.match(execFileSync(process.execPath, ['--experimental-strip-types', script.pathname, '--check'], { encoding: 'utf8' }), /Verified Windows 1\.7\.0\.1/)
 })

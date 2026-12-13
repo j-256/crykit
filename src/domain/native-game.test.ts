@@ -24,6 +24,16 @@ describe('native gameplay definitions', () => {
     ]) expect(nativeGameplayScopeLabel(platform, version)).toBe(expected)
   })
 
+  it('keeps macOS extraction receipts under the shared PC catalog identity', () => {
+    const catalog = buildNativeCatalog({ ...NATIVE_GAME_DATA, source: { ...NATIVE_GAME_DATA.source, platform: 'macOS' } })
+    const slime = catalog.entities[nativeEntityId('monster', 2)]!
+    expect(catalog.revisionId).toMatch(/^macos-1\.7\.0\.1:/)
+    expect(slime.sources[0]).toMatchObject({ sourceId: 'native-game:macos:1.7.0.1', snapshot: expect.stringContaining('macOS 1.7.0.1') })
+    expect(slime.fields['Game platform']).toMatchObject({ state: 'known', value: 'macOS' })
+    expect(nativeDisplayDescription(slime)).toMatch(/^PC 1\.7\.0\.1 base database/)
+    expect(() => validateNativeSnapshot({ ...NATIVE_GAME_DATA, source: { ...NATIVE_GAME_DATA.source, platform: 'PC' } })).toThrow(/platform/)
+  })
+
   it('projects PC gameplay labels while retaining original source identity and generated text', () => {
     const catalog = buildNativeCatalog(NATIVE_GAME_DATA)
     const slime = catalog.entities[nativeEntityId('monster', 2)]!
