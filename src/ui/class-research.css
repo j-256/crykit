@@ -14,13 +14,15 @@
 .learn-tree__connectors > path { fill: none; stroke: currentColor; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .learn-tree__nodes { position: absolute; inset: 0; list-style: none; padding: 0; margin: 0; }
 .learn-tree__node { position: absolute; padding: 0 6px; }
+.learn-tree__node > .ability-preview { height: 100%; }
+.ability-preview__popup > .ability-preview__requirement { border-top: 1px solid var(--line); padding-top: 6px; color: var(--text-faint); }
 .learn-tree__skill { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; height: 100%; padding: 5px 3px; border: 1px solid var(--cyan-500); border-radius: .3rem; background: var(--panel); color: var(--text); text-align: center; text-decoration: none; }
 a.learn-tree__skill:hover { background: var(--panel-raised); border-color: var(--text); }
 a.learn-tree__skill:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .learn-tree__node--passive .learn-tree__skill, .learn-tree__node--innate .learn-tree__skill { border-color: var(--text-faint); }
 .learn-tree__node--unresolved .learn-tree__skill { border-style: dashed; }
 .learn-tree__type { display: flex; align-items: center; gap: 3px; }
-.learn-tree__type .game-icon { width: 16px; height: 16px; transform: scale(.7); margin: -4px; }
+.learn-tree__type .game-icon { width: 16px; height: 16px; flex-basis: 16px; }
 .learn-tree__type small { font-size: .65rem; text-transform: capitalize; color: var(--text-faint); }
 .learn-tree__skill strong { font-size: .8rem; line-height: 1.15; overflow-wrap: anywhere; }
 .learn-tree__cost { font-size: .68rem; color: var(--text-faint); }

@@ -5,6 +5,10 @@ import type { MenuIcon } from './sprites'
 const urls = import.meta.glob<string>('../assets/game-assets/*', { eager: true, query: '?url&no-inline', import: 'default' })
 const menuBindings: Readonly<Record<string, { readonly name: string; readonly asset: string; readonly locator: string }>> = gameArtwork.menuIcons
 const menuAssets: Readonly<Record<string, { readonly file: string; readonly width: number; readonly height: number; readonly rights: string }>> = gameArtwork.assets
+// DrawAbilityIcon can reuse the item cell. Bind by database ID so a similarly named skill cannot borrow it
+const consumedItems = new Map(Object.values(gameArtwork.entities)
+  .filter(entry => entry.nativeRecord.database === 'item' && entry.nativeRecord.mode === 'base')
+  .map(entry => [`consumed-item:${entry.nativeRecord.databaseId}`, { name: entry.name, asset: entry.asset, locator: entry.nativeRecord.locator }]))
 const ICON_COLUMNS = 7
 const ICON_STRIDE = 34
 const ICON_INSET = 2
@@ -21,7 +25,7 @@ const EQUIPMENT_ICON_INDICES: Readonly<Record<string, number>> = Object.freeze({
 export const NATIVE_MENU_ICON_KEYS = [...Object.keys(EQUIPMENT_ICON_INDICES), ...Object.keys(menuBindings)]
 
 export function nativeMenuIcon(key: string): MenuIcon | undefined {
-  const binding = menuBindings[key]
+  const binding = menuBindings[key] ?? consumedItems.get(key)
   const asset = binding && menuAssets[binding.asset]
   const url = asset && urls[`../assets/game-assets/${asset.file}`]
   if (binding && asset && url) return {

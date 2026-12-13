@@ -36,6 +36,7 @@ const MENU_CELL_SOURCES = Object.freeze([
   ['skill:black magic', 'Icon/SystemA', 7, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.BlackMagic]'],
   ['skill:green magic', 'Icon/SystemA', 9, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.GrayMagic]'],
   ['skill:monster magic', 'Icon/SystemA', 10, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.MonsterMagic]'],
+  ['skill:summon magic', 'Icon/SystemA', 11, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.SummonMagic]'],
   ['skill:white magic', 'Icon/SystemA', 8, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.WhiteMagic]'],
   ['skill:axe/dagger skill', 'Icon/SystemA', 28, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.AxeDaggerSkill]'],
   ['skill:dagger/axe skill', 'Icon/SystemA', 28, 'CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.AxeDaggerSkill]'],

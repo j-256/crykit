@@ -10,21 +10,21 @@ import { LocalArtworkContext } from './mods/PrivateArtwork'
 const ICON_SIZE = 24
 export { LocalArtworkContext } from './mods/PrivateArtwork'
 
-function IconImage({ icon, iconKey, placeholderKind = 'other' }: { icon: MenuIcon; iconKey: string; placeholderKind?: CatalogEntityKind }) {
+function IconImage({ icon, iconKey, size = ICON_SIZE, placeholderKind = 'other' }: { icon: MenuIcon; iconKey: string; size?: number; placeholderKind?: CatalogEntityKind }) {
   const [failed, setFailed] = useState(false)
   if (failed) return <ArtworkPlaceholder compact entity={{ kind: placeholderKind, name: icon.binding.name }}/>
   const region = icon.binding.region
   const width = region?.width ?? icon.asset.width
   const height = region?.height ?? icon.asset.height
-  const scale = Math.min(ICON_SIZE / width, ICON_SIZE / height)
+  const scale = Math.min(size / width, size / height)
   return <span aria-hidden="true" className="game-icon" data-game-icon={iconKey}>
     <span className="game-icon__crop" style={{ width: width * scale, height: height * scale }}><img alt="" decoding="async" draggable={false} height={icon.asset.height * scale} onError={() => setFailed(true)} src={icon.url} style={{ left: -(region?.x ?? 0) * scale, top: -(region?.y ?? 0) * scale }} width={icon.asset.width * scale}/></span>
   </span>
 }
 
-export function GameIcon({ iconKey, placeholderKind }: { iconKey?: string; placeholderKind?: CatalogEntityKind }) {
+export function GameIcon({ iconKey, placeholderKind, size }: { iconKey?: string; size?: number; placeholderKind?: CatalogEntityKind }) {
   const icon = iconKey ? menuIcon(iconKey) : undefined
-  return icon && iconKey ? <IconImage icon={icon} iconKey={iconKey} key={`${iconKey}:${icon.asset.file}`} placeholderKind={placeholderKind}/> : null
+  return icon && iconKey ? <IconImage icon={icon} iconKey={iconKey} size={size} key={`${iconKey}:${icon.asset.file}`} placeholderKind={placeholderKind}/> : null
 }
 
 function LocalDefinitionImage({ url }: { readonly url: string }) {

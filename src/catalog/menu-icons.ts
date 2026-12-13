@@ -1,7 +1,8 @@
 import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS } from '../domain/crystal-edit'
 import { EQUIPMENT_CATEGORIES } from '../domain/equipment-categories'
 import { MENU_ICON_KEYS, menuIcon } from './sprites'
-import type { CatalogEntity } from '../domain/types'
+import { nativeDescription } from './native-description'
+import type { CatalogEntity, PersonalDefinition } from '../domain/types'
 
 const EQUIPMENT_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   sword: 'swords', axe: 'axes', dagger: 'daggers', spear: 'spears', bow: 'bows',
@@ -36,8 +37,13 @@ export function fieldIconKey(field: string, value: string): string | undefined {
   return key && menuIcon(key) ? key : undefined
 }
 
-export function definitionIconKey(entity: Pick<CatalogEntity, 'kind' | 'name' | 'fields'>): string | undefined {
+export function definitionIconKey(entity: CatalogEntity | PersonalDefinition | Pick<CatalogEntity, 'kind' | 'name' | 'fields'>): string | undefined {
   if (entity.kind === 'passive' || entity.kind === 'innate') return 'skill:passive'
+  // Only corroborated game records may override a supplied type with native category rules
+  if ('id' in entity && (entity.kind === 'ability' || entity.kind === 'monsterMagic')) {
+    const icon = nativeDescription(entity)?.abilityIcon
+    if (icon) return icon
+  }
   if (entity.kind === 'monsterMagic') return 'skill:monster magic'
   if (entity.kind === 'command') return fieldIconKey('Command', entity.name)
   if (entity.kind !== 'ability') return undefined

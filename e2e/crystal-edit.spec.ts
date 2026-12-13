@@ -29,10 +29,16 @@ async function exportLocalData(page: Page): Promise<LocalData> {
   return (JSON.parse(strFromU8(entries['bundle.json']!)) as { localData: LocalData }).localData
 }
 
-async function expectClassProvenance(page: Page, name = 'Warrior') {
+async function expectClassFacts(page: Page) {
+  const facts = page.getByRole('region', { name: 'Definition facts', exact: true })
+  await expect(facts.locator('dt').first()).toHaveText('Class command')
+  await expect(facts.locator('dt').nth(1)).toHaveText('Equipment permissions')
   await expect(page.getByRole('region', { name: 'Game details', exact: true })).toHaveCount(0)
-  await expect(page.locator('.reference-technical')).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Planning fields', exact: true })).toBeVisible()
+  await expect(page.locator('.reference-technical')).toHaveJSProperty('open', false)
+}
+
+async function expectClassProvenance(page: Page, name = 'Warrior') {
+  await expectClassFacts(page)
   const sources = page.getByRole('dialog', { name: `Sources for ${name}`, exact: true })
   await expect(sources).toHaveCount(0)
   const raw = sources.locator('pre.native-source-record')
@@ -99,6 +105,10 @@ test('bundled class calculations respond to explicit mixed growth and work offli
   await context.setOffline(true)
   await page.reload()
   await research.getByText('Growth calculator', { exact: true }).click()
+  const level = research.getByLabel('Character level', { exact: true })
+  await expect(level).toHaveValue('30')
+  await expect(hp).toContainText('659')
+  await level.fill('60')
   await research.getByRole('button', { name: 'Use Warrior for all growth levels', exact: true }).click()
   await expect(hp).toContainText('1,244')
   await research.getByText('Learn tree', { exact: true }).click()
@@ -250,9 +260,7 @@ test('native personal class versions retain exact source provenance through hist
   await page.goto(WARRIOR_PATH)
   const saved = await openSavedCatalogVersion(page, 'base:job:0', 'Synthetic personal Warrior')
   await expect(page.getByRole('heading', { name: 'Synthetic personal Warrior', exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Game details', exact: true })).toHaveCount(0)
-  await expect(page.locator('.reference-technical')).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Planning fields', exact: true })).toBeVisible()
+  await expectClassFacts(page)
   const trigger = page.getByRole('button', { name: 'Sources for Synthetic personal Warrior', exact: true })
   const sources = page.getByRole('dialog', { name: 'Sources for Synthetic personal Warrior', exact: true })
   await expect(sources).toHaveCount(0)
