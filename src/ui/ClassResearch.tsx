@@ -11,6 +11,7 @@ import type { CatalogEntity, CatalogSnapshot, EntityRef, PersonalDefinition, Bui
 import { Button, Field, InlineNotice } from './components'
 import { DefinitionPickerField, findDefinitionOption, useDefinitionLibrary } from './definitions'
 import { entityDefinitionKey } from '../domain'
+import { useNavigation } from './navigation'
 import { readRouteViewState, writeRouteViewState } from './navigation/history'
 import { ClassLearnTree } from './ClassLearnTree'
 import './class-research.css'
@@ -32,17 +33,26 @@ interface TreeVisit {
   readonly skillHref: string
 }
 
+const growthClassKey = (index: number) => `growth-class-${index + 1}`
+
 function GrowthCalculator({ entity, definitionRef }: { entity: CatalogEntity | PersonalDefinition; definitionRef: EntityRef }) {
+  const navigation = useNavigation()
+  const picker = navigation.route.overlays[0]
   const { options, localData, catalogs } = useDefinitionLibrary()
   const historyKey = `growth:${entityDefinitionKey(definitionRef)}`
   const [saved] = useState(() => typeof window !== 'undefined' ? readRouteViewState<GrowthDraft>(historyKey) : undefined)
   const [level, setLevel] = useState(saved?.level ?? String(PC_LEVEL_CAP))
-  const [rows, setRows] = useState<readonly AllocationDraft[]>(saved?.rows ?? [])
+  const [rows, setRows] = useState<readonly AllocationDraft[]>(() => {
+    if (saved) return saved.rows
+    // A fresh first-row link can start blank. Never infer prior allocations or allocate rows from a URL
+    return picker?.kind === 'definition-picker' && picker.fieldKey === growthClassKey(0) ? [{ id: 1, levels: '0' }] : []
+  })
   const [gender, setGender] = useState<GrowthDraft['gender']>(saved?.gender ?? {})
   const nextId = Math.max(0, ...rows.map(row => row.id)) + 1
+  // Opening a picker, editing a class and changing the search each write a fresh history entry
   useLayoutEffect(() => {
     writeRouteViewState(historyKey, { level, rows, gender } satisfies GrowthDraft)
-  }, [historyKey, level, rows, gender])
+  }, [historyKey, level, rows, gender, navigation.route])
   const resolve = (ref: EntityRef) => findDefinitionOption(options, ref)?.record
   const setup = definitionRef.kind === 'catalog' ? Object.values(localData.gameSetups).find(setup => modCatalogRevision(setup.id) === definitionRef.catalogRevisionId) : undefined
   const rules = useMemo(() => resolveGameRules(setup, catalogs), [setup, catalogs])
@@ -52,8 +62,9 @@ function GrowthCalculator({ entity, definitionRef }: { entity: CatalogEntity | P
   return <div className="stack growth-calculator">
     <p>Calculate native base stats before equipment and innates for <strong>{entity.name}</strong>. Enter the classes used for leveling up.</p>
     <div className="cluster"><Field label="Character level"><input aria-label="Character level" max={PC_LEVEL_CAP} min="1" onChange={event => setLevel(event.target.value)} type="number" value={level}/></Field><Button onClick={() => setRows([{ id: nextId, levels: level, ref: definitionRef }])} tone="secondary">Use {entity.name} for all growth levels</Button></div>
+    {picker?.kind === 'definition-picker' && !rows.some((_, index) => picker.fieldKey === growthClassKey(index)) && <InlineNotice title="Growth row unavailable" tone="warning">This row is missing from the current calculation. <Button onClick={() => navigation.navigate({ ...navigation.route, overlays: [] }, { replace: true })} tone="quiet">Return to calculator</Button></InlineNotice>}
     {rows.map((row, index) => <div className="growth-allocation" key={row.id}>
-      <DefinitionPickerField allowedKinds={['class']} label={`Growth class ${index + 1}`} onChange={ref => update(row.id, { ref: ref ?? undefined })} value={row.ref}/>
+      <DefinitionPickerField allowedKinds={['class']} routeKey={growthClassKey(index)} label={`Growth class ${index + 1}`} onChange={ref => update(row.id, { ref: ref ?? undefined })} value={row.ref}/>
       <Field label={`Growth levels ${index + 1}`}><input aria-label={`Growth levels ${index + 1}`} min="0" max={PC_LEVEL_CAP} onChange={event => update(row.id, { levels: event.target.value })} type="number" value={row.levels}/></Field>
       <Button onClick={() => setRows(current => current.filter(entry => entry.id !== row.id))} tone="quiet">Remove growth row {index + 1}</Button>
     </div>)}
@@ -79,6 +90,8 @@ export function ClassResearch(props: ClassResearchProps) {
 }
 
 function ClassResearchVisit({ entity, catalog, definitionRef, sourceEntity }: ClassResearchProps) {
+  const { route } = useNavigation()
+  const [openedFromPicker] = useState(() => route.overlays[0]?.kind === 'definition-picker')
   const historyKey = `learnTree:${entityDefinitionKey(definitionRef)}`
   const [visit] = useState(() => typeof window !== 'undefined' ? readRouteViewState<TreeVisit>(historyKey) : undefined)
   const section = useRef<HTMLElement>(null)
@@ -110,7 +123,7 @@ function ClassResearchVisit({ entity, catalog, definitionRef, sourceEntity }: Cl
       documentTop: window.scrollY, skillHref: link.href,
     } satisfies TreeVisit)
   }} aria-label="Class growth and learning" className="panel class-research"><div className="panel__header"><h3>Class growth and learning</h3></div><div className="panel__body stack">
-    <details open={visit?.calculatorOpen} ref={calculator}><summary>Growth calculator</summary><GrowthCalculator definitionRef={definitionRef} entity={entity}/></details>
+    <details open={openedFromPicker || visit?.calculatorOpen} ref={calculator}><summary>Growth calculator</summary><GrowthCalculator definitionRef={definitionRef} entity={entity}/></details>
     <ClassLearnTree initiallyOpen={visit?.treeOpen} catalog={catalog} entity={entity} sourceEntity={sourceEntity}/>
   </div></section>
 }

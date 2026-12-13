@@ -320,6 +320,18 @@ describe('semantic navigation routes', () => {
     expect(parseAppRoute('#/inventory/new/pick/item-definition').page.page).toBe('inventory')
   })
 
+  it('round trips growth pickers and their class editors only on Reference detail pages', () => {
+    const detail = route({ page: 'reference', view: 'detail', ref: personalRef })
+    const picker = { kind: 'definition-picker', fieldKey: 'growth-class-2', query: 'Synthetic', resultLimit: 100 } as const
+    expectRoundTrip({ ...detail, overlays: [picker] })
+    expectRoundTrip({ ...detail, overlays: [picker, { kind: 'definition-editor', mode: 'new' }] })
+    expectRoundTrip({ ...detail, overlays: [picker, { kind: 'definition-editor', mode: 'override', ref: personalRef }] })
+    for (const fieldKey of ['growth-class-0', 'growth-class-01', 'growth-class-2extra', 'primary-class']) {
+      expect(parseAppRoute(formatAppRoute({ ...detail, overlays: [{ ...picker, fieldKey }] })).page.page).toBe('unresolved')
+    }
+    expect(parseAppRoute('#/reference/pick/growth-class-1').page.page).toBe('unresolved')
+  })
+
   it('rejects removed correction routes', () => {
     for (const hash of ['#/reference/corrections', '#/settings/data/corrections', '#/reference/correct/personal/example', '#/reference/correct/catalog/a/revisions/b/entities/c/field']) expect(parseAppRoute(hash).page.page).toBe('unresolved')
   })
