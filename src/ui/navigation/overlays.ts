@@ -83,6 +83,8 @@ export function parseOverlays(segments: readonly string[], offset: number, param
 }
 
 function supportsDefinitionPicker(page: PageRoute, fieldKey: string): boolean {
+  // Growth rows are local to a class visit. The calculator checks that the requested row still exists
+  if (page.page === 'reference') return page.view === 'detail' && /^growth-class-[1-9]\d*$/.test(fieldKey)
   if (page.page === 'inventory') {
     if (page.view === 'new' || page.view === 'edit') return fieldKey === 'item-definition'
     return page.view === 'event-new' && fieldKey === 'event-item-reference'
