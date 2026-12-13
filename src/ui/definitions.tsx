@@ -1,7 +1,8 @@
 import { Select } from './Select'
 import { moneyTextLabel } from '../domain/money'
 import { MoneyText } from './MoneyText'
-import { nativeDefinitionLabel, nativeDisplayName, nativeIdentity } from '../domain/native-game'
+import { bundledCatalogForSnapshot } from '../catalog/bundled'
+import { nativeDefinitionLabel, nativeDefinitionScope, nativeDisplayName, nativeIdentity } from '../domain/native-game'
 import { referenceDescription } from '../catalog/native-description'
 import { preferredDefinitionChoices } from './definition-preferences'
 import { passivePointCost } from '../domain/mechanics-facts'
@@ -54,6 +55,7 @@ export interface DefinitionOption {
   readonly description?: string
   readonly category?: Knowledge<JsonValue>
   readonly ppCost?: Knowledge<number>
+  readonly pickerSourceLabel?: string
   readonly sourceLabel: string
   readonly stockLabel: string
   readonly gameSetupStatus?: string
@@ -138,17 +140,21 @@ function buildCatalogDefinitionOptions(catalogs: readonly CatalogSnapshot[]): re
   return catalogs.flatMap(snapshot => {
     const cached = immutableCatalogOptions.get(snapshot)
     if (cached) return cached
+    const packaged = bundledCatalogForSnapshot(snapshot)
     const options = Object.values(snapshot.entities).map((entity): CatalogDefinitionOption => {
       const ref: CatalogRef = { kind: 'catalog', catalogId: snapshot.id, catalogRevisionId: snapshot.revisionId, entityId: entity.id }
       const provenance = nativeDefinitionLabel(entity) ?? bundledModLabel(entity) ?? (snapshot.schemaVersion === CRYSTAL_EDIT_CATALOG_SCHEMA ? modCatalogTitle(snapshot) : starterEntitySourceLabel(entity))
       const effectiveLayer = entity.fields['Effective mod layer']
-      const layerLabel = effectiveLayer?.state === 'known' && typeof effectiveLayer.value === 'string' ? `${effectiveLayer.value} · effective definition · ` : ''
+      const layer = effectiveLayer?.state === 'known' && typeof effectiveLayer.value === 'string' ? effectiveLayer.value : undefined
+      const layerLabel = layer ? `${layer} · effective definition · ` : ''
       const category = categoryKnowledge(entity.fields)
       return {
         key: entityDefinitionKey(ref), ref, kind: entity.kind, name: entity.name, aliases: entity.aliases,
         description: referenceDescription(entity),
         ...(category === undefined ? {} : { category }),
         ppCost: passivePointCost(entity),
+        // The display name already identifies mode variants. Reserve exact catalog pins for source comparison
+        pickerSourceLabel: layer ?? (packaged && nativeIdentity(entity) ? `Base game (${nativeDefinitionScope(entity)})` : provenance ?? modCatalogTitle(snapshot)),
         sourceLabel: `${layerLabel}${provenance ? `${provenance} · ` : ''}${snapshot.id} · revision ${snapshot.revisionId}`,
         preferred: true, record: entity,
       }
@@ -172,6 +178,7 @@ function updateDefinitionOptions(localData: LocalData, catalogs: readonly Catalo
       ...(definition.rawDescription === undefined ? {} : { description: definition.rawDescription }),
       ...(categoryKnowledge(definition.fields) === undefined ? {} : { category: categoryKnowledge(definition.fields) }),
       ppCost: passivePointCost(definition),
+      pickerSourceLabel: editable ? `Custom version ${definition.revision}${preferred ? '' : ' (older version)'}` : 'Saved catalog version',
       sourceLabel: `${editable ? `Custom revision ${definition.revision}${preferred ? ' · preferred' : ' · older exact definition'}` : 'Saved catalog version · read-only'}${provenance ? ` · ${provenance}` : ''}`,
       stockLabel: stockLabel(ref), preferred, record: definition,
       modAvailability: definitionModAvailability(localData, ref, activeGameSetup, catalogs),
@@ -365,6 +372,14 @@ export interface DefinitionDropdownProps {
   readonly onSelect: (ref: EntityRef | null | undefined) => void
 }
 
+function PickerSource({ option, showKind, compare = false }: { option: DefinitionOption; showKind: boolean; compare?: boolean }) {
+  return <span className="definition-picker-source">
+    {showKind && <Badge>{definitionKindLabel(option.kind)}</Badge>}
+    <small className="picker-result__source" title={option.sourceLabel}>{option.pickerSourceLabel ?? option.sourceLabel}</small>
+    {compare && option.ref.kind === 'catalog' && <small className="definition-picker-pin">Catalog {option.ref.catalogId} (revision {option.ref.catalogRevisionId})</small>}
+  </span>
+}
+
 export function DefinitionDropdown({ id, anchorRef, open, title, allowedKinds, selected, allowUnknown = true, allowEmpty = false, emptyLabel = 'Empty', emptyDescription = 'Nothing is equipped in this slot', createLabel = 'Create custom definition', compact = false, filterOption, optionLabel = defaultOptionLabel, onInspect, query: controlledQuery, resultLimit: controlledLimit, onQueryChange, onResultLimitChange, onClose, onSelect }: DefinitionDropdownProps) {
   const navigation = useNavigation()
   const { localData, catalogs, options, availableOptions, onSaveDefinition, onLoadBundledMod, onRequestBundledSearch, bundledSearchPending, bundledSearchError } = useDefinitionLibrary()
@@ -409,7 +424,7 @@ export function DefinitionDropdown({ id, anchorRef, open, title, allowedKinds, s
     if (!open) return []
     const tokens = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
     const choices = includeAlternatives ? availableOptions : preferredDefinitionChoices(availableOptions, selectedOption?.key)
-    return choices.filter((option) => allowedKinds.includes(option.kind) && (!filterOption || filterOption(option)) && (!tokens.length || tokens.every((token) => `${optionLabel(option)} ${option.name} ${option.aliases.join(' ')} ${option.description ?? ''} ${option.kind} ${option.sourceLabel}`.toLocaleLowerCase().includes(token)))).sort((a, b) => modListPriority(a.modAvailability) - modListPriority(b.modAvailability))
+    return choices.filter((option) => allowedKinds.includes(option.kind) && (!filterOption || filterOption(option)) && (!tokens.length || tokens.every((token) => `${optionLabel(option)} ${option.name} ${option.aliases.join(' ')} ${option.description ?? ''} ${option.kind} ${option.pickerSourceLabel ?? ''} ${option.sourceLabel}`.toLocaleLowerCase().includes(token)))).sort((a, b) => modListPriority(a.modAvailability) - modListPriority(b.modAvailability))
   }, [allowedKinds, availableOptions, filterOption, includeAlternatives, open, optionLabel, query, selectedOption?.key])
   const visible = candidates.slice(0, limit)
   const selectedVisible = selectedOption && allowedKinds.includes(selectedOption.kind) && visible.some((option) => option.key === selectedOption.key)
@@ -458,8 +473,8 @@ export function DefinitionDropdown({ id, anchorRef, open, title, allowedKinds, s
       <div aria-label="Available definitions" className="picker-results" role="group" tabIndex={0} onKeyDown={(event) => { if (event.key === 'ArrowDown') focusResult(1, event); if (event.key === 'ArrowUp') focusResult(-1, event); if (event.key === 'Home') focusResult('first', event); if (event.key === 'End') focusResult('last', event) }} ref={resultsRef}>
         {allowUnknown && <button aria-pressed={selected === undefined} className="picker-result picker-result--empty" data-definition-result="true" disabled={loadingSource} onClick={() => void choose(undefined)} tabIndex={-1} type="button"><span className="picker-result__content"><strong>Unknown</strong><small>No selection has been recorded</small></span></button>}
         {allowEmpty && <button aria-pressed={selected === null} className="picker-result picker-result--empty" data-definition-result="true" disabled={loadingSource} onClick={() => void choose(null)} tabIndex={-1} type="button"><span className="picker-result__content"><strong>{emptyLabel}</strong><small>{emptyDescription}</small></span></button>}
-        {selectedOption && !selectedVisible && <button aria-pressed="true" className="picker-result" data-definition-result="true" disabled={loadingSource} onClick={() => void choose(selectedOption.ref)} tabIndex={-1} type="button"><span className="picker-result__content"><span className="picker-result__heading"><strong>{nativeDisplayName(selectedOption.record)}</strong>{selectedOption.modAvailability?.requiredMod && <ModBadge name={selectedOption.modAvailability.requiredMod} state={selectedOption.modAvailability.state}/>}</span><small>{definitionKindLabel(selectedOption.kind)} · {selectedOption.sourceLabel}</small><small>Current selection</small></span><Icon name="check"/></button>}
-        {visible.map((option) => <button aria-pressed={selected ? entityDefinitionKey(selected) === option.key : false} className="picker-result" data-definition-result="true" data-mod-state={option.modAvailability?.requiredMod ? option.modAvailability.state : undefined} key={option.key} disabled={loadingSource} onClick={() => void choose(option.ref)} onFocus={() => onInspect?.(option)} tabIndex={-1} type="button"><DefinitionArtwork catalogs={catalogs} localData={localData} value={option.ref}/><span className="picker-result__content"><span className="picker-result__heading"><strong>{displayOptionLabel(option)}</strong>{option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} state={option.modAvailability.state}/>}{option.ppCost?.state === 'known' && <span className="picker-result__cost"><Badge tone="info">{option.ppCost.value} PP</Badge></span>}{selected && entityDefinitionKey(selected) === option.key && <Icon name="check"/>}</span>{optionLabel(option) !== option.name && <small>{option.name} class</small>}{option.description && <small className="picker-result__description" title={moneyTextLabel(option.description)}><MoneyText>{option.description}</MoneyText></small>}{!compact && <small className="picker-result__source">{definitionKindLabel(option.kind)} · {option.sourceLabel}</small>}<span className="picker-result__status">{!compact && option.kind === 'item' && <small>{option.stockLabel}</small>}{!compact && option.gameSetupStatus && <small className="picker-result__warning">{option.gameSetupStatus}</small>}{!option.preferred && <small>Historical or base</small>}</span></span></button>)}
+        {selectedOption && !selectedVisible && <button aria-pressed="true" className="picker-result" data-definition-result="true" disabled={loadingSource} onClick={() => void choose(selectedOption.ref)} tabIndex={-1} type="button"><span className="picker-result__content"><span className="picker-result__heading"><strong>{nativeDisplayName(selectedOption.record)}</strong>{selectedOption.modAvailability?.requiredMod && <ModBadge name={selectedOption.modAvailability.requiredMod} state={selectedOption.modAvailability.state}/>}</span><PickerSource option={selectedOption} showKind={allowedKinds.length > 1} compare={includeAlternatives}/><small>Current selection</small></span><Icon name="check"/></button>}
+        {visible.map((option) => <button aria-pressed={selected ? entityDefinitionKey(selected) === option.key : false} className="picker-result" data-definition-result="true" data-mod-state={option.modAvailability?.requiredMod ? option.modAvailability.state : undefined} key={option.key} disabled={loadingSource} onClick={() => void choose(option.ref)} onFocus={() => onInspect?.(option)} tabIndex={-1} type="button"><DefinitionArtwork catalogs={catalogs} localData={localData} value={option.ref}/><span className="picker-result__content"><span className="picker-result__heading"><strong>{displayOptionLabel(option)}</strong>{option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} state={option.modAvailability.state}/>}{option.ppCost?.state === 'known' && <span className="picker-result__cost"><Badge tone="info">{option.ppCost.value} PP</Badge></span>}{selected && entityDefinitionKey(selected) === option.key && <Icon name="check"/>}</span>{optionLabel(option) !== option.name && <small>{option.name} class</small>}{option.description && <small className="picker-result__description" title={moneyTextLabel(option.description)}><MoneyText>{option.description}</MoneyText></small>}{!compact && <PickerSource option={option} showKind={allowedKinds.length > 1} compare={includeAlternatives}/>}<span className="picker-result__status">{!compact && option.kind === 'item' && <small>{option.stockLabel}</small>}{!compact && option.gameSetupStatus && <small className="picker-result__warning">{option.gameSetupStatus}</small>}{!option.preferred && <small>Historical or base</small>}</span></span></button>)}
         {candidates.length > limit && <Button onClick={() => setLimit(limit + DEFINITION_RESULT_PAGE_SIZE)} tone="quiet" type="button">Show {Math.min(DEFINITION_RESULT_PAGE_SIZE, candidates.length - limit)} more</Button>}
         {bundledSearchPending && <p role="status">Loading mod choices...</p>}
         {bundledSearchError && <InlineNotice title="Mod choices unavailable" tone="warning">{bundledSearchError} Reload to try again.</InlineNotice>}
@@ -486,5 +501,5 @@ export function DefinitionPickerField({ label, hint, allowedKinds, value, disabl
   const selected = findDefinitionOption(options, value)
   const display = value === null ? 'Empty' : selected ? nativeDisplayName(selected.record) : value ? 'Unavailable definition' : 'Unknown'
   // Keep native autofocus available when the containing dialog opens
-  return <div className="field definition-picker-field"><span className="field__label">{label}</span><button aria-controls={open ? dropdownId : undefined} aria-expanded={open} aria-haspopup="dialog" aria-label={`Choose ${label}`} autoFocus={autoFocus} className="definition-picker-trigger" data-definition-trigger="true" disabled={disabled} onClick={() => open ? navigation.close() : openPicker()} onKeyDown={(event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); if (!open) openPicker() } }} ref={(trigger) => { triggerRef.current = trigger; if (trigger) trigger.autofocus = autoFocus }} type="button"><DefinitionArtwork catalogs={catalogs} localData={localData} value={value}/><span><span className="definition-badge-heading"><strong>{display}</strong>{selected?.modAvailability?.requiredMod && <ModBadge name={selected.modAvailability.requiredMod} state={selected.modAvailability.state}/>}</span><small>{selected ? `${definitionKindLabel(selected.kind)} · ${selected.sourceLabel}` : hint}</small></span><Icon name="chevron-down"/></button>{hint && selected && <span className="field__hint">{hint}</span>}<DefinitionDropdown anchorRef={triggerRef} id={dropdownId} allowEmpty={allowEmpty} allowedKinds={allowedKinds} allowUnknown={allowUnknown} onClose={() => navigation.close()} onSelect={onChange} open={open} selected={value} title={`Choose ${label}`}/></div>
+  return <div className="field definition-picker-field"><span className="field__label">{label}</span><button aria-controls={open ? dropdownId : undefined} aria-expanded={open} aria-haspopup="dialog" aria-label={`Choose ${label}`} autoFocus={autoFocus} className="definition-picker-trigger" data-definition-trigger="true" disabled={disabled} onClick={() => open ? navigation.close() : openPicker()} onKeyDown={(event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); if (!open) openPicker() } }} ref={(trigger) => { triggerRef.current = trigger; if (trigger) trigger.autofocus = autoFocus }} type="button"><DefinitionArtwork catalogs={catalogs} localData={localData} value={value}/><span><span className="definition-badge-heading"><strong>{display}</strong>{selected?.modAvailability?.requiredMod && <ModBadge name={selected.modAvailability.requiredMod} state={selected.modAvailability.state}/>}</span>{selected ? <PickerSource option={selected} showKind={allowedKinds.length > 1}/> : <small>{hint}</small>}</span><Icon name="chevron-down"/></button>{hint && selected && <span className="field__hint">{hint}</span>}<DefinitionDropdown anchorRef={triggerRef} id={dropdownId} allowEmpty={allowEmpty} allowedKinds={allowedKinds} allowUnknown={allowUnknown} onClose={() => navigation.close()} onSelect={onChange} open={open} selected={value} title={`Choose ${label}`}/></div>
 }
