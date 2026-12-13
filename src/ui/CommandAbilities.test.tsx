@@ -38,7 +38,7 @@ describe('command ability lists', () => {
     expect(preview(container, 'Cure').textContent).toContain('Single target magic.')
     expect(preview(container, 'Cure').textContent).toContain('Description does not fully cover: defense and scaling; combat details.')
     expect(preview(container, 'Cure').textContent).not.toContain('Not applicable')
-    expect(preview(container, 'Cure').textContent).toContain('Recovery: ≈ 50 + 1.5 Spirit')
+    expect(preview(container, 'Cure').textContent).toContain('Recovery: ≈ 50 + 1.5x Spirit')
     expect(preview(container, 'Cure').textContent).not.toContain('Can use out of combat.')
     expect(preview(container, 'Spotlight').textContent).toContain('Inflict: Spotlight for 2 turns.')
     expect(preview(container, 'Spotlight').textContent).toContain('Take 35% more Fire damage.')

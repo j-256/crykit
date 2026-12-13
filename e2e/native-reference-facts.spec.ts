@@ -7,7 +7,7 @@ test('Healing Breeze separates initial recovery from Regen and explains integer 
   await page.goto(referencePath('base:ability:109'))
   const facts = page.getByRole('region', { name: 'Ability details' })
   const help = page.getByRole('button', { name: 'About Initial heal', exact: true })
-  await expect(facts.locator('.definition-row').filter({ has: help }).locator('dd')).toHaveText('≈ 100 + 0.55 Vitality + 0.55 Spirit')
+  await expect(facts.locator('.definition-row').filter({ has: help }).locator('dd')).toHaveText('≈ 100 + 0.55x Vitality + 0.55x Spirit')
   await expect(page.locator('.reference-description')).toContainText(/Healing per turn:\s*15%/)
   await expect(page.locator('.reference-description')).not.toContainText('Recovery:')
   await help.click()

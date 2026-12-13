@@ -55,7 +55,7 @@ test('class inspection lists command abilities with costs and accessible effect 
   await expect(popup).toContainText('Single target magic.')
   await expect(popup).toContainText('Description does not fully cover: defense and scaling; combat details.')
   await expect(popup).not.toContainText('Not applicable')
-  await expect(popup).toContainText('Recovery: ≈ 50 + 1.5 Spirit')
+  await expect(popup).toContainText('Recovery: ≈ 50 + 1.5x Spirit')
   await expect(popup).not.toContainText('Can use out of combat.')
   await expectPreviewInViewport(page, popup)
   await page.screenshot({ path: testInfo.outputPath('native-cure-description.png') })

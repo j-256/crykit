@@ -16,7 +16,7 @@ export function abilityPowerExpression(record: NativeRecord) {
   if (heals && coefficients.some(value => value > 0)) return undefined
   const terms: string[] = []
   const term = (coefficient: number, stat: string) => {
-    if (coefficient) terms.push(coefficient === 1 ? stat : `${coefficient} ${stat}`)
+    if (coefficient) terms.push(coefficient === 1 ? stat : `${coefficient}x ${stat}`)
   }
   const attack = record.PDefAsPAtk ? 'Defense' : 'Attack'
   if (base) terms.push(String(Math.abs(base)))

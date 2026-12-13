@@ -60,7 +60,7 @@ describe('combat ability summary', () => {
     expect(imitate).toContain('<dt>Target restriction</dt><dd>Another ally</dd>')
     const transfer = markupText(render({ ...cutsRef, entityId: DEFAULT_CATALOG.entities['base:ability:113']!.id }))
     expect(transfer).toContain('Another combatant')
-    expect(transfer).toContain('AP Transfer: ≈ 6 + 0.06 Vitality')
+    expect(transfer).toContain('AP Transfer: ≈ 6 + 0.06x Vitality')
     expect(transfer).not.toContain('AP Absorb')
   })
 

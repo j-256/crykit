@@ -251,7 +251,7 @@ test('Rogue previews effects and prerequisites without taking over skill links',
   await expect(backstab).toHaveAccessibleDescription('Requires all: Steal')
   if (isMobile) await backstab.focus()
   else await backstab.hover()
-  await expect(preview).toContainText('Damage:')
+  await expect(preview).toContainText('Damage: ≈ 50 + 2x Attack + 0.01x Attack × Dexterity + Dexterity')
   await expect(preview).toContainText("Always misses if you are not the target's bottom Threat.")
   await expect(preview).toContainText('Requires all: Steal')
   await page.keyboard.press('Escape')
