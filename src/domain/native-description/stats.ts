@@ -28,14 +28,14 @@ export function describeStatModifiers(context: NativeDescriptionContext, family:
         const ability = nativeDescriptionRecord(snapshot, 'ability', value2, mode)
         if (snapshot.source.gameVersion === '1.7.0.1' && trigger && ability && typeof ability.Name === 'string') {
           add(join(vocab(`DESC_REACTION_${trigger}`), ': ', ability.Name), 'Reaction trigger')
-          lines.push(...child('ability', value2))
+          context.appendAbility(value2)
           continue
         }
       } else if (tag === 'ReplaceAttackWith' || tag === 'ForceTurnAbility') {
         const abilityName = name('ability', value1)
         if (abilityName && template) {
           add(join(sourceText(template), ' ', abilityName), 'Triggered ability')
-          lines.push(...child('ability', value1))
+          context.appendAbility(value1)
           continue
         }
       } else if (tag === 'SetStatusAfterExpiry') {
@@ -70,7 +70,7 @@ export function describeStatModifiers(context: NativeDescriptionContext, family:
         if (status && typeof value3 === 'number' && value3 > 0) {
           const application = statusApplication(context, status, value3, value2, tag === 'StatusAuto' ? vocab('DESC_STATUS_ON_BATTLE_START') : vocab(enumName('SangStatusCategory', status.Category) === 'Debuff' ? 'DESC_STATUS_ON_HIT_INFLICT' : 'DESC_STATUS_ON_HIT_APPLY'))
           text = application?.text
-          const effects = child('status', value1)
+          const effects = child('status', value1)?.lines ?? []
           // An on-hit status is conditional, not an unconditional equipment modifier
           // Keep its explanation with the trigger and chance even in truncated summaries
           if (tag === 'PStatusApply') text = text && (effects.length ? `${text} ${status.Name} effect: ${effects.join(' ')}` : text)

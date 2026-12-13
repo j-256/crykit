@@ -1,3 +1,4 @@
+import { AppliedStatusEffect } from './AppliedStatusEffect'
 import { EquipmentEffects } from './EquipmentEffects'
 import { CURRENT_CATALOG } from '../catalog/bundled'
 import { referenceGuidance } from '../catalog/reference-guidance'
@@ -32,13 +33,18 @@ export function ReferenceDescription({ entity, catalog, onOpenDefinition, compac
     if (matchesField && catalog && !bundledModIdentity(entity) && corroboratedFact({ catalog, entity }, 'Description', field)) return []
     return externalSources(matchesField && field.sources?.length ? field.sources : entity.sources)
   }
-  const displayed = omitGeneratedLines && native?.lines.length ? native.lines.filter(line => !omitGeneratedLines.includes(line) || line === record?.Description || line === record?.Flavor).join('\n') : description
+  const keepLine = (line: string) => !omitGeneratedLines?.includes(line) || line === record?.Description || line === record?.Flavor
+  const displayed = omitGeneratedLines && native?.lines.length ? native.lines.filter(keepLine).join('\n') : description
   // Preserve the game's generated wording in Sources while clarifying whose turns consume duration here
   const playerText = native && nativeIdentity(entity)?.database === 'status' && record?.DecrementOnEachUserTurn === true
     ? displayed?.split('\n').map(line => line === 'Ticks down on turn.' && line !== record.Description && line !== record.Flavor ? "Duration decreases on each of the holder's turns." : line).join('\n')
     : displayed
   const sources = sourcesFor(description ?? '')
-  const text = native?.equipmentLines && catalog ? <EquipmentEffects catalog={catalog} entity={entity} lines={native.equipmentLines} onOpenDefinition={onOpenDefinition}/> : <p style={{ whiteSpace: 'pre-line' }}><MoneyText stats={Boolean(native)}>{playerText ?? fallback}</MoneyText></p>
+  const text = native?.equipmentLines && catalog ? <EquipmentEffects catalog={catalog} entity={entity} lines={native.equipmentLines} onOpenDefinition={onOpenDefinition}/>
+    : native?.statusLines && catalog && !mechanic && entity.kind !== 'status' ? <span className="status-description">{native.statusLines.map((line, index) => typeof line === 'string'
+      ? keepLine(line) && <span key={index}><MoneyText stats>{line}</MoneyText></span>
+      : <AppliedStatusEffect key={index} application={line} catalog={catalog} entity={entity} onOpenDefinition={compact ? undefined : onOpenDefinition}/>)}</span>
+    : <p style={{ whiteSpace: 'pre-line' }}><MoneyText stats={Boolean(native)}>{playerText ?? fallback}</MoneyText></p>
   return <div className="reference-description">
     {displayed !== '' && (description || supplemental.length === 0) && (!compact && description && !native?.lines.length && !mechanic && sources.length ? <Sources anchor={text} label="Sources for Description"><SourceReferences sources={sources}/></Sources> : text)}
     {!compact && <ReferenceGuidance catalog={guidanceCatalog} entity={entity} kind="destination"/>}

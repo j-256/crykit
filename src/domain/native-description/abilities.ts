@@ -171,8 +171,15 @@ export function describeAbility(context: NativeDescriptionContext, record: Nativ
         else {
           const debuff = enumName('SangStatusCategory', status.Category) === 'Debuff'
           const label = key === 'UserStatuses' ? debuff ? 'DESC_STATUS_SELF_INFLICT' : 'DESC_STATUS_SELF_APPLY' : debuff ? 'DESC_STATUS_INFLICT' : 'DESC_STATUS_APPLY'
-          addEffect(statusApplication(context, status, setter.Count, setter.Chance, vocab(label))?.text, 'Status application')
-          for (const line of child('status', setter.StatusID)) addEffect(line)
+          const application = statusApplication(context, status, setter.Count, setter.Chance, vocab(label))
+          const details = child('status', setter.StatusID)?.lines ?? []
+          if (application && typeof setter.StatusID === 'number') {
+            context.lines.push({ ...application, statusId: setter.StatusID, effects: details })
+            effects.push(application.text, ...details)
+          } else {
+            unresolved.push('Status application')
+            for (const line of details) addEffect(line)
+          }
         }
       }
     }

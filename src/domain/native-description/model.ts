@@ -5,7 +5,17 @@ export interface BattleStartStatus {
   readonly effects: readonly string[]
 }
 
+export interface AppliedStatus {
+  readonly statusId: number
+  readonly name: string
+  readonly label: string
+  readonly qualifier: string
+  readonly text: string
+  readonly effects: readonly string[]
+}
+
 export interface NativeDescription {
+  readonly statusLines?: readonly (string | AppliedStatus)[]
   readonly abilityIcon?: string
   readonly effectLines?: readonly string[]
   readonly power?: { readonly label: string; readonly expression: string }

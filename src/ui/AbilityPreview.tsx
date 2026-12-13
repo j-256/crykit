@@ -1,5 +1,5 @@
 import { StatText } from './StatText'
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEventHandler, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEventHandler, type ReactElement, type ReactNode } from 'react'
 
 const PREVIEW_WIDTH = 380
 const PREVIEW_MAX_HEIGHT = 440
@@ -46,7 +46,7 @@ export function AbilityPreviewGroup({ children }: { readonly children: ReactNode
   return <PreviewContext value={{ active, hover, focus, toggle, release, dismiss }}>{children}</PreviewContext>
 }
 
-type PreviewProps = { readonly name: string; readonly lines: readonly string[] } & (
+type PreviewProps = { readonly name: string; readonly lines: readonly (string | ReactElement)[] } & (
   | { readonly icon: ReactNode; readonly cost: string }
   | { readonly href: string; readonly children: ReactNode; readonly requirement: string }
 )
@@ -141,7 +141,7 @@ export function AbilityPreview(props: PreviewProps) {
     {link && props.requirement && !visible && <span hidden id={requirementId}>{props.requirement}</span>}
     {(!link || visible) && <div className="ability-preview__popup" id={id} popover="manual" ref={preview} role="tooltip">
       <strong>{name}</strong>
-      {lines.map((line, index) => <p key={index}><StatText>{line}</StatText></p>)}
+      {lines.map((line, index) => <p key={index}>{typeof line === 'string' ? <StatText>{line}</StatText> : line}</p>)}
       {link && props.requirement && <p className="ability-preview__requirement">{props.requirement}</p>}
     </div>}
   </span>
