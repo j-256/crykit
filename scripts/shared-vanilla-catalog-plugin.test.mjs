@@ -22,7 +22,7 @@ const pathFor = ({ revisionId, checksum }) => `catalogs/vanilla/${revisionId}/${
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), 'crykit-shared-vanilla-catalog-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  await Promise.all([currentReceiptName, currentPackedName, 'source-revisions.json'].map(name => cp(new URL(name, catalogDirectory), join(directory, name))))
+  await Promise.all([currentReceiptName, currentPackedName, 'source-revisions.json', 'vanilla-archive'].map(name => cp(new URL(name, catalogDirectory), join(directory, name), { recursive: true })))
   return directory
 }
 

@@ -5,14 +5,14 @@
     "zod": "4.6.7"
   },
   "inputs": {
-    "src/calculations/character-rules-v1.json": "d8794a5052d51a3bdbe3a27ccd36afa998000234b6c7b973b3ec9339eb505e20",
+    "src/calculations/character-rules-v1.json": "14a411eb0b993290f3a7bb46224e855f911ce46fe67d492f0790f45b9828e2a6",
     "src/catalog/bundled-mod-sources.json": "bac6b50da6bb7d574a090e49329a2a1583d647745abbd1432c2fa5c4e5f9d409",
     "src/catalog/mod-defaults.json": "3182cb462c326fd9e206bb3f646003b798173d8399c639bc6259a4b057fe4814",
     "src/catalog/mod-library-metadata.ts": "4b695c5180f664711a343a547d89a31bdb653093d359a7ab6b980f20f0d7a67d",
-    "src/catalog/native-game-data.json": "44426292e4cbd9403b32cfe6f3eacdc8dd506f96af6c24c058018745fe2ff71e",
+    "src/catalog/native-game-data.json": "fb38ae88fea3bfc389c53acbf581120d22f32132f9ca6930e21a0792d86de5f9",
     "src/catalog/native-game.ts": "330cf732b7676c7c138bce1ff496f907f062b2476914eb468ab4261cfec82e23",
-    "src/catalog/native-stats-v1.json": "cffef6a0f9bb077edf15d35c5834a888f191d621422c397147ac2b7ab5eb6f15",
-    "src/catalog/source-revisions.json": "023e416f8a9ad14cb8cb6b7a5d7df42d3972d7affdca3b76486ffde37799cbe8",
+    "src/catalog/native-stats-v1.json": "dd968f906949ee8b73145b298a8f053d8d8e2efbc7251ea050c72a5f12e41bb4",
+    "src/catalog/source-revisions.json": "9700db2472a83f756074d73d0ab65f89adbfac6ebad35b3eec0f02f7c6b63112",
     "src/catalog/source-revisions.ts": "56a79abb9336fff17a4121bd2772a3ec962f1797e17532c77e6893ee27841ddd",
     "src/domain/bundled-mods.ts": "78b03cc2175675d385cc68fa03b40e0061c582dc0c8d24c8345f1217da867e61",
     "src/domain/calculation-genders.ts": "fa890cf2e981426d959699a4e78dfc8bd0e23873a4e39f6fdb2336a28004098f",

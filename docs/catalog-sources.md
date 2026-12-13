@@ -4,7 +4,7 @@ CryKit ships a static native reference catalog so a blank Playthrough can search
 
 ## Native launch baseline
 
-The bundled vanilla catalog uses fingerprinted Crystal Project 1.7.0.1 databases and reviewed implementation evidence. Gameplay references use PC, covering Windows, macOS, and Linux; see [platform coverage](platform-coverage.md). Executable fingerprints, extraction provenance, and platform-specific behavior retain their platform labels. Nintendo Switch 1.6.6 uses the inspected PC console-branch proxy and the same definitions. Other Switch versions, randomizer changes, and mod configurations require separate evidence.
+The bundled vanilla catalog uses fingerprinted Crystal Project 1.7.1.3 databases and reviewed implementation evidence. Gameplay references use PC, covering Windows, macOS, and Linux; see [platform coverage](platform-coverage.md). Executable fingerprints, extraction provenance, and platform-specific behavior retain their platform labels. Nintendo Switch 1.6.6 uses the inspected PC console-branch proxy and the same definitions. Other Switch versions, randomizer changes, and mod configurations require separate evidence.
 
 The prelaunch native-only baseline replaces the former mixed community catalog. Full wiki and modding-guide snapshots, redundant community definitions, the broad community artwork snapshot, and historical source-disagreement records are not packaged. Small attributed guidance supplements retain practical directions and route choices where they add useful information beyond the native records. Old prelaunch bundled-catalog references are not remapped to the new revision. Personal records are not deleted, and missing exact sources remain unresolved. An old backup containing its own source bodies retains those bodies through the ordinary import rules; their presence does not make them part of the bundled baseline.
 
@@ -24,18 +24,29 @@ The [calculation package](calculations.md) preserves native integer steps, round
 
 For a PC catalog refresh, pass the Windows `Content` directory or the macOS `Crystal Project.app` bundle to the updater. The bundle's `Contents/Resources/Content` directory also works. Keep that directory in its original layout so the updater can identify macOS. Both distributions use a managed `Crystal Project.exe`. The extraction receipt records the source platform and executable hash. Reviewed gameplay remains shared across PC.
 
+The updater requires a reviewed JSON enum receipt for the exact executable. Set `schemaVersion` to `1`, `executableSha256` to the lowercase SHA-256 digest of the managed executable, and `enums` to a map of the types in `NATIVE_ENUM_TYPES`. Each type maps decimal integer strings to identifier labels. Review the labels independently. The digest binds the receipt to a build and cannot verify label meanings. Ordinary builds and offline checks use the committed catalog directly.
+
 Regenerate the identity projections before checking a changed snapshot. An unrecognized executable requires review of the learning-cost conversion in `WindowLearnAbilitySelect.Draw` before the class-tree generator will accept it. Extraction alone does not extend gameplay or save compatibility.
 
 ```sh
-npm run game-data:update -- --input <game-content-directory-or-app>
-npm run class-trees:update
+npm run game-data:update -- --input <game-content-directory-or-app> --enums <receipt.json>
+npm run class-trees:update -- -i <Content>
 npm run game-identities:update
 npm run game-data:check
-npm run calculations:update
-npm run mods:index:update
+npm run game-assets:update -- -i <Content>
+npm run entity-reference:update -- -i <game-directory>
+npm run world-acquisition:update -- -i <game-directory>
+npm run world-map:update -- -i <game-directory>
+node scripts/update-native-stats.mjs -i <game-directory>
+node scripts/update-combat-calculations.mjs
+npm run calculations:reference
 ```
 
-Inspect each command's help for exact inputs. The updater decodes containers and inspects executable metadata and enums without executing the game. Review source identity, version, modes, numeric identities, and normalized changes before committing a new catalog revision. Do not commit an installation, decompiled code, private export, or local filesystem paths. Ordinary builds and checks use only committed factual projections and Node dependencies.
+Use the directory containing `Crystal Project.exe` for `<game-directory>` and its `Content` child for `<Content>`. On macOS the game directory is `Contents/Resources` inside the app. Review Crystal Edit schema changes and update the schema fingerprints before regenerating entity and world references.
+
+Before running `npm run mods:index:update` for a new vanilla revision, [archive the previous packed catalog](development.md) and advance `STARTER_CATALOG_REVISION_ID`. Keep the previous checksum receipt. Regenerate the reports with `npm run certainty:audit` and `npm run sources:audit`. Review the importer interpretation and its dependency snapshot before checking the new revision.
+
+Inspect each command's help for exact inputs. The updater decodes containers and checks executable metadata and the supplied enum receipt without executing the game. Review source identity, version, modes, numeric identities, and normalized changes before committing a new catalog revision. Do not commit an installation, decompiled code, private export, or local filesystem paths. Ordinary builds and checks use only committed factual projections and Node dependencies.
 
 ## Native reference features
 

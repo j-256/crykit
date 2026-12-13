@@ -17,6 +17,7 @@ vi.mock('./shared-vanilla-catalog', async importOriginal => ({
 }))
 
 const currentKey = privateRecordKey('catalog', CURRENT_CATALOG.id, CURRENT_CATALOG.revisionId)
+const wrongRevisionKey = privateRecordKey('catalog', CURRENT_CATALOG.id, CURRENT_CATALOG.revisionId === 'v1' ? 'v2' : 'v1')
 const current = () => captureWorkspaceDocument('catalog', currentKey, CURRENT_CATALOG)
 const pin = (catalog: { id: string; revisionId: string; checksum: string }): WorkspaceDocument['value'] => ({
   version: 1, kind: 'shared-vanilla-catalog-reference', catalogId: catalog.id,
@@ -44,7 +45,7 @@ it('reads an exact reference when authoring is off and rejects a wrong key, chec
   const raw: WorkspaceDocument = { ...current(), value: pin(CURRENT_CATALOG) }
   expect((await decodeWorkspaceDocument(storedWorkspaceDocumentSource(current()))).value).toMatchObject({ kind: 'compressed-catalog-snapshot' })
   expect(sameSharedVanillaCatalog(current(), await hydrateStoredWorkspaceDocument(raw))).toBe(true)
-  await expect(hydrateStoredWorkspaceDocument({ ...raw, key: privateRecordKey('catalog', CURRENT_CATALOG.id, 'v4') })).rejects.toThrow(/identity/i)
+  await expect(hydrateStoredWorkspaceDocument({ ...raw, key: wrongRevisionKey })).rejects.toThrow(/identity/i)
   await expect(hydrateStoredWorkspaceDocument({ ...raw, value: pin({ ...CURRENT_CATALOG, checksum: 'builtin:sha256:' + 'a'.repeat(64) }) })).rejects.toThrow(/checksum/i)
   await expect(hydrateStoredWorkspaceDocument({ ...raw, value: { ...raw.value as object, pages: [] } })).rejects.toThrow()
 })
@@ -58,7 +59,7 @@ it('corroborates the exact stored pin digest from a portable capture while writi
   const portable = await hydrateStoredWorkspaceDocument(await decodeWorkspaceDocument(workspaceDocumentSource(current())))
   await expect(matchesWorkspaceDocumentDigest(portable, compactDigest)).resolves.toBe(true)
   await expect(matchesWorkspaceDocumentDigest(portable, fullDigest)).resolves.toBe(true)
-  await expect(matchesWorkspaceDocumentDigest({ ...portable, key: privateRecordKey('catalog', CURRENT_CATALOG.id, 'v4') }, compactDigest)).resolves.toBe(false)
+  await expect(matchesWorkspaceDocumentDigest({ ...portable, key: wrongRevisionKey }, compactDigest)).resolves.toBe(false)
   await expect(matchesWorkspaceDocumentDigest(portable, 'a'.repeat(64))).resolves.toBe(false)
 })
 

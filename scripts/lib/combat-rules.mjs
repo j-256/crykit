@@ -2081,8 +2081,8 @@ export function buildCombatRules(native) {
     schemaVersion: 1,
     id: 'native-combat-v1',
     source: {
-      gameVersion: '1.7.0.1',
-      platform: 'Windows PC',
+      gameVersion: native.source.gameVersion,
+      platform: `${native.source.platform} PC`,
       executableSha256: native.source.executable.sha256,
       legacyResourceTiming: {
         gameVersion: '1.6.9.0',
@@ -2103,7 +2103,7 @@ export function buildCombatRules(native) {
         'Sang/Battle/AbilityProcessor.cs':
           '7ed5be20fe49dfb3c1f9cfdd511cb32c7edfef43197baed958778e279a3df272',
         'Sang/Battle/BattlerBase.cs':
-          'dcf5b0fc76a11404698a651097f2938eaebdf0f96e0999b886c6114579b3f676',
+          '69c8e60e8fd037628faf58b8dc47468efba07a76ea418c8505a6d93e5c6b603c',
         'Sang/Battle/BattlerMonster.cs':
           '212a5980b93e409ce67f6c9770dcd287294cf0d2020b3d796d7f622c416f8ba9',
         'Sang/Battle/ThreatCollection.cs':
@@ -2154,7 +2154,7 @@ export function buildCombatRules(native) {
       ability:
         'The native numeric ability record from data.records.ability. Preserve explicit zero vs null scaling overrides. AbilityMods remain in source order with numeric Tag, Value1, and Value2.',
       context:
-        'Explicit userResourceTiming (current=0, turnStart=1), config (battleConfig), sameBattler, calcTestMode, bottomThreat, topThreat, targetIsThreatTarget, targetCharging, repeatCount, targetDebuffCount, and userBuffCount. Unique buff/debuff counts, threat relationships, and recurrence come from live state, not guessed from stats. targetCharging means Turn.State == ReadyToExecute. Select current timing for exact Game Setup versions 1.6.9 or 1.6.9.0 and the separately assumed-compatible 1.6.6 or 1.6.6.0; select turnStart for 1.7.0.1 or the default native scenario. Reject unsupported Game Setup versions separately. Timing changes only actor current/missing resource terms; target and maximum-resource terms retain their original behavior.',
+        'Explicit userResourceTiming (current=0, turnStart=1), config (battleConfig), sameBattler, calcTestMode, bottomThreat, topThreat, targetIsThreatTarget, targetCharging, repeatCount, targetDebuffCount, and userBuffCount. Unique buff/debuff counts, threat relationships, and recurrence come from live state, not guessed from stats. targetCharging means Turn.State == ReadyToExecute. Select current timing for exact Game Setup versions 1.6.9 or 1.6.9.0 and the separately assumed-compatible 1.6.6 or 1.6.6.0; select turnStart for 1.7.0.1 or 1.7.1.3 or the default native scenario. Reject unsupported Game Setup versions separately. Timing changes only actor current/missing resource terms; target and maximum-resource terms retain their original behavior.',
       randomness:
         'Random draws are supplied explicitly. Percent dice are integers 1..100; variance draws are integers 0..200. Luck failure counters and draw counts must be supplied for each attempt in native order.',
     },

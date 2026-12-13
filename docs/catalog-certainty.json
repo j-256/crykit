@@ -38,10 +38,10 @@
     }
   },
   "catalogId": "crystal-project/vanilla",
-  "revisionId": "v3",
-  "checksum": "builtin:sha256:aed1cade2cb73a31fbad7bb5e73ba557c3d10ceda3cc3df25e6adfa8a5bc291d",
+  "revisionId": "v4",
+  "checksum": "builtin:sha256:2b4c189a8c88bd6501b0ebc975e2a359ba2cb98ef8730b37206b4ea84f32d17d",
   "states": {
-    "known": 79518,
+    "known": 80169,
     "unknown": 0,
     "conflicting": 0,
     "notApplicable": 2395

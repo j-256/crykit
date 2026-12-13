@@ -24,13 +24,13 @@ describe('native gameplay definitions', () => {
     ]) expect(nativeGameplayScopeLabel(platform, version)).toBe(expected)
   })
 
-  it('keeps macOS extraction receipts under the shared PC catalog identity', () => {
-    const catalog = buildNativeCatalog({ ...NATIVE_GAME_DATA, source: { ...NATIVE_GAME_DATA.source, platform: 'macOS' } })
+  it('keeps Windows extraction receipts under the shared PC catalog identity', () => {
+    const catalog = buildNativeCatalog({ ...NATIVE_GAME_DATA, source: { ...NATIVE_GAME_DATA.source, platform: 'Windows' } })
     const slime = catalog.entities[nativeEntityId('monster', 2)]!
-    expect(catalog.revisionId).toMatch(/^macos-1\.7\.0\.1:/)
-    expect(slime.sources[0]).toMatchObject({ sourceId: 'native-game:macos:1.7.0.1', snapshot: expect.stringContaining('macOS 1.7.0.1') })
-    expect(slime.fields['Game platform']).toMatchObject({ state: 'known', value: 'macOS' })
-    expect(nativeDisplayDescription(slime)).toMatch(/^PC 1\.7\.0\.1 base database/)
+    expect(catalog.revisionId).toMatch(/^windows-1\.7\.1\.3:/)
+    expect(slime.sources[0]).toMatchObject({ sourceId: 'native-game:windows:1.7.1.3', snapshot: expect.stringContaining('Windows 1.7.1.3') })
+    expect(slime.fields['Game platform']).toMatchObject({ state: 'known', value: 'Windows' })
+    expect(nativeDisplayDescription(slime)).toMatch(/^PC 1\.7\.1\.3 base database/)
     expect(() => validateNativeSnapshot({ ...NATIVE_GAME_DATA, source: { ...NATIVE_GAME_DATA.source, platform: 'PC' } })).toThrow(/platform/)
   })
 
@@ -39,17 +39,17 @@ describe('native gameplay definitions', () => {
     const slime = catalog.entities[nativeEntityId('monster', 2)]!
     const patched = Object.values(catalog.entities).find(entity => nativeIdentity(entity)?.mode === 'Chaos' && nativeIdentity(entity)?.database === 'monster')!
     const before = JSON.stringify([slime, patched])
-    expect(nativeDefinitionLabel(slime)).toBe('PC 1.7.0.1 · base database')
-    expect(nativeDisplayDescription(slime)).toMatch(/^PC 1\.7\.0\.1 base database; level /)
-    expect(nativeDefinitionLabel(patched)).toBe('PC 1.7.0.1 · Chaos mode')
-    expect(nativeDisplayDescription(patched)).toMatch(/^PC 1\.7\.0\.1 Chaos mode; level /)
-    expect(slime.rawDescription).toMatch(/^Windows 1\.7\.0\.1 base database/)
-    expect(slime.fields['Game platform']).toMatchObject({ state: 'known', value: 'Windows' })
-    expect(slime.fields['Game version']).toMatchObject({ state: 'known', value: '1.7.0.1' })
-    expect(slime.sources[0]).toMatchObject({ sourceId: 'native-game:windows:1.7.0.1', snapshot: expect.stringContaining('Windows 1.7.0.1') })
+    expect(nativeDefinitionLabel(slime)).toBe('PC 1.7.1.3 · base database')
+    expect(nativeDisplayDescription(slime)).toMatch(/^PC 1\.7\.1\.3 base database; level /)
+    expect(nativeDefinitionLabel(patched)).toBe('PC 1.7.1.3 · Chaos mode')
+    expect(nativeDisplayDescription(patched)).toMatch(/^PC 1\.7\.1\.3 Chaos mode; level /)
+    expect(slime.rawDescription).toMatch(/^macOS 1\.7\.1\.3 base database/)
+    expect(slime.fields['Game platform']).toMatchObject({ state: 'known', value: 'macOS' })
+    expect(slime.fields['Game version']).toMatchObject({ state: 'known', value: '1.7.1.3' })
+    expect(slime.sources[0]).toMatchObject({ sourceId: 'native-game:macos:1.7.1.3', snapshot: expect.stringContaining('macOS 1.7.1.3') })
     expect(JSON.stringify([slime, patched])).toBe(before)
     expect(nativeDisplayDescription({ ...slime, rawDescription: 'Windows 1.6.9 custom imported claim' })).toBe('Windows 1.6.9 custom imported claim')
-    expect(nativeDefinitionLabel({ ...slime, fields: { ...slime.fields, 'Game platform': { state: 'unknown' } } })).toBe('Platform unresolved 1.7.0.1 · base database')
+    expect(nativeDefinitionLabel({ ...slime, fields: { ...slime.fields, 'Game platform': { state: 'unknown' } } })).toBe('Platform unresolved 1.7.1.3 · base database')
   })
 
   it('shares the approved gameplay scope while preserving unresolved and unsupported setups', () => {
@@ -97,7 +97,7 @@ describe('native gameplay definitions', () => {
   it('uses verified identities and native mechanical inputs as the default', () => {
     const sword = DEFAULT_CATALOG.entities['base:equipment:0']!
     expect(nativeIdentity(sword)?.database).toBe('equipment')
-    expect(sword.sources[0]!.sourceId).toBe('native-game:windows:1.7.0.1')
+    expect(sword.sources[0]!.sourceId).toBe('native-game:macos:1.7.1.3')
     const goldBow = DEFAULT_CATALOG.entities['base:equipment:149']!
     expect(goldBow.rawDescription).not.toContain('Silver Bow')
     expect(goldBow.legacy).not.toHaveProperty('nativeDescriptionSupplemental')

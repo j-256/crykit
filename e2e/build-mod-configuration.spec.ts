@@ -1,3 +1,4 @@
+import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { withEditorCheckpoint } from './planning-header-helpers'
 import { previewImport } from '../src/interchange/import'
 import { readLocalData as storedData } from './local-data-helpers'
@@ -7,7 +8,7 @@ import { expect, type Page } from '@playwright/test'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 
-async function choose(page: Page, label: string, name: string, source = 'PC 1.7.0.1') {
+async function choose(page: Page, label: string, name: string, source = CURRENT_NATIVE_LABEL) {
   await page.getByRole('combobox', { name: label, exact: true }).click()
   await page.getByRole('combobox', { name: label, exact: true }).fill(name)
   const results = page.getByRole('listbox', { name: `Choose ${label}`, exact: true })

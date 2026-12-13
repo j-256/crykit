@@ -7,8 +7,8 @@ const GAME_HASH = '1'.repeat(64)
 const EDITOR_HASH = '2'.repeat(64)
 const BIOME_HASH = '3'.repeat(64)
 function fixture() {
-  const schema = { source: { gameVersion: '1.6.9', gameExecutableSha256: GAME_HASH, editorExecutableSha256: EDITOR_HASH, entityWorldSha256: '4'.repeat(64) } }
-  const native = { databases: { biome: [{ ID: 0, Name: 'N/A' }] }, source: { gameVersion: '1.6.9', executable: { sha256: GAME_HASH }, files: [{ path: 'Database/biome.dat', sha256: BIOME_HASH, size: 123 }] } }
+  const schema = { source: { platform: 'Windows', gameVersion: '1.6.9', gameExecutableSha256: GAME_HASH, editorExecutableSha256: EDITOR_HASH, entityWorldSha256: '4'.repeat(64) } }
+  const native = { databases: { biome: [{ ID: 0, Name: 'N/A' }] }, source: { platform: 'Windows', gameVersion: '1.6.9', executable: { sha256: GAME_HASH }, files: [{ path: 'Database/biome.dat', sha256: BIOME_HASH, size: 123 }] } }
   const snapshot = {
     schemaVersion: 1,
     contentDigest: '',
@@ -48,6 +48,7 @@ test('entity integrity rejects duplicate IDs, shape corruption, and digest misma
 })
 test('entity integrity rejects fingerprint and version disagreement even with a valid digest', () => {
   for (const change of [
+    snapshot => { snapshot.source.platform = 'macOS' },
     snapshot => { snapshot.source.gameExecutableSha256 = '5'.repeat(64) },
     snapshot => { snapshot.source.editorExecutableSha256 = '5'.repeat(64) },
     snapshot => { snapshot.source.biomes.sha256 = '5'.repeat(64) },
@@ -74,5 +75,5 @@ test('CLI help and usage forms separate results from diagnostics', () => {
     assert.equal(result.stdout, '')
     assert.ok(result.stderr.length > 0)
   }
-  assert.match(execFileSync(process.execPath, [script, '--check'], { encoding: 'utf8', env: { ...process.env, PATH: '' } }), /Verified Windows 1\.7\.0\.1/)
+  assert.match(execFileSync(process.execPath, [script, '--check'], { encoding: 'utf8', env: { ...process.env, PATH: '' } }), /Verified macOS 1\.7\.1\.3/)
 })

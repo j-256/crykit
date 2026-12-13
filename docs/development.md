@@ -363,7 +363,7 @@ The release builder emits `catalogs/vanilla/<revision>/<checksum hex>.json` from
 
 ## Native world map
 
-The map source pipeline produces `src/catalog/world-map.json` and layer PNGs, surface projections, and compressed geometry tiles in `src/assets/world-map/` from a fingerprinted Windows 1.7.0.1 installation. Use .NET SDK 10 and the locked Node dependencies to regenerate it:
+The map source pipeline produces `src/catalog/world-map.json` and layer PNGs, surface projections, and compressed geometry tiles in `src/assets/world-map/` from a fingerprinted macOS 1.7.1.3 installation. Use .NET SDK 10 and the locked Node dependencies to regenerate it:
 
 ```sh
 npm run world-map:update -- --input <installation-or-Content>

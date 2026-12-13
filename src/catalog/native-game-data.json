@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
-  "contentDigest": "0fb4a4d3399aa1cd5ee236a66a44f2d61dd7f52c97b255ebc8381f27c4ae3433",
-  "catalogChecksum": "25bbd0101645ff508992926d56176aec8ccc4c5da3c1361c67403ea1c7bd8918",
-  "capturedAt": "2026-11-16T23:17:58.408Z",
+  "contentDigest": "f7cefc736d978e2b84723b906e501ba69ebf94ce4d6d3f63473e1dd685919f25",
+  "catalogChecksum": "7908dba484c3219c19d8654b29a309c639e1dca5594a36898a9dfae3301eb1b1",
+  "capturedAt": "2026-12-13T14:33:15.913Z",
   "source": {
-    "platform": "Windows",
-    "gameVersion": "1.7.0.1",
+    "platform": "macOS",
+    "gameVersion": "1.7.1.3",
     "executable": {
       "path": "Crystal Project.exe",
-      "sha256": "bd1ad18037edaa96250c52446e83c4cbc44cff0e833edbeaf570ed328748cff4",
-      "size": 2341888,
-      "gameVersion": "1.7.0.1",
-      "fileVersion": "1.7.0.1",
-      "productVersion": "1.7.0.1",
-      "assemblyVersion": "1.7.0.1",
+      "sha256": "bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74",
+      "size": 2342912,
+      "gameVersion": "1.7.1.3",
+      "fileVersion": "1.7.1.3",
+      "productVersion": "1.7.1.3",
+      "assemblyVersion": "1.7.1.3",
       "productName": "Crystal Project"
     },
     "files": [
@@ -43,8 +43,8 @@
       },
       {
         "path": "Database/equipment.dat",
-        "sha256": "0cf99dfa1fa6ed08f202e5d471be5ee3121ecb8cf774cc100053abae12d1527f",
-        "size": 511487,
+        "sha256": "300828e7fb59f57a3fa40f74d9e9994f8d2e69cc4ccd8895374cdbb8bf4b64e5",
+        "size": 529808,
         "databaseVersion": 11
       },
       {
@@ -79,8 +79,8 @@
       },
       {
         "path": "Database/patch.dat",
-        "sha256": "e484bea52b62a9c0cd004b8c1f96e9b6065dfd6392f77d65787313dd79e18177",
-        "size": 2053468,
+        "sha256": "2b177b1d9ea0ab8ee244d9658df5231a5dcbc4509d6993dc485f2ad914469253",
+        "size": 2055568,
         "databaseVersion": 11
       },
       {
@@ -103,8 +103,8 @@
       },
       {
         "path": "Database/system.dat",
-        "sha256": "8ade3dee6bb3f23ea8ca6424677368c998b26b2afdf0c549805665695f19f7bb",
-        "size": 199814,
+        "sha256": "bad8f2c0e731f02d8df4904181095763545705ef5fdb5ced3655769f203b7bf0",
+        "size": 200193,
         "databaseVersion": 11
       },
       {
@@ -43864,6 +43864,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -43892,6 +43893,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -43926,6 +43928,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -43960,6 +43963,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -43994,6 +43998,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44028,6 +44033,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44062,6 +44068,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44102,6 +44109,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44136,6 +44144,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44170,6 +44179,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44204,6 +44214,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44244,6 +44255,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44272,6 +44284,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44306,6 +44319,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44340,6 +44354,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44374,6 +44389,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44414,6 +44430,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44454,6 +44471,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44488,6 +44506,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44522,6 +44541,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44556,6 +44576,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44602,6 +44623,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44642,6 +44664,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44688,6 +44711,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44734,6 +44758,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44768,6 +44793,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44802,6 +44828,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44836,6 +44863,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44876,6 +44904,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44910,6 +44939,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44950,6 +44980,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -44990,6 +45021,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45024,6 +45056,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45070,6 +45103,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45110,6 +45144,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45162,6 +45197,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45202,6 +45238,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45242,6 +45279,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45276,6 +45314,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45304,6 +45343,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45332,6 +45372,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45372,6 +45413,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45412,6 +45454,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45446,6 +45489,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45486,6 +45530,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45520,6 +45565,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45554,6 +45600,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45588,6 +45635,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45616,6 +45664,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45644,6 +45693,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45672,6 +45722,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45706,6 +45757,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45740,6 +45792,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45780,6 +45833,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45808,6 +45862,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45836,6 +45891,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45870,6 +45926,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45898,6 +45955,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -45944,6 +46002,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -45984,6 +46043,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46030,6 +46090,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46070,6 +46131,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46110,6 +46172,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46144,6 +46207,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46178,6 +46242,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46218,6 +46283,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46252,6 +46318,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46286,6 +46353,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46320,6 +46388,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46360,6 +46429,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46400,6 +46470,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46428,6 +46499,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -46468,6 +46540,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46514,6 +46587,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46548,6 +46622,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46594,6 +46669,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46640,6 +46716,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46686,6 +46763,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46726,6 +46804,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46760,6 +46839,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46794,6 +46874,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46834,6 +46915,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46874,6 +46956,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46902,6 +46985,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46930,6 +47014,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -46976,6 +47061,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47004,6 +47090,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47032,6 +47119,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47066,6 +47154,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47106,6 +47195,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47140,6 +47230,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47210,6 +47301,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47280,6 +47372,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47350,6 +47443,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47378,6 +47472,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47412,6 +47507,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47446,6 +47542,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47480,6 +47577,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47520,6 +47618,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47554,6 +47653,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47594,6 +47694,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47628,6 +47729,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47662,6 +47764,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47696,6 +47799,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47742,6 +47846,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47776,6 +47881,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47810,6 +47916,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47850,6 +47957,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47890,6 +47998,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47936,6 +48045,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -47976,6 +48086,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48022,6 +48133,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48062,6 +48174,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48090,6 +48203,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48124,6 +48238,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48158,6 +48273,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48198,6 +48314,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48232,6 +48349,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48272,6 +48390,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48306,6 +48425,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48340,6 +48460,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48374,6 +48495,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48408,6 +48530,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -48442,6 +48565,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48482,6 +48606,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48522,6 +48647,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48556,6 +48682,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48590,6 +48717,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48636,6 +48764,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48682,6 +48811,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48716,6 +48846,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48750,6 +48881,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48784,6 +48916,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48824,6 +48957,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48870,6 +49004,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48916,6 +49051,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48944,6 +49080,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -48978,6 +49115,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49012,6 +49150,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49040,6 +49179,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49074,6 +49214,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49108,6 +49249,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49142,6 +49284,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49176,6 +49319,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49216,6 +49360,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49256,6 +49401,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49290,6 +49436,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49324,6 +49471,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49364,6 +49512,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49404,6 +49553,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49438,6 +49588,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49472,6 +49623,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49506,6 +49658,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49540,6 +49693,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49574,6 +49728,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49608,6 +49763,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49642,6 +49798,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49676,6 +49833,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49704,6 +49862,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49738,6 +49897,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49772,6 +49932,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49806,6 +49967,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49846,6 +50008,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49880,6 +50043,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49920,6 +50084,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49954,6 +50119,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -49988,6 +50154,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50022,6 +50189,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50056,6 +50224,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50096,6 +50265,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50136,6 +50306,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50176,6 +50347,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50216,6 +50388,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50256,6 +50429,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50302,6 +50476,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50348,6 +50523,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50388,6 +50564,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -50440,6 +50617,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50480,6 +50658,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50526,6 +50705,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50554,6 +50734,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50594,6 +50775,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50628,6 +50810,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50656,6 +50839,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50702,6 +50886,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50742,6 +50927,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50770,6 +50956,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50798,6 +50985,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50832,6 +51020,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50872,6 +51061,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50912,6 +51102,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -50958,6 +51149,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -50992,6 +51184,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51026,6 +51219,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": true,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51054,6 +51248,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51094,6 +51289,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51134,6 +51330,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51168,6 +51365,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51214,6 +51412,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51260,6 +51459,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51300,6 +51500,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51334,6 +51535,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51368,6 +51570,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51402,6 +51605,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51436,6 +51640,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51476,6 +51681,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51516,6 +51722,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51562,6 +51769,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51602,6 +51810,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51648,6 +51857,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51688,6 +51898,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51728,6 +51939,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51768,6 +51980,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51808,6 +52021,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51848,6 +52062,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51888,6 +52103,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51928,6 +52144,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -51968,6 +52185,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52008,6 +52226,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52048,6 +52267,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52082,6 +52302,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52122,6 +52343,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -52156,6 +52378,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -52196,6 +52419,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52236,6 +52460,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52276,6 +52501,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52304,6 +52530,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52332,6 +52559,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -52366,6 +52594,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -52412,6 +52641,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52452,6 +52682,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -52486,6 +52717,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52520,6 +52752,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52554,6 +52787,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52600,6 +52834,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52628,6 +52863,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52668,6 +52904,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52708,6 +52945,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52748,6 +52986,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52788,6 +53027,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52828,6 +53068,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52874,6 +53115,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52920,6 +53162,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52948,6 +53191,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": true,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -52976,6 +53220,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53004,6 +53249,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -53050,6 +53296,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -53090,6 +53337,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53124,6 +53372,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53152,6 +53401,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53186,6 +53436,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53220,6 +53471,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53254,6 +53506,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53288,6 +53541,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53328,6 +53582,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53362,6 +53617,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53402,6 +53658,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53436,6 +53693,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53470,6 +53728,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53504,6 +53763,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53538,6 +53798,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53578,6 +53839,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53618,6 +53880,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53658,6 +53921,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53698,6 +53962,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53738,6 +54003,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53784,6 +54050,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53830,6 +54097,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -53882,6 +54150,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -53928,6 +54197,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -53962,6 +54232,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54002,6 +54273,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -54048,6 +54320,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54100,6 +54373,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -54140,6 +54414,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54180,6 +54455,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54220,6 +54496,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54260,6 +54537,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -54306,6 +54584,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -54352,6 +54631,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54386,6 +54666,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54426,6 +54707,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54466,6 +54748,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54506,6 +54789,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54546,6 +54830,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54574,6 +54859,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54614,6 +54900,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54660,6 +54947,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54706,6 +54994,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54758,6 +55047,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54798,6 +55088,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54838,6 +55129,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54884,6 +55176,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54924,6 +55217,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -54970,6 +55264,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55010,6 +55305,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55050,6 +55346,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55090,6 +55387,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55124,6 +55422,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55158,6 +55457,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55204,6 +55504,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55244,6 +55545,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55284,6 +55586,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -55324,6 +55627,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -55376,6 +55680,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55416,6 +55721,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -55462,6 +55768,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -55514,6 +55821,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55554,6 +55862,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55600,6 +55909,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55634,6 +55944,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55668,6 +55979,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55696,6 +56008,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55724,6 +56037,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55752,6 +56066,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55780,6 +56095,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55826,6 +56142,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55860,6 +56177,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55900,6 +56218,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -55940,6 +56259,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -55980,6 +56300,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": true,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56014,6 +56335,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56048,6 +56370,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56082,6 +56405,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56122,6 +56446,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56174,6 +56499,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -56214,6 +56540,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56254,6 +56581,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56288,6 +56616,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56322,6 +56651,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56362,6 +56692,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56402,6 +56733,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56436,6 +56768,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56464,6 +56797,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": true,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56498,6 +56832,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56532,6 +56867,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56566,6 +56902,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56618,6 +56955,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56670,6 +57008,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -56710,6 +57049,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -56756,6 +57096,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56802,6 +57143,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56848,6 +57190,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -56894,6 +57237,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56934,6 +57278,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -56980,6 +57325,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57026,6 +57372,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57096,6 +57443,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57142,6 +57490,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -57188,6 +57537,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -57234,6 +57584,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -57280,6 +57631,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -57326,6 +57678,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57366,6 +57719,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57412,6 +57766,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -57464,6 +57819,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57504,6 +57860,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57544,6 +57901,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57596,6 +57954,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -57636,6 +57995,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57682,6 +58042,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57728,6 +58089,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57756,6 +58118,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57796,6 +58159,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57836,6 +58200,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57882,6 +58247,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57910,6 +58276,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57956,6 +58323,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -57984,6 +58352,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58012,6 +58381,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58052,6 +58422,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58092,6 +58463,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58132,6 +58504,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58166,6 +58539,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58194,6 +58568,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58228,6 +58603,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58268,6 +58644,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58308,6 +58685,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58342,6 +58720,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58388,6 +58767,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58428,6 +58808,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58468,6 +58849,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58508,6 +58890,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58554,6 +58937,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58594,6 +58978,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58634,6 +59019,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58686,6 +59072,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58726,6 +59113,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58778,6 +59166,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58824,6 +59213,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58858,6 +59248,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58904,6 +59295,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58944,6 +59336,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -58984,6 +59377,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59030,6 +59424,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59076,6 +59471,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59116,6 +59512,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59156,6 +59553,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59196,6 +59594,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59236,6 +59635,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59282,6 +59682,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59322,6 +59723,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59362,6 +59764,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59402,6 +59805,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59442,6 +59846,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59488,6 +59893,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59528,6 +59934,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59574,6 +59981,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59614,6 +60022,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59654,6 +60063,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59694,6 +60104,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59740,6 +60151,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -59780,6 +60192,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59826,6 +60239,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59872,6 +60286,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59924,6 +60339,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -59970,6 +60386,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60016,6 +60433,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60062,6 +60480,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60102,6 +60521,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60142,6 +60562,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60188,6 +60609,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60234,6 +60656,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60280,6 +60703,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60320,6 +60744,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60366,6 +60791,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60406,6 +60832,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60440,6 +60867,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60480,6 +60908,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60520,6 +60949,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60560,6 +60990,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60600,6 +61031,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60640,6 +61072,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60680,6 +61113,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60720,6 +61154,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60760,6 +61195,7 @@
         "EquipmentType": 9,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60806,6 +61242,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60858,6 +61295,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60898,6 +61336,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60938,6 +61377,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -60978,6 +61418,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61024,6 +61465,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61064,6 +61506,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61104,6 +61547,7 @@
         "EquipmentType": 10,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -61144,6 +61588,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61178,6 +61623,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -61224,6 +61670,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61264,6 +61711,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61304,6 +61752,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61344,6 +61793,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61390,6 +61840,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61430,6 +61881,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -61476,6 +61928,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -61522,6 +61975,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -61562,6 +62016,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61590,6 +62045,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61636,6 +62092,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61682,6 +62139,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61728,6 +62186,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61768,6 +62227,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61808,6 +62268,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61854,6 +62315,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61894,6 +62356,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61946,6 +62409,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -61992,6 +62456,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62038,6 +62503,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62084,6 +62550,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62130,6 +62597,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62170,6 +62638,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62216,6 +62685,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62256,6 +62726,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62302,6 +62773,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62342,6 +62814,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62382,6 +62855,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -62428,6 +62902,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62474,6 +62949,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -62526,6 +63002,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62572,6 +63049,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62630,6 +63108,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62676,6 +63155,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62722,6 +63202,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62768,6 +63249,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62820,6 +63302,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62872,6 +63355,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62918,6 +63402,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62958,6 +63443,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -62998,6 +63484,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63038,6 +63525,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63078,6 +63566,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -63124,6 +63613,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63152,6 +63642,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": true,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -63198,6 +63689,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -63226,6 +63718,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63254,6 +63747,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63300,6 +63794,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63340,6 +63835,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": true,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63368,6 +63864,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63402,6 +63899,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63442,6 +63940,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63470,6 +63969,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63498,6 +63998,7 @@
         "EquipmentType": 3,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63532,6 +64033,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63560,6 +64062,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63594,6 +64097,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": true,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63628,6 +64132,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63656,6 +64161,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63690,6 +64196,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63730,6 +64237,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63770,6 +64278,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63810,6 +64319,7 @@
         "EquipmentType": 12,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63850,6 +64360,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63890,6 +64401,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63930,6 +64442,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -63970,6 +64483,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64010,6 +64524,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64050,6 +64565,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64090,6 +64606,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64136,6 +64653,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64182,6 +64700,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64228,6 +64747,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64274,6 +64794,7 @@
         "EquipmentType": 13,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64314,6 +64835,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64354,6 +64876,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64400,6 +64923,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64446,6 +64970,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -64474,6 +64999,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64514,6 +65040,7 @@
         "EquipmentType": 2,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64554,6 +65081,7 @@
         "EquipmentType": 1,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64588,6 +65116,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64616,6 +65145,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64650,6 +65180,7 @@
         "EquipmentType": 7,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64696,6 +65227,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -64748,6 +65280,7 @@
         "EquipmentType": 0,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -64800,6 +65333,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -64846,6 +65380,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -64898,6 +65433,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -64944,6 +65480,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -64990,6 +65527,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65036,6 +65574,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65082,6 +65621,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65128,6 +65668,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65180,6 +65721,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65232,6 +65774,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65284,6 +65827,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65336,6 +65880,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65394,6 +65939,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65440,6 +65986,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65492,6 +66039,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65544,6 +66092,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65602,6 +66151,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65654,6 +66204,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65712,6 +66263,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65776,6 +66328,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65828,6 +66381,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65886,6 +66440,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -65944,6 +66499,7 @@
         "EquipmentType": 17,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66002,6 +66558,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -66048,6 +66605,7 @@
         "EquipmentType": 15,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66100,6 +66658,7 @@
         "EquipmentType": 16,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -66152,6 +66711,7 @@
         "EquipmentType": 14,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66192,6 +66752,7 @@
         "EquipmentType": 11,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -66232,6 +66793,7 @@
         "EquipmentType": 8,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -66278,6 +66840,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -66312,6 +66875,7 @@
         "EquipmentType": 5,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66352,6 +66916,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66380,6 +66945,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66408,6 +66974,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66436,6 +67003,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66464,6 +67032,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66492,6 +67061,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66520,6 +67090,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66548,6 +67119,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66576,6 +67148,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66604,6 +67177,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66632,6 +67206,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66660,6 +67235,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66688,6 +67264,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66716,6 +67293,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66744,6 +67322,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66772,6 +67351,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66800,6 +67380,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66828,6 +67409,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66856,6 +67438,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66884,6 +67467,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66912,6 +67496,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66940,6 +67525,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66968,6 +67554,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -66996,6 +67583,7 @@
         "EquipmentType": 18,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": true,
         "StatMods": [
           {
@@ -67024,6 +67612,7 @@
         "EquipmentType": 4,
         "IsTwoHanded": false,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -67064,6 +67653,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -67116,6 +67706,7 @@
         "EquipmentType": 6,
         "IsTwoHanded": true,
         "IsOneOnly": false,
+        "IsLevelRequired": false,
         "PreventAutoEquip": false,
         "StatMods": [
           {
@@ -136245,6 +136836,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136279,6 +136871,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136313,6 +136906,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136347,6 +136941,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136381,6 +136976,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136415,6 +137011,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136449,6 +137046,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136483,6 +137081,7 @@
             "EquipmentType": 11,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136517,6 +137116,7 @@
             "EquipmentType": 12,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136557,6 +137157,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136597,6 +137198,7 @@
             "EquipmentType": 11,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136643,6 +137245,7 @@
             "EquipmentType": 0,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136677,6 +137280,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136717,6 +137321,7 @@
             "EquipmentType": 12,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136757,6 +137362,7 @@
             "EquipmentType": 11,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136791,6 +137397,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136825,6 +137432,7 @@
             "EquipmentType": 11,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136859,6 +137467,7 @@
             "EquipmentType": 12,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136899,6 +137508,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136939,6 +137549,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -136985,6 +137596,7 @@
             "EquipmentType": 0,
             "IsTwoHanded": true,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137019,6 +137631,7 @@
             "EquipmentType": 7,
             "IsTwoHanded": true,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137065,6 +137678,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137111,6 +137725,7 @@
             "EquipmentType": 0,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": true,
             "StatMods": [
               {
@@ -137163,6 +137778,7 @@
             "EquipmentType": 9,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137203,6 +137819,7 @@
             "EquipmentType": 12,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137249,6 +137866,7 @@
             "EquipmentType": 0,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137289,6 +137907,7 @@
             "EquipmentType": 17,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137329,6 +137948,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137363,6 +137983,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137403,6 +138024,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137443,6 +138065,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137471,6 +138094,7 @@
             "EquipmentType": 0,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137505,6 +138129,7 @@
             "EquipmentType": 0,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137539,6 +138164,7 @@
             "EquipmentType": 0,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137573,6 +138199,7 @@
             "EquipmentType": 0,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137607,6 +138234,7 @@
             "EquipmentType": 0,
             "IsTwoHanded": true,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137653,6 +138281,7 @@
             "EquipmentType": 1,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137687,6 +138316,7 @@
             "EquipmentType": 1,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137733,6 +138363,7 @@
             "EquipmentType": 1,
             "IsTwoHanded": true,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137773,6 +138404,7 @@
             "EquipmentType": 4,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137813,6 +138445,7 @@
             "EquipmentType": 7,
             "IsTwoHanded": true,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137853,6 +138486,7 @@
             "EquipmentType": 9,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137893,6 +138527,7 @@
             "EquipmentType": 11,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137927,6 +138562,7 @@
             "EquipmentType": 11,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -137967,6 +138603,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138007,6 +138644,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138053,6 +138691,7 @@
             "EquipmentType": 12,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138093,6 +138732,7 @@
             "EquipmentType": 12,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138133,6 +138773,7 @@
             "EquipmentType": 16,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138173,6 +138814,7 @@
             "EquipmentType": 18,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138207,6 +138849,7 @@
             "EquipmentType": 11,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138241,6 +138884,7 @@
             "EquipmentType": 11,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138275,6 +138919,7 @@
             "EquipmentType": 12,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138315,6 +138960,7 @@
             "EquipmentType": 12,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138355,6 +139001,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138395,6 +139042,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": false,
             "StatMods": [
               {
@@ -138435,6 +139083,7 @@
             "EquipmentType": 14,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": true,
             "StatMods": [
               {
@@ -138481,6 +139130,7 @@
             "EquipmentType": 15,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": true,
             "StatMods": [
               {
@@ -138533,6 +139183,7 @@
             "EquipmentType": 17,
             "IsTwoHanded": false,
             "IsOneOnly": false,
+            "IsLevelRequired": false,
             "PreventAutoEquip": true,
             "StatMods": [
               {
@@ -229693,6 +230344,7 @@
           "OPTION_PatchMode": "Game Mode",
           "OPTION_MemberLimit": "Member Limit",
           "OPTION_MaxLevelDown": "Max Level Limit",
+          "OPTION_SingleHomePoint": "One Home Point",
           "OPTION_NoAssistOptions": "No Assist Options",
           "OPTION_NoTelegraphs": "No Telegraphs",
           "OPTION_NoJobChange": "No @V.Job Change",
@@ -229705,6 +230357,7 @@
           "OPTION_DESC_CHALLENGE_OPTION_PatchMode": "Enables a special mode.",
           "OPTION_DESC_CHALLENGE_OPTION_MemberLimit": "Decreases the number of party members.",
           "OPTION_DESC_CHALLENGE_OPTION_MaxLevelDown": "Decreases the maximum level.",
+          "OPTION_DESC_CHALLENGE_OPTION_SingleHomePoint": "Decreases the number of @V.HomePoint slots from 3 to 1.",
           "OPTION_DESC_CHALLENGE_OPTION_NoAssistOptions": "Disables Assist Options.",
           "OPTION_DESC_CHALLENGE_OPTION_NoTelegraphs": "Disables previewing enemy intent.",
           "OPTION_DESC_CHALLENGE_OPTION_NoJobChange": "Disables changing @V.Jobs.",
@@ -230104,6 +230757,7 @@
           "POPUP_MYQUINTAR_MATE_FAILURE": "They didn't want to mate right now.",
           "POPUP_MYQUINTAR_CannotMateWithItself": "Cannot mate with itself.",
           "POPUP_HOMEPOINT_BEFORE_SAVE": "This @V.HomePoint is not your current @V.HomePoint.\nWould you like to set it before saving?",
+          "POPUP_HOMEPOINT_BEFORE_SAVE_MULTI": "This @V.HomePoint is not one of your current @V.HomePoints.\nWould you like to set it before saving?",
           "POPUP_ASSIST_OPTIONS_NOT_IN_TITLE": "Assist Options are only available while in game\nbecause they are tied to the current save data.",
           "POPUP_CHALLENGE_PREVENTS_SUBJOB_CHANGE": "Active Challenge Options prevent setting @V.SubJob.",
           "POPUP_ASSIST_OPTIONS_DISABLED": "Active Challenge Options prohibit the use of Assist Options.",
@@ -230401,7 +231055,7 @@
           "Incompatible with Dual Wield.",
           "Requires @V.Job\u0040V.Sep",
           "Requires\u0040V.Sep",
-          "",
+          "Requires Level\u0040V.Sep[v1]",
           "",
           "",
           "",
@@ -231186,6 +231840,7 @@
         "FixLowercaseProperNames": false,
         "FixForInStatusAuto": false,
         "FixNumberInStatusMultiCond": false,
+        "FixRepeatInStatusMultiCond": false,
         "FixRepeatInAbilityDesc": null,
         "RandNamesM": [
           "Alain",
@@ -238892,6 +239547,7 @@
       "30": "NoDualWield",
       "31": "JobRequired",
       "32": "SubJobRequired",
+      "33": "LevelRequired",
       "37": "DamageRateUserCurrent_100",
       "38": "DamageRateUserMissing_100",
       "39": "DamageRateUserMax_100",
@@ -240300,7 +240956,7 @@
     "passive:68": "base:mimic:passive:equip-all"
   },
   "identitySource": {
-    "sha256": "1a6eaa4854219b067c7f7e1d52c18ed26285518d87e028b17788e082222068e9",
-    "classTreesSha256": "3c04602cde217dc1801fc87fdac9610c07f86f02ea0bb964f3cbac63e954ab76"
+    "sha256": "13e66b343dc4cf1ef04347c98a5ceb1aa9865e7e2b3880945c5cbfccef9330a5",
+    "classTreesSha256": "d779e11f653605824888e3cb2e0142c18f0a090b113da3933f7ffdae883a4c3e"
   }
 }

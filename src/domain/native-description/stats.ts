@@ -1,7 +1,7 @@
 import { equipmentLevel } from '../level-requirements.ts'
 import { nativeRecord, type NativeRecord } from '../native-game'
 import type { NativeDescriptionContext } from './context.ts'
-import { PERCENT, ATTRIBUTES } from './model.ts'
+import { REVIEWED_DESCRIPTION_VERSIONS, PERCENT, ATTRIBUTES } from './model.ts'
 import { nativeDescriptionRecord } from './records.ts'
 import { formatNativeTemplate } from './templates.ts'
 import { statusApplication } from './statuses.ts'
@@ -27,7 +27,7 @@ export function describeStatModifiers(context: NativeDescriptionContext, family:
         // ReactionType indexes the trigger and Value2 identifies the ability, not the parent status
         const trigger = ['OnPDamageTaken', 'OnMDamageTaken', 'OnNearDeath', 'OnPHitDodged', 'OnPCritTaken', 'OnEachTurn', 'OnKilled', 'OnDamageTaken', 'OnAbilityUsed', 'OnSkipTurn', 'OnHealingTaken', 'OnPAbilityUsed', 'OnMAbilityUsed', 'OnHealingUsed', 'OnPCritGiven', 'OnBasicAbilityUsed'][value1]
         const ability = nativeDescriptionRecord(snapshot, 'ability', value2, mode)
-        if (snapshot.source.gameVersion === '1.7.0.1' && trigger && ability && typeof ability.Name === 'string') {
+        if (REVIEWED_DESCRIPTION_VERSIONS.includes(snapshot.source.gameVersion) && trigger && ability && typeof ability.Name === 'string') {
           add(join(vocab(`DESC_REACTION_${trigger}`), ': ', ability.Name), 'Reaction trigger')
           context.appendAbility(value2)
           continue

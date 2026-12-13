@@ -15,7 +15,7 @@ export interface NativeMechanic {
 const sourceMatches = facts.source.executableSha256 === NATIVE_GAME_DATA.source.executable.sha256 && facts.source.systemDataSha256 === NATIVE_GAME_DATA.source.files.find(file => file.path === 'Database/system.dat')?.sha256 && facts.source.gameVersion === NATIVE_GAME_DATA.source.gameVersion && facts.source.platform === NATIVE_GAME_DATA.source.platform
 const scope = nativeGameplayScopeLabel(facts.source.platform, facts.source.gameVersion)
 const definitions = Object.fromEntries(facts.entries.map(entry => {
-  const source: SourceRef = { sourceId: `native-game:windows:${facts.source.gameVersion}`, locator: entry.evidence.join('; '), snapshot: `executable SHA-256 ${facts.source.executableSha256}`, applicability: scope }
+  const source: SourceRef = { sourceId: `native-game:${facts.source.platform.toLowerCase()}:${facts.source.gameVersion}`, locator: entry.evidence.join('; '), snapshot: `executable SHA-256 ${facts.source.executableSha256}`, applicability: scope }
   const entity: CatalogEntity = { id: entry.id as EntityId, kind: 'other', name: entry.name, aliases: [], rawDescription: entry.description, fields: { Description: { state: 'known', value: entry.description, sources: [source] }, Category: { state: 'known', value: ['Mechanics', entry.category], sources: [source] } }, sources: [source] }
   return [entry.id, entity]
 }))

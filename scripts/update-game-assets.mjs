@@ -36,7 +36,7 @@ const QUINTAR_GUIDE_ARTWORK = Object.freeze({
 })
 const USAGE = `Usage: node --experimental-strip-types scripts/update-game-assets.mjs -i|--input <Content> [-u|--unpack <directory>] [-h|--help]
        node --experimental-strip-types scripts/update-game-assets.mjs --check [-h|--help]
-Inventory an installed Crystal Project Windows Content directory and extract exact
+Inventory an installed Crystal Project PC Content directory and extract exact
 catalog, UI, and Quintar guide artwork from native database IDs and texture regions,
 using only the fingerprinted native gameplay snapshot.
 The committed manifest contains hashes and provenance, never the machine-local path.
