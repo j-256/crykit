@@ -141,9 +141,13 @@ function buildCatalogDefinitionOptions(catalogs: readonly CatalogSnapshot[]): re
     const cached = immutableCatalogOptions.get(snapshot)
     if (cached) return cached
     const packaged = bundledCatalogForSnapshot(snapshot)
+    const catalogTitle = modCatalogTitle(snapshot)
+    // Untitled imports can fall back to a content digest. Keep the exact pin in sourceLabel
+    const pickerCatalogTitle = catalogTitle === snapshot.id ? (packaged ? 'Bundled catalog' : 'Imported catalog') : catalogTitle
     const options = Object.values(snapshot.entities).map((entity): CatalogDefinitionOption => {
       const ref: CatalogRef = { kind: 'catalog', catalogId: snapshot.id, catalogRevisionId: snapshot.revisionId, entityId: entity.id }
-      const provenance = nativeDefinitionLabel(entity) ?? bundledModLabel(entity) ?? (snapshot.schemaVersion === CRYSTAL_EDIT_CATALOG_SCHEMA ? modCatalogTitle(snapshot) : starterEntitySourceLabel(entity))
+      const provenance = nativeDefinitionLabel(entity) ?? bundledModLabel(entity) ?? (snapshot.schemaVersion === CRYSTAL_EDIT_CATALOG_SCHEMA ? catalogTitle : starterEntitySourceLabel(entity))
+      const pickerSource = !provenance || provenance === snapshot.id ? pickerCatalogTitle : provenance
       const effectiveLayer = entity.fields['Effective mod layer']
       const layer = effectiveLayer?.state === 'known' && typeof effectiveLayer.value === 'string' ? effectiveLayer.value : undefined
       const layerLabel = layer ? `${layer} · effective definition · ` : ''
@@ -154,7 +158,7 @@ function buildCatalogDefinitionOptions(catalogs: readonly CatalogSnapshot[]): re
         ...(category === undefined ? {} : { category }),
         ppCost: passivePointCost(entity),
         // The display name already identifies mode variants. Reserve exact catalog pins for source comparison
-        pickerSourceLabel: layer ?? (packaged && nativeIdentity(entity) ? `Base game (${nativeDefinitionScope(entity)})` : provenance ?? modCatalogTitle(snapshot)),
+        pickerSourceLabel: layer ?? (packaged && nativeIdentity(entity) ? `Base game (${nativeDefinitionScope(entity)})` : pickerSource),
         sourceLabel: `${layerLabel}${provenance ? `${provenance} · ` : ''}${snapshot.id} · revision ${snapshot.revisionId}`,
         preferred: true, record: entity,
       }
