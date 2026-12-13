@@ -1,11 +1,11 @@
 import { nativeRecord, type NativeGameSnapshot, type NativeRecord } from '../native-game'
 import type { JsonValue } from '../types'
-import { MAX_TEXT_LENGTH, MAX_REFERENCE_DEPTH, PERCENT, type NativeDescription, type BattleStartStatus } from './model.ts'
+import { MAX_TEXT_LENGTH, MAX_REFERENCE_DEPTH, PERCENT, type NativeDescription, type AppliedStatus, type BattleStartStatus } from './model.ts'
 import { nativeDescriptionRecord } from './records.ts'
 import { nativeVocabularyText } from './templates.ts'
 
 export function createNativeDescriptionContext(snapshot: NativeGameSnapshot, mode: string, depth: number, describeChild: (family: string, record: NativeRecord, depth: number, isItem: boolean) => NativeDescription) {
-  const lines: string[] = []
+  const lines: (string | AppliedStatus)[] = []
   const equipmentDisplayLines = new Map<number, string | BattleStartStatus>()
   const unresolved: string[] = []
   const system = snapshot.databases.system
@@ -45,16 +45,21 @@ export function createNativeDescriptionContext(snapshot: NativeGameSnapshot, mod
     const values = vocabulary[key]
     return Array.isArray(values) && typeof id === 'number' && typeof values[id] === 'string' ? nativeVocabularyText(values[id] as string, general) : undefined
   }
-  const child = (database: string, id: JsonValue | undefined, item = false): readonly string[] => {
+  const child = (database: string, id: JsonValue | undefined, item = false) => {
     const target = typeof id === 'number' ? nativeDescriptionRecord(snapshot, database, id, mode) : undefined
     // Each nested family inherits the depth budget, including cycles through item abilities and statuses
-    if (!target || depth >= MAX_REFERENCE_DEPTH) { unresolved.push(`Unresolved ${database} description`); return [] }
+    if (!target || depth >= MAX_REFERENCE_DEPTH) { unresolved.push(`Unresolved ${database} description`); return undefined }
     const result = describeChild(database, target, depth + 1, item)
     // Callers can group child lines with their trigger, but child diagnostics must still mark the parent incomplete
     unresolved.push(...result.unresolved)
-    return result.lines
+    return result
   }
-  return { snapshot, mode, depth, lines, equipmentDisplayLines, unresolved, vocabulary, general, sourceText, add, vocab, join, name, enumName, listName, child }
+  const appendAbility = (id: number, item = false) => {
+    const ability = child('ability', id, item)
+    // Triggered abilities carry the status identity through the passive or item that invokes them
+    if (ability) lines.push(...(ability.statusLines ?? ability.lines))
+  }
+  return { snapshot, mode, depth, lines, equipmentDisplayLines, unresolved, vocabulary, general, sourceText, add, vocab, join, name, enumName, listName, child, appendAbility }
 }
 
 export type NativeDescriptionContext = ReturnType<typeof createNativeDescriptionContext>

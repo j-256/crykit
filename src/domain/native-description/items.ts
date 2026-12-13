@@ -3,8 +3,8 @@ import { nativeRecord, type NativeRecord } from '../native-game'
 import type { NativeDescriptionContext } from './context.ts'
 
 export function describeItem(context: NativeDescriptionContext, record: NativeRecord): void {
-  const { child, add, vocab, name, sourceText, lines, unresolved } = context
-    if (typeof record.AbilityID === 'number') lines.push(...child('ability', record.AbilityID, true))
+  const { appendAbility, add, vocab, name, sourceText, lines, unresolved } = context
+    if (typeof record.AbilityID === 'number') appendAbility(record.AbilityID, true)
     if (record.SpecialBonus !== undefined && record.SpecialBonus !== 0) unresolved.push('Item special behavior')
     if ((typeof record.AbilityID === 'number' || record.IsCombat === true) && record.IsConsumable === false) add(vocab('WinItem_UnlimitedUse') ?? 'Unlimited use.')
     if (record.IsConsumable === true && typeof record.AbilityID === 'number') {

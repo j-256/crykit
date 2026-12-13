@@ -11,6 +11,17 @@ import { ReferenceDescription } from './ReferenceDescription'
 const entity = (id: string) => CURRENT_CATALOG.entities[id]!
 
 describe('readable reference descriptions', () => {
+  it('keeps the Blind explanation but withholds artwork for a changed status record', () => {
+    const passive = entity('base:passive:54')
+    const blind = entity('base:status:7')
+    const changed = { ...CURRENT_CATALOG, entities: { ...CURRENT_CATALOG.entities, [blind.id]: { ...blind, name: 'Synthetic status' } } }
+    const html = renderToStaticMarkup(<ReferenceDescription catalog={changed} entity={passive}/>)
+    expect(html).toContain('aria-label="Blind"')
+    expect(html).toContain('Always miss physical attacks.')
+    expect(html).not.toContain('Synthetic status')
+    expect(html).not.toContain('<img')
+  })
+
   it('shows exact native equipment effects without mutating their source', () => {
     const dress = entity('base:equipment:134')
     const before = JSON.stringify(dress)

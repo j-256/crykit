@@ -115,6 +115,15 @@ describe('native ability and item descriptions', () => {
     expect(describeNativeRecord(changed, 'item', record('item', 132)).lines).toEqual(['Single target.', 'Cost: 2 MP, 3 CD.', 'Recovery:  100% Missing HP'])
   })
 
+  it('preserves the applied status identity through a triggered ability without rewriting source lines', () => {
+    const sand = describeNativeRecord(snapshot, 'passive', record('passive', 54))
+    expect(sand.statusLines).toEqual([
+      'Use when critically damaged: Pocket Sand', 'Single target ability.',
+      expect.objectContaining({ statusId: 7, name: 'Blind', qualifier: ' for 1 turn', effects: ['Always miss physical attacks.'] }),
+    ])
+    expect(sand.lines).toEqual(['Use when critically damaged: Pocket Sand', 'Single target ability.', 'Inflict: Blind for 1 turn.', 'Always miss physical attacks.'])
+  })
+
   it('distinguishes removal, zero counts, permanent status, and status-specific duration conditions', () => {
     const statuses = [
       { StatusID: 1, Chance: 25, Count: -1 },
@@ -157,6 +166,11 @@ describe('native ability and item descriptions', () => {
     const changed: NativeGameSnapshot = { ...snapshot, databases: { ...snapshot.databases, ability: [ability], status: [status] } }
     expect(describeNativeRecord(changed, 'item', item)).toEqual({
       lines: ['Synthetic item', 'Synthetic ability', 'Single target.', 'Apply: Synthetic status effect (permanent).', 'Synthetic status', 'Synthetic flavor'],
+      statusLines: [
+        'Synthetic item', 'Synthetic ability', 'Single target.',
+        { statusId: 1, name: 'Synthetic status effect', label: 'Apply', qualifier: ' (permanent)', text: 'Apply: Synthetic status effect (permanent).', effects: ['Synthetic status'] },
+        'Synthetic flavor',
+      ],
       complete: true,
       unresolved: [],
     })

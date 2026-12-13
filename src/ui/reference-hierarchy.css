@@ -81,6 +81,10 @@
   .reference-detail [aria-label="Ability details"] .definition-row:not(.definition-row--wide, .definition-row--conflicting) { grid-template-columns: minmax(0, min(63%, 9rem)) minmax(0, 1fr); }
 }
 
+.status-description { display: grid; white-space: pre-line; }
+.applied-status { display: flex; align-items: flex-start; gap: .45em; margin-top: .25em; }
+.applied-status .button { display: inline; padding: 0; min-height: 0; border: 0; font-size: inherit; color: var(--cyan-300); text-decoration: underline; }
+.applied-status__effect { display: block; }
 .equipment-effects { display: grid; gap: .25rem; }
 .equipment-effects :is(dl, dd, p) { margin: 0; }
 .equipment-stat { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: baseline; gap: .5rem; }

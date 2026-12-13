@@ -42,7 +42,7 @@ export function statusApplication(context: NativeDescriptionContext, status: Nat
     duration = ` for ${count} ${conditions}`
   }
   const qualifier = `${duration}${permanent && !instantKill ? ' (permanent)' : ''}${chance !== PERCENT ? ` (${chance}% chance)` : ''}`
-  return { name: status.Name, qualifier, text: `${label}: ${status.Name}${qualifier}.` }
+  return { name: status.Name, label, qualifier, text: `${label}: ${status.Name}${qualifier}.` }
 }
 
 export function describeStatus(context: NativeDescriptionContext, record: NativeRecord): void {
