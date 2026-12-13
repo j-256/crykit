@@ -80,12 +80,16 @@ export function nativeGameplayScopeLabel(platform: string | undefined, version: 
   return `${platform ?? 'Platform unresolved'} ${version ? gameVersionLabel(version) : '(version unresolved)'}`
 }
 
+export function nativeDefinitionScope(entity: Pick<CatalogEntity, 'fields'>): string {
+  const platform = entity.fields['Game platform']
+  const version = entity.fields['Game version']
+  return nativeGameplayScopeLabel(platform?.state === 'known' && typeof platform.value === 'string' ? platform.value : undefined, version?.state === 'known' && typeof version.value === 'string' ? version.value : undefined)
+}
+
 export function nativeDefinitionLabel(entity: Pick<CatalogEntity, 'fields'> & Partial<Pick<CatalogEntity, 'legacy'>>): string | undefined {
   const identity = nativeIdentity(entity)
   if (!identity) return undefined
-  const platform = entity.fields['Game platform']
-  const version = entity.fields['Game version']
-  const scope = nativeGameplayScopeLabel(platform?.state === 'known' && typeof platform.value === 'string' ? platform.value : undefined, version?.state === 'known' && typeof version.value === 'string' ? version.value : undefined)
+  const scope = nativeDefinitionScope(entity)
   return `${scope} · ${identity.mode === 'base' ? 'base database' : `${identity.mode} mode`}`
 }
 

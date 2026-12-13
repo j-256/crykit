@@ -729,6 +729,8 @@ select[multiple] option { padding: 6px 8px; border-radius: 3px; }
 .picker-result__heading svg, .picker-result > svg { width: 16px; flex: 0 0 16px; color: var(--cyan-300); }
 .picker-result small.picker-result__description { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .picker-result small.picker-result__source { color: var(--text-faint); font-size: .65rem; }
+.definition-picker-source { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .5rem; }
+.definition-picker-pin { flex-basis: 100%; }
 .picker-result__status { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .picker-result__status small { font-size: .65rem; }
 .picker-result__status .picker-result__warning { color: var(--amber); }
