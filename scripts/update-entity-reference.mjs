@@ -21,7 +21,7 @@ const DOTNET_ENV = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_SK
 const HASH_PATTERN = /^[a-f0-9]{64}$/
 const USAGE = `Usage: node scripts/update-entity-reference.mjs -i|--input <installation-or-Content>
        node scripts/update-entity-reference.mjs --check
-Generate the field-world entity metadata index from an owned Windows installation.
+Generate the field-world entity metadata index from an owned PC installation.
   -i, --input <path>  Installation root containing Crystal Project.exe, or Content
       --check         Validate committed records, digest, and source pins offline
   -h, --help          Show help
@@ -48,7 +48,8 @@ export function contentDigest(snapshot) {
 export function validateEntityReference(snapshot, schema, native) {
   const require = (condition, message) => { if (!condition) throw new Error(message) }
   const source = snapshot?.source
-  require(snapshot?.schemaVersion === 1 && source?.platform === 'Windows' && source.scope === SCOPE && source.rights === RIGHTS, 'Invalid entity reference schema or scope')
+  require(snapshot?.schemaVersion === 1 && ['Windows', 'macOS'].includes(source?.platform) && source.scope === SCOPE && source.rights === RIGHTS, 'Invalid entity reference schema or scope')
+  require(source.platform === native.source.platform && source.platform === schema.source.platform, 'Entity reference platform pin differs')
   require(source.gameVersion === schema.source.gameVersion && source.gameVersion === native.source.gameVersion, 'Entity reference game version pin differs')
   require(source.gameExecutableSha256 === schema.source.gameExecutableSha256 && source.gameExecutableSha256 === native.source.executable.sha256 && source.editorExecutableSha256 === schema.source.editorExecutableSha256, 'Entity reference executable pin differs')
   for (const [key, path] of [['world', 'Content/Worlds/field.dat'], ['biomes', 'Content/Database/biome.dat']]) {
@@ -120,7 +121,7 @@ export async function extractEntityReference(input, acquisition = false) {
     const biomeRecords = parseGameDatabase(biomes, 'biome').records
     const biomeNames = new Map(biomeRecords.filter(Boolean).map(record => [record.ID, record.Name]))
     const records = JSON.parse(await readFile(projectionPath, 'utf8')).map(record => ({ ...record, BiomeName: biomeNames.get(record.BiomeID) }))
-    const source = { platform: 'Windows', gameVersion: version, gameExecutableSha256: hash(game), editorExecutableSha256: hash(editor), world: { path: 'Content/Worlds/field.dat', sha256: hash(world), size: world.length }, biomes: { path: 'Content/Database/biome.dat', sha256: hash(biomes), size: biomes.length }, scope: SCOPE, rights: RIGHTS, evidence: ['SangEdit.Utilities.PathHelper.GetWorldDataPath', 'SangEdit.Models.Entities.EntityManager.Load/TryLoadBinary/LoadEntityData', 'SangEdit.Models.Entities.EntitySerializer.Deserialize', 'SangEdit.Models.Entities.ModelEntityData.Header', 'Sang.SangEntity.EntitySerializer.Deserialize', 'Sang.Voxel.ZLookup.LoadBinary', 'Sang.Voxel.EntityLedger.LoadLedger', 'Content/Worlds/field.dat embedded entity ledger ID and coordinate equality', 'Content/Database/biome.dat ID and Name'] }
+    const source = { platform: native.source.platform, gameVersion: version, gameExecutableSha256: hash(game), editorExecutableSha256: hash(editor), world: { path: 'Content/Worlds/field.dat', sha256: hash(world), size: world.length }, biomes: { path: 'Content/Database/biome.dat', sha256: hash(biomes), size: biomes.length }, scope: SCOPE, rights: RIGHTS, evidence: ['SangEdit.Utilities.PathHelper.GetWorldDataPath', 'SangEdit.Models.Entities.EntityManager.Load/TryLoadBinary/LoadEntityData', 'SangEdit.Models.Entities.EntitySerializer.Deserialize', 'SangEdit.Models.Entities.ModelEntityData.Header', 'Sang.SangEntity.EntitySerializer.Deserialize', 'Sang.Voxel.ZLookup.LoadBinary', 'Sang.Voxel.EntityLedger.LoadLedger', 'Content/Worlds/field.dat embedded entity ledger ID and coordinate equality', 'Content/Database/biome.dat ID and Name'] }
     return { source, records }
   } finally { await rm(temporary, { recursive: true, force: true }) }
 }
@@ -133,7 +134,7 @@ async function update(input) {
   const output = `${JSON.stringify(snapshot, null, 2).replace(/[\u2014\u2018\u2019\u201c\u201d]/g, char => `\\u${char.charCodeAt(0).toString(16)}`).replace(/@(?=Astley\.Name)/g, '\\u0040')}\n`
   await writeFile(`${OUTPUT}.tmp`, output)
   await rename(`${OUTPUT}.tmp`, OUTPUT)
-  console.log(`Saved Windows ${source.gameVersion} field entity metadata with source fingerprints (${records.length} records)`)
+  console.log(`Saved ${source.platform} ${source.gameVersion} field entity metadata with source fingerprints (${records.length} records)`)
 }
 async function main() {
   let values
@@ -148,7 +149,7 @@ async function main() {
       const [schema, native] = await pins()
       const snapshot = JSON.parse(await readFile(OUTPUT, 'utf8'))
       validateEntityReference(snapshot, schema, native)
-      console.log(`Verified Windows ${snapshot.source.gameVersion} field entity metadata, source pins, and content digest (${snapshot.records.length} records)`)
+      console.log(`Verified ${snapshot.source.platform} ${snapshot.source.gameVersion} field entity metadata, source pins, and content digest (${snapshot.records.length} records)`)
     } else await update(values.input)
   } catch (error) { console.error(error.message); process.exitCode = error.exitCode ?? 1 }
 }

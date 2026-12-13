@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "source": {
-    "platform": "Windows",
-    "gameVersion": "1.7.0.1",
-    "executableSha256": "bd1ad18037edaa96250c52446e83c4cbc44cff0e833edbeaf570ed328748cff4",
+    "platform": "macOS",
+    "gameVersion": "1.7.1.3",
+    "executableSha256": "bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74",
     "file": "Sang/Battle/BattlerMonster.cs",
     "fileSha256": "212a5980b93e409ce67f6c9770dcd287294cf0d2020b3d796d7f622c416f8ba9",
     "methods": [

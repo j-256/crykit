@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "engine": "native-combat-v1",
-  "nativeDataDigest": "0fb4a4d3399aa1cd5ee236a66a44f2d61dd7f52c97b255ebc8381f27c4ae3433",
+  "nativeDataDigest": "f7cefc736d978e2b84723b906e501ba69ebf94ce4d6d3f63473e1dd685919f25",
   "source": {
-    "gameVersion": "1.7.0.1",
-    "platform": "Windows PC",
-    "executableSha256": "bd1ad18037edaa96250c52446e83c4cbc44cff0e833edbeaf570ed328748cff4",
+    "gameVersion": "1.7.1.3",
+    "platform": "macOS PC",
+    "executableSha256": "bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74",
     "legacyResourceTiming": {
       "gameVersion": "1.6.9.0",
       "executableSha256": "36f7d413160a4deee36b47fc6ac534e87cadb6f23f57337d4630ec99cedb14e6",
@@ -21,7 +21,7 @@
       "Sang/Battle/Calculator.cs": "be0a4745b337655d45b64cd84c301b17bc5408bfe058b3ed8a7521d638916643",
       "Sang/Battle/RollResolver.cs": "c7fd92270453b279fead1e404221091ad33549a6f47b9bd4a44adb0ce0c4004b",
       "Sang/Battle/AbilityProcessor.cs": "7ed5be20fe49dfb3c1f9cfdd511cb32c7edfef43197baed958778e279a3df272",
-      "Sang/Battle/BattlerBase.cs": "dcf5b0fc76a11404698a651097f2938eaebdf0f96e0999b886c6114579b3f676",
+      "Sang/Battle/BattlerBase.cs": "69c8e60e8fd037628faf58b8dc47468efba07a76ea418c8505a6d93e5c6b603c",
       "Sang/Battle/BattlerMonster.cs": "212a5980b93e409ce67f6c9770dcd287294cf0d2020b3d796d7f622c416f8ba9",
       "Sang/Battle/ThreatCollection.cs": "5c0964aea2bc3b7c94b17420b0259d0147fb2a9721520f75beb8f8f0bf449043",
       "Sang/Battle/HTurn.cs": "b68e8ed9af48295eb4da27861e7902234bee70fc9f54561a7d5b9c967e04e157",
@@ -71,6 +71,7 @@
       "30": "NoDualWield",
       "31": "JobRequired",
       "32": "SubJobRequired",
+      "33": "LevelRequired",
       "37": "DamageRateUserCurrent_100",
       "38": "DamageRateUserMissing_100",
       "39": "DamageRateUserMax_100",
@@ -54121,5 +54122,5 @@
       }
     }
   ],
-  "checksum": "b76b8b869cf7288638209dd3e3d9def96f5982c939c6773853623107fb4fd86f"
+  "checksum": "00eef1fcfb9fe9407e3dbc5e1db4465fab145c858fed512a667fb9a068fb2de3"
 }

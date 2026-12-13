@@ -1,3 +1,4 @@
+import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { createTestLocalData } from '../src/domain/test-helpers'
 import { replacePlannerFixture, skipInitialModSetup, readLocalData as storedData } from './local-data-helpers'
 import { expect, test, type Page } from '@playwright/test'
@@ -365,7 +366,7 @@ test('a build draft survives a map research detour without allowing an unrelated
   await page.goto('/#/builds/library/new')
   const equipment = page.getByRole('combobox', { name: 'Main hand', exact: true })
   await equipment.fill('Iron Sword')
-  await page.getByRole('listbox', { name: 'Choose Main hand', exact: true }).getByRole('option').filter({ hasText: 'PC 1.7.0.1' }).filter({ has: page.locator('strong', { hasText: /^Iron Sword$/ }) }).click()
+  await page.getByRole('listbox', { name: 'Choose Main hand', exact: true }).getByRole('option').filter({ hasText: CURRENT_NATIVE_LABEL }).filter({ has: page.locator('strong', { hasText: /^Iron Sword$/ }) }).click()
   await expect(equipment).toHaveValue('Iron Sword')
   await page.getByRole('link', { name: 'World Map', exact: true }).filter({ visible: true }).click()
   await expectTerrain(page)

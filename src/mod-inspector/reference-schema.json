@@ -1,25 +1,25 @@
 {
   "schemaVersion": 1,
   "source": {
-    "platform": "Windows",
-    "gameVersion": "1.7.0.1",
-    "editorVersion": 35,
-    "editorExecutableSha256": "98da891d996b4215d571e707352c7a35577cc024d7814b6508a88d43b033ce1c",
-    "gameExecutableSha256": "bd1ad18037edaa96250c52446e83c4cbc44cff0e833edbeaf570ed328748cff4",
+    "platform": "macOS",
+    "gameVersion": "1.7.1.3",
+    "editorVersion": 36,
+    "editorExecutableSha256": "7f81d63e9dd73a2b7cfb490d79f633ba8a981e9a4c11a3e97829549d637b1b86",
+    "gameExecutableSha256": "bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74",
     "evidence": [
       "SangEdit model enum declarations and property types",
       "StatModList and AbilityModList parameter selector bindings",
       "MonsterActionConditionList selector bindings",
       "ModelIntegration model registration",
       "Editor ModelPicker, ModelList, ModelMinTotList, and prerequisite-tree converter bindings",
-      "Windows 1.7.0.1 ConditionEvaluator CheckAtlas and ModCompiler atlas remapping",
+      "macOS 1.7.1.3 ConditionEvaluator CheckAtlas and ModCompiler atlas remapping",
       "Crystal Edit ModelMod and ModManager editor format default, load conversion, and save stamping",
-      "Windows ModManager AreModsIncompatible and ModCompiler VersionConversion",
+      "macOS ModManager AreModsIncompatible and ModCompiler VersionConversion",
       "Crystal Edit ModelNode opt-in serialization, ModelTree sibling sorting, and navigation header bindings",
-      "Crystal Edit 35 ModelMod.SaveModdedSortOrder and ModelSystemVocab declarations",
-      "Windows 1.7.0.1 CVocab.GetHomePointName entity ID lookup"
+      "Crystal Edit 36 ModelMod.SaveModdedSortOrder and ModelSystemVocab declarations",
+      "macOS 1.7.1.3 CVocab.GetHomePointName entity ID lookup"
     ],
-    "entityWorldSha256": "1ceb8aa08207046221f5b23db1dfef1d056479281859c88d181bd7dc125bc9bc"
+    "entityWorldSha256": "deb71e5a6f553d1313527ea7104d03846f675556126ebd404116b71251c4854f"
   },
   "enums": {
     "ActionConditionEval": {
@@ -241,6 +241,7 @@
       "30": "NoDualWield",
       "31": "JobRequired",
       "32": "SubJobRequired",
+      "33": "LevelRequired",
       "37": "DamageRateUserCurrent_100",
       "38": "DamageRateUserMissing_100",
       "39": "DamageRateUserMax_100",
@@ -1802,7 +1803,8 @@
       "IsTwoHanded": "bool",
       "IsOneOnly": "bool",
       "PreventAutoEquip": "bool",
-      "StatMods": "List<ModelStatMod>"
+      "StatMods": "List<ModelStatMod>",
+      "IsLevelRequired": "bool"
     },
     "ModelFolder": {
       "ID": "int",
@@ -2276,7 +2278,8 @@
       "ProfanityMatches": "ObservableCollection<string>",
       "ProfanityCensor": "string",
       "TextReplacements": "ObservableCollection<ModelSystemVocabTextReplacement>",
-      "HomePoints": "List<ModelSystemVocabHomePoint>"
+      "HomePoints": "List<ModelSystemVocabHomePoint>",
+      "FixRepeatInStatusMultiCond": "bool"
     },
     "ModelSystemVocabGeneral": {
       "Loading___": "string",
@@ -3698,7 +3701,10 @@
       "MOD_DAMAGE_PreventKOFlag": "string",
       "MOD_DAMAGE_PreventOneHitKOFlag": "string",
       "MOD_DAMAGE_HealMultiFromSingleFlag": "string",
-      "MOD_DAMAGE_TargetSingleFromMultiFlag": "string"
+      "MOD_DAMAGE_TargetSingleFromMultiFlag": "string",
+      "OPTION_SingleHomePoint": "string",
+      "OPTION_DESC_CHALLENGE_OPTION_SingleHomePoint": "string",
+      "POPUP_HOMEPOINT_BEFORE_SAVE_MULTI": "string"
     },
     "ModelSystemVocabTextReplacement": {
       "From": "string",
@@ -5494,7 +5500,7 @@
       "ID": {
         "target": "ModelEntityData",
         "evidence": [
-          "Windows 1.7.0.1 CVocab.GetHomePointName and WindowHomePointSelect.RefreshContent"
+          "macOS 1.7.1.3 CVocab.GetHomePointName and WindowHomePointSelect.RefreshContent"
         ]
       }
     }
@@ -5532,8 +5538,8 @@
         "Job": "ModelJob"
       },
       "evidence": [
-        "Windows 1.7.0.1 Field/ConditionEvaluator.cs CheckAtlas",
-        "Windows 1.7.0.1 SangData/ModCompiler.cs ConditionDataAtlas remapping"
+        "macOS 1.7.1.3 Field/ConditionEvaluator.cs CheckAtlas",
+        "macOS 1.7.1.3 SangData/ModCompiler.cs ConditionDataAtlas remapping"
       ]
     }
   },
@@ -5543,14 +5549,14 @@
     "ModelSystemBulletinItem.ID": "System bulletin entry identifier; reference meaning unverified",
     "PatchedModel.PatchID": "Editor patch wrapper identifier; not part of the ModelMod export schema",
     "ModelSystemVocabGeneral.POPUP_SADIST_INVALID": "Localization text declared as string; not a game-record ID",
-    "ConditionDataAtlas.MonsterID": "Atlas MonsterID field; target interpretation unverified; Windows evaluator selects LootValue instead"
+    "ConditionDataAtlas.MonsterID": "Atlas MonsterID field; target interpretation unverified; macOS evaluator selects LootValue instead"
   },
   "idFieldCoverage": [
     {
       "model": "ConditionDataAtlas",
       "field": "MonsterID",
       "kind": "special",
-      "detail": "Atlas MonsterID field; target interpretation unverified; Windows evaluator selects LootValue instead"
+      "detail": "Atlas MonsterID field; target interpretation unverified; macOS evaluator selects LootValue instead"
     },
     {
       "model": "ConditionDataRandomizer",
@@ -6024,7 +6030,7 @@
       "model": "ModelVoxel",
       "field": "ID",
       "kind": "identity",
-      "detail": "Voxel record identity; supplemental Windows 1.7.0.1 name reference"
+      "detail": "Voxel record identity; supplemental macOS 1.7.1.3 name reference"
     },
     {
       "model": "PatchedModel",
@@ -6053,16 +6059,16 @@
   ],
   "baselines": {
     "animation": {
-      "scope": "Installed Windows 1.7.0.1 game database",
+      "scope": "Installed macOS 1.7.1.3 game database",
       "source": {
         "path": "Content/Database/animation.dat",
         "sha256": "85e95c2796dbcb9bd50f3679e09ebb6edb49398aab589df6d8ad81673079ea0a",
-        "platform": "Windows",
-        "gameVersion": "1.7.0.1",
-        "editorVersion": 35,
+        "platform": "macOS",
+        "gameVersion": "1.7.1.3",
+        "editorVersion": 36,
         "rights": "Source-specific game/editor data; no content license asserted",
         "evidence": [
-          "Windows game SangData/SangDataManager.cs animation loader"
+          "macOS game SangData/SangDataManager.cs animation loader"
         ],
         "databaseVersion": 11,
         "slotCount": 575
@@ -8335,16 +8341,16 @@
       ]
     },
     "voxel": {
-      "scope": "Installed Windows 1.7.0.1 game database",
+      "scope": "Installed macOS 1.7.1.3 game database",
       "source": {
         "path": "Content/Database/voxel.dat",
         "sha256": "f2cb7206843f5ce3ae69d14c61432db85e34437cc5b8e5efadcfb210c1ca4b6e",
-        "platform": "Windows",
-        "gameVersion": "1.7.0.1",
-        "editorVersion": 35,
+        "platform": "macOS",
+        "gameVersion": "1.7.1.3",
+        "editorVersion": 36,
         "rights": "Source-specific game/editor data; no content license asserted",
         "evidence": [
-          "Windows game Voxel/CVoxel.cs InitializeVoxelTypes loader"
+          "macOS game Voxel/CVoxel.cs InitializeVoxelTypes loader"
         ],
         "databaseVersion": 11,
         "slotCount": 256
@@ -9061,9 +9067,9 @@
       "source": {
         "path": "Crystal Edit/folder.json",
         "sha256": "9b5642cb82c068fd81a5a4eec489b02ff1c39948946f608b66f2152e0e292743",
-        "platform": "Windows",
-        "gameVersion": "1.7.0.1",
-        "editorVersion": 35,
+        "platform": "macOS",
+        "gameVersion": "1.7.1.3",
+        "editorVersion": 36,
         "rights": "Source-specific game/editor data; no content license asserted",
         "evidence": [
           "SangEdit Models/ModelManager.cs folder load and Utilities/JsonHelper.cs current-directory fallback"
@@ -10730,15 +10736,15 @@
       ]
     }
   },
-  "baselineDigest": "c2f1a1ff701d059874383b1b2ae7fe8c89f8ae154406e71f79250a95ebc22d74",
+  "baselineDigest": "81c295f5f1aa07aaefd2d54fec74bf6a481e1760104d5f938bf2d49b3ff3abdc",
   "metadata": {
     "EditorVersion": {
-      "referenceVersion": 35,
+      "referenceVersion": 36,
       "role": "Editor format migration marker, distinct from game release",
       "evidence": [
         "ModelMod constructor EditorVersion = 0",
-        "ModManager LoadData converts versions below 35 and SaveData writes 35",
-        "Windows ModManager AreModsIncompatible flags versions above 35",
+        "ModManager LoadData converts versions below 36 and SaveData writes 36",
+        "macOS ModManager AreModsIncompatible flags versions above 36",
         "Editor and game conversions below 35 update vocabulary spacing; editor also supplies default profanity matches"
       ]
     },
@@ -10750,10 +10756,10 @@
         "ModelNode opt-in serialized fields",
         "ModelTree ApplyNewTree, Sort, and ConsolidateSortOrder",
         "ProjectNavigationView Children and model header bindings",
-        "Windows SangMod excludes Tree and Folders",
+        "macOS SangMod excludes Tree and Folders",
         "ModManager.SaveData restores original SortOrder unless SaveModdedSortOrder is true and the mod is not a localization"
       ]
     }
   },
-  "contentDigest": "0434faba0b2e4f2de3d502d86cafc723b987183910e8d76a689e3573835740f3"
+  "contentDigest": "07dbcef5f09d0955066bb382a02cb03c7ecb2174ac73f6ee154aa718790211fb"
 }

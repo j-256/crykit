@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "scope": "Native vanilla definitions and reviewed mechanics, with separately attributed focused guidance supplements. Private imports retain their own attribution",
   "source": {
-    "platform": "Windows",
-    "gameVersion": "1.7.0.1",
+    "platform": "macOS",
+    "gameVersion": "1.7.1.3",
     "executable": {
       "path": "Crystal Project.exe",
-      "sha256": "bd1ad18037edaa96250c52446e83c4cbc44cff0e833edbeaf570ed328748cff4",
-      "size": 2341888,
-      "gameVersion": "1.7.0.1",
-      "fileVersion": "1.7.0.1",
-      "productVersion": "1.7.0.1",
-      "assemblyVersion": "1.7.0.1",
+      "sha256": "bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74",
+      "size": 2342912,
+      "gameVersion": "1.7.1.3",
+      "fileVersion": "1.7.1.3",
+      "productVersion": "1.7.1.3",
+      "assemblyVersion": "1.7.1.3",
       "productName": "Crystal Project"
     },
     "files": [
@@ -41,8 +41,8 @@
       },
       {
         "path": "Database/equipment.dat",
-        "sha256": "0cf99dfa1fa6ed08f202e5d471be5ee3121ecb8cf774cc100053abae12d1527f",
-        "size": 511487,
+        "sha256": "300828e7fb59f57a3fa40f74d9e9994f8d2e69cc4ccd8895374cdbb8bf4b64e5",
+        "size": 529808,
         "databaseVersion": 11
       },
       {
@@ -77,8 +77,8 @@
       },
       {
         "path": "Database/patch.dat",
-        "sha256": "e484bea52b62a9c0cd004b8c1f96e9b6065dfd6392f77d65787313dd79e18177",
-        "size": 2053468,
+        "sha256": "2b177b1d9ea0ab8ee244d9658df5231a5dcbc4509d6993dc485f2ad914469253",
+        "size": 2055568,
         "databaseVersion": 11
       },
       {
@@ -101,8 +101,8 @@
       },
       {
         "path": "Database/system.dat",
-        "sha256": "8ade3dee6bb3f23ea8ca6424677368c998b26b2afdf0c549805665695f19f7bb",
-        "size": 199814,
+        "sha256": "bad8f2c0e731f02d8df4904181095763545705ef5fdb5ced3655769f203b7bf0",
+        "size": 200193,
         "databaseVersion": 11
       },
       {
@@ -116,11 +116,11 @@
   "catalogs": [
     {
       "id": "crystal-project/vanilla",
-      "revisionId": "v3",
-      "checksum": "builtin:sha256:aed1cade2cb73a31fbad7bb5e73ba557c3d10ceda3cc3df25e6adfa8a5bc291d",
+      "revisionId": "v4",
+      "checksum": "builtin:sha256:2b4c189a8c88bd6501b0ebc975e2a359ba2cb98ef8730b37206b4ea84f32d17d",
       "definitions": 3311,
       "sourceIds": [
-        "native-game:windows:1.7.0.1"
+        "native-game:macos:1.7.1.3"
       ]
     }
   ],

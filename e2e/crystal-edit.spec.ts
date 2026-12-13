@@ -1,5 +1,5 @@
 import { openSavedCatalogVersion, readPlannerData } from './definition-fixtures'
-import { CURRENT_NATIVE_SOURCE_ID, CURRENT_NATIVE_SOURCE_LABEL, referencePath } from './reference-helpers'
+import { CURRENT_NATIVE_LABEL, CURRENT_NATIVE_SOURCE_ID, CURRENT_NATIVE_SOURCE_LABEL, referencePath } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 import { skipInitialModSetup, openBuildGameSetup, selectedPlaythrough } from './local-data-helpers'
@@ -77,7 +77,7 @@ test('bundled class calculations respond to explicit mixed growth and work offli
   await research.getByRole('button', { name: 'Choose Growth class 2', exact: true }).click()
   const picker = page.getByRole('dialog', { name: 'Choose Growth class 2', exact: true })
   await picker.getByLabel('Search available definitions', { exact: true }).fill('Wizard')
-  await picker.getByRole('button').filter({ hasText: 'PC 1.7.0.1' }).filter({ has: page.locator('strong', { hasText: /^Wizard$/ }) }).click()
+  await picker.getByRole('button').filter({ hasText: CURRENT_NATIVE_LABEL }).filter({ has: page.locator('strong', { hasText: /^Wizard$/ }) }).click()
   await expect(research.getByRole('button', { name: 'Choose Growth class 2', exact: true })).toContainText('Wizard')
   await research.getByLabel('Growth levels 2', { exact: true }).fill('10')
   await expect(hp).toContainText('659')

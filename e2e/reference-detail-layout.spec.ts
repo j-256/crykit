@@ -1,6 +1,7 @@
+import { STARTER_CATALOG_REVISION_ID } from '../src/catalog/catalog-ids'
 import { REFERENCE_EVIDENCE_CATALOG, REFERENCE_EVIDENCE_ENTITIES, evidenceReferencePath, installReferenceEvidence } from './reference-evidence-fixtures'
 import { openSavedSourceVersion } from './definition-fixtures'
-import { referencePath } from './reference-helpers'
+import { CURRENT_NATIVE_LABEL, referencePath } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 
@@ -305,7 +306,7 @@ test('Rogue restores the growth calculation and learn tree on return from a skil
   await page.getByText('Growth calculator', { exact: true }).click()
   await page.getByRole('button', { name: 'Use Rogue for all growth levels' }).click()
   const picker = page.getByRole('button', { name: 'Choose Growth class 1' })
-  await expect(picker).toContainText('Base game (PC 1.7.0.1)')
+  await expect(picker).toContainText(`Base game (${CURRENT_NATIVE_LABEL})`)
   await expect(picker).not.toContainText('crystal-project/vanilla')
   await picker.click()
   const dialog = page.getByRole('dialog', { name: 'Choose Growth class 1' })
@@ -317,10 +318,10 @@ test('Rogue restores the growth calculation and learn tree on return from a skil
   await expect(clear).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /^Unknown/ })).toHaveCount(0)
   const rogue = dialog.locator('.picker-result').filter({ has: page.getByText('Rogue', { exact: true }) })
-  await expect(rogue).toContainText('Base game (PC 1.7.0.1)')
-  await expect(rogue).not.toContainText('revision v3')
+  await expect(rogue).toContainText(`Base game (${CURRENT_NATIVE_LABEL})`)
+  await expect(rogue).not.toContainText(`revision ${STARTER_CATALOG_REVISION_ID}`)
   await dialog.getByLabel('Include other sources and mode variants').check()
-  await expect(rogue).toContainText('Catalog crystal-project/vanilla (revision v3)')
+  await expect(rogue).toContainText(`Catalog crystal-project/vanilla (revision ${STARTER_CATALOG_REVISION_ID})`)
   await rogue.click()
   const dex = page.getByRole('row', { name: /^DEX / }).getByRole('cell').last()
   await expect(dex).toHaveText('238')

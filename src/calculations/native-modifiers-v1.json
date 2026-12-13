@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "engine": "pc-1.6.9-v1",
-  "executableSha256": "bd1ad18037edaa96250c52446e83c4cbc44cff0e833edbeaf570ed328748cff4",
+  "executableSha256": "bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74",
   "evidence": "BattlerStats.Clear, ApplyStatMod, Add; BattlerMember.RecalcEquipStats, RecalcPassiveStats, RecalcStatusStats",
   "defaults": {
     "HP": 0,

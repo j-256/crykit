@@ -1,3 +1,4 @@
+import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { readLocalData, replacePlannerFixture } from './local-data-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
@@ -5,7 +6,7 @@ import { MOBILE_TEST_TAG } from './test-tags'
 async function choose(page: Page, label: string, name: string) {
   const input = page.getByRole('combobox', { name: label, exact: true }).filter({ visible: true })
   await input.fill(name)
-  await page.getByRole('listbox', { name: `Choose ${label}`, exact: true }).getByRole('option').filter({ hasText: 'PC 1.7.0.1' }).filter({ has: page.locator('strong', { hasText: new RegExp(`^${name}$`) }) }).click()
+  await page.getByRole('listbox', { name: `Choose ${label}`, exact: true }).getByRole('option').filter({ hasText: CURRENT_NATIVE_LABEL }).filter({ has: page.locator('strong', { hasText: new RegExp(`^${name}$`) }) }).click()
 }
 
 test('starts fresh with explicit rules and draft feedback while retaining sample Builds', { tag: MOBILE_TEST_TAG }, async ({ page }) => {

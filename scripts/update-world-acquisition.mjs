@@ -13,7 +13,7 @@ const OUTPUT = join(ROOT, 'src/catalog/world-acquisition-v1.json')
 const SCOPE = 'Item acquisition facts from field world and starting inventory'
 const USAGE = `Usage: node --experimental-strip-types scripts/update-world-acquisition.mjs -i|--input <installation-or-Content>
        node --experimental-strip-types scripts/update-world-acquisition.mjs --check
-Generate factual item acquisition routes from a fingerprinted owned Windows game.
+Generate factual item acquisition routes from a fingerprinted owned PC game.
   -i, --input <path>  Installation containing Crystal Project.exe, or its Content
       --check         Validate committed routes, digest and source pins offline
   -h, --help          Show help

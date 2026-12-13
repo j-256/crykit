@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "engine": "native-combat-v1",
   "evidence": {
-    "executableSha256": "bd1ad18037edaa96250c52446e83c4cbc44cff0e833edbeaf570ed328748cff4",
+    "executableSha256": "bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74",
     "fnaSha256": "0d1bdf2b9fc04003d8e64e541c18f940e8cf07f217f0c38e7939dcc7e924c4a2",
-    "method": "Unchanged Calculator and selected HAbility, AbilityProcessor and FNA curve method bodies compiled in a private .NET 10 harness. Turn-start resource snapshots differ from current resources. Lightweight stubs supply explicit battle state; no game process or save is used. Synthetic numeric inputs only. These vectors verify arithmetic, not battle scheduling or state acquisition.",
+    "method": "PC 1.7.1.3 matches the PC 1.7.0.1 probe sources and FNA library byte for byte. Unchanged Calculator and selected HAbility, AbilityProcessor and FNA curve method bodies compiled in a private .NET 10 harness. Turn-start resource snapshots differ from current resources. Lightweight stubs supply explicit battle state; no game process or save is used. Synthetic numeric inputs only. These vectors verify arithmetic, not battle scheduling or state acquisition.",
     "calculatorMethods": [
       "CalculateHitChance",
       "CalculateCritChance",

@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "contentDigest": "0f01ffdec26398910a31ce22981d3f2205837fd023546f5eb1915f77c3f49e2b",
+  "contentDigest": "d1eae1ea42bd18e959deb474c748a46066c139d0bc8fcc96df392c8eec0db00c",
   "source": {
-    "platform": "Windows",
-    "gameVersion": "1.7.0.1",
-    "gameExecutableSha256": "bd1ad18037edaa96250c52446e83c4cbc44cff0e833edbeaf570ed328748cff4",
-    "editorExecutableSha256": "98da891d996b4215d571e707352c7a35577cc024d7814b6508a88d43b033ce1c",
+    "platform": "macOS",
+    "gameVersion": "1.7.1.3",
+    "gameExecutableSha256": "bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74",
+    "editorExecutableSha256": "7f81d63e9dd73a2b7cfb490d79f633ba8a981e9a4c11a3e97829549d637b1b86",
     "world": {
       "path": "Content/Worlds/field.dat",
-      "sha256": "1ceb8aa08207046221f5b23db1dfef1d056479281859c88d181bd7dc125bc9bc",
-      "size": 6476184
+      "sha256": "deb71e5a6f553d1313527ea7104d03846f675556126ebd404116b71251c4854f",
+      "size": 6476293
     },
     "biomes": {
       "path": "Content/Database/biome.dat",
@@ -36,8 +36,8 @@
       "Sang.Field.ConditionEvaluator.EvaluateCondition",
       "Sang.PartyData.Party.SetupNewGame"
     ],
-    "nativeContentDigest": "0fb4a4d3399aa1cd5ee236a66a44f2d61dd7f52c97b255ebc8381f27c4ae3433",
-    "systemSha256": "8ade3dee6bb3f23ea8ca6424677368c998b26b2afdf0c549805665695f19f7bb"
+    "nativeContentDigest": "f7cefc736d978e2b84723b906e501ba69ebf94ce4d6d3f63473e1dd685919f25",
+    "systemSha256": "bad8f2c0e731f02d8df4904181095763545705ef5fdb5ced3655769f203b7bf0"
   },
   "entries": [
     {

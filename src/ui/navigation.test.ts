@@ -25,7 +25,7 @@ describe('semantic navigation routes', () => {
       ['base:item:18', 'item/18/tonic'],
     ]) {
       const detail = route({ page: 'reference', view: 'detail', ref: { kind: 'catalog', catalogId: DEFAULT_CATALOG.id, catalogRevisionId: DEFAULT_CATALOG.revisionId, entityId: id as CatalogRef['entityId'] } })
-      expect(formatAppRoute(detail)).toBe(`#/reference/crystal-project/vanilla/v3/${path}`)
+      expect(formatAppRoute(detail)).toBe(`#/reference/crystal-project/vanilla/v4/${path}`)
       expectRoundTrip(detail)
     }
   })
@@ -86,7 +86,7 @@ describe('semantic navigation routes', () => {
   })
 
   it('keeps the exact numeric identity independent of the readable slug', () => {
-    const root = '#/reference/crystal-project/vanilla/v3/'
+    const root = '#/reference/crystal-project/vanilla/v4/'
     const desert = route({ page: 'reference', view: 'detail', ref: { kind: 'catalog', catalogId: DEFAULT_CATALOG.id, catalogRevisionId: DEFAULT_CATALOG.revisionId, entityId: 'base:monster:316' as CatalogRef['entityId'] } })
     expect(formatAppRoute(desert)).toBe(`${root}monster/316/brutish-quintar-desert`)
     expect(parseAppRoute(`${root}monster/316/completely-wrong-name`)).toEqual(desert)

@@ -1,6 +1,6 @@
 {
-  "systemDataSha256": "8ade3dee6bb3f23ea8ca6424677368c998b26b2afdf0c549805665695f19f7bb",
-  "executableSha256": "bd1ad18037edaa96250c52446e83c4cbc44cff0e833edbeaf570ed328748cff4",
+  "systemDataSha256": "bad8f2c0e731f02d8df4904181095763545705ef5fdb5ced3655769f203b7bf0",
+  "executableSha256": "bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74",
   "destinations": {
     "0": "Spawn Point",
     "1": "Home Point",

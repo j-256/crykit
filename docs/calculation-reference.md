@@ -1,6 +1,6 @@
 # Human-readable calculation reference
 
-This is the readable equivalent of the bundled PC 1.7.0.1 calculation package, generated from the same formula definitions. Its native game data and calculation code match across the compared Windows and macOS builds; see [verified platform coverage](platform-coverage.md). It does not establish Switch or modded-game parity. Detailed source evidence and verification fixtures remain in the machine-readable package. See [package format and source policy](calculations.md) for installation-free export, compatibility, and input requirements.
+This is the readable equivalent of the bundled PC 1.7.1.3 calculation package, generated from the same formula definitions. Its native game data and calculation code match across the compared macOS and macOS builds; see [verified platform coverage](platform-coverage.md). It does not establish Switch or modded-game parity. Detailed source evidence and verification fixtures remain in the machine-readable package. See [package format and source policy](calculations.md) for installation-free export, compatibility, and input requirements.
 
 ## Reading the equations
 
@@ -181,7 +181,7 @@ The native numeric ability record from data.records.ability. Preserve explicit z
 
 ### context
 
-Explicit userResourceTiming (current=0, turnStart=1), config (battleConfig), sameBattler, calcTestMode, bottomThreat, topThreat, targetIsThreatTarget, targetCharging, repeatCount, targetDebuffCount, and userBuffCount. Unique buff/debuff counts, threat relationships, and recurrence come from live state, not guessed from stats. targetCharging means Turn.State == ReadyToExecute. Select current timing for exact Game Setup versions 1.6.9 or 1.6.9.0 and the separately assumed-compatible 1.6.6 or 1.6.6.0; select turnStart for 1.7.0.1 or the default native scenario. Reject unsupported Game Setup versions separately. Timing changes only actor current/missing resource terms; target and maximum-resource terms retain their original behavior.
+Explicit userResourceTiming (current=0, turnStart=1), config (battleConfig), sameBattler, calcTestMode, bottomThreat, topThreat, targetIsThreatTarget, targetCharging, repeatCount, targetDebuffCount, and userBuffCount. Unique buff/debuff counts, threat relationships, and recurrence come from live state, not guessed from stats. targetCharging means Turn.State == ReadyToExecute. Select current timing for exact Game Setup versions 1.6.9 or 1.6.9.0 and the separately assumed-compatible 1.6.6 or 1.6.6.0; select turnStart for 1.7.0.1 or 1.7.1.3 or the default native scenario. Reject unsupported Game Setup versions separately. Timing changes only actor current/missing resource terms; target and maximum-resource terms retain their original behavior.
 
 ### randomness
 

@@ -1,3 +1,4 @@
+import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { saveAndApplyGameSetup, openCurrentGameSetup, createBlankPlaythrough, openGameSetupSection, waitForPlannerReady } from './local-data-helpers'
 import { expect, test, type Page } from '@playwright/test'
@@ -179,7 +180,7 @@ test('build drafts, checkpoint pickers, and comparisons have restorable routes',
   await editor.getByRole('combobox', { name: 'Class', exact: true }).click()
   const classPicker = page.getByRole('listbox', { name: 'Choose Class', exact: true })
   await page.getByRole('combobox', { name: 'Class', exact: true }).fill('Warrior')
-  await classPicker.getByRole('option').filter({ hasText: 'PC 1.7.0.1' }).filter({ has: page.locator('strong', { hasText: /^Warrior$/ }) }).click()
+  await classPicker.getByRole('option').filter({ hasText: CURRENT_NATIVE_LABEL }).filter({ has: page.locator('strong', { hasText: /^Warrior$/ }) }).click()
   await expect(classPicker).not.toBeVisible()
   const newRevisionUrl = page.url()
   await page.locator('.context-bar').getByRole('button', { name: /^Save (build|new revision)$/ }).click()

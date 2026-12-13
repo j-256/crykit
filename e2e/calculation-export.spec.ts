@@ -1,3 +1,4 @@
+import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { openCalculationSources } from './calculation-presentation-helpers'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
@@ -68,7 +69,7 @@ test.describe('failed package downloads', () => {
       .getByRole('listbox', { name: 'Choose Class', exact: true })
       .getByRole('option')
       .filter({ has: page.locator('strong', { hasText: /^Warrior$/ }) })
-      .filter({ hasText: 'PC 1.7.0.1' })
+      .filter({ hasText: CURRENT_NATIVE_LABEL })
       .click()
     const packageUrl = '**/assets/calculation-package-*.js'
     await page.route(packageUrl, (route) => route.abort())

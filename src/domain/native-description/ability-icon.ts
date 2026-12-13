@@ -1,5 +1,6 @@
 import type { NativeRecord } from '../native-game'
 import type { NativeDescriptionContext } from './context.ts'
+import { REVIEWED_DESCRIPTION_VERSIONS } from './model.ts'
 import { nativeDescriptionRecord } from './records.ts'
 
 const SCHOLAR_JOB = 13
@@ -15,8 +16,8 @@ const WEAPON_ICONS: Readonly<Record<string, string>> = {
 
 export function abilityIcon(context: NativeDescriptionContext, record: NativeRecord, modifiers: readonly NativeRecord[], hasStance: boolean, heals: boolean): string | undefined {
   const { snapshot, mode, enumName } = context
-  // PC 1.7.0.1 WindowHelper.DrawAbilityIcon uses explicit artwork before the standard job rules
-  if (snapshot.source.gameVersion !== '1.7.0.1' || record.TexturePath || record.IsBasic) return undefined
+  // WindowHelper.DrawAbilityIcon uses explicit artwork before the standard job rules
+  if (!REVIEWED_DESCRIPTION_VERSIONS.includes(snapshot.source.gameVersion) || record.TexturePath || record.IsBasic) return undefined
   if (hasStance) return record.IsMAbil ? 'skill:magic stance' : 'skill:stance'
   if (record.IsPAbil) {
     if (!Array.isArray(record.EnabledWeaponTypes)) return undefined

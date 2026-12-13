@@ -1,6 +1,6 @@
 import { nativeRecord, type NativeGameSnapshot, type NativeRecord } from '../native-game'
 import type { JsonValue } from '../types'
-import { MAX_TEXT_LENGTH, MAX_REFERENCE_DEPTH, PERCENT, type NativeDescription, type AppliedStatus, type BattleStartStatus } from './model.ts'
+import { REVIEWED_DESCRIPTION_VERSIONS, MAX_TEXT_LENGTH, MAX_REFERENCE_DEPTH, PERCENT, type NativeDescription, type AppliedStatus, type BattleStartStatus } from './model.ts'
 import { nativeDescriptionRecord } from './records.ts'
 import { nativeVocabularyText } from './templates.ts'
 
@@ -15,7 +15,7 @@ export function createNativeDescriptionContext(snapshot: NativeGameSnapshot, mod
   const staticKeys = ['StrWhileUnarmedBonusFlat', 'HealMultiWithPenaltyRate', 'PerfectHitAtChanceOrHigher', 'PDmgIncreasesMaxHPAbsorbRate', 'PDmgIncreasesMaxHPDecayRate', 'PerfectDodgeAtChanceOrLower', 'TargetSingleWithBonusRate']
   const specials: Record<string, string> = Object.fromEntries(staticKeys.flatMap(key => typeof battle[key] === 'number' && Number.isSafeInteger(battle[key]) ? [[key, String(battle[key])]] : []))
   // StringInterpreter.AppendSpecial uses a fixed defense cap and omits the suffix for 1:1 conversion
-  if (snapshot.source.gameVersion === '1.7.0.1') Object.assign(specials, { PDefMax: '9999', MDefMax: '9999', ConvertMpToApRatio: '', ConvertApToMpRatio: '' })
+  if (REVIEWED_DESCRIPTION_VERSIONS.includes(snapshot.source.gameVersion)) Object.assign(specials, { PDefMax: '9999', MDefMax: '9999', ConvertMpToApRatio: '', ConvertApToMpRatio: '' })
   if (typeof battle.DualWieldPAtkRate === 'number') specials.DualWieldPAtkPenalty = String(PERCENT - battle.DualWieldPAtkRate)
   if (typeof battle.TwoHandedPAtkFlat === 'number' && typeof battle.TwoHandedPAtkRate === 'number') specials.TwoHandedPAtkBonus = [battle.TwoHandedPAtkFlat ? String(battle.TwoHandedPAtkFlat) : '', battle.TwoHandedPAtkRate ? `${battle.TwoHandedPAtkRate}%` : ''].filter(Boolean).join(' & ')
   const sourceText = (text: string): string | undefined => {

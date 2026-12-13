@@ -24,7 +24,7 @@ export const WORLD_MAP_SOURCE_PINS = Object.freeze({
 })
 const USAGE = `Usage: node --experimental-strip-types scripts/update-world-map.mjs -i|--input <installation-or-Content>
        node --experimental-strip-types scripts/update-world-map.mjs --check
-Generate native map layers and normalized markers from an owned Windows game.
+Generate native map layers and normalized markers from an owned PC game.
   -i, --input <path>  Installation containing Crystal Project.exe, or its Content
       --check         Validate committed maps, asset hashes and source pins offline
   -h, --help          Show help
@@ -57,7 +57,7 @@ async function writeIfChanged(path, bytes) {
 export function validateWorldMap(snapshot, native, reference, schema) {
   const require = (condition, message) => { if (!condition) throw new Error(message) }
   const source = snapshot?.source
-  require(snapshot?.schemaVersion === 1 && source?.scope === SCOPE && source.platform === 'Windows' && source.rights === GAME_ARTWORK_RIGHTS, 'Invalid world map schema or source scope')
+  require(snapshot?.schemaVersion === 1 && source?.scope === SCOPE && ['Windows', 'macOS'].includes(source.platform) && source.platform === native.source.platform && source.platform === reference.source.platform && source.rights === GAME_ARTWORK_RIGHTS, 'Invalid world map schema or source scope')
   require(source.gameVersion === native.source.gameVersion && source.gameVersion === reference.source.gameVersion && source.nativeContentDigest === native.contentDigest && source.referenceSchemaDigest === schema.contentDigest, 'World map version or metadata pin differs')
   require(source.gameExecutableSha256 === native.source.executable.sha256 && source.editorExecutableSha256 === reference.source.editorExecutableSha256, 'World map executable pin differs')
   require(source.lastVanillaEntityId === LAST_VANILLA_ENTITY_ID, 'World map vanilla entity namespace pin differs')

@@ -1,3 +1,6 @@
+// Extend only after reviewing StringInterpreter special values, reaction triggers and ability icon precedence
+export const REVIEWED_DESCRIPTION_VERSIONS: readonly string[] = ['1.7.0.1', '1.7.1.3']
+
 export interface BattleStartStatus {
   readonly statusId: number
   readonly name: string
