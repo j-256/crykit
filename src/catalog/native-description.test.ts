@@ -75,12 +75,12 @@ it('rechecks a cached record when only its shell is frozen', () => {
 
 it('keeps attack scaling, recoil, and triggered power bound to their own game records', () => {
   const describe = (id: number) => nativeDescription(DEFAULT_CATALOG.entities[`base:ability:${id}`]!)!
-  expect(describe(60).power?.expression).toBe('350 + 6 Spirit')
-  expect(describe(16).power?.expression).toBe('≈ 1.5 Attack + 0.015 Attack × Strength + 0.5 Strength')
+  expect(describe(60).power?.expression).toBe('350 + 6x Spirit')
+  expect(describe(16).power?.expression).toBe('≈ 1.5x Attack + 0.015x Attack × Strength + 0.5x Strength')
   expect(describe(16).lines).toContain('Recoil Damage:  20%')
   const stance = describe(53)
   expect(stance.power).toBeUndefined()
-  expect(stance.lines).toEqual(expect.arrayContaining(['Counter physical damage with: Lightning', 'Damage: ≈ 30 + 2.9 Mind']))
+  expect(stance.lines).toEqual(expect.arrayContaining(['Counter physical damage with: Lightning', 'Damage: ≈ 30 + 2.9x Mind']))
   expect(describe(113).power?.label).toBe('AP Transfer')
   expect(describe(109).lines).toContain('Healing per turn:  15%')
 })

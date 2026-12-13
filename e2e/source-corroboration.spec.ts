@@ -93,7 +93,7 @@ test('Counter describes its triggered ability and cites its native passive recor
   await expect(page.getByRole('heading', { name: 'Counter', exact: true })).toBeVisible()
   const description = page.locator('.reference-description')
   await expect(description).toContainText('Counter physical damage with: Counter')
-  await expect(description).toContainText('Damage: ≈ Attack + 0.005 Attack × Strength + 0.5 Strength')
+  await expect(description).toContainText('Damage: ≈ Attack + 0.005x Attack × Strength + 0.5x Strength')
   await expect(description.getByRole('button', { name: 'Sources for Description', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Sources for Counter', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Sources for Counter', exact: true })).toContainText('Database/passive.dat/0')
