@@ -7,7 +7,7 @@ import type { CatalogEntity, PersonalDefinition } from '../domain/types'
 const EQUIPMENT_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   sword: 'swords', axe: 'axes', dagger: 'daggers', spear: 'spears', bow: 'bows',
   rapier: 'rapiers', scythe: 'scythes', staff: 'staves', 'two-handed staff': 'staves',
-  wand: 'wands', book: 'books', katana: 'katanas', shield: 'shields',
+  wand: 'wands', book: 'books', katana: 'katanas', shield: 'shields', accessory: 'accessories',
   'heavy helmet': 'heavy helmets', 'light hat': 'light hats',
 })
 const EQUIPMENT_FIELDS = new Set(['weapon', 'weapons', 'armor', 'armors', 'accessories', 'off hand', 'category'])

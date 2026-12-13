@@ -21,6 +21,7 @@ const EQUIPMENT_ICON_INDICES: Readonly<Record<string, number>> = Object.freeze({
   'equipment:medium armor': 43,
   'equipment:light hats': 44,
   'equipment:light armor': 45,
+  'equipment:accessories': 46,
 })
 export const NATIVE_MENU_ICON_KEYS = [...Object.keys(EQUIPMENT_ICON_INDICES), ...Object.keys(menuBindings)]
 

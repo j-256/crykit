@@ -206,6 +206,8 @@ Active selections remain visible above the results and can be removed individual
 
 Opening a definition uses the full content width. For native equipment, battle-start bonuses appear with the status that grants them. Open the status to inspect its effects, or open **Sources** for the game description. **Equipment level** ranks gear for comparison. You can equip gear above your character's level. Expand **Classes with this proficiency** to open a class, or select **Show chest on map** for a recorded chest location. Short facts share columns, while tables and longer descriptions have their labels above them and span the page. On narrow screens, wide tables scroll within their own area. Select **Reference results** to reopen the list with the same search and filters. Catalog and personal definitions use the same layout. Gameplay facts and planning rules stay directly visible, including costs, slots, requirements, grants, and listed stat contributions. **Technical details** contains engine flags and raw modifier tables. **Sources** retains the exact evidence and provenance.
 
+Vanilla classes all allow accessories, so **Equipment permissions** omits them on those class pages. For modded classes, **No accessory proficiency** means the class itself does not grant it. An equipped passive can still grant that proficiency.
+
 Native **Ability details** shows targeting, use in battle or in the field, applicable weapon requirements, scaling stats, and resource costs. An ability with an assigned element shows its name. Expand **Technical details** for the underlying fields, including unset elements and raw modifiers.
 
 ### Find item acquisition routes

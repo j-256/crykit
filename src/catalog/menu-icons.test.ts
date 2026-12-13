@@ -14,10 +14,15 @@ describe('native permission icon identity', () => {
       expect(fieldIconKey(field, 'Shield')).toBe('equipment:shields')
       expect(fieldIconKey(field, 'Heavy Head')).toBe('equipment:heavy helmets')
       expect(fieldIconKey(field, 'Light Body')).toBe('equipment:light armor')
-      expect(fieldIconKey(field, 'Accessory')).toBeUndefined()
+      expect(fieldIconKey(field, 'Accessory')).toBe('equipment:accessories')
       expect(fieldIconKey(field, 'Swords')).toBeUndefined()
       expect(fieldIconKey(field, 'Synthetic future type')).toBeUndefined()
     }
+  })
+
+  it('uses the native accessory cell for both category labels', () => {
+    for (const label of ['Accessory', 'Accessories']) expect(fieldIconKey('Category', label)).toBe('equipment:accessories')
+    expect(menuIcon('equipment:accessories')?.binding.region).toEqual({ x: 138, y: 206, width: 32, height: 32 })
   })
 
   it('preserves legacy names without interpreting unrelated source fields as permissions', () => {
