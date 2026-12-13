@@ -3,6 +3,7 @@ import { CLASS_FIELDS, classFields } from './crystal-edit.ts'
 import { baseGameEntityId } from './entity-identities.ts'
 import { gameVersionLabel, isPCPlatform, supportsNativeGameplayScope } from './gameplay-compatibility.ts'
 
+// Persisted catalog identity spans PC extractions, while revisions identify the source build
 export const NATIVE_GAME_CATALOG_ID = 'crystal-project-windows' as CatalogId
 export const NATIVE_RECORD_FIELD = 'Native source record'
 export const NATIVE_SOURCE_PREFIX = 'native-game:'
@@ -98,7 +99,7 @@ export function nativeDisplayName(entity: Pick<CatalogEntity, 'name' | 'fields'>
   return identity && identity.mode !== 'base' ? `${name} (${identity.mode} mode)` : name
 }
 
-function nativeRecordSummary(family: NativeFamily, record: NativeRecord, version: string, mode: string, modeTerm = 'override', scope = `Windows ${version}`): string {
+function nativeRecordSummary(family: NativeFamily, record: NativeRecord, scope: string, mode: string, modeTerm = 'override'): string {
   const modeLabel = mode === 'base' ? 'base database' : `${mode} ${modeTerm}`
   return family === 'monster' ? `${scope} ${modeLabel}; level ${record.Level ?? 'unknown'}. Includes raw stats, rewards, loot, and action conditions.` : `${scope} ${FAMILY_LABELS[family].toLowerCase()} ${modeLabel}.`
 }
@@ -111,7 +112,8 @@ export function nativeDisplayDescription(entity: Pick<CatalogEntity, 'rawDescrip
   if (identity && Object.hasOwn(NATIVE_FAMILIES, identity.database) && record && version?.state === 'known' && typeof version.value === 'string') {
     const family = identity.database as NativeFamily
     // Rewrite only our generated summary so custom descriptions and stored provenance survive
-    if (entity.rawDescription === nativeRecordSummary(family, record, version.value, identity.mode)) return nativeRecordSummary(family, record, version.value, identity.mode, 'mode', nativeGameplayScopeLabel(platform?.state === 'known' && typeof platform.value === 'string' ? platform.value : undefined, version.value))
+    const sourcePlatform = platform?.state === 'known' && typeof platform.value === 'string' ? platform.value : undefined
+    if (entity.rawDescription === nativeRecordSummary(family, record, `${sourcePlatform ?? 'Windows'} ${version.value}`, identity.mode)) return nativeRecordSummary(family, record, nativeGameplayScopeLabel(sourcePlatform, version.value), identity.mode, 'mode')
   }
   return entity.rawDescription
 }
@@ -140,7 +142,7 @@ function label(key: string): string {
 
 export function validateNativeSnapshot(snapshot: NativeGameSnapshot): void {
   if (snapshot.schemaVersion !== NATIVE_SNAPSHOT_SCHEMA || !/^[a-f0-9]{64}$/.test(snapshot.contentDigest) || !/^[a-f0-9]{64}$/.test(snapshot.catalogChecksum)) throw new Error('Native snapshot schema or digest is invalid')
-  if (snapshot.source.platform !== 'Windows' || !/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(snapshot.source.gameVersion)) throw new Error('Native source platform or version is invalid')
+  if (!['Windows', 'macOS'].includes(snapshot.source.platform) || !/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(snapshot.source.gameVersion)) throw new Error('Native source platform or version is invalid')
   const executable = snapshot.source.executable
   if (executable.path !== 'Crystal Project.exe' || !Number.isSafeInteger(executable.size) || executable.size <= 0 || !/^[a-f0-9]{64}$/.test(executable.sha256) || executable.fileVersion !== executable.productVersion || executable.fileVersion !== executable.assemblyVersion || executable.productName !== 'Crystal Project' || (executable.fileVersion.endsWith('.0') ? executable.fileVersion.slice(0, -2) : executable.fileVersion) !== snapshot.source.gameVersion) throw new Error('Native executable version evidence is inconsistent')
   if (!snapshot.capturedAt.includes('T') || !Number.isFinite(Date.parse(snapshot.capturedAt))) throw new Error('Native snapshot date is invalid')
@@ -236,14 +238,17 @@ export function buildNativeCatalog(snapshot: NativeGameSnapshot): CatalogSnapsho
   validateNativeSnapshot(snapshot)
   const entities: Record<string, CatalogEntity> = {}
   const version = snapshot.source.gameVersion
-  const sourceFor = (database: string, id: number, mode: string, locator: string): SourceRef => ({ sourceId: `native-game:windows:${version}`, locator: `${locator}; native ${database} ID ${id}`, snapshot: `Windows ${version}; ${mode === 'base' ? 'base database' : `${mode} patch`}; executable SHA-256 ${snapshot.source.executable.sha256}`, applicability: NATIVE_EXTRACTION_APPLICABILITY })
+  const platform = snapshot.source.platform
+  const scope = `${platform} ${version}`
+  const applicability = platform === 'Windows' ? NATIVE_EXTRACTION_APPLICABILITY : `Installed ${scope} game data`
+  const sourceFor = (database: string, id: number, mode: string, locator: string): SourceRef => ({ sourceId: `native-game:${platform.toLowerCase()}:${version}`, locator: `${locator}; native ${database} ID ${id}`, snapshot: `${scope}; ${mode === 'base' ? 'base database' : `${mode} patch`}; executable SHA-256 ${snapshot.source.executable.sha256}`, applicability })
   const add = (family: NativeFamily, record: NativeRecord, mode: string, locator: string) => {
     const id = (mode === 'base' ? snapshot.identityBindings[`${family}:${record.ID}`] : undefined) as EntityId | undefined ?? nativeEntityId(family, record.ID as number, mode)
     if (entities[id]) throw new Error(`Duplicate native entity ${id}`)
     const source = sourceFor(family, record.ID as number, mode, locator)
     const fieldSource: SourceRef = { sourceId: source.sourceId, locator: source.locator }
     const known = (value: JsonValue): Knowledge<JsonValue> => ({ state: 'known', value, sources: [fieldSource] })
-    const fields: Record<string, Knowledge<JsonValue>> = { Category: known([FAMILY_LABELS[family], ...(mode === 'base' ? [] : [`${mode} mode overrides`])]), 'Game platform': known('Windows'), 'Game version': known(version), 'Mode data': known(mode === 'base' ? 'Base database' : `${mode} patch`), [NATIVE_RECORD_FIELD]: { state: 'known', value: record, sources: [source] }, ...(family === 'job' ? classFields(record, source, CLASS_FIELDS) : {}) }
+    const fields: Record<string, Knowledge<JsonValue>> = { Category: known([FAMILY_LABELS[family], ...(mode === 'base' ? [] : [`${mode} mode overrides`])]), 'Game platform': known(platform), 'Game version': known(version), 'Mode data': known(mode === 'base' ? 'Base database' : `${mode} patch`), [NATIVE_RECORD_FIELD]: { state: 'known', value: record, sources: [source] }, ...(family === 'job' ? classFields(record, source, CLASS_FIELDS) : {}) }
     const grouped = new Set<string>()
     for (const [group, keys] of Object.entries(GROUPS)) {
       if (group === 'Ability costs' && family !== 'ability') continue
@@ -266,7 +271,7 @@ export function buildNativeCatalog(snapshot: NativeGameSnapshot): CatalogSnapsho
     }
     if (record.Flavor !== undefined && record.Flavor !== null) fields.Flavor = known(record.Flavor)
     const sourceDescription = typeof record.Description === 'string' && record.Description.trim() ? record.Description : undefined
-    const summary = nativeRecordSummary(family, record, version, mode)
+    const summary = nativeRecordSummary(family, record, scope, mode)
     const kind = family === 'passive' && record.IsInnate === true ? 'innate' : NATIVE_FAMILIES[family]
     const statMods = Array.isArray(record.StatMods) ? record.StatMods.filter(nativeRecord).map(mod => ({ ...mod, Name: snapshot.enums.SangStatModTag?.[String(mod.Tag)] ?? `Unresolved stat modifier ${mod.Tag}` })) : undefined
     if (statMods) fields['Stat modifiers'] = known(statMods)
@@ -309,5 +314,5 @@ export function buildNativeCatalog(snapshot: NativeGameSnapshot): CatalogSnapsho
     const source = sourceFor('system', index, 'base', `Database/system.dat/${key}`)
     entities[id] = { id, kind: 'other', name: `Game ${label(key).toLowerCase()}`, aliases: [], fields: { Category: { state: 'known', value: ['Game configuration'] }, 'Game version': { state: 'known', value: version }, [label(key)]: { state: 'known', value, sources: [source] } }, sources: [source] }
   }
-  return { id: NATIVE_GAME_CATALOG_ID, revisionId: `windows-${version}:${snapshot.contentDigest}` as CatalogRevisionId, schemaVersion: 'native-game-1', checksum: `builtin:sha256:${snapshot.catalogChecksum}`, importedAt: snapshot.capturedAt as Timestamp, applicability: { state: 'known', value: `Windows ${version} native reference data; Switch 1.6.6 equivalence unresolved` }, rights: { state: 'unknown', reason: 'Crystal Project game data has source-specific rights; no AGPL or CC-BY-SA content grant is asserted' }, entities, claims: [], legacy: { nativeSource: snapshot.source as unknown as JsonValue, nativeIdentityBindings: snapshot.identityBindings, nativeEnums: snapshot.enums, sourceContentDigest: snapshot.contentDigest, modeNames: [...modeNames] } }
+  return { id: NATIVE_GAME_CATALOG_ID, revisionId: `${platform.toLowerCase()}-${version}:${snapshot.contentDigest}` as CatalogRevisionId, schemaVersion: 'native-game-1', checksum: `builtin:sha256:${snapshot.catalogChecksum}`, importedAt: snapshot.capturedAt as Timestamp, applicability: { state: 'known', value: `${scope} native reference data; Switch 1.6.6 equivalence unresolved` }, rights: { state: 'unknown', reason: 'Crystal Project game data has source-specific rights; no AGPL or CC-BY-SA content grant is asserted' }, entities, claims: [], legacy: { nativeSource: snapshot.source as unknown as JsonValue, nativeIdentityBindings: snapshot.identityBindings, nativeEnums: snapshot.enums, sourceContentDigest: snapshot.contentDigest, modeNames: [...modeNames] } }
 }

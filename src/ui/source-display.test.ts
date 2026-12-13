@@ -19,7 +19,7 @@ describe('sourceDisplay', () => {
     const community = { sourceId: 'https://crystal-project.fandom.com/wiki/Warrior' }
     const imported = { sourceId: 'synthetic-archive', snapshot: 'Crystal Edit 34; project version synthetic', locator: '/Jobs/0' }
     const external = [{ sourceId: 'native-game:windows:base:job' }, { sourceId: 'native-game:windows:synthetic' }, { sourceId: 'game-export:windows:classes' }, { sourceId: 'crystal-edit:vanilla-class-copy' }, { sourceId: 'crystal-project:pc-class-tree-identities' }, { sourceId: 'crystal-edit-export:synthetic' }, { sourceId: 'bundled-mod:synthetic:1' }, imported, community]
-    const native = [{ sourceId: 'native-game:windows:1.6.9' }, { sourceId: 'native-game:windows:1.6.9.0' }]
+    const native = [{ sourceId: 'native-game:macos:1.7.1.3' }, { sourceId: 'native-game:windows:1.6.9' }, { sourceId: 'native-game:windows:1.6.9.0' }]
     for (const source of native) expect(isNativeGameSource(source)).toBe(true)
     for (const source of external) expect(isNativeGameSource(source)).toBe(false)
     const sources = [...native, ...external]

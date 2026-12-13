@@ -22,13 +22,15 @@ Native record IDs establish identity. Repeated names, test records, dummy record
 
 The [calculation package](calculations.md) preserves native integer steps, rounding, modifier order, and explicit input requirements. Synthetic fixtures compare supported arithmetic with compiled unchanged native methods. Native source access does not establish a complete encounter simulation or platform parity beyond the verified scope.
 
-Refresh an owned installation with:
+For a PC catalog refresh, pass the Windows `Content` directory or the macOS `Crystal Project.app` bundle to the updater. The bundle's `Contents/Resources/Content` directory also works. Keep that directory in its original layout so the updater can identify macOS. Both distributions use a managed `Crystal Project.exe`. The extraction receipt records the source platform and executable hash. Reviewed gameplay remains shared across PC.
+
+Regenerate the identity projections before checking a changed snapshot. An unrecognized executable requires review of the learning-cost conversion in `WindowLearnAbilitySelect.Draw` before the class-tree generator will accept it. Extraction alone does not extend gameplay or save compatibility.
 
 ```sh
-npm run game-data:update -- --input <game-content-directory>
-npm run game-data:check
+npm run game-data:update -- --input <game-content-directory-or-app>
 npm run class-trees:update
 npm run game-identities:update
+npm run game-data:check
 npm run calculations:update
 npm run mods:index:update
 ```
