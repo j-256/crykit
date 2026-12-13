@@ -25,10 +25,13 @@ Open `#/map` and choose a Game Setup or preview mods in your preferred order. La
 | Tonic chest with any load order | `#/map/base/1` |
 | Canal Beast in the caves | `#/map/base/138` |
 | Door with the overworld in view | `#/map/base/590?layer=0` |
-| Example location added by a bundled mod | `#/map/mod/example-a/5000?x=124&z=-87&layer=1` |
+| Ulia in All Maps!!! | `#/map/mod/all-maps/5000?x=-10&z=3&layer=0` |
+| Masa in Exp/Lxp Limiters | `#/map/mod/exp-lxp-limiters/5000?x=99&z=-36&layer=0` |
 | Location added by an import | `#/map/imported/<source-key>/5000?x=-12&z=4&layer=0` |
 
 A base entity keeps its identity when a mod changes it. A mod-added entity includes its source because different projects can reuse an entity number. Imported source keys retain the full project fingerprint. The recipient's active version determines what appears. If the location is missing, CryKit shows a temporary pin at the shared coordinates when they fall inside the map on a supported layer. Enable the matching mod to see its details. The pin never becomes a catalog entry.
+
+To see both NPCs, open **Preview mod layers** and enable both projects. Select Masa and open **Sources** beside the name. Only the Overworld terrain matches the recorded coordinates and height. The mod leaves the biome unassigned, so the details still show **Area unrecorded**.
 
 For base locations and regions, the map infers the layer when possible. The address keeps an explicit `layer` when the viewport differs or the layer is unknown. For example, doors 590 and 591 have biome ID zero and no matching region. An explicit `layer=0` there records the player's view without assigning the doors to the overworld.
 

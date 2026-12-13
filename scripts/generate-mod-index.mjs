@@ -7,6 +7,8 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 import { parseArgs } from 'node:util'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const MANIFEST = 'src/catalog/bundled-mod-sources.json'
+const LAYER_HINTS = 'src/catalog/bundled-mod-map-layers.json'
 const INDEX = 'src/catalog/bundled-mod-index.json'
 const VANILLA_RECEIPT = 'src/catalog/vanilla-current.json'
 const VANILLA_PACKED = 'src/catalog/vanilla-current.packed.json'
@@ -23,7 +25,8 @@ using the application's import interpreter. Preserve full originals unchanged.
 Read src/catalog/bundled-mod-sources.json, digest-named gzip/base64 source assets,
 fingerprinted native databases and reviewed mechanics. Write the mod search index,
 vanilla snapshot, immutable revision receipts, and the
-vanilla identity crosswalk. Requires Node >=22.12 and npm ci dependencies. No
+vanilla identity crosswalk. Match unassigned bundled placements against the
+native map surfaces and write exact, unique layer hints. Requires Node >=22.12 and npm ci dependencies. No
 environment variables, private inputs, or network requests are used.
   -c, --check  Verify generated outputs without writing
   -h, --help   Show help
@@ -46,11 +49,36 @@ export function recordSourceRevision(receipts, receipt) {
   return previous ? receipts : [...receipts, receipt]
 }
 
+// Precompute only needed cells so opening a mod does not require downloading every terrain layer
+async function surfaceHints(server, points) {
+  const { decodeMapSurface, mapSurfaceCell } = await server.ssrLoadModule('/src/domain/map-surface.ts')
+  const { layers, bounds } = JSON.parse(await readFile(join(ROOT, 'src/catalog/world-map.json'), 'utf8'))
+  for (const { id, surface } of layers) {
+    if (surface?.file !== `surface-${id}.json`) throw new Error('Missing native surface for mod placement')
+    const bytes = await readFile(join(ROOT, 'src/assets/world-map', surface.file))
+    if (digest(bytes) !== surface.sha256) throw new Error('Native surface checksum differs')
+    const map = decodeMapSurface(bytes.toString('utf8'), bounds, id)
+    for (const point of points.values()) {
+      if (mapSurfaceCell(map, point.x, point.z)?.height === point.y) point.matches.push(id)
+    }
+  }
+  return [...points.values()].filter(point => point.matches.length === 1).map(({ x, y, z, matches }) => ({ x, y, z, layer: matches[0] }))
+}
+
 export async function generateModIndex({ check = false } = {}) {
-  const { createServer } = await import('vite')
-  const server = await createServer({ root: ROOT, configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  const { createServer, normalizePath } = await import('vite')
+  // The importer transitively loads the runtime library, which requires the receipts we are about to generate
+  // Generate each project as a standalone import. Check mode uses the real library to catch any projection drift
+  const standaloneImport = {
+    name: 'standalone-mod-import',
+    enforce: 'pre',
+    load(id) {
+      if (id === normalizePath(join(ROOT, MANIFEST))) return JSON.stringify({ schemaVersion: 1, mods: [] })
+    },
+  }
+  const server = await createServer({ root: ROOT, configFile: false, plugins: check ? [] : [standaloneImport], logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' })
   try {
-    const manifest = JSON.parse(await readFile(join(ROOT, 'src/catalog/bundled-mod-sources.json'), 'utf8'))
+    const manifest = JSON.parse(await readFile(join(ROOT, MANIFEST), 'utf8'))
     const { vanillaCatalog, vanillaSourceCatalog } = await server.ssrLoadModule('/src/catalog/vanilla-catalog.ts')
     const { compiledEntityId } = await server.ssrLoadModule('/src/domain/catalog-identities.ts')
     const { crystalEditSourceKey } = await server.ssrLoadModule('/src/interchange/source-identity.ts')
@@ -68,6 +96,7 @@ export async function generateModIndex({ check = false } = {}) {
     outputs.push([VANILLA_RECEIPT, `${JSON.stringify({ schemaVersion: 1, ...vanillaReceipt }, null, 2)}\n`], [VANILLA_PACKED, packedJson(immutableCatalogSnapshot({ ...vanillaContent, checksum: vanillaChecksum }))])
     const sourceIds = Object.fromEntries(Object.values(vanillaSourceCatalog().entities).map(entity => [entity.id, compiledEntityId(entity)]))
     outputs.push([SOURCE_IDS, `${JSON.stringify(sourceIds, null, 2)}\n`])
+    const points = new Map()
     const catalogs = []
     const seenProjects = new Set()
     for (const source of manifest.mods) {
@@ -80,6 +109,11 @@ export async function generateModIndex({ check = false } = {}) {
       const bytes = gunzipSync(Buffer.from(packed.data, 'base64'), { maxOutputLength: MAX_SOURCE_BYTES })
       if (bytes.length !== source.sourceBytes || digest(bytes) !== source.sha256) throw new Error(`Bundled source integrity differs: ${source.title}`)
       const preview = await previewCrystalEdit(new Uint8Array(bytes), `${source.title}.json`, GENERATED_AT)
+      const project = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''))
+      for (const entity of project.Entities ?? []) {
+        const { X: x, Y: y, Z: z } = entity?.Coord ?? {}
+        if (entity?.BiomeID === 0 && [x, y, z].every(Number.isInteger)) points.set([x, y, z].join(','), { x, y, z, matches: [] })
+      }
       const catalog = preview.proposed.catalogs[0]
       if (catalog?.id !== `crystal-project/imported/${await crystalEditSourceKey(source.projectId)}`) throw new Error(`Bundled project identity differs: ${source.title}`)
       const receipt = { id, revisionId: source.revisionId, checksum: catalog.checksum, payloadSource: { catalogId: catalog.id, catalogRevisionId: catalog.revisionId } }
@@ -88,6 +122,8 @@ export async function generateModIndex({ check = false } = {}) {
       outputs.push([`src/assets/mod-catalogs/${source.key}-${source.revisionId}.json`, packedJson(bundled)])
       catalogs.push(modSearchCatalog(bundled))
     }
+    const hints = points.size ? await surfaceHints(server, points) : []
+    outputs.push([LAYER_HINTS, `${JSON.stringify(hints, null, 2)}\n`])
     outputs.push([REVISION_RECEIPTS, `${JSON.stringify(receipts, null, 2)}\n`])
     const json = JSON.stringify({ schemaVersion: 1, catalogs })
     const index = packedJson({ schemaVersion: 1, catalogs })

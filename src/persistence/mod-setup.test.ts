@@ -4,6 +4,7 @@ import { BUNDLED_CATALOG, CURRENT_CATALOG } from '../catalog/bundled'
 import { BUNDLED_MOD_LIBRARY } from '../catalog/mod-library-metadata'
 import { createSampleLocalData } from '../domain/sample-data'
 import { modSearchCatalog } from '../domain/mod-search'
+import { latestGameSetups } from '../domain/game-setups'
 import { configureModSetup } from '../domain/mod-setup'
 import { previewCrystalEdit } from '../interchange/crystal-edit'
 import { CryKitDatabase, setDatabaseForTests } from './database'
@@ -35,6 +36,9 @@ it('saves source bytes, Reference membership, exact enabled revisions and priori
   const two = await previewCrystalEdit(source('second-synthetic-mod'), 'second.json')
   const configured = await commitModSetup([two, one], original.revision)
   const setup = configured.localData.gameSetups[configured.localData.planningGameSetupRevisionId!]!
+  const previous = original.localData.gameSetups[original.localData.planningGameSetupRevisionId!]!
+  expect(setup.gameSetupId).not.toBe(previous.gameSetupId)
+  expect(latestGameSetups(configured.localData)).toEqual(expect.arrayContaining([previous, setup]))
   expect(setup.modComposition?.baseline).toEqual({ catalogId: CURRENT_CATALOG.id, catalogRevisionId: CURRENT_CATALOG.revisionId })
   expect(setup.modComposition?.layers).toEqual([two, one].map(preview => ({ catalogId: preview.proposed.catalogs[0]!.id, catalogRevisionId: preview.proposed.catalogs[0]!.revisionId, enabled: true })))
   expect(configured.localData.modSetup?.state).toBe('completed')

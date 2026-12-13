@@ -52,13 +52,23 @@ const SOURCE = JSON.stringify({ ID: MOD_ID, Title: 'Synthetic calculation mod', 
 test.describe('fresh Mod Library', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
-  test('offers a first import and restores the list after an unmatched search', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  test('offers optional Workshop projects and restores the list after an unmatched search', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
     await page.goto('/#/mods')
     await waitForPlannerReady(page)
-    await expect(page.getByRole('heading', { name: 'No mods in your library yet', exact: true })).toBeVisible()
+    for (const [name, id] of [['All Maps!!!', '3787126266'], ['Exp/Lxp Limiters', '3359004348']] as const) {
+      const card = page.getByRole('region', { name, exact: true })
+      await expect(card).toContainText('Bundled JSON')
+      await expect(card).toContainText('By GargoyleGuy')
+      await expect(card).toContainText('Not in Reference')
+      if (name === 'All Maps!!!') {
+        await expect(card).toContainText('Preview this mod in World Map')
+        await expect(card.getByRole('button', { name: 'View catalog entries' })).toBeDisabled()
+      }
+      await expect(card.getByRole('link', { name: `View ${name} on Steam Workshop` })).toHaveAttribute('href', `https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`)
+    }
     await expect(page.getByRole('button', { name: 'Import mod', exact: true })).toBeVisible()
-    await expect(page.getByRole('searchbox', { name: 'Search mods', exact: true })).toHaveCount(0)
-    await expect(page.getByText('Enabled mods appear first.', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('searchbox', { name: 'Search mods', exact: true })).toBeVisible()
+    await expect(page.getByText('Enabled mods appear first.', { exact: true })).toBeVisible()
 
     const input = page.getByLabel('Import mod JSON', { exact: true })
     const file = { name: 'synthetic-first-mod.json', mimeType: 'application/json', buffer: Buffer.from(SOURCE) }

@@ -198,6 +198,12 @@ export async function saveAndApplyGameSetup(panel: Locator): Promise<void> {
   await applySavedGameSetup(panel)
 }
 
+// A pending choice only opens on first launch. Following a link must leave the requested page accessible
+export async function expectDirectEntryWithoutModSetup(page: Page): Promise<void> {
+  await waitForPlannerReady(page)
+  await expect(page.getByRole('dialog', { name: 'Choose your mods', exact: true })).toHaveCount(0)
+}
+
 export async function skipInitialModSetup(page: Page): Promise<void> {
   const selector = page.getByRole('dialog', { name: 'Choose your mods', exact: true })
   await waitForPlannerReady(page)

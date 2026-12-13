@@ -62,7 +62,8 @@ it('preserves choices after a failed save and closes only after retry succeeds',
   expect(onClose).toHaveBeenCalledTimes(1)
 })
 it('offers a usable base-game path when the supplied library is empty', async () => {
-  await render([]); await click('Choose mods'); await click('Use starter selection')
+  await render([]); await click('Choose mods')
+  expect(document.body.textContent).not.toContain('Use starter selection')
   expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
   expect(button('Use selected mods').disabled).toBe(true)
   expect(document.body.textContent).toContain('You can import mod JSON in Mods')

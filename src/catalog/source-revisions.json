@@ -15,6 +15,24 @@
       "id": "crystal-project/vanilla",
       "revisionId": "v4",
       "checksum": "builtin:sha256:2b4c189a8c88bd6501b0ebc975e2a359ba2cb98ef8730b37206b4ea84f32d17d"
+    },
+    {
+      "id": "crystal-project/mod/all-maps",
+      "revisionId": "v1",
+      "checksum": "payload:sha256:f35d041c7075a83d4abdc7f8d424de22dc48085a78b67eb27f775b34d51e9b2f",
+      "payloadSource": {
+        "catalogId": "crystal-project/imported/ce1-f616f8c4f9c1469efdea16fb62d131e3889acbbcdb00a8f0f56ee965d961319e",
+        "catalogRevisionId": "j1-4464ed440a3d2adef8b4b122a106f23f4efc43ca532afe8f68a171a92305daff-p4"
+      }
+    },
+    {
+      "id": "crystal-project/mod/exp-lxp-limiters",
+      "revisionId": "v1",
+      "checksum": "payload:sha256:9e7f46fb2886a1e289798b6f2454bc9350a0028562e45d15868d55b7e6001000",
+      "payloadSource": {
+        "catalogId": "crystal-project/imported/ce1-7d5444dcbbe31e6b7683807d509742242e6257f80cf43c6abf60bc926367d5db",
+        "catalogRevisionId": "j1-47a53f2e9cb2ae0c5399751b215ee506a6707b58134ae91c70b3f1ca3a914571-p4"
+      }
     }
   ]
 }

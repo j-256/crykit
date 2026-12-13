@@ -1,4 +1,29 @@
 {
   "schemaVersion": 1,
-  "projects": []
+  "projects": [
+    {
+      "projectId": "d37fefec-51dc-4d06-a487-501abab14ad6",
+      "key": "all-maps",
+      "author": "GargoyleGuy",
+      "steamWorkshopFileId": "3787126266",
+      "sourceDigests": [
+        "875ec1eb0a5571e3a3853a246dcd8d97f598e2c4ac1b1564965aaf5138ad64af"
+      ],
+      "revisions": {
+        "875ec1eb0a5571e3a3853a246dcd8d97f598e2c4ac1b1564965aaf5138ad64af": "v1"
+      }
+    },
+    {
+      "projectId": "d0ea0cd1-65cb-4525-a25c-c66044325a58",
+      "key": "exp-lxp-limiters",
+      "author": "GargoyleGuy",
+      "steamWorkshopFileId": "3359004348",
+      "sourceDigests": [
+        "1b4f452ef17d30cb37766fb679bafb0e67a6d36e00ae9b71e64ac19e14e3aaaa"
+      ],
+      "revisions": {
+        "1b4f452ef17d30cb37766fb679bafb0e67a6d36e00ae9b71e64ac19e14e3aaaa": "v1"
+      }
+    }
+  ]
 }

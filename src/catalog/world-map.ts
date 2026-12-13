@@ -1,3 +1,4 @@
+import surfaceHints from './bundled-mod-map-layers.json' with { type: 'json' }
 import { previewCrystalEdit } from '../interchange/crystal-edit'
 import { fulfillSource } from '../domain/source-fulfillment'
 import { decodeMapSurface, MAP_SURFACE_LIMITS, type MapSurface } from '../domain/map-surface'
@@ -139,7 +140,8 @@ export function createWorldMapLoader(): () => Promise<WorldMapManifest> {
         if (!Array.isArray(value)) continue
         for (const record of value) if (jsonRecord(record) && typeof record.ID === 'number' && typeof record.Name === 'string') definitions.push({ family, id: record.ID, name: record.Name, sourceId: 'base', record })
       }
-      return { ...manifest, definitions }
+      const surfaceLayers = new Map(surfaceHints.map(({ x, y, z, layer }) => [[x, y, z].join(','), layer] as const))
+      return { ...manifest, definitions, surfaceLayers }
     })().catch(error => { manifestPromise = undefined; throw error })
     return manifestPromise
   }

@@ -25,7 +25,7 @@ Equipment enum meanings and the column-first tree format are documented in the [
 
 ## Bundled mod evidence
 
-No mod definitions or packaged project JSON ship in the launch collection. Private imports populate the mod library. Future reviewed bundles use the same Crystal Edit importer and an immutable receipt binding their public source identity to the exact imported payload, normalized content, and interpretation. Titles and declared versions are descriptive metadata, never identity or proof of an update relationship.
+The Mod Library combines private imports with [approved Workshop projects](../NOTICE.md#gargoyleguys-workshop-projects). Reviewed bundles use the same Crystal Edit importer and an immutable receipt binding their public source identity to the exact imported payload, normalized content, and interpretation. Titles and declared versions are descriptive metadata, never identity or proof of an update relationship.
 
 Loaded source revisions, Reference membership and Game Setup enablement are separate states. A compact discovery record supplies search information; complete source definitions are required for calculation and saved layers. Removing Reference membership hides browse results without discarding archived sources or changing saved Builds. Source exports do not establish Nintendo Switch parity or which skills a character has learned. Import notes retain unsupported formats, absent related definitions and unmodeled effects.
 

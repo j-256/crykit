@@ -166,7 +166,7 @@ test('explainsARealRateLimitAndKeepsContactAndLocalEditingAvailable', async ({ p
     expect(response.status()).toBe(400)
   }
   // Start with the planner so account management retains the full shell and its settings dialog
-  await page.goto('/')
+  await page.goto(`/${formatAppRoute(BUILDS_ROUTE)}`)
   await expect(page.getByRole('button', { name: 'New Build', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Account', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
@@ -211,7 +211,7 @@ const approvalPollJourneyMs = 10_000
 // Planner remount and guest preservation proofs need an explicitly opened guest workspace
 // A cold Account entry intentionally leaves both the guest database and planner navigation unopened
 async function openAccountSettingsInMountedPlanner(page: import('@playwright/test').Page) {
-  await page.goto('/')
+  await page.goto(`/${formatAppRoute(BUILDS_ROUTE)}`)
   await expect(page.getByRole('button', { name: 'New Build', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Account', exact: true }).first().click()
 }

@@ -167,11 +167,17 @@ async function diskSources(directory) {
   return sources
 }
 
-async function gameTextures(directory) {
+// Only require archives referenced by approved projects. Never turn a texture path into a filename
+export function referencedTexturePacks(sources) {
+  const paths = sources.flatMap(({ root }) => artworkRecords(root).flatMap(entry => entry.reference.filter(safeTexturePath)))
+  return ['Actor', 'Equipment', 'Icon', 'Monster'].filter(name => paths.some(path => path.startsWith(`${name}/`)))
+}
+
+async function gameTextures(directory, sources) {
   const native = JSON.parse(await readFile(join(ROOT, 'src/catalog/game-assets.json'), 'utf8'))
   const textures = new Map()
   const packs = {}
-  for (const name of ['Actor', 'Equipment', 'Icon', 'Monster']) {
+  for (const name of referencedTexturePacks(sources)) {
     const expected = native.sources.texturePacks[name]
     assert(expected, `Native texture pack is absent from the snapshot: ${name}`)
     const bytes = await readFile(join(directory, 'Textures', `${name}.dat`))
@@ -195,7 +201,7 @@ async function pruneGenerated(directory, expected) {
 async function update(directory, content, sharp) {
   const sources = await librarySources()
   const disk = await diskSources(directory)
-  const game = await gameTextures(content)
+  const game = await gameTextures(content, sources)
   const manifest = { schemaVersion: SCHEMA_VERSION, baseTexturePacks: game.packs, assets: {}, projects: {} }
   const files = new Map()
   for (const { metadata, root } of sources) {
@@ -237,6 +243,7 @@ export async function validate(sharp) {
   const native = JSON.parse(await readFile(join(ROOT, 'src/catalog/game-assets.json'), 'utf8'))
   for (const [pack, value] of Object.entries(manifest.baseTexturePacks)) assert(native.sources.texturePacks[pack]?.file.sha256 === value.sha256, 'Mod artwork native texture fingerprint differs')
   const sources = await librarySources()
+  for (const name of referencedTexturePacks(sources)) assert(manifest.baseTexturePacks[name], 'Missing native texture pack fingerprint')
   assert(Object.keys(manifest.projects).length === sources.length, 'Mod artwork project coverage differs')
   const expectedFiles = new Set()
   let bindings = 0

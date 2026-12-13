@@ -20,6 +20,7 @@ export interface WorldMarker {
   readonly region: string | null
   readonly biomeId: number
   readonly layer: number | null
+  readonly layerFromSurface?: boolean
   readonly x: number
   readonly y: number
   readonly z: number
@@ -39,6 +40,7 @@ export interface WorldMapManifest {
   readonly layers: readonly WorldMapLayer[]
   readonly regions: readonly WorldMapRegion[]
   readonly markers: readonly WorldMarker[]
+  readonly surfaceLayers?: ReadonlyMap<string, number>
   readonly definitions?: readonly WorldMapDefinition[]
 }
 export interface WorldMapModIdentity { readonly sourceId: string; readonly sourceName: string; readonly revisionId: string }
@@ -238,7 +240,9 @@ export function composeWorldMap(manifest: WorldMapManifest, layers: readonly Wor
     const biomeId = nativeId(entity.BiomeID) ? entity.BiomeID : 0
     const biomeDefinition = definitionFor('biome', biomeId, layer.sourceId)
     const region = biomeDefinition && !baseDefinitionKeys.has(modelKey('biome', biomeId)) ? undefined : regions.get(biomeId)
-    if (!region) markerWarnings.push('Region and map layer are unresolved; coordinates are retained')
+    // A unique native surface at this exact XYZ can place a pin without assigning a biome to the mod
+    const surfaceLayer = !region && entity.BiomeID === 0 ? manifest.surfaceLayers?.get([coord.X, coord.Y, coord.Z].join(',')) : undefined
+    if (!region && surfaceLayer === undefined) markerWarnings.push('Region and map layer are unresolved; coordinates are retained')
     let name: string = `${kind === 'chest' ? 'Treasure chest' : entityType} #${entityId}`
     let description = ''
     let targets: WorldMapTarget[] = []
@@ -314,7 +318,7 @@ export function composeWorldMap(manifest: WorldMapManifest, layers: readonly Wor
     } else if (kind === 'sign') { name = jsonRecord(entity.SignData) ? text(entity.SignData.Title) ?? 'Sign' : 'Sign' }
     else if (kind === 'home') name = jsonRecord(entity.HomePointData) ? text(entity.HomePointData.Name) ?? 'Home point' : 'Home point'
     const uniqueTargets = [...new Map(targets.map(target => [projectModelKey(target.sourceId, target.family, target.id), target])).values()]
-    markers.set(markerId, { id: markerId, entityId, kind, sourceId: layer.sourceId, sourceName: layer.sourceName, sourceRevisionId: layer.revisionId, change: entityId <= nativeEntityLimit ? 'modified' : 'added', name, region: region?.name ?? null, biomeId, layer: region?.layer ?? null, x: coord.X, y: coord.Y, z: coord.Z, description, targets: uniqueTargets, ...(conditions.length ? { conditions: [...new Set(conditions)] } : {}), ...(markerWarnings.length ? { warnings: [...new Set(markerWarnings)] } : {}) })
+    markers.set(markerId, { id: markerId, entityId, kind, sourceId: layer.sourceId, sourceName: layer.sourceName, sourceRevisionId: layer.revisionId, change: entityId <= nativeEntityLimit ? 'modified' : 'added', name, region: region?.name ?? null, biomeId, layer: region?.layer ?? surfaceLayer ?? null, ...(surfaceLayer !== undefined && { layerFromSurface: true }), x: coord.X, y: coord.Y, z: coord.Z, description, targets: uniqueTargets, ...(conditions.length ? { conditions: [...new Set(conditions)] } : {}), ...(markerWarnings.length ? { warnings: [...new Set(markerWarnings)] } : {}) })
   }
   for (const [id, marker] of markers) {
     const markerWarnings = [...marker.warnings ?? []]

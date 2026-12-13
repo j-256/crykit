@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readManagedGuestWorkspace } from './guest-planner-reader'
-import { skipInitialModSetup, waitForPlannerReady } from './local-data-helpers'
+import { expectDirectEntryWithoutModSetup } from './local-data-helpers'
 
 const COORDINATOR_NAME = 'crykit-catalog-sources-1-coordinator'
 interface StoredChunk { revisionId: string; index: number; bytes: Uint8Array }
@@ -53,8 +53,7 @@ async function restoreChunk(page: Page, chunk: StoredChunk): Promise<void> {
 
 test('guest inspection rereads native bytes and rejects a head changed during its admission', async ({ page }) => {
   await page.goto('/#/builds/library')
-  await waitForPlannerReady(page)
-  await skipInitialModSetup(page)
+  await expectDirectEntryWithoutModSetup(page)
   const before = (await readManagedGuestWorkspace(page))!
   const chunk = await corruptReferencedChunk(page)
   try { await expect(readManagedGuestWorkspace(page)).rejects.toThrow(/digest/i) }

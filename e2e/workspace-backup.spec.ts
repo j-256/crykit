@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { readCompleteBackup } from './workspace-backup'
-import { waitForPlannerReady } from './local-data-helpers'
+import { skipInitialModSetup } from './local-data-helpers'
 
 test('completeGuestBackupDownloadsValidatedSavedWorkspace', async ({ page }) => {
   await page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }) })
   await page.goto('/')
-  await waitForPlannerReady(page)
+  await skipInitialModSetup(page)
   await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()

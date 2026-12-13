@@ -8,6 +8,7 @@ import { CURRENT_CATALOG, DEFAULT_CATALOG } from './bundled'
 import { createWorldMapLoader, createMapModLayerLoader, loadMapGeometryTile, loadMapModLayer, loadWorldMap, validateWorldMapSource, worldMapImage, worldMapTargetRef } from './world-map'
 import { encodeMapGeometry } from '../domain/map-geometry'
 import { sha256 } from '../interchange/util'
+import { BUNDLED_MOD_LIBRARY, STARTER_MOD_PROJECT_IDS } from './mod-library-metadata'
 import acquisition from './world-acquisition-v1.json'
 import manifestSource from './world-map.json'
 
@@ -70,6 +71,24 @@ describe('bundled native world map and original mod source joining', () => {
     expect(() => validateWorldMapSource({ ...manifest, source: { ...manifest.source, gameExecutableSha256: '0'.repeat(64) } })).toThrow('does not match')
     expect(() => validateWorldMapSource({ ...manifest, source: { ...manifest.source, nativeContentDigest: '0'.repeat(64) } })).toThrow('does not match')
     expect(() => validateWorldMapSource({ ...manifest, layers: [{ id: 0, label: 'Damaged', image: '../private.png' }] })).toThrow('does not match')
+  })
+
+  it('places both GargoyleGuy NPCs independently of load order and keeps the missing biome explicit', async () => {
+    const map = await loadWorldMap()
+    const layers = await Promise.all(['all-maps', 'exp-lxp-limiters'].map(async key => {
+      const source = BUNDLED_MOD_LIBRARY.find(mod => mod.key === key && mod.revisionId === 'v1')!
+      expect(STARTER_MOD_PROJECT_IDS).not.toContain(source.id)
+      return loadMapModLayer({ catalogId: source.id, catalogRevisionId: source.revisionId }, [])
+    }))
+    for (const order of [layers, [...layers].reverse()]) {
+      const { markers } = composeWorldMap(map, order)
+      const npcs = markers.filter(marker => marker.entityId === 5000)
+      expect(npcs).toHaveLength(2)
+      expect(npcs.find(marker => marker.name === 'Ulia')).toMatchObject({ id: 'crystal-project/mod/all-maps:entity:5000', x: -10, y: 99, z: 3, layer: 0, region: 'Spawning Meadows' })
+      expect(npcs.find(marker => marker.name === 'Masa')).toMatchObject({ id: 'crystal-project/mod/exp-lxp-limiters:entity:5000', x: 99, y: 114, z: -36, layer: 0, layerFromSurface: true, biomeId: 0, region: null })
+    }
+    const moved = { ...layers[1]!, entities: [{ ...layers[1]!.entities[0], Coord: { X: 99, Y: 115, Z: -36 } }] }
+    expect(composeWorldMap(map, [moved]).markers.find(marker => marker.name === 'Masa')?.layer).toBeNull()
   })
 
   it('joins imported original placements, preserving empty replacements and unknown coordinates', async () => {
