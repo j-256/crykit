@@ -14,22 +14,25 @@ Map Editor belongs to Mods because it authors Crystal Edit mod records. The expa
 
 ## Map links
 
-Open `#/map` for the default preview. Use **Copy location link** to share the selected place. It replaces a local Game Setup or an implicit default with the enabled sources in load order. A recipient needs the matching imported mod files. Opening a link leaves saved Game Setups and game progress unchanged. Use **Return to build draft** to resume a Build after researching World Map or Reference. Save before reloading or closing the tab.
+Open `#/map` and choose a Game Setup or preview mods in your preferred order. Later mods take priority. **Preview vanilla only** clears the preview. Switching to a saved setup preserves the separate preview until you change it. Guest choices stay in this browser across restarts. Account choices stay in memory until you reload or leave the account. Neither changes a saved Game Setup or game progress.
+
+**Copy location link** shares the destination. Opening it uses the recipient's active map choices. Adding, removing or reordering mods leaves the link the same. CryKit does not upload a mod list or files to share a location.
 
 | Destination | Example |
 | --- | --- |
 | Caves without a selected marker | `#/map?layer=1` |
-| Spawning Meadows, vanilla only | `#/map/region/1?mods=none` |
-| Canal Beast, vanilla only | `#/map/base/138?mods=none` |
-| Door with the overworld in view | `#/map/base/590?mods=none&layer=0` |
-| Native location with two example mods | `#/map/base/138?mod=example-a@v1&mod=example-b@v2` |
-| Location added by the first example mod | `#/map/mod/example-a/5000?mod=example-a@v1&mod=example-b@v2` |
-| Location added by an import | `#/map/imported/<source-key>/5000?mod=imported:<source-key>@<revision>` |
-| Local Game Setup | `#/map/base/138?setup=<setup-key>` |
+| Spawning Meadows | `#/map/region/1` |
+| Tonic chest with any load order | `#/map/base/1` |
+| Canal Beast in the caves | `#/map/base/138` |
+| Door with the overworld in view | `#/map/base/590?layer=0` |
+| Example location added by a bundled mod | `#/map/mod/example-a/5000?x=124&z=-87&layer=1` |
+| Location added by an import | `#/map/imported/<source-key>/5000?x=-12&z=4&layer=0` |
 
-The path identifies the location. A base entity keeps its identity when a mod changes it. A mod-added entity includes its source because different projects can reuse an entity number. Each `mod` pins one exact source revision. Later entries take priority. Imported keys and revisions retain their full fingerprints so an update cannot silently replace the requested file.
+A base entity keeps its identity when a mod changes it. A mod-added entity includes its source because different projects can reuse an entity number. Imported source keys retain the full project fingerprint. The recipient's active version determines what appears. If the location is missing, CryKit shows a temporary pin at the shared coordinates when they fall inside the map on a supported layer. Enable the matching mod to see its details. The pin never becomes a catalog entry.
 
-The map can infer the layer when a marker has a known region in the composed map. The address keeps an explicit `layer` when the viewport differs or the layer is unknown. For example, doors 590 and 591 have biome ID zero and no matching region. Their coordinates remain available. An explicit `layer=0` there records the player's view without assigning the doors to the overworld.
+For base locations and regions, the map infers the layer when possible. The address keeps an explicit `layer` when the viewport differs or the layer is unknown. For example, doors 590 and 591 have biome ID zero and no matching region. An explicit `layer=0` there records the player's view without assigning the doors to the overworld.
+
+Use **Return to build draft** to resume a Build after researching World Map or Reference. Save before reloading or closing the tab.
 
 ## Local records
 

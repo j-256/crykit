@@ -50,17 +50,18 @@ describe('semantic navigation routes', () => {
     expect(parseAppRoute('#/save-editor/unknown').page).toMatchObject({ page: 'unresolved', recovery: 'save-editor' })
   })
 
-  it('retains map selection, layer, and mod preview queries through reloads and search overlays', () => {
+  it('discards setup and mod choices while retaining destinations through search overlays', () => {
     const hash = '#/map?gameSetup=synthetic-setup&layer=caves&marker=chest%3A123&mods=first&mods=second'
     const map = parseAppRoute(hash)
-    expect(map).toEqual({ page: { page: 'map' }, overlays: [], query: { gameSetup: ['synthetic-setup'], layer: ['caves'], marker: ['chest:123'], mods: ['first', 'second'] } })
-    expect(formatAppRoute(map)).toBe('#/map?layer=caves&marker=chest%3A123&mods=first&mods=second&setup=%7Esynthetic-setup')
+    expect(map).toEqual({ page: { page: 'map' }, overlays: [], query: { layer: ['caves'], marker: ['chest:123'] } })
+    expect(formatAppRoute(map)).toBe('#/map?marker=chest%3A123&layer=caves')
+    expect(formatAppRoute({ ...map, query: { ...map.query, mods: ['none'], mod: ['a@v1'], setup: ['a'], gameSetup: ['local'] } })).toBe(formatAppRoute(map))
     expect(routeDestination(map)).toBe('map')
     expect(routeTitle(map)).toBe('World Map | CryKit')
     expect(formatAppRoute(routeForDestination('map'))).toBe('#/map')
     const searching = parseAppRoute('#/map/search?page.gameSetup=synthetic-setup&page.marker=chest%3A123&q=tonic')
-    expect(searching).toMatchObject({ page: { page: 'map' }, overlays: [{ kind: 'search', query: 'tonic' }], query: { gameSetup: ['synthetic-setup'], marker: ['chest:123'] } })
-    expect(parentRoute(searching)).toEqual({ page: { page: 'map' }, overlays: [], query: { gameSetup: ['synthetic-setup'], marker: ['chest:123'] } })
+    expect(searching).toMatchObject({ page: { page: 'map' }, overlays: [{ kind: 'search', query: 'tonic' }], query: { marker: ['chest:123'] } })
+    expect(parentRoute(searching)).toEqual({ page: { page: 'map' }, overlays: [], query: { marker: ['chest:123'] } })
     expect(parseAppRoute('#/map/unknown').page).toEqual({ page: 'unresolved', requestedPath: '/map/unknown', reason: 'unknown-route', recovery: 'map' })
   })
 
@@ -416,20 +417,27 @@ describe('compact record links', () => {
     expect(isRouteWithin(parseAppRoute('#/builds/revision/~a/from/~b'), parseAppRoute('#/builds/revision/~a'))).toBe(false)
   })
 
-  it('keeps exact mod identities, load order and explicit viewports through overlays', () => {
+  it('preserves source-qualified destinations and complete fallback pins through overlays', () => {
     const source = 'ce1-' + 'a'.repeat(64)
-    const revision = 'j1-' + 'b'.repeat(64) + '-p3'
-    const hash = `#/map/imported/${source}/5000/search?page.mod=a@v1&page.mod=imported:${source}@${revision}&page.layer=4&q=ore`
+    const hash = `#/map/imported/${source}/5000/search?page.x=-12&page.z=4.5&page.layer=4&q=ore`
     const parsed = parseAppRoute(hash)
     expect(parsed.query).toEqual({
       marker: [`crystal-project/imported/${source}:entity:5000`],
-      mods: [JSON.stringify(['crystal-project/mod/a', 'v1']), JSON.stringify(['crystal-project/imported/' + source, revision])],
-      layer: ['4'],
+      x: ['-12'], z: ['4.5'], layer: ['4'],
     })
     expect(formatAppRoute(parsed)).toBe(hash)
+    expect(formatAppRoute(parentRoute(parsed)!)).toBe(`#/map/imported/${source}/5000?x=-12&z=4.5&layer=4`)
+    for (const path of ['base/1', 'region/1', 'mod/example-a/5000', 'mod/example-a/5000?x=124&z=-87&layer=1']) {
+      expect(formatAppRoute(parseAppRoute('#/map/' + path))).toBe('#/map/' + path)
+    }
     expect(formatAppRoute(parseAppRoute('#/map?marker=base%3Aentity%3A590&layer=0'))).toBe('#/map/base/590?layer=0')
-    for (const bad of ['mod=a@latest', 'mod=a@v1&mods=none', 'marker=region%3A1', 'mod=imported:abc@v1', 'mods=none&mods=bad', 'layer=0&layer=1', 'mod=' + 'a'.repeat(4097), 'mod=a@v1&'.repeat(257)]) {
+    expect(formatAppRoute(parseAppRoute('#/map/base/1?mod=a@v1&mods=none&setup=private'))).toBe('#/map/base/1')
+    for (const bad of ['marker=region%3A1', 'layer=0&layer=1', 'mod=' + 'a'.repeat(4097), 'mod=a@v1&'.repeat(257), 'x=2&z=1&layer=1']) {
       expect(parseAppRoute('#/map/base/1?' + bad).page.page).toBe('unresolved')
+    }
+    expect(parseAppRoute('#/map/mod/a/1?x=1&z=2').page.page).toBe('unresolved')
+    for (const bad of ['x=1', 'z=2', 'x=1&x=3&z=1', 'x=&z=3', 'x=NaN&z=4', 'x=0&z=Infinity', 'x=1&z=1&layer=0']) {
+      expect(parseAppRoute('#/map/mod/a/1?' + bad + '&layer=1').page.page).toBe('unresolved')
     }
   })
 })

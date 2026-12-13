@@ -3,7 +3,7 @@ import { replacePlannerFixture, skipInitialModSetup, readLocalData as storedData
 import { expect, test, type Page } from '@playwright/test'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
-import { importSyntheticLibrary } from './mod-library-fixtures'
+import { importSyntheticLibrary, SYNTHETIC_LIBRARY_ROOTS } from './mod-library-fixtures'
 
 const SYNTHETIC_MAP = { ID: 'synthetic-map-overlay', Title: 'Synthetic Map', Version: '1', EditorVersion: 34, Equipment: [{ ID: 9000, Name: 'Synthetic map blade', EquipmentType: 0, StatMods: [] }], Entities: [{ ID: 900000, EntityType: 5, BiomeID: 1, Coord: { X: -12, Y: 99, Z: 4 }, TreasureData: { LootType: 2, LootValue: 9000 } }] }
 async function previewSyntheticMap(page: Page) {
@@ -72,7 +72,7 @@ test('world map navigation supports clustered zoom, keyboard exploration, and un
 })
 
 test('zoom refines the locations already counted on the filtered map', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
-  await page.goto('/#/map?mods=none')
+  await page.goto('/#/map')
   await expectTerrain(page)
   const viewport = page.getByRole('region', { name: 'Interactive world map' })
   const countPins = () => viewport.locator('.world-map-marker').evaluateAll(pins => pins.reduce((sum, pin) => sum + Number(pin.querySelector('.world-map-marker-count')?.textContent ?? 1), 0))
@@ -101,7 +101,7 @@ for (const mode of ['native', 'viewport'] as const) {
     if (mode === 'viewport') await page.addInitScript(() => {
       Object.defineProperty(document, 'fullscreenEnabled', { value: false })
     })
-    await page.goto('/#/map?mods=none')
+    await page.goto('/#/map')
     await expectTerrain(page)
     await page.getByRole('searchbox', { name: 'Search map' }).fill('Knockout Stick Sara Sara Bazaar')
     await page.getByRole('button', { name: 'Show Knockout Stick on map' }).click()
@@ -154,7 +154,7 @@ for (const mode of ['native', 'viewport'] as const) {
 }
 
 test('shared signs reveal their category and focus the pin in a fresh tab and on reload', { tag: MOBILE_TEST_TAG }, async ({ page, context }) => {
-  await page.goto('/#/map?mods=none')
+  await page.goto('/#/map')
   await expectTerrain(page)
   await page.getByRole('button', { name: 'Signs', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search map' }).fill("Fencer's Keep")
@@ -174,7 +174,7 @@ test('shared signs reveal their category and focus the pin in a fresh tab and on
 })
 
 test('named regions respect source visibility and remain selectable with entrances hidden', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
-  await page.goto('/#/map?mods=none')
+  await page.goto('/#/map')
   await expectTerrain(page)
   await page.getByRole('button', { name: 'Entrances', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search map' }).fill('Spawning Meadows')
@@ -249,7 +249,7 @@ test('a drag starting on a map marker pans through release and leaves marker cli
 })
 
 test('a location icon stays anchored to its terrain point while panning and zooming', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
-  await page.goto('/#/map?mods=none')
+  await page.goto('/#/map')
   await expectTerrain(page)
   await page.getByRole('searchbox', { name: 'Search map', exact: true }).fill('Knockout Stick Sara Sara Bazaar')
   await page.getByRole('button', { name: 'Show Knockout Stick on map', exact: true }).click()
@@ -288,7 +288,7 @@ test('a location icon stays anchored to its terrain point while panning and zoom
 })
 
 test('overlapping chest choices stay reachable and map controls resist native scrolling', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
-  await page.goto('/#/map?mods=none')
+  await page.goto('/#/map')
   await expectTerrain(page)
   await page.getByRole('searchbox', { name: 'Search map', exact: true }).fill('Knockout Stick Sara Sara Bazaar')
   await page.getByRole('button', { name: 'Show Knockout Stick on map', exact: true }).click()
@@ -405,26 +405,30 @@ test('native shops, underground bosses, and named regions reveal their exact loc
   expect(await storedData(page)).toEqual(before)
 })
 
-test('a setup with unknown mods cannot be shared as vanilla', async ({ page }) => {
+test('a location link leaves unknown setup mods unresolved locally', async ({ page }) => {
   await page.goto('/#/map')
   await expectTerrain(page)
   const setup = page.getByRole('combobox', { name: 'Game Setup', exact: true })
   await setup.selectOption({ label: 'Starter Game Setup' })
+  const selectedSetup = await setup.inputValue()
   await expect(page.locator('.world-map-mods > summary')).toContainText('Unresolved')
   await page.getByRole('searchbox', { name: 'Search map', exact: true }).fill('Canal Beast')
   await page.getByRole('button', { name: 'Show Canal Beast on map', exact: true }).click()
-  await page.getByRole('button', { name: 'Copy location link', exact: true }).click()
-  await expect(page.getByText('Resolve the map source choices before copying this location.')).toBeVisible()
+  const location = await copyLocation(page)
+  expect(location.hash).not.toContain('?')
+  await page.reload()
+  await expect(setup).toHaveValue(selectedSetup)
+  await expect(page.locator('.world-map-mods > summary')).toContainText('Unresolved')
 })
 
 test('a door without a known layer keeps its explicit viewport even on the overworld', async ({ page }) => {
-  await page.goto('/#/map/base/590?mods=none&layer=0')
+  await page.goto('/#/map/base/590?layer=0')
   await expectTerrain(page)
   await expect(page.getByRole('region', { name: 'Map location details' })).toContainText('Door')
-  expect((await copyLocation(page)).hash).toBe('#/map/base/590?mods=none&layer=0')
+  expect((await copyLocation(page)).hash).toBe('#/map/base/590?layer=0')
 })
 
-test('copying a saved map setup pins the world and recovers the cave layer in a fresh browser', async ({ page, browser }) => {
+test('copying a location from a saved setup recovers the cave layer without sharing the setup', async ({ page, browser }) => {
   await page.goto('/#/map')
   await expectTerrain(page)
   await replacePlannerFixture(page, createTestLocalData())
@@ -438,7 +442,7 @@ test('copying a saved map setup pins the world and recovers the cave layer in a 
   expect(copied.hash).not.toContain(await setup.inputValue())
   expect(copied.hash).not.toContain('setup=')
   expect(copied.hash).not.toContain('layer=')
-  expect(copied.hash).toContain('mods=none')
+  expect(copied.hash).not.toContain('?')
   const guest = await browser.newPage()
   try {
     await guest.goto(copied.href)
@@ -514,7 +518,9 @@ test('Synthetic Map locations retain source badges, filters, reference links, an
   await expect(page.getByRole('dialog', { name: 'Sources for Synthetic map blade location', exact: true })).toContainText('Synthetic Map')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Selected location: Synthetic map blade', exact: true })).toHaveClass(/world-map-marker--mod/)
-  const locationUrl = (await copyLocation(page)).href
+  const location = await copyLocation(page)
+  const locationUrl = location.href
+  expect([...new URLSearchParams(location.hash.split('?')[1])]).toEqual([['x', '-12'], ['z', '4'], ['layer', '0']])
   expect(locationUrl).toBe(page.url())
   await page.getByRole('button', { name: 'Close location details', exact: true }).click()
   const sources = page.locator('.world-map-source-filters')
@@ -615,4 +621,56 @@ test('an arbitrary placement-only mod previews native loot without changing save
   await expect(page.locator('.world-map-source-filters')).not.toContainText('Synthetic placements')
   await expect(page.locator('.world-map-source-filters')).not.toContainText('Equipment Expansion')
   expect(await storedData(page)).toEqual(before)
+})
+
+test('sharing a mod location preserves local load order and shows a temporary pin when missing', { tag: MOBILE_TEST_TAG }, async ({ page, browser }) => {
+  await importSyntheticLibrary(page, false, [SYNTHETIC_MAP, SYNTHETIC_LIBRARY_ROOTS[0]!])
+  await page.goto('/#/map')
+  await expectTerrain(page)
+  await previewSyntheticMap(page)
+  const choices = page.locator('.world-map-mod-choices')
+  await choices.getByRole('checkbox', { name: /^Synthetic Equipment/ }).check()
+  await page.getByRole('button', { name: 'Move Synthetic Map later' }).click()
+  const enabled = page.locator('.world-map-enabled-mod')
+  await expect(enabled.last()).toContainText('Synthetic Map')
+  const order = await enabled.allTextContents()
+  const previewUrl = page.url()
+  expect(new URL(previewUrl).hash).not.toContain('?')
+  await page.reload()
+  await expectTerrain(page)
+  await expect(enabled).toHaveText(order)
+  await page.getByRole('searchbox', { name: 'Search map', exact: true }).fill('Synthetic map blade')
+  await page.getByRole('button', { name: 'Show Synthetic map blade on map', exact: true }).click()
+  const location = await copyLocation(page)
+  const pin = page.getByRole('img', { name: 'Temporary location pin' })
+  await page.locator('.world-map-mods > summary').click()
+  const mod = choices.getByRole('checkbox', { name: /^Synthetic Map.*1/ }).first()
+  await mod.uncheck()
+  await expect(pin).toBeVisible()
+  await mod.check()
+  await expect(page.getByRole('heading', { name: 'Synthetic map blade', exact: true })).toBeVisible()
+  await expect(pin).toHaveCount(0)
+  expect(page.url()).toBe(location.href)
+  const recipient = await browser.newPage()
+  try {
+    await recipient.goto(previewUrl)
+    await expectTerrain(recipient)
+    await recipient.locator('.world-map-mods > summary').click()
+    await recipient.getByRole('button', { name: 'Preview vanilla only' }).click()
+    const summary = recipient.locator('.world-map-mods > summary')
+    await expect(summary).toContainText('Vanilla')
+    await recipient.goto(location.href)
+    await recipient.reload()
+    await expectTerrain(recipient)
+    await expect(recipient.getByRole('img', { name: 'Temporary location pin' })).toBeVisible()
+    const details = recipient.getByRole('region', { name: 'Map location details' })
+    await expect(details).toContainText('missing from your active mods')
+    await expect(details).toContainText('X -12 · Z 4')
+    await expect(details).not.toContainText('Synthetic map blade')
+    await expect(summary).toContainText('Vanilla')
+    expect((await copyLocation(recipient)).href).toBe(location.href)
+    await recipient.getByRole('button', { name: 'Close location details' }).click()
+    await expect(recipient.getByRole('img', { name: 'Temporary location pin' })).toHaveCount(0)
+    await expect(recipient).toHaveURL(previewUrl)
+  } finally { await recipient.close() }
 })

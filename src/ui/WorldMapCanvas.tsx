@@ -30,7 +30,7 @@ function clusterContents(cluster: WorldMapCluster): string {
   return [...kinds].sort((a, b) => b[1] - a[1]).map(([kind, count]) => `${MAP_KIND_LABELS[kind]}: ${count}`).join(' · ')
 }
 
-export function WorldMapCanvas({ manifest, markers, layerId, onLayerChange, selected, onSelect, onVisibleChange, coordinatePick, onGestureChange }: { readonly manifest: WorldMapManifest; readonly markers: readonly WorldMarker[]; readonly layerId: number; readonly onLayerChange?: (layerId: number) => void; readonly selected?: WorldMarker; readonly onSelect: (marker: WorldMarker) => void; readonly onVisibleChange: (markers: readonly WorldMarker[]) => void; readonly coordinatePick?: { readonly label: string; readonly onPick: (point: { readonly x: number; readonly z: number }) => void }; readonly onGestureChange?: (pending: boolean) => void }) {
+export function WorldMapCanvas({ manifest, markers, layerId, onLayerChange, selected, temporaryPin, onSelect, onVisibleChange, coordinatePick, onGestureChange }: { readonly manifest: WorldMapManifest; readonly markers: readonly WorldMarker[]; readonly layerId: number; readonly onLayerChange?: (layerId: number) => void; readonly selected?: WorldMarker; readonly temporaryPin?: Pick<WorldMarker, 'id' | 'x' | 'z'>; readonly onSelect: (marker: WorldMarker) => void; readonly onVisibleChange: (markers: readonly WorldMarker[]) => void; readonly coordinatePick?: { readonly label: string; readonly onPick: (point: { readonly x: number; readonly z: number }) => void }; readonly onGestureChange?: (pending: boolean) => void }) {
   const stageRef = useRef<HTMLDivElement>(null)
   const fullscreenButton = useRef<HTMLButtonElement>(null)
   const fullscreenDialog = useRef<HTMLDialogElement>(null)
@@ -153,12 +153,13 @@ export function WorldMapCanvas({ manifest, markers, layerId, onLayerChange, sele
     const newScale = fitScale * nextZoom
     return clamp({ x: previous.x + (anchor.x - size.width / 2) * (1 / oldScale - 1 / newScale), z: previous.z + (anchor.y - size.height / 2) * (1 / oldScale - 1 / newScale), zoom: nextZoom })
   }
+  const focus = selected ?? temporaryPin
   useEffect(() => {
-    if (!selected || !size.width) return
-    setView(previous => clamp({ x: selected.x, z: selected.z, zoom: Math.max(8, previous.zoom) }))
+    if (!focus || !size.width) return
+    setView(previous => clamp({ x: focus.x, z: focus.z, zoom: Math.max(8, previous.zoom) }))
     // Selection focus follows the source-qualified marker identity
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id, selected?.x, selected?.z, size.width > 0])
+  }, [focus?.id, focus?.x, focus?.z, size.width > 0, layerId])
   useEffect(() => {
     const element = viewportRef.current
     if (!element) return
@@ -325,6 +326,7 @@ export function WorldMapCanvas({ manifest, markers, layerId, onLayerChange, sele
           {isSelected && <span className="world-map-selected-label">{anchor.name}</span>}
         </button>
       })}
+      {temporaryPin && <span aria-label="Temporary location pin" role="img" className="world-map-marker world-map-marker--selected" style={{ ...position(temporaryPin), pointerEvents: 'none' }}><Icon name="compass"/><span className="world-map-selected-label">Shared location</span></span>}
       {selected && !levels[0]?.byMarker.has(selected.id) && <button aria-label={`Selected location: ${selected.name}`} aria-pressed="true" className={`world-map-marker world-map-marker--${selected.kind} world-map-marker--selected${selected.change === 'base' ? '' : ' world-map-marker--mod'}`} onClick={() => onSelect(selected)} style={position(selected)} title={selected.name} type="button"><Icon name={MAP_KIND_ICONS[selected.kind]}/><span className="world-map-selected-label">{selected.name}</span></button>}
       {imageStatus !== 'ready' && <div className="world-map-image-status" role={imageStatus === 'error' ? 'alert' : 'status'}><Icon name={imageStatus === 'error' ? 'warning' : 'compass'}/><strong>{imageStatus === 'error' ? 'Map image could not be opened' : 'Opening terrain...'}</strong>{imageStatus === 'error' && <button className="button button--secondary" onClick={() => setRetry(value => value + 1)} type="button">Retry map image</button>}</div>}
       {expanded && <section aria-label="Nearby map locations" className="world-map-stack"><header><strong>Choose a location</strong><button aria-label="Close nearby locations" onClick={dismissChooser} type="button"><Icon name="close"/></button></header>{expanded.markers.map((marker, index) => <button key={marker.id} ref={index === 0 ? firstChoice : undefined} onClick={() => { setExpanded(undefined); viewportRef.current?.focus({ preventScroll: true }); onSelect(marker) }} type="button"><Icon name={MAP_KIND_ICONS[marker.kind]}/><span>{marker.name}<small>{marker.change === 'base' ? 'Vanilla' : marker.sourceName} · Height {marker.y}</small></span></button>)}</section>}
