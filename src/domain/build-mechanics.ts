@@ -1,3 +1,4 @@
+import { equipmentLevel, levelIssue } from './level-requirements'
 import { entityDefinitionKey } from './core'
 import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS } from './crystal-edit'
 import { nativeEntityId, nativeIdentity, nativeRecord, nativeSourceRecord } from './native-game'
@@ -12,6 +13,7 @@ export type DefinitionResolver = (ref: EntityRef) => MechanicsDefinition | undef
 export interface MechanicsIssue { readonly code: string; readonly status: 'invalid' | 'undetermined'; readonly message: string; readonly slotId?: string; readonly conflictingHand?: { readonly id: string; readonly item: string; readonly sameItem: boolean } }
 export interface BuildEffects { readonly text: string; readonly name: string; readonly definition: MechanicsDefinition }
 export interface BuildEquipmentPermissions {
+  readonly level?: number | null
   readonly primaryName?: string
   readonly classTypes?: readonly string[]
   readonly permissions: ReadonlySet<string>
@@ -20,7 +22,7 @@ export interface BuildEquipmentPermissions {
   readonly twoHanded: boolean
 }
 export interface EquipmentPermissionAssessment { readonly status: 'valid' | 'invalid' | 'undetermined'; readonly reason?: string }
-type EquipmentPermissionContent = Pick<BuildRevisionContent, 'primaryClass' | 'secondaryClass' | 'passives'>
+type EquipmentPermissionContent = Pick<BuildRevisionContent, 'primaryClass' | 'secondaryClass' | 'passives' | 'calculation'>
 const EQUIPMENT_PERMISSION_PREFIX = 'equipment:'
 
 export function catalogClassSource(ref: EntityRef, resolve: DefinitionResolver): { ref: Extract<EntityRef, { kind: 'catalog' }>; definition: MechanicsDefinition } | undefined {
@@ -121,6 +123,7 @@ export function buildEquipmentPermissions(content: EquipmentPermissionContent, r
   const passiveIds = knownField(primary, CLASS_FIELDS.passives) ?? knownField(primary, CRYSTAL_EDIT_FIELDS.passives)
   const explicitlyNoPassives = Array.isArray(passiveIds) && passiveIds.length === 0
   return {
+    level: content.calculation?.level,
     primaryName: primary?.name,
     classTypes,
     permissions,
@@ -139,6 +142,8 @@ export function requiredEquipmentTypes(definition: MechanicsDefinition): readonl
 }
 
 export function assessEquipmentPermission(definition: MechanicsDefinition, context: BuildEquipmentPermissions): EquipmentPermissionAssessment {
+  const issue = levelIssue(equipmentLevel(definitionSourceRecord(definition)), context.level)
+  if (issue) return issue
   const types = requiredEquipmentTypes(definition)
   if (!types) return { status: 'undetermined', reason: definition.requirements?.state === 'conflicting' ? 'Equip requirements conflict' : 'Equipment type unknown' }
   const missing = types.filter(type => !context.permissions.has(type))
@@ -188,6 +193,8 @@ export function analyzeBuildEquipment(content: BuildRevisionContent, slots: read
       add('EQUIPMENT_DEFINITION', 'undetermined', `${slot.label}: definition is unavailable`, slot.id)
       return []
     }
+    const issue = levelIssue(equipmentLevel(definitionSourceRecord(definition)), content.calculation?.level)
+    if (issue) add('EQUIPMENT_LEVEL', issue.status, `${definition.name}: ${issue.reason}`, slot.id)
     const facts = equipmentFacts(definition)
     const allowedSlots = definition.slotKinds
     if (allowedSlots?.state === 'known') {

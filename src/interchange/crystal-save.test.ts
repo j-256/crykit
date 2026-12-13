@@ -45,7 +45,7 @@ function decodedMutation(bytes: Uint8Array, offset: number, replacement: Uint8Ar
 }
 
 describe('Crystal Project versioned save codec', () => {
-  it.each(Array.from({ length: 30 }, (_, version) => version))('reads independent format %i framing and preserves the layout after editing', version => {
+  it.each(Array.from({ length: 31 }, (_, version) => version))('reads independent format %i framing and preserves the layout after editing', version => {
     const { bytes } = fixture(undefined, version)
     const save = decodeCrystalSave(bytes)
     expect(save.header.version).toBe(version)
@@ -77,7 +77,7 @@ describe('Crystal Project versioned save codec', () => {
     expect(decodeCrystalSave(output).header.members[0].name).toBe('Changed')
   })
 
-  it.each([24, 25, 26, 27, 28, 29])('retains format %i mod metadata and version-specific mapping groups', version => {
+  it.each([24, 25, 26, 27, 28, 29, 30])('retains format %i mod metadata and version-specific mapping groups', version => {
     const { bytes } = fixture(undefined, version, false, true)
     const save = decodeCrystalSave(bytes)
     expect(save.header.mods[0]).toEqual({ id: 'sample', title: 'Sample mod', version: '1.0', steamWorkshopFileId: version >= 25 ? (1n << 64n) - 1n : 0n })
@@ -194,7 +194,7 @@ describe('Crystal Project versioned save codec', () => {
 
   it('rejects unsupported versions, malformed UTF-8, duplicate keys, and nonsequential arrays', () => {
     const { bytes } = fixture()
-    expect(() => decodeCrystalSave(decodedMutation(bytes, 0, byte(30)))).toThrow('Unsupported save format 30')
+    expect(() => decodeCrystalSave(decodedMutation(bytes, 0, byte(31)))).toThrow('Unsupported save format 31')
     expect(() => decodeCrystalSave(decodedMutation(bytes, 1, byte(2)))).toThrow('boolean')
     expect(() => decodeCrystalSave(fixture(bson(element(2, 'bad', concat(int(2), byte(0xff, 0))))).bytes)).toThrow('UTF-8')
     expect(() => decodeCrystalSave(fixture(bson(element(16, 'x', int(1)), element(16, 'x', int(2)))).bytes)).toThrow('Duplicate')

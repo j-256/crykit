@@ -1,3 +1,4 @@
+import { equipmentLevel } from '../level-requirements.ts'
 import { nativeRecord, type NativeRecord } from '../native-game'
 import type { NativeDescriptionContext } from './context.ts'
 import { PERCENT, ATTRIBUTES } from './model.ts'
@@ -94,6 +95,8 @@ export function describeStatModifiers(context: NativeDescriptionContext, family:
       else if (!COMPLEX_STAT_TAGS.has(tag)) text = format()
       add(text, `Stat modifier: ${tag}`)
     }
+    const minimum = family === 'equipment' ? equipmentLevel(record) : undefined
+    if (minimum !== undefined) add(minimum === null ? undefined : `Requires level ${minimum}.`, 'Equipment level requirement')
     if (family === 'equipment' && record.IsOneOnly === true) {
       const restriction = vocab('POPUP_OnlyOneCanBeEquipped')
       // The equip check compares the two accessory slots on the same character

@@ -45,7 +45,7 @@ function residueJp(save: CrystalSave): BsonDocument {
 }
 
 describe('browser-local save editing', () => {
-  it.each(Array.from({ length: 30 }, (_, version) => version))('edits format %i without upgrading it or losing unknown records', version => {
+  it.each(Array.from({ length: 31 }, (_, version) => version))('edits format %i without upgrading it or losing unknown records', version => {
     const original = decodeCrystalSave(encodeCrystalSave(createSaveEditorFixture(version)))
     expect(inspectSave(original, catalog).editable).toBe(true)
     const edited = decodeCrystalSave(encodeCrystalSave(editSave(original, catalog, { type: 'overpowered' }, NOW)))
@@ -56,6 +56,34 @@ describe('browser-local save editing', () => {
     expect(edited.party.value.SyntheticInt64).toEqual(original.party.value.SyntheticInt64)
     expect(edited.party.value.QuestState).toEqual(original.party.value.QuestState)
     expect(edited.combatBytes).toEqual(original.combatBytes)
+  })
+
+  it('rejects under-level equipment before changing stock and permits the exact threshold', () => {
+    const save = createSaveEditorFixture(30)
+    const before = structuredClone(save)
+    const apply = (Level: number) => {
+      const equipment = new Map(catalog.records.equipment)
+      equipment.set(0, { ...equipment.get(0)!, IsLevelRequired: true, Level })
+      return editSave(save, { ...catalog, records: { ...catalog.records, equipment } }, { type: 'loadout', index: 0, jobId: 0, subJobId: 4, equipmentIds: [0, null, null, null, null, null], passiveIds: [] }, NOW)
+    }
+    expect(() => apply(6)).toThrow('Requires level 6')
+    expect(save).toEqual(before)
+    const equipped = apply(5)
+    const equipment = new Map(catalog.records.equipment)
+    equipment.set(0, { ...equipment.get(0)!, IsLevelRequired: true, Level: 5 })
+    expect(() => editSave(equipped, { ...catalog, records: { ...catalog.records, equipment } }, { type: 'member', index: 0, level: 4 }, NOW)).toThrow('Unequip')
+    expect(equipped.header.members[0]!.level).toBe(5)
+  })
+
+  it('retains format-30 Home Points and the One Home Point challenge through an edit', () => {
+    const save = createSaveEditorFixture(30)
+    save.header.challengeFlags = 0x800
+    doc(save.party.value.GameplayFlags).value.SingleHomePoint = { type: 'boolean', value: true }
+    save.party.value.HomePoints = { type: 'array', value: [1, 2, 3].map(value => ({ type: 'int32', value })) }
+    const edited = decodeCrystalSave(encodeCrystalSave(editSave(save, catalog, { type: 'overpowered' }, NOW)))
+    expect(edited.header.challengeFlags).toBe(0x800)
+    expect(edited.party.value.HomePoints).toEqual(save.party.value.HomePoints)
+    expect(doc(edited.party.value.GameplayFlags).value.SingleHomePoint).toEqual({ type: 'boolean', value: true })
   })
 
   it('keeps format-29 display appearance separate from class and loadout edits with rollback on failure', () => {
@@ -81,7 +109,7 @@ describe('browser-local save editing', () => {
     expect(encodeCrystalSave(original)).toEqual(bytes)
   })
 
-  it.each([28, 29])('retains strict modern-field validation for format %i', version => {
+  it.each([28, 29, 30])('retains strict modern-field validation for format %i', version => {
     const original = createSaveEditorFixture(version)
     delete original.party.value.GameplayFlags
     expect(inspectSave(original, catalog).editable).toBe(false)

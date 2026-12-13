@@ -1,10 +1,11 @@
+import { LEVEL_REQUIREMENTS_EDITOR_VERSION } from './level-requirements'
 import { NATIVE_GAME_DATA } from '../catalog/native-game'
 import { BUNDLED_MOD_LIBRARY } from '../catalog/mod-library-metadata'
 import { jsonRecord } from './crystal-edit'
 import type { JsonValue, Knowledge } from './types'
 
-// Format 35 only changes source-only vocabulary conversion; planning fields retain the prior rules
-export const CURRENT_CRYSTAL_EDIT_VERSION = 35
+// Format 36 adds level checks without changing older numeric conversions
+export const CURRENT_CRYSTAL_EDIT_VERSION = LEVEL_REQUIREMENTS_EDITOR_VERSION
 export const CRYSTAL_EDIT_VERSION_FIELD = 'Crystal Edit editor version'
 export const CRYSTAL_EDIT_LOCALIZATION_FIELD = 'Crystal Edit localization project'
 const LEGACY_STAT_TAG = Object.freeze({ COMMAND: 534, COOLDOWN: 482, ABILITY_MP: 483 })

@@ -1,3 +1,4 @@
+import { LEVEL_REQUIRED_TAG, LEVEL_REQUIREMENTS_EDITOR_VERSION, LEVEL_REQUIREMENTS_PC_VERSION } from '../domain/level-requirements'
 import { NATIVE_GAME_DATA } from '../catalog/native-game'
 import schemaData from './reference-schema.json' with { type: 'json' }
 import entityData from './entity-reference.json' with { type: 'json' }
@@ -9,12 +10,14 @@ type Parameter = { kind: 'enum' | 'reference' | 'scalar'; target?: string; allow
 type Schema = { baselines: Record<string, { scope: string; source: { sha256: string }; records: readonly { ID: number; Name?: string }[] }>; references: Record<string, Record<string, { target: string; evidence: readonly string[] }>>; specialIdentifiers: Record<string, string>; variants: Record<string, { field: string; discriminator: string; models: Record<string, string> }>; enums: Record<string, Record<string, string>>; models: Record<string, Record<string, string>>; parameters: Record<string, { effects: Record<string, Record<string, Parameter>>; unused: readonly string[] }> }
 const SCHEMA = schemaData as Schema
 const ENUMS: Record<string, Record<string, string>> = Object.fromEntries([...new Set([...Object.keys(SCHEMA.enums), ...Object.keys(NATIVE_GAME_DATA.enums)])].map(name => [name, { ...SCHEMA.enums[name], ...NATIVE_GAME_DATA.enums[name] }]))
+// Keep the extracted editor schema intact and overlay only the reviewed game loader additions
+ENUMS.SangAbilityModTag![LEVEL_REQUIRED_TAG] = 'LevelRequired'
 // Gameplay scope follows the compared PC builds; stored reference identity retains Windows extraction provenance
 const GAME_SCOPE = `PC ${schemaData.source.gameVersion}`
 const SOURCE = `${GAME_SCOPE}; Crystal Edit schema ${schemaData.source.editorVersion}; Switch, Linux and other versions unverified`
 export const INSPECTOR_SOURCE_LABEL = SOURCE
 // Schema digest hashes compact JSON with recursively sorted keys, preserving array order
-export const INSPECTOR_REFERENCE_ID = `windows-${schemaData.source.gameVersion}:${NATIVE_GAME_DATA.contentDigest}:editor${schemaData.source.editorVersion}:${schemaData.source.editorExecutableSha256}:schema:${schemaData.contentDigest}:entities:${entityData.contentDigest}`
+export const INSPECTOR_REFERENCE_ID = `windows-${schemaData.source.gameVersion}:${NATIVE_GAME_DATA.contentDigest}:editor${schemaData.source.editorVersion}:${schemaData.source.editorExecutableSha256}:schema:${schemaData.contentDigest}:entities:${entityData.contentDigest}:loader${LEVEL_REQUIREMENTS_EDITOR_VERSION}`
 const ENTITY_SOURCE = `${entityData.source.scope}; ${SOURCE}; field.dat SHA-256 ${entityData.source.world.sha256}; entity snapshot ${entityData.contentDigest}`
 const BASE_ENTITIES = new Map((entityData.records as readonly BaseEntityRecord[]).map(record => [String(record.ID), record]))
 const ENTITY_ID_EDIT_DETAIL = 'Choosing an ID retargets this entity only; other fields stay unchanged. No base definition is inserted or inherited.'
@@ -139,7 +142,8 @@ function editorVersionInfo(document: ParsedDocument): EditorVersionInfo {
   if (!node) return { ...common, state: 'missing', label: 'EditorVersion missing', detail: `Crystal Edit and the ${GAME_SCOPE} loader default a missing marker to 0 and use legacy conversions. ${VERSION_EDIT_DETAIL}` }
   if (value === undefined || BigInt(value) < 0n || BigInt(value) > CSHARP_INT_MAX) return { ...common, state: 'invalid', label: 'Invalid EditorVersion', detail: `Expected a nonnegative C# int format marker. ${VERSION_EDIT_DETAIL}` }
   const version = BigInt(value)
-  if (version > BigInt(EDITOR_REFERENCE_VERSION)) return { ...common, state: 'newer', label: `Newer editor format ${value}`, detail: `The ${GAME_SCOPE} loader flags editor markers above ${EDITOR_REFERENCE_VERSION} as incompatible. Other game versions are unverified. ${VERSION_EDIT_DETAIL}` }
+  if (version === BigInt(LEVEL_REQUIREMENTS_EDITOR_VERSION)) return { ...common, state: 'matched', label: `Crystal Edit format ${value}`, detail: `PC ${LEVEL_REQUIREMENTS_PC_VERSION} accepts this format. Lookups extend schema ${EDITOR_REFERENCE_VERSION} with ability and equipment level requirements. ${VERSION_EDIT_DETAIL}` }
+  if (version > BigInt(EDITOR_REFERENCE_VERSION)) return { ...common, state: 'newer', label: `Newer editor format ${value}`, detail: `The PC ${LEVEL_REQUIREMENTS_PC_VERSION} loader flags editor markers above ${LEVEL_REQUIREMENTS_EDITOR_VERSION} as incompatible. Other game versions are unverified. ${VERSION_EDIT_DETAIL}` }
   if (version < BigInt(EDITOR_REFERENCE_VERSION)) return { ...common, state: 'older', label: `Older editor format ${value}`, detail: `The pinned Crystal Edit converts older data on open and writes format ${EDITOR_REFERENCE_VERSION} on save; the ${GAME_SCOPE} loader also applies version-dependent conversions. ${VERSION_EDIT_DETAIL}` }
   return { ...common, state: 'matched', label: `Crystal Edit format ${value}`, detail: `Matches the reference editor schema, not a guarantee of full mod compatibility. The game release is separately ${GAME_SCOPE}. ${VERSION_EDIT_DETAIL}` }
 }
@@ -202,6 +206,11 @@ export function createResolver(document: ParsedDocument): InspectorResolver {
   const annotateNode = (node: JsonNode, ctx: Context): FieldAnnotation | undefined => {
     const path = node.path
     const value = code(node)
+    if (ctx.model === 'ModelEquipment' && ctx.field === 'IsLevelRequired') return { kind: 'metadata', label: 'Require equipment level', detail: 'When enabled, the character must reach the equipment level to equip it.', status: 'resolved' }
+    if (ctx.model === 'ModelAbilityMod' && code(objectProperty(ctx.object, 'Tag')) === String(LEVEL_REQUIRED_TAG)) {
+      if (ctx.field === 'Value1') return { kind: 'parameter', label: 'Minimum character level', detail: 'Required to use the ability. Learning remains separate.', status: 'resolved' }
+      if (ctx.field === 'Value2') return { kind: 'parameter', label: 'Unused by this effect', status: 'unused' }
+    }
     if (ctx.model === 'ModelMod' && ctx.field === 'EditorVersion' && path.length === 1) return { kind: 'metadata', label: editorVersion.label, detail: editorVersion.detail, status: editorVersion.state === 'matched' ? 'resolved' : 'unknown' }
     if (ctx.model === 'ModelMod' && ctx.field === 'Tree' && path.length === 1 && node.kind === 'array') return { kind: 'metadata', label: 'Crystal Edit navigation', detail: 'Saved editor hierarchy, including references to unchanged baseline records; presence does not imply gameplay edits. Stored array order is preserved.', status: 'resolved' }
     if (ctx.type === 'ModelNode' && node.kind === 'object') {

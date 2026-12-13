@@ -19,7 +19,7 @@ describe('new Build starting rules', () => {
     const id = data.planningGameSetupRevisionId!
     const upgraded = upgradeStarterSetup(data)
     const next = upgraded.gameSetups[upgraded.planningGameSetupRevisionId!]!
-    expect(next.gameVersion).toEqual({ state: 'known', value: '1.7.0.1' })
+    expect(next.gameVersion).toEqual({ state: 'known', value: '1.7.1.3' })
     expect(next.gameSetupId).toBe(data.gameSetups[id]!.gameSetupId)
     expect(next.revision).toBe(2)
     expect(upgradeStarterSetup(upgraded)).toBe(upgraded)

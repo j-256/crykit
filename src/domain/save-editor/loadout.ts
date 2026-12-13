@@ -1,3 +1,4 @@
+import { equipmentLevel, levelIssue } from '../level-requirements.ts'
 import { type CrystalSave, type BsonDocument } from '../../interchange/crystal-save.ts'
 import { type SaveEditorCatalog } from '../save-editor-mods'
 import { type NativeRecord } from '../native-game'
@@ -71,6 +72,8 @@ export function applyLoadout(save: CrystalSave, member: BsonDocument, catalog: S
   const requested = command.equipmentIds.map((id, index) => {
     if (id === null) return null
     const equipment = known(catalog, 'equipment', id)
+    const issue = levelIssue(equipmentLevel(equipment), number(object(member.value.Levels, 'Levels').value.Level, 'Level'))
+    if (issue) throw new Error(`${equipment.Name ?? id}: ${issue.reason}`)
     const type = Number(equipment.EquipmentType)
     const fitsSlot = index <= 1 ? type <= 11 : index === 2 ? type >= 12 && type <= 14 : index === 3 ? type >= 15 && type <= 17 : type === 18
     if (!fitsSlot) throw new Error(`${String(equipment.Name ?? `Equipment ${id}`)} does not fit ${['main hand', 'off hand', 'head', 'body', 'accessory 1', 'accessory 2'][index]}`)

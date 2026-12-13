@@ -1,5 +1,6 @@
+import { LEVEL_REQUIREMENTS_EDITOR_VERSION, LEVEL_REQUIREMENTS_PC_VERSION } from './level-requirements'
 import { NATIVE_GAME_DATA } from '../catalog/native-game'
-import { CONSOLE_BASELINE_VERSIONS, LEGACY_RESOURCE_TIMING_VERSIONS, SUPPORTED_NATIVE_GAME_VERSIONS, supportsNativeGameplayPlatform } from './gameplay-compatibility'
+import { CURRENT_PC_GAME_VERSION, CONSOLE_BASELINE_VERSIONS, LEGACY_RESOURCE_TIMING_VERSIONS, SUPPORTED_NATIVE_GAME_VERSIONS, supportsNativeGameplayPlatform } from './gameplay-compatibility'
 import { NATIVE_DATA, PC_CALCULATION_SCOPE } from './calculation-rules'
 import { nativeInteger } from './native-number'
 import { jsonRecord } from './crystal-edit'
@@ -16,7 +17,7 @@ export const IMPORTED_RULES_VERSION = 2
 const SUPPORTED_IMPORTED_RULES_VERSIONS = [1, IMPORTED_RULES_VERSION] as const
 export const IMPORTED_RULES_REVISION = `rules-v${IMPORTED_RULES_VERSION}`
 export const SUPPORTED_EDITOR_VERSION = CURRENT_CRYSTAL_EDIT_VERSION
-export const PC_GAME_RULES = Object.freeze({ ppLimit: 10, equipmentSlots: 6, version: NATIVE_GAME_DATA.source.gameVersion })
+export const PC_GAME_RULES = Object.freeze({ ppLimit: 10, equipmentSlots: 6, version: CURRENT_PC_GAME_VERSION })
 const SHEET_CONSTANTS = new Set(['TwoHandedPAtkFlat', 'TwoHandedPAtkRate', 'DualWieldPAtkRate', 'StrWhileUnarmedBonusFlat'])
 const CALCULATION_FAMILIES = Object.freeze({ Jobs: 'job', Equipment: 'equipment', Passives: 'passive', Abilities: 'ability', Statuses: 'status', Genders: 'gender' } as const)
 const BASE_CALCULATION_MODELS = new Set(Object.entries(CALCULATION_FAMILIES).flatMap(([family, database]) => NATIVE_DATA.records[database].map(record => `crystal-edit:${family}:${record.ID}`)))
@@ -101,6 +102,12 @@ export function resolveGameRules(setup: SetupRules | undefined, catalogs: readon
     const revision = catalog ? modRevision(catalog) : undefined
     if (!revision) { const issue = 'An enabled mod revision is unavailable.'; issues.push(issue); difficultyIssues.push(issue); continue }
     const { title, rules: metadata } = revision
+    if (revision.editorVersion === LEVEL_REQUIREMENTS_EDITOR_VERSION && gameVersion && gameVersion !== LEVEL_REQUIREMENTS_PC_VERSION) {
+      const issue = `${title}: Crystal Edit ${revision.editorVersion} requires PC ${LEVEL_REQUIREMENTS_PC_VERSION} for reviewed level requirements.`
+      issues.push(issue)
+      difficultyIssues.push(issue)
+      continue
+    }
     if (!metadata || !SUPPORTED_IMPORTED_RULES_VERSIONS.some(version => metadata.version === version) || !supportsCrystalEditVersion(revision.editorVersion)) {
       const issue = !SUPPORTED_IMPORTED_RULES_VERSIONS.some(version => metadata?.version === version) ? `${title}: calculation settings are unavailable in this imported revision. Reimport and explicitly select the new revision.` : `${title}: calculation settings for editor format ${revision.editorVersion ?? 'unknown'} are unsupported.`
       issues.push(issue)

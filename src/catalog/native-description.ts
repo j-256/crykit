@@ -5,7 +5,7 @@ import { nativeMechanic } from './native-mechanics'
 import { describeNativeRecord, nativeDescriptionRecord, type NativeDescription } from '../domain/native-description'
 import { isImmutableCatalogRecord } from '../interchange/native'
 import { sameValue } from '../domain/definition-values'
-import { nativeDisplayDescription, nativeIdentity, nativeSourceRecord, type NativeGameSnapshot } from '../domain/native-game'
+import { nativeRecord, nativeDisplayDescription, nativeIdentity, nativeSourceRecord, type NativeGameSnapshot } from '../domain/native-game'
 import type { CatalogEntity, PersonalDefinition } from '../domain/types'
 
 type Definition = CatalogEntity | PersonalDefinition
@@ -45,6 +45,11 @@ export function playerDescriptionLines(native: NativeDescription): readonly stri
 }
 
 export function referenceDescription(entity: Definition): string | undefined {
+  const minimum = entity.fields['Minimum character level']
+  const source = entity.fields['Crystal Edit source record']
+  if (minimum?.state === 'known' && typeof minimum.value === 'number' && source?.state === 'known' && nativeRecord(source.value) && (entity.kind === 'item' || source.value.HideModsFromDescription !== true)) {
+    return [entity.rawDescription, `Requires level ${minimum.value}.`].filter(Boolean).join('\n')
+  }
   const mechanic = nativeMechanic(entity)
   if (mechanic) return mechanic.description
   const native = nativeDescription(entity)

@@ -1,6 +1,16 @@
 # Platform coverage
 
-Gameplay references use **PC** for Windows, macOS, and Linux. Windows/macOS parity is verified below. Linux parity for the same game versions is a maintainer-approved assumption; no Linux build was compared. Steam [lists Linux support](https://store.steampowered.com/app/1637730/Crystal_Project/). Platform-specific runtime behavior remains outside this shared gameplay scope.
+Gameplay references use **PC** for Windows, macOS, and Linux. The version sections distinguish direct comparisons from shared PC gameplay assumptions. Linux parity for the same game versions is a maintainer-approved assumption; no Linux build was compared. Steam [lists Linux support](https://store.steampowered.com/app/1637730/Crystal_Project/). Platform-specific runtime behavior remains outside this shared gameplay scope.
+
+## Crystal Project 1.7.1.3
+
+New PC Game Setups use 1.7.1.3. Existing checkpoints retain their version. The [November update](https://steamcommunity.com/app/1637730/allnews/) adds level requirements for mods and makes three Home Points the default.
+
+The inspected macOS managed executable has SHA-256 `bc08b8355b18cbf2290cac6399ab6220b38cb3ee98e15e635d6605dd67f1ea74`. The gameplay comparison uses the Windows 1.7.0.1 baseline below. Same-version Windows and Linux builds were not inspected for 1.7.1.3.
+
+- The base ability database matches. The only equipment change in the base and mode patches is a disabled `IsLevelRequired` flag. No base or patched ability uses tag 33. CryKit retains the fingerprinted 1.7.0.1 catalog and calculation inputs, including turn-start resource timing. The field changes affect Home Point dialogue. Terrain and marker positions match.
+- The [mod loader](crystal-edit.md#legacy-editor-formats) accepts format 36. The inspected ability and equipment checks use character level. The learning-cost display still divides JP by 100.
+- The [save reader](save-editor.md) accepts format 30. The game migrates older Home Points on load. CryKit preserves the original layout and leaves migration to the game.
 
 ## Crystal Project 1.7.0.1
 
@@ -29,7 +39,7 @@ Version differences remain explicit:
 - Actor current/missing-resource damage uses current HP/MP/AP in 1.6.6 and captured turn-start resources in 1.7.0.1
 - `BonusDoubledWhenPaired` doubles matching accessories in 1.6.6; PC 1.6.7 extends it to weapons. The native tagged items are Ogre Ball and Earring, both accessories
 - The Babel Quintar randomizer recovery pickup near Dione Shrine appears in PC 1.6.7 and is absent from the 1.6.6 baseline. The terrain matches; the other changed world interaction only corrects dialogue
-- The 1.6.6 reader accepts save headers through format 28; 1.7 writes format 29. Saves written by 1.7 cannot be loaded by that earlier reader
+- The 1.6.6 reader accepts save headers through format 28; 1.7.0.1 writes format 29 and 1.7.1.3 writes format 30. Saves written by 1.7 cannot be loaded by that earlier reader
 
 The [developer's PC notes](https://www.riverrunninggames.com/crystalproject/patchnotes.html) and [Switch notes](https://www.riverrunninggames.com/crystalproject/patchnotes-ns.html) distinguish release features and fixes. Later mod features do not become available on Switch through this proxy. Extraction fingerprints and stored source identities retain their original platforms and versions.
 
