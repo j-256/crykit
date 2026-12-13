@@ -15,7 +15,7 @@ describe('learn-tree prerequisite text', () => {
     container.innerHTML = renderToStaticMarkup(<ClassLearnTree entity={entity}/>)
     const destination = container.querySelector('[data-position="1:1"]')!
     expect(destination.textContent).toContain('Ability #8')
-    expect(destination.textContent).toContain('Requires all: Ability #7. Prerequisite unknown')
+    expect(destination.textContent).toContain('Requires: Ability #7. Prerequisite unknown')
     expect(container.querySelector('ol')?.getAttribute('aria-label')).toBe('Learn tree skills')
     expect(container.textContent).toContain("Learn every linked prerequisite to unlock a skill.")
   })
