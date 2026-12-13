@@ -1,4 +1,4 @@
-export const CRYSTAL_SAVE_VERSION = 29
+export const CRYSTAL_SAVE_VERSION = 30
 
 export const CRYSTAL_SAVE_MIN_VERSION = 0
 

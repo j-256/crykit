@@ -1,8 +1,9 @@
+import { equipmentLevel, levelIssue } from '../level-requirements.ts'
 import { type CrystalSave } from '../../interchange/crystal-save.ts'
 import { type SaveEditorCatalog, type SaveEditorModSource } from '../save-editor-mods'
 import { type SaveEditCommand, SAVE_EDITOR_MAX_CURRENCY, ATLAS, SAVE_EDITOR_MAX_LEVEL, LEGACY_HEADER } from './model.ts'
 import { validate } from './validation.ts'
-import { bound, object, int, text, number, subJob, flag, flags, known, capacity, quantity, equippedCount } from './values.ts'
+import { array, bound, object, int, text, number, subJob, flag, flags, known, capacity, quantity, equippedCount } from './values.ts'
 import { setLevel, learnJobs, unlockSelectedJob } from './progression.ts'
 import { unequip, normalizeClassLoadout, applyLoadout } from './loadout.ts'
 import { setStock, atlas, updateTreasureFinder } from './inventory.ts'
@@ -62,6 +63,15 @@ export function editSave(input: CrystalSave, nativeCatalog: SaveEditorCatalog, c
     if (classChanged) {
       if (command.type === 'member') unequip(save, member)
       normalizeClassLoadout(member, save, catalog, randomizer, mainChanged)
+    }
+    // A class change may already have removed the equipment, so check the final loadout
+    if (command.type === 'member' && command.level !== undefined && command.level < input.header.members[command.index]!.level) {
+      for (const slot of array(member.value.Equipment, 'Equipment')) {
+        if (slot.type === 'null') continue
+        const item = known(catalog, 'equipment', number(slot, 'Equipped ID'))
+        const issue = levelIssue(equipmentLevel(item), command.level)
+        if (issue) throw new Error(`Unequip ${item.Name ?? 'this item'} first. ${issue.reason}`)
+      }
     }
     if (command.type === 'loadout') applyLoadout(save, member, catalog, randomizer, command, now)
   }

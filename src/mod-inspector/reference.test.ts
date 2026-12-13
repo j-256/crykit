@@ -246,8 +246,17 @@ describe('versioned Mod Inspector lookups', () => {
 })
 
 describe('editor format and navigation metadata', () => {
+  it('recognizes level fields without converting the imported project', () => {
+    const lookup = resolver({ EditorVersion: 36, Equipment: [{ ID: 1, IsLevelRequired: true }], Abilities: [{ ID: 2, AbilityMods: [{ Tag: 33, Value1: 10, Value2: 0 }] }] })
+    expect(lookup.annotate(['Equipment', 0, 'IsLevelRequired'])?.label).toBe('Require equipment level')
+    const path = ['Abilities', 0, 'AbilityMods', 0]
+    expect(lookup.annotate([...path, 'Tag'])?.label).toBe('LevelRequired')
+    expect(lookup.annotate([...path, 'Value1'])?.label).toBe('Minimum character level')
+    expect(lookup.annotate([...path, 'Value2'])?.status).toBe('unused')
+  })
+
   it('describes format markers without modifying imported text or applying conversions', () => {
-    for (const [marker, state] of [['4', 'older'], ['31', 'older'], ['34', 'older'], ['35', 'matched'], ['36', 'newer'], ['"34"', 'invalid'], ['34.0', 'invalid'], ['null', 'invalid'], ['-1', 'invalid'], ['2147483648', 'invalid'], ['9007199254740993', 'invalid']] as const) {
+    for (const [marker, state] of [['4', 'older'], ['31', 'older'], ['34', 'older'], ['35', 'matched'], ['36', 'matched'], ['37', 'newer'], ['"34"', 'invalid'], ['34.0', 'invalid'], ['null', 'invalid'], ['-1', 'invalid'], ['2147483648', 'invalid'], ['9007199254740993', 'invalid']] as const) {
       const text = `{ "EditorVersion": ${marker}, "Abilities": [{"ID": 90000,"HideIfUnusable":true}] }`
       const document = parseDocument(text)
       const lookup = createResolver(document)

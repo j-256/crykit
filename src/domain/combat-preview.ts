@@ -1,3 +1,4 @@
+import { abilityLevel, levelIssue } from './level-requirements'
 import { withoutRetainedMechanics } from './retained-selections'
 import combatData from '../catalog/native-combat-v1.json'
 import { ABILITY_COSTS, type AbilityEstimate } from './ability-estimates'
@@ -244,7 +245,10 @@ export function calculateBuildCombatPreview(content: BuildRevisionContent, slots
   guarded(stats, 'AP', ap, 'User maximum AP', ap !== null)
   const user = battler(stats, battle?.user, active, true, 'User', battle?.userTurnStart)
   const ability = plan?.ability ? nativeStatRecord(plan.ability, 'ability', resolve, mode) : undefined
+  const restriction = levelIssue(abilityLevel(ability), plan?.level)
+  if (restriction) issues.push(restriction.reason)
   const costs = Object.fromEntries(ABILITY_COSTS.map(cost => [cost, attempt(`${cost} cost`, () => {
+    if (restriction) throw new Error(restriction.reason)
     if (!ability) throw new Error('Choose an ability with supported numeric data')
     if (issues.length && (unknownInputs.length || rules?.issues.length || scope.issues.size)) throw new Error(issues[0]!)
     if (cost === 'HP' && ability.HPCost === 0) return 0
@@ -261,6 +265,7 @@ export function calculateBuildCombatPreview(content: BuildRevisionContent, slots
   guarded(context, 'userBuffCount', new Set(active.filter(status => status.record.Category === BUFF_CATEGORY).map(status => status.record.ID)).size, 'Actor active buff count', !active.some(status => status.uncertain && (status.record.Category === undefined || status.record.Category === BUFF_CATEGORY)))
   guarded(context, 'targetDebuffCount', new Set(targetActive.filter(status => status.record.Category === DEBUFF_CATEGORY).map(status => status.record.ID)).size, 'Target active debuff count', !targetActive.some(status => status.uncertain && (status.record.Category === undefined || status.record.Category === DEBUFF_CATEGORY)))
   const calculate = (key: string, formula: string, extra: readonly CombatValue[] = []) => attempt(key, () => {
+    if (restriction) throw new Error(restriction.reason)
     if (!ability) throw new Error('Choose an ability with supported numeric data')
     if (!target) throw new Error('Choose a battle target')
     if (rules?.issues.length) throw new Error(rules.issues[0]!)
@@ -290,7 +295,7 @@ export function calculateBuildCombatPreview(content: BuildRevisionContent, slots
   })])) as BuildCombatPreview['periodic']
   const statuses: CombatStatusPreview[] = []
   const applications: { entry: NativeRecord; source: EntityRef; recipient: 'user' | 'target'; condition?: string }[] = []
-  if (ability && plan?.ability) {
+  if (!restriction && ability && plan?.ability) {
     for (const [field, recipient] of [['UserStatuses', 'user'], ['TargetStatuses', 'target']] as const) {
       const randomTag = Number(Object.entries(combatData.enums.SangAbilityModTag).find(([, name]) => name === (recipient === 'user' ? 'RandomStatusUser' : 'RandomStatusTarget'))?.[0])
       const random = Array.isArray(ability.AbilityMods) && ability.AbilityMods.some((mod: NativeRecord) => mod.Tag === randomTag)

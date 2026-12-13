@@ -7,7 +7,7 @@ import { parseSavePending } from '../workspace/save-pending'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BUNDLED_MOD_LIBRARY, bundledModPreview } from '../catalog/mod-library'
 import { SAVE_EDITOR_CATALOG } from '../catalog/save-editor'
-import { NATIVE_GAME_DATA } from '../catalog/native-game'
+import { PC_GAME_RULES } from '../domain/game-rules'
 import { nativeGameplayScopeLabel } from '../domain/native-game'
 import { CRYSTAL_SAVE_LIMITS, crystalSaveVersion, decodeCrystalSave, encodeCrystalSave, type CrystalSave } from '../interchange/crystal-save'
 import { previewCrystalEdit } from '../interchange/crystal-edit'
@@ -28,7 +28,7 @@ const INVENTORY_PAGE_SIZE = 30
 const SAVE_INPUT_DEBOUNCE_MS = 650
 const MAX_MOD_DEFINITION_FILES = 100
 const MAX_BUNDLED_SAVE_SOURCE_CACHE = 8
-const SAVE_EDITOR_RULES_LABEL = nativeGameplayScopeLabel(NATIVE_GAME_DATA.source.platform, NATIVE_GAME_DATA.source.gameVersion)
+const SAVE_EDITOR_RULES_LABEL = nativeGameplayScopeLabel('PC', PC_GAME_RULES.version)
 const SAVE_EDITOR_SECTIONS: readonly { readonly id: string; readonly label: string; readonly icon: IconName; readonly editableOnly?: boolean }[] = [
   { id: 'party', label: 'Party', icon: 'team' },
   { id: 'inventory', label: 'Inventory', icon: 'box' },

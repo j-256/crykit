@@ -1,3 +1,4 @@
+import { referenceDescription } from '../catalog/native-description'
 import { modModelEntity } from '../domain/mod-layers'
 import { describe, expect, it } from 'vitest'
 import { CRYSTAL_EDIT_FIELDS, exportedTree, growthRatings } from '../domain/crystal-edit'
@@ -13,6 +14,19 @@ import { syntheticCrystalEdit, syntheticPrerequisiteCrystalEdit } from './crysta
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 
 describe('Crystal Edit reference import', () => {
+  it('imports format 36 level requirements without treating them as learning costs', async () => {
+    const bytes = encode({ ID: 'level-test', EditorVersion: 36, Abilities: [{ ID: 1, Name: 'Arc', JP: 300, AbilityMods: [{ Tag: 33, Value1: 10 }] }], Equipment: [{ ID: 2, Name: 'Blade', EquipmentType: 0, IsLevelRequired: true, Level: 12 }] })
+    const preview = await previewImport(bytes, 'level.json')
+    const catalog = preview.proposed.catalogs[0]!
+    const ability = modModelEntity(catalog, 'crystal-edit:Abilities:1')!
+    expect(ability.fields['Ability modifiers']).toMatchObject({ value: [{ Name: 'LevelRequired', Value1: 10 }] })
+    expect(ability.fields['Learning cost']).toMatchObject({ value: 3 })
+    expect(referenceDescription(ability)).toBe('Requires level 10.')
+    expect(ability.fields['Minimum character level']).toMatchObject({ value: 10 })
+    expect(modModelEntity(catalog, 'crystal-edit:Equipment:2')!.fields['Minimum character level']).toMatchObject({ value: 12 })
+    expect(preview.proposed.sources[0]!.bytes).toEqual(bytes)
+  })
+
   it('preserves independent automatic and learnable roles for an ordinary named project', async () => {
     const preview = await previewImport(encode({ ID: 'ordinary-source-flags', Title: 'A Different Title', EditorVersion: 34, Jobs: [{ ID: 40, Name: 'A Different Class', PassiveIDs: [41] }], Passives: [{ ID: 41, Name: 'A Different Passive', IsInnate: true, IsLearnable: true, PP: 1, StatMods: [] }] }), 'ordinary.json')
     const catalog = preview.proposed.catalogs[0]!

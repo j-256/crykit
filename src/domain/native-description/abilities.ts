@@ -1,3 +1,4 @@
+import { LEVEL_REQUIRED_TAG } from '../level-requirements.ts'
 import travel from './travel.json' with { type: 'json' }
 import { nativeRecord, type NativeRecord } from '../native-game'
 import type { NativeDescriptionContext } from './context.ts'
@@ -94,6 +95,10 @@ export function describeAbility(context: NativeDescriptionContext, record: Nativ
       }
     }
     for (const modifier of modifiers) {
+      if (modifier.Tag === LEVEL_REQUIRED_TAG) {
+        if (record.HideModsFromDescription !== true) addEffect(Number.isSafeInteger(modifier.Value1) ? `Requires level ${modifier.Value1}.` : undefined, 'Ability level requirement')
+        continue
+      }
       const tag = enumName('SangAbilityModTag', modifier.Tag)
       const value1 = modifier.Value1
       const value2 = modifier.Value2

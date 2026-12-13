@@ -22,6 +22,16 @@ const resolve = (reference: EntityRef) => reference.kind === 'catalog' ? definit
 const analyze = (content: BuildRevisionContent) => analyzeBuildEquipment(content, SUGGESTED_BUILD_SLOTS, resolve)
 
 describe('equipment planning from source facts', () => {
+  it('checks equipment level independently from class permissions', () => {
+    const item = { ...sword, fields: { ...sword.fields, 'Crystal Edit source record': known({ IsLevelRequired: true, Level: 20 }) } }
+    const slot = SUGGESTED_BUILD_SLOTS[0]!
+    for (const level of [19, 20, null]) {
+      const content = { ...base, calculation: { ...base.calculation!, level }, equipment: { [slot.id]: { ref: ref('sword') } } }
+      const issues = analyzeBuildEquipment(content, SUGGESTED_BUILD_SLOTS, key => resolve(key) === sword ? item : resolve(key))
+      expect(issues.find(issue => issue.code === 'EQUIPMENT_LEVEL')?.status).toBe(level === null ? 'undetermined' : level === 19 ? 'invalid' : undefined)
+    }
+  })
+
   it('resolves native innates through the exact source of a personal class revision', () => {
     const nativeJob: CatalogEntity = { ...job, legacy: { native: { database: 'job', databaseId: 1, mode: 'base' } }, fields: { ...job.fields, [CLASS_FIELDS.passives]: known([1]) } }
     const innate: CatalogEntity = { ...passive, id: asId('base:passive:1'), kind: 'innate', fields: { Description: known('Synthetic native innate'), 'Native source record': known({ ID: 1, IsInnate: true }) } }

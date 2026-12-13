@@ -21,6 +21,13 @@ const setup = (catalogs: readonly CatalogSnapshot[], difficulty = 0, mode = 'Sta
 const normal = (NATIVE_GAME_DATA.databases.difficulty as Record<string, JsonValue>[])[0]!
 
 describe('data-backed game setup rules', () => {
+  it('scopes format 36 to the reviewed PC loader', async () => {
+    const mod = await importMod('level-test', { EditorVersion: 36 })
+    const rules = (value: string) => resolveGameRules({ ...setup([mod]), gameVersion: { state: 'known', value } }, [mod])
+    expect(rules('1.7.1.3').issues).toEqual([])
+    expect(rules('1.7.0.1').issues.join(' ')).toContain('Crystal Edit 36')
+  })
+
   it.each(['Nintendo Switch', 'Windows', 'macOS', 'Linux', 'PC'])('uses the console resource timing for %s 1.6.6 without changing the saved setup', platform => {
     for (const gameVersion of ['1.6.6', '1.6.6.0']) {
       const selected = { ...setup([]), platform: { state: 'known' as const, value: platform }, gameVersion: { state: 'known' as const, value: gameVersion } }

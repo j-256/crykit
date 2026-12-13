@@ -1,4 +1,4 @@
-export const CURRENT_PC_GAME_VERSION = '1.7.0.1'
+export const CURRENT_PC_GAME_VERSION = '1.7.1.3'
 export const CONSOLE_GAME_VERSION = '1.6.6.0'
 const LEGACY_CONSOLE_VERSION = '1.6.6'
 export const CONSOLE_BASELINE_VERSIONS: readonly string[] = Object.freeze([CONSOLE_GAME_VERSION, LEGACY_CONSOLE_VERSION])
@@ -9,7 +9,7 @@ export function gameVersionLabel(version: string): string {
 }
 export const LEGACY_RESOURCE_TIMING_VERSIONS: readonly string[] = Object.freeze(['1.6.9', '1.6.9.0', ...CONSOLE_BASELINE_VERSIONS])
 // Pin reviewed source coverage so a future catalog refresh cannot silently extend Switch parity
-export const SUPPORTED_NATIVE_GAME_VERSIONS: readonly string[] = Object.freeze([CURRENT_PC_GAME_VERSION, ...LEGACY_RESOURCE_TIMING_VERSIONS])
+export const SUPPORTED_NATIVE_GAME_VERSIONS: readonly string[] = Object.freeze([CURRENT_PC_GAME_VERSION, '1.7.0.1', ...LEGACY_RESOURCE_TIMING_VERSIONS])
 const PC_PLATFORMS = new Set(['windows', 'macos', 'linux', 'pc'])
 const SWITCH_PLATFORM = 'nintendo switch'
 

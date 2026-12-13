@@ -221,7 +221,7 @@ function RevisionEditorBody({ hasNewBuildDetails, sharedTeam = false, build, sou
   const pickerMemoryRef = useRef<Record<string, { readonly query: string; readonly resultLimit: number }>>({})
   const slots = useMemo(() => [...(sharedTeam || draft.retainedSelections || gameSetup.slots.length ? gameSetup.slots : SUGGESTED_BUILD_SLOTS)].sort((a, b) => a.order - b.order), [draft.retainedSelections, gameSetup, sharedTeam])
   const definitionIndex = useMemo(() => new Map(options.map(option => [entityDefinitionKey(option.ref), option.record])), [options])
-  const equipmentPermissions = useMemo(() => buildEquipmentPermissions({ primaryClass: draft.primaryClass, secondaryClass: draft.secondaryClass, passives: draft.passives }, withoutRetainedMechanics(draft, ref => definitionIndex.get(entityDefinitionKey(ref)))), [definitionIndex, draft])
+  const equipmentPermissions = useMemo(() => buildEquipmentPermissions(draft, withoutRetainedMechanics(draft, ref => definitionIndex.get(entityDefinitionKey(ref)))), [definitionIndex, draft])
   const validity = useMemo(() => validateBuildContent(draft, gameSetup, slots, ref => definitionIndex.get(entityDefinitionKey(ref)), ref => logicalEntityKey(localData, ref)), [definitionIndex, draft, localData, gameSetup, slots])
   const retainedEquipment = Object.entries(draft.equipment).filter(([id]) => !slots.some(slot => slot.id === id))
   const equipmentSlots = slots

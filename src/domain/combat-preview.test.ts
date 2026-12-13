@@ -35,6 +35,16 @@ function setup(values: { ability?: Record<string, unknown>; equipment?: Record<s
 }
 
 describe('effective build combat previews', () => {
+  it('uses the first level modifier for availability and leaves base costs visible', () => {
+    const { preview } = setup({ ability: { AbilityMods: [{ Tag: 33, Value1: 60 }, { Tag: 33, Value1: 80 }] } })
+    const selected = content()
+    const at = (level: number | null) => preview({ ...selected, calculation: { ...selected.calculation!, level } })
+    expect(at(60).costs.MP).toBe(16)
+    expect(at(59)).toMatchObject({ costs: { MP: null }, baseCosts: { MP: 16 }, damage: null, statuses: [] })
+    expect(at(59).issues.join(' ')).toContain('Requires level 60')
+    expect(at(null).issues.join(' ')).toContain('Character level is unknown')
+  })
+
   it.each(['1.6.9', '1.6.9.0', '1.6.6', '1.6.6.0'])('retains actor current-resource terms for an explicitly selected %s Game Setup', gameVersion => {
     const { resolve } = setup({ ability: { BasePower: 0, BasePAtkRate: 0, PDefRate: 0, MDefRate: 0, IsPAbil: false, IsMAbil: false, AbilityMods: [{ Tag: abilityTag('DamageRateUserCurrent_100'), Value1: 100, Value2: 1 }] } })
     const selected = content(battle({ user: { hp: 100, mp: 10, ap: 0 }, userTurnStart: { hp: 90, mp: 7, ap: 0 } }))
@@ -42,6 +52,7 @@ describe('effective build combat previews', () => {
     const preview = (version: string) => calculateBuildCombatPreview(selected, SUGGESTED_BUILD_SLOTS, resolve, versionRules(version))
     expect(preview(gameVersion).damage).toBe(10)
     expect(preview('1.7.0.1').damage).toBe(7)
+    expect(preview('1.7.1.3').damage).toBe(7)
     const historical = { ...selected, calculation: { ...selected.calculation!, battle: { ...selected.calculation!.battle!, userTurnStart: undefined } } }
     expect(calculateBuildCombatPreview(historical, SUGGESTED_BUILD_SLOTS, resolve, versionRules(gameVersion)).damage).toBe(10)
     expect(calculateBuildCombatPreview(historical, SUGGESTED_BUILD_SLOTS, resolve, versionRules('1.7.0.1')).damage).toBeNull()

@@ -13,6 +13,13 @@ const stat = (name: string, value1: number, value2 = 0, value3 = 0) => ({ Tag: t
 const describeAbility = (changes: NativeRecord) => describeNativeRecord(snapshot, 'ability', { ...record('ability', 362), ...changes })
 
 describe('native description templates', () => {
+  it('describes level requirements and honors hidden ability modifiers', () => {
+    const AbilityMods = [{ Tag: 33, Value1: 20 }]
+    expect(describeAbility({ AbilityMods }).lines).toContain('Requires level 20.')
+    expect(describeAbility({ AbilityMods, HideModsFromDescription: true }).lines).not.toContain('Requires level 20.')
+    expect(describeNativeRecord(snapshot, 'equipment', { ...record('equipment', 0), Level: 15, IsLevelRequired: true }).lines).toContain('Requires level 15.')
+  })
+
   it('expands vocabulary aliases before numbers and keeps native sign semantics', () => {
     expect(formatNativeTemplate(['@V.PAtk', '@V.Sep', '[v1s]'].join(''), general, 30)).toBe('Attack:  +30')
     expect(formatNativeTemplate('[Iv1] [r1a]% [v2~] [amp] [l]', general, -20, -3, 'label')).toBe('Decreased 120% +3 & label')

@@ -17,7 +17,7 @@ describe('precise map placement authoring', () => {
     expect(inspectMapProject(parseDocument(next)).placements[0]).toMatchObject({ id: 1, coord: { X: -10, Y: 100, Z: 3 } })
     expect(moveMapPlacement(imported, 1, { X: -12, Y: 99, Z: 4 })).toBe(imported)
   })
-  it.each([34, 35])('edits format %i without rewriting its marker or unknown source fields', version => {
+  it.each([34, 35, 36])('edits format %i without rewriting its marker or unknown source fields', version => {
     const source = projectFormat(version).replace('"Description": ""', '"Description": "", "SaveModdedSortOrder":true, "FutureMetadata":{"exact":1.234567890123456789}')
     expect(inspectMapProject(parseDocument(source)).editable).toBe(true)
     const moved = moveMapPlacement(source, 1, { X: -10, Y: 100, Z: 3 })
@@ -50,11 +50,11 @@ describe('precise map placement authoring', () => {
     const blank = newMapProject(PROJECT_ID, TIMESTAMP)
     const next = addVoxelPlatform(blank, { ...options, width: 1, depth: 1 })
     expect(inspectMapProject(parseDocument(next)).editable).toBe(true)
-    expect(JSON.parse(next)).toMatchObject({ ID: PROJECT_ID, Title: 'Map placements', EditorVersion: 35, IsLocalization: false, Entities: [{ ID: 3825 }], Jobs: [], Tree: [], Folders: [] })
+    expect(JSON.parse(next)).toMatchObject({ ID: PROJECT_ID, Title: 'Map placements', EditorVersion: 36, IsLocalization: false, Entities: [{ ID: 3825 }], Jobs: [], Tree: [], Folders: [] })
     expect(JSON.parse(blank).Entities).toEqual([])
   })
   it('rejects duplicate identities, unsupported formats, localization and malformed source records', () => {
-    for (const text of [imported.replace('['+treasure+']', '['+treasure+','+treasure+']'), projectFormat(27), projectFormat(36), imported.replace('"IsLocalization": false', '"IsLocalization": true'), imported.replace('"Y":99', '"Y":null'), imported.replace('"ID":1,', '"ID":9007199254740993,'), imported.replace('"EntityType":5', '"EntityType":100'), imported.replace('"Abilities": []', '"Abilities": null'), imported.replace('"Biomes": []', '"Biomes": [{"ID":1},{"ID":1}]'), imported.replace('"Biomes": []', '"Biomes": [{"ID":256}]')]) {
+    for (const text of [imported.replace('['+treasure+']', '['+treasure+','+treasure+']'), projectFormat(27), projectFormat(37), imported.replace('"IsLocalization": false', '"IsLocalization": true'), imported.replace('"Y":99', '"Y":null'), imported.replace('"ID":1,', '"ID":9007199254740993,'), imported.replace('"EntityType":5', '"EntityType":100'), imported.replace('"Abilities": []', '"Abilities": null'), imported.replace('"Biomes": []', '"Biomes": [{"ID":1},{"ID":1}]'), imported.replace('"Biomes": []', '"Biomes": [{"ID":256}]')]) {
       expect(inspectMapProject(parseDocument(text)).editable).toBe(false)
       expect(() => addVoxelPlatform(text, options)).toThrow()
       expect(() => moveMapPlacement(text, 1, options.coord)).toThrow()
