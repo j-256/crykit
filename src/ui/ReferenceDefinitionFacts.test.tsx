@@ -2,12 +2,48 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_CATALOG } from '../catalog/bundled'
 import { nativeEquipmentFacts } from '../catalog/native-equipment-facts'
+import { asId } from '../domain/core'
+import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS, classFields } from '../domain/crystal-edit'
+import { CRYSTAL_EDIT_LOCALIZATION_FIELD } from '../domain/crystal-edit-compatibility'
 import { nativeSourceRecord } from '../domain/native-game'
 import type { CatalogEntity, Knowledge } from '../domain/types'
 import { ReferenceDefinitionFacts, isTechnicalReferenceFact } from './ReferenceDefinitionFacts'
 import { ReferenceDescription } from './ReferenceDescription'
 
 describe('Reference gameplay hierarchy', () => {
+  it('shows only class-specific vanilla permissions without changing the Rogue source or its verification', () => {
+    const definition = DEFAULT_CATALOG.entities['base:job:2']!
+    const permissions = definition.fields[CLASS_FIELDS.equipment]!
+    const html = renderToStaticMarkup(<ReferenceDefinitionFacts definition={definition} corroboration={{ catalog: DEFAULT_CATALOG, entity: definition }} facts={[[CLASS_FIELDS.equipment, permissions]]}/>)
+    expect(html).toContain('Dagger')
+    expect(html).toContain('Medium Head')
+    expect(html).toContain('Medium Body')
+    expect(html).not.toMatch(/Accessory|equipment:accessories|Sources for Class equipment types|Planning fields/)
+    expect(definition.grants).toMatchObject({ state: 'known', value: expect.arrayContaining(['equipment:Accessory']) })
+    expect(permissions).toMatchObject({ state: 'known', value: ['Dagger', 'Medium Head', 'Medium Body', 'Accessory'] })
+  })
+
+  it('distinguishes granted, restricted and unresolved accessory proficiency in mod records', () => {
+    function render(types?: number[], keys: typeof CLASS_FIELDS | typeof CRYSTAL_EDIT_FIELDS = CLASS_FIELDS, extra: Partial<CatalogEntity> = {}) {
+      const record: Record<string, number[]> = types ? { EquipmentTypes: types } : {}
+      const fields = classFields(record, { sourceId: 'synthetic' }, keys)
+      const definition: CatalogEntity = { id: asId('synthetic'), name: 'Synthetic', kind: 'class', aliases: [], sources: [], ...extra, fields: { ...fields, 'Crystal Edit source record': { state: 'known', value: record }, ...extra.fields } }
+      return renderToStaticMarkup(<ReferenceDefinitionFacts definition={definition} facts={[[keys.equipment, fields[keys.equipment]!]]}/>)
+    }
+    expect(render([18])).toContain('data-game-icon="equipment:accessories"')
+    expect(render([18])).toContain('>Accessory<')
+    expect(render([0])).toContain('Sword')
+    expect(render([0])).toContain('No accessory proficiency')
+    expect(render([0], CRYSTAL_EDIT_FIELDS).split('<details')[0]).toContain('No accessory proficiency')
+    expect(render([0], CLASS_FIELDS, { grants: { state: 'known', value: ['equipment:Accessory'] } })).not.toContain('No accessory proficiency')
+    expect(render([0], CLASS_FIELDS, { fields: { [CRYSTAL_EDIT_LOCALIZATION_FIELD]: { state: 'known', value: true } } })).not.toContain('No accessory proficiency')
+    expect(render([])).toContain('No accessory proficiency')
+    expect(render([99])).toContain('Unrecognized equipment type 99')
+    expect(render([99])).not.toContain('No accessory proficiency')
+    expect(render()).toContain('Equipment permissions are absent')
+    expect(render()).not.toContain('No accessory proficiency')
+  })
+
   it('keeps usable effects, prices, and restrictions visible while preserving engine data in a closed disclosure', () => {
     const definition = DEFAULT_CATALOG.entities['base:equipment:134']!
     const facts: readonly (readonly [string, Knowledge<unknown>])[] = [

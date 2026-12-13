@@ -1,14 +1,19 @@
 import { StatText } from './StatText'
 import type { ComponentProps } from 'react'
 import type { nativeAbilitySummary } from '../catalog/native-ability-summary'
-import { CLASS_FIELDS } from '../domain/crystal-edit'
-import { equipmentFacts, equipmentPermission, isWeapon } from '../domain/mechanics-facts'
+import { fieldIconKey, isEquipmentPermissionField } from '../catalog/menu-icons'
+import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS, EQUIPMENT_TYPES } from '../domain/crystal-edit'
+import { CRYSTAL_EDIT_LOCALIZATION_FIELD } from '../domain/crystal-edit-compatibility'
+import { nativeSourceRecord } from '../domain/native-game'
+import { classEquipmentTypes, definitionSourceRecord, equipmentFacts, equipmentPermission, isWeapon, knownField } from '../domain/mechanics-facts'
 import type { NativeFieldFact } from '../catalog/native-field-facts'
 import type { CatalogEntity, PersonalDefinition } from '../domain/types'
 import { DefinitionFactsPanel, DefinitionPlanningPanel } from './DefinitionDetailSections'
 import { abilityFactHelp, abilityFactValue } from './AbilityFactHelp'
 import { ABILITY_COSTS } from '../domain/ability-estimates'
 import { FieldHelp } from './FieldHelp'
+import { GameIcon } from './GameIcon'
+import { KnowledgeValue } from './KnowledgeValue'
 import { Icon } from './icons'
 
 const TECHNICAL_FIELDS = new Set(['Stat modifiers', 'Ability modifiers', 'Ability costs', 'Automatic equipment price disabled', 'Automatic equipment stats disabled', 'Automatic stat generation disabled', 'Prevent Auto Equip', 'Game platform', 'Game version', 'Mode data', 'Native category code', 'Hands', 'Max Capacity'])
@@ -40,13 +45,41 @@ export function isTechnicalReferenceFact(field: string): boolean {
 
 type Props = Omit<ComponentProps<typeof DefinitionFactsPanel>, 'label' | 'embedded' | 'readableBooleans'> & { readonly definition: CatalogEntity | PersonalDefinition; readonly ability?: ReturnType<typeof nativeAbilitySummary>; readonly requirementsInSummary?: boolean; readonly planningFacts?: readonly NativeFieldFact[] }
 
+function classPermissions(definition: Props['definition'], field: string, value: unknown) {
+  if (definition.kind !== 'class' || !isEquipmentPermissionField(field) || !Array.isArray(value)) return
+  // Only a complete, matching job record can establish that a permission was omitted
+  // Localization projects supply text and cannot establish equipment restrictions
+  if (knownField(definition, CRYSTAL_EDIT_LOCALIZATION_FIELD) === true) return
+  const permissions = classEquipmentTypes(definition)
+  const accessory = 'Accessory'
+  if (!permissions || permissions.includes(accessory) !== value.includes(accessory)) return
+  const codes = definitionSourceRecord(definition)?.EquipmentTypes
+  if (!Array.isArray(codes) || codes.length !== value.length) return
+  if (!codes.every((code, index) => typeof code === 'number' && EQUIPMENT_TYPES[code] === value[index])) return
+
+  // The native class menu skips the shared accessory proficiency. Format only the display
+  // so source verification and planning still use the complete permission list
+  if (value.includes(accessory)) {
+    if (!nativeSourceRecord(definition) || value.every(type => type === accessory)) return
+    return <KnowledgeValue field={field} value={{ state: 'known', value: value.filter(type => type !== accessory) }}/>
+  }
+  return <>
+    <KnowledgeValue field={field} value={{ state: 'known', value }}/>
+    <div><span className="icon-label"><GameIcon iconKey={fieldIconKey(field, accessory)}/>No accessory proficiency</span></div>
+  </>
+}
+
 export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedNativeFacts = [], planningFacts = [], requirementsInSummary, children, ...props }: Props) {
   const equipmentType = definition.kind === 'item' && equipmentFacts(definition).type
-  const technicalField = ([field, value]: typeof facts[number]) => ability?.technical.has(field) || isTechnicalReferenceFact(field)
-    || (definition.kind === 'class' && (CLASS_TECHNICAL.has(field)
-      || (field === 'Primary class selection disabled' || field === 'Secondary class selection disabled') && value.state === 'known' && value.value === false))
-    || (definition.kind === 'status' && STATUS_TECHNICAL.test(field))
-    || (field === 'Is Two Handed' && equipmentType && !isWeapon(equipmentType) && value.state === 'known' && value.value === false)
+  const technicalField = ([field, value]: typeof facts[number]) => {
+    // An unknown or disputed primary field must take precedence over the imported fallback
+    if (definition.kind === 'class' && field === CRYSTAL_EDIT_FIELDS.equipment && !definition.fields[CLASS_FIELDS.equipment]) return false
+    return ability?.technical.has(field) || isTechnicalReferenceFact(field)
+      || (definition.kind === 'class' && (CLASS_TECHNICAL.has(field)
+        || (field === 'Primary class selection disabled' || field === 'Secondary class selection disabled') && value.state === 'known' && value.value === false))
+      || (definition.kind === 'status' && STATUS_TECHNICAL.test(field))
+      || (field === 'Is Two Handed' && equipmentType && !isWeapon(equipmentType) && value.state === 'known' && value.value === false)
+  }
   const decoded = ability?.rows.map(([field, value]) => [field, { state: 'known', value }] as const) ?? []
   const gameplay = [...decoded, ...facts.filter(fact => !technicalField(fact))]
   if (definition.kind === 'class') gameplay.sort(([a], [b]) => classFieldOrder(a) - classFieldOrder(b))
@@ -65,8 +98,9 @@ export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedN
     if (ability?.powerHelp && field === powerLabel) return <FieldHelp iconOnly label={field} text={<StatText>{ability.powerHelp}</StatText>}/>
     return ability && abilityFactHelp(field, ability.scalingHelp)
   }
+  const gameplayValue = (field: string, value: unknown) => field === powerLabel && typeof value === 'string' ? <StatText>{value}</StatText> : classPermissions(definition, field, value)
   return <div className="stack definition-detail-sections">
-    {gameplay.length > 0 && <DefinitionFactsPanel {...props} fieldHelp={gameplayFieldHelp} formatKnownValue={(field, value) => field === powerLabel && typeof value === 'string' ? <StatText>{value}</StatText> : undefined} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
+    {gameplay.length > 0 && <DefinitionFactsPanel {...props} fieldHelp={gameplayFieldHelp} formatKnownValue={gameplayValue} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
     {/* Selection costs and restrictions are gameplay information even when their values are unknown */}
     <DefinitionPlanningPanel shownGrants={shownGrants} requirementsInSummary={requirementsInSummary} definition={definition} verifiedNativeFacts={planningFacts}/>
     {children}
