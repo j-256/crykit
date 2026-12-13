@@ -1,10 +1,12 @@
 import { useId } from 'react'
+import { nativeDescription, playerDescriptionLines } from '../catalog/native-description'
 import { classTreeSkill } from '../catalog/class-learn-tree'
 import { learningCost } from '../domain/ability-estimates'
 import { definitionIconKey } from '../catalog/menu-icons'
 import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS, exportedTree, LEARN_NODE_TYPES, type ExportedTreeNode } from '../domain/crystal-edit'
 import { learnTreeGraph, treePositionKey, type TreePosition } from '../domain/learn-tree'
 import type { CatalogEntity, CatalogSnapshot, PersonalDefinition } from '../domain/types'
+import { AbilityPreview, AbilityPreviewGroup } from './AbilityPreview'
 import { GameIcon } from './GameIcon'
 import { SourceReferences } from './KnowledgeValue'
 import { Sources } from './Sources'
@@ -18,6 +20,15 @@ function connectorPath(from: ExportedTreeNode, to: ExportedTreeNode): string {
   const start = point(from)
   const end = point(to)
   return `M ${start.x} ${start.y + (from.nodeType === LEARN_NODE_TYPES.gate ? 0 : TREE_LAYOUT.nodeHeight / 2)} L ${end.x} ${end.y - (to.nodeType === LEARN_NODE_TYPES.gate ? 0 : TREE_LAYOUT.nodeHeight / 2)}`
+}
+
+function previewLines(definition: CatalogEntity): readonly string[] {
+  const native = nativeDescription(definition)
+  // A generated database inventory is not an effect. Only fall back to authored text for other sources
+  if (native) return native.lines.length ? playerDescriptionLines(native) : ['Effect unavailable.']
+  const field = definition.fields.Description
+  const text = field?.state === 'known' && typeof field.value === 'string' ? field.value : definition.rawDescription
+  return text?.trim() ? text.trim().split(/\r?\n/).filter(Boolean) : ['Effect unavailable.']
 }
 
 export function ClassLearnTree({ entity, catalog, sourceEntity, initiallyOpen }: { initiallyOpen?: boolean; entity: CatalogEntity | PersonalDefinition; catalog?: CatalogSnapshot; sourceEntity?: CatalogEntity }) {
@@ -43,7 +54,7 @@ export function ClassLearnTree({ entity, catalog, sourceEntity, initiallyOpen }:
           <defs><marker id={arrowId} markerHeight="8" markerWidth="8" orient="auto" refX="7" refY="4"><path d="M 1 1 L 7 4 L 1 7" fill="none" stroke="currentColor" strokeWidth="1.5"/></marker></defs>
           {graph.connectors.map((edge, index) => <path d={connectorPath(edge.from, edge.to)} data-from={treePositionKey(edge.from)} data-to={treePositionKey(edge.to)} key={index} markerEnd={edge.to.nodeType === LEARN_NODE_TYPES.gate ? undefined : `url(#${arrowId})`}/>)}
         </svg>
-        <ol aria-label="Learn tree skills" className="learn-tree__nodes">
+        <AbilityPreviewGroup><ol aria-label="Learn tree skills" className="learn-tree__nodes">
           {graph.nodes.map(node => {
             const key = treePositionKey(node)
             const skill = skills.get(key)!
@@ -51,15 +62,15 @@ export function ClassLearnTree({ entity, catalog, sourceEntity, initiallyOpen }:
             const requirement = [...(prerequisiteNames.length ? [`Requires all: ${prerequisiteNames.join(' and ')}`] : []), ...(unresolved.has(key) ? ['Prerequisite unknown'] : [])].join('. ')
             const cost = skill.monsterLearned ? 'Monster learning' : skill.jp === undefined ? 'LP unknown' : `${learningCost(skill.jp)?.displayedLp ?? 'Unknown'} LP`
             const iconKey = skill.definition ? definitionIconKey(skill.definition) : skill.kind === 'passive' || skill.kind === 'innate' ? 'skill:passive' : undefined
-            const contents = <><span className="learn-tree__type"><GameIcon iconKey={iconKey} placeholderKind={skill.kind}/><small>{skill.kind === 'monsterMagic' ? 'Monster magic' : skill.kind}</small></span><strong>{skill.name}</strong><span className="learn-tree__cost">{cost}</span></>
+            const contents = <><span className="learn-tree__type"><GameIcon iconKey={iconKey} placeholderKind={skill.kind} size={16}/><small>{skill.kind === 'monsterMagic' ? 'Monster magic' : skill.kind}</small></span><strong>{skill.name}</strong><span className="learn-tree__cost">{cost}</span></>
             const descriptionId = `${arrowId}-${key}`
             const definition = skill.definition
             return <li className={`learn-tree__node learn-tree__node--${skill.kind}${definition ? '' : ' learn-tree__node--unresolved'}`} data-position={key} key={key} style={{ left: `${node.column / columns * 100}%`, top: node.row * TREE_LAYOUT.rowHeight, width: `${100 / columns}%`, height: TREE_LAYOUT.nodeHeight }}>
-              {definition && catalog ? <a aria-describedby={requirement ? descriptionId : undefined} className="learn-tree__skill" href={formatAppRoute({ page: { page: 'reference', view: 'detail', ref: { kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: definition.id } }, overlays: [], query: {} }, () => definition.name)} title={requirement || undefined}>{contents}</a> : <div aria-describedby={requirement ? descriptionId : undefined} className="learn-tree__skill" title={requirement || undefined}>{contents}</div>}
-              {requirement && <span className="learn-tree__requirement" id={descriptionId}>{requirement}</span>}
+              {definition && catalog ? <AbilityPreview name={skill.name} lines={previewLines(definition)} requirement={requirement} href={formatAppRoute({ page: { page: 'reference', view: 'detail', ref: { kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: definition.id } }, overlays: [], query: {} }, () => definition.name)}>{contents}</AbilityPreview> : <div aria-describedby={requirement ? descriptionId : undefined} className="learn-tree__skill" title={requirement || undefined}>{contents}</div>}
+              {!definition && requirement && <span className="learn-tree__requirement" id={descriptionId}>{requirement}</span>}
             </li>
           })}
-        </ol>
+        </ol></AbilityPreviewGroup>
       </div>
     </div>
     {unresolved.size > 0 && <p className="learn-tree-warning">Some prerequisite cells are missing or unrecognized. Their connections remain unknown.</p>}

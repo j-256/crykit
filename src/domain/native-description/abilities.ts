@@ -4,6 +4,7 @@ import type { NativeDescriptionContext } from './context.ts'
 import { PERCENT, ATTRIBUTES } from './model.ts'
 import { nativeDescriptionRecord } from './records.ts'
 import { formatNativeTemplate } from './templates.ts'
+import { abilityIcon } from './ability-icon.ts'
 import { abilityPowerExpression } from './power.ts'
 import { statusApplication } from './statuses.ts'
 
@@ -175,5 +176,6 @@ export function describeAbility(context: NativeDescriptionContext, record: Nativ
         }
       }
     }
-    return { ...(power && { power }), ...(effects.length > 0 && { effectLines: [...new Set(effects)] }) }
+    const icon = !isItem && abilityIcon(context, record, modifiers, hasStance, heals)
+    return { ...(icon && { abilityIcon: icon }), ...(power && { power }), ...(effects.length > 0 && { effectLines: [...new Set(effects)] }) }
 }

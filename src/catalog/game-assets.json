@@ -45353,6 +45353,35 @@
         }
       ]
     },
+    "8dccf15ea3e0e97b45e4ebd4667fb75520c8563f8c9429d6f53fdc8ecd83d107": {
+      "file": "8dccf15ea3e0e97b45e4ebd4667fb75520c8563f8c9429d6f53fdc8ecd83d107.png",
+      "sha256": "8dccf15ea3e0e97b45e4ebd4667fb75520c8563f8c9429d6f53fdc8ecd83d107",
+      "size": 259,
+      "width": 16,
+      "height": 16,
+      "contentBounds": {
+        "x": 1,
+        "y": 1,
+        "width": 14,
+        "height": 14
+      },
+      "rights": "Copyrighted Crystal Project game artwork; no separate license grant asserted",
+      "extractions": [
+        "native menu icon cell at half size with nearest-neighbor sampling"
+      ],
+      "sourceTextures": [
+        {
+          "texturePath": "Icon/SystemA",
+          "textureSha256": "f0c3b08554f172538c18c6bb6d218f308d72f712008df725c05347294da948c3",
+          "region": {
+            "x": 138,
+            "y": 36,
+            "width": 32,
+            "height": 32
+          }
+        }
+      ]
+    },
     "07ec5e8cd07f683243d43c4eb8e8b8b633ce0d250e16c4403789a099c3d50eee": {
       "file": "07ec5e8cd07f683243d43c4eb8e8b8b633ce0d250e16c4403789a099c3d50eee.png",
       "sha256": "07ec5e8cd07f683243d43c4eb8e8b8b633ce0d250e16c4403789a099c3d50eee",
@@ -102933,6 +102962,26 @@
             "textureSha256": "f0c3b08554f172538c18c6bb6d218f308d72f712008df725c05347294da948c3",
             "region": {
               "x": 104,
+              "y": 36,
+              "width": 32,
+              "height": 32
+            }
+          }
+        ]
+      }
+    },
+    "skill:summon magic": {
+      "asset": "8dccf15ea3e0e97b45e4ebd4667fb75520c8563f8c9429d6f53fdc8ecd83d107",
+      "name": "summon magic",
+      "locator": "CWindow.ABILITY_ICON_INDEX[SangAbilityCategory.SummonMagic]",
+      "rendering": {
+        "extraction": "native menu icon cell at half size with nearest-neighbor sampling",
+        "sourceTextures": [
+          {
+            "texturePath": "Icon/SystemA",
+            "textureSha256": "f0c3b08554f172538c18c6bb6d218f308d72f712008df725c05347294da948c3",
+            "region": {
+              "x": 138,
               "y": 36,
               "width": 32,
               "height": 32
