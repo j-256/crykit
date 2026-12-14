@@ -62,7 +62,7 @@ test('primary sections and complementary landmarks have a meaningful outline', {
 test('Reference facet values use readable type at the desktop viewport', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(route({ page: 'reference', view: 'list' }))
-  const definitionType = page.getByRole('button', { name: 'Definition type', exact: true })
+  const definitionType = page.getByRole('button', { name: 'Type', exact: true })
   await expect(definitionType).toHaveCSS('font-size', '12px')
   await definitionType.click()
   const all = page.getByRole('button', { name: 'All types', exact: true })

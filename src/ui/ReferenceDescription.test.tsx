@@ -22,6 +22,21 @@ describe('readable reference descriptions', () => {
     expect(html).not.toContain('<img')
   })
 
+  it('keeps the status and duration in a compact row and explains its effect on the detail page', () => {
+    const passive = entity('base:passive:54')
+    const render = (compact: boolean) => markupText(renderToStaticMarkup(<ReferenceDescription catalog={CURRENT_CATALOG} compact={compact} entity={passive}/>))
+    expect(render(true)).toContain('Inflict: Blind for 1 turn.')
+    expect(render(true)).not.toContain('Always miss physical attacks.')
+    expect(render(false)).toContain('Always miss physical attacks.')
+  })
+
+  it('groups ability facts before the applied statuses without losing their order or duration', () => {
+    const acid = entity('base:ability:321')
+    const text = markupText(renderToStaticMarkup(<ReferenceDescription catalog={CURRENT_CATALOG} compact entity={acid}/>))
+    expect(text).toContain('Single target magic. Cost: 20 MP, 26 CT. Damage:')
+    expect(text).toMatch(/Inflict: Burn for 3 turns\..*Inflict: Fatigue for 3 turns\./)
+  })
+
   it('shows exact native equipment effects without mutating their source', () => {
     const dress = entity('base:equipment:134')
     const before = JSON.stringify(dress)

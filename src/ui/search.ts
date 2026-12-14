@@ -1,3 +1,4 @@
+import { CURRENT_CATALOG } from '../catalog/bundled'
 import { referenceGuidance } from '../catalog/reference-guidance'
 import { nativeClassSealReward, nativeEquipmentLoan, nativeNpcTrade, NPC_TRADE_LABEL, type NpcTrade } from '../catalog/acquisition-guidance'
 import { coinAmounts } from '../domain/money'
@@ -42,6 +43,7 @@ interface CatalogSearchDisplay {
   readonly title: string
   readonly context: string
   readonly trade?: NpcTrade
+  readonly kindLabel?: string
   readonly aliases: readonly string[]
   readonly keywords?: string
 }
@@ -134,13 +136,19 @@ export function catalogSearchDisplay(catalog: CatalogSnapshot, entity: CatalogEn
     const stations = [...new Set(trade.offers.map(offer => offer.station))]
     const locations = [...new Set(trade.offers.map(offer => offer.location).filter(Boolean))]
     return {
-      title: trade.result.name, trade,
+      title: trade.result.name, kindLabel: NPC_TRADE_LABEL, trade,
       aliases: trade.result.name === entity.name ? entity.aliases : [entity.name, ...entity.aliases],
       context: [stations.join(', '), locations.length > 1 ? `${locations.length} locations` : locations[0]].filter(Boolean).join(' · '),
       keywords: [`${NPC_TRADE_LABEL}s`, 'crafting', tradeCostText(trade), ...locations].join(' '),
     }
   }
   const base = { title: nativeDisplayName(entity), aliases: entity.aliases }
+  // Vanilla groups growth ratings, difficulty settings and internal records under the same generic kind
+  if (entity.kind === 'other' && catalog.id === CURRENT_CATALOG.id) {
+    const category = entity.fields.Category
+    const kindLabel = category?.state === 'known' ? facetStringValues(category)[0] : undefined
+    return { ...base, kindLabel, context: '' }
+  }
   const seal = nativeClassSealReward(catalog, entity)
   if (seal) return { ...base, context: ['Class mastery reward', seal.master, seal.location].filter(Boolean).join(' · '), keywords: 'class master' }
   const loan = nativeEquipmentLoan(catalog, entity)

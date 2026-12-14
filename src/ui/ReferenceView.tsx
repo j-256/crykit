@@ -24,7 +24,7 @@ import './reference-hierarchy.css'
 import { modState, modListPriority } from '../domain/mods'
 import { modCardIncludesEntry } from '../domain/mod-library'
 import { buildModLibraryCards, modCatalogEntry } from './mod-library-data'
-import { BUNDLED_CATALOGS, bundledCatalogForSnapshot } from '../catalog/bundled'
+import { BUNDLED_CATALOGS, bundledCatalogForSnapshot, CURRENT_CATALOG } from '../catalog/bundled'
 import { standingReferenceOptions } from './reference-library'
 import { modCatalogTitle } from '../domain/mod-layers'
 import { normalizeWeaponType, skillWeaponLabel, skillWeaponRule, UNRESTRICTED_WEAPON_SKILLS_MOD, WEAPON_TYPES } from '../domain/skill-weapons'
@@ -45,7 +45,7 @@ import { ArtworkPlaceholder, CatalogArtwork, CatalogArtworkSource, hasExternalCa
 import { DefinitionArtwork, GameIcon } from './GameIcon'
 import { sourceDisplay, visibleDefinitionFacts } from './source-display'
 import { ClassResearch } from './ClassResearch'
-import { nativeDefinitionLabel, nativeDisplayName, nativeIdentity, nativeRecord, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
+import { nativeDefinitionLabel, nativeDefinitionScope, nativeDisplayName, nativeIdentity, nativeRecord, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
 import { NativeClassSourceDetails, NativeDefinitionDetails } from './NativeDefinitionDetails'
 import { bundledModLabel } from '../domain/bundled-mods'
 import { BundledModSourceDetails } from './BundledModSourceDetails'
@@ -79,9 +79,15 @@ import {
   type ReferenceRouteState,
 } from './route-state'
 
+const BROWSE_KINDS = ['item', 'class', 'ability', 'monster'] as const
 const INLINE_MONSTER_LIMIT = 8
 // Five choices and All fit in the bounded list at the standard row height
 const SHORT_LIBRARY_LIST_LIMIT = 5
+
+// Only the packaged base rows share the version above the list. Preserve the source on every exception
+function sharesBaseScope(item: ReferenceSearchItem) {
+  return bundledCatalogForSnapshot(item.catalog) === CURRENT_CATALOG && nativeIdentity(item.entity)?.mode === 'base'
+}
 
 function referenceDefinitionKey(item: ReferenceSearchItem): string {
   return entityDefinitionKey({ kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id })
@@ -172,7 +178,7 @@ function DetailView({ item, modAvailability, onOpenDefinition }: { item: Referen
     {enemy ? <NativeEnemyHero catalog={item.catalog} settingsControl={settings.control} entity={item.entity} preview={settings.preview} meta={<>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{sourcePanel}</>} name={<h2>{nativeDisplayName(item.entity)}</h2>} description={record?.Description ? <ReferenceDescription catalog={item.catalog} entity={item.entity} hideGeneratedSummary/> : undefined}/> : <div className={separateArtwork ? 'reference-equipment' : 'reference-identity'}>
       {separateArtwork && artwork}
       <div className="reference-title">{!separateArtwork && artwork}<h2>{item.title}</h2></div>
-      <div className="reference-card__meta"><Badge>{item.trade ? NPC_TRADE_LABEL : summary?.type ?? statusBadge ?? definitionKindLabel(item.entity.kind)}</Badge><span className="reference-source-label">{nativeLabel ?? sourceLabel ?? modCatalogTitle(item.catalog)}</span>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{!nativeLabel && !sourceLabel && <Badge tone={knowledgeTone(item.catalog.applicability)}>{item.catalog.applicability.state === 'known' ? item.catalog.applicability.value : 'Applicability unknown'}</Badge>}{sourcesDiffer && <Badge tone="warning">Sources differ</Badge>}{sourcePanel}</div>
+      <div className="reference-card__meta"><Badge>{item.kindLabel ?? summary?.type ?? statusBadge ?? definitionKindLabel(item.entity.kind)}</Badge><span className="reference-source-label">{nativeLabel ?? sourceLabel ?? modCatalogTitle(item.catalog)}</span>{modAvailability?.requiredMod && <ModBadge name={modAvailability.requiredMod} state={modAvailability.state}/>}{!nativeLabel && !sourceLabel && <Badge tone={knowledgeTone(item.catalog.applicability)}>{item.catalog.applicability.state === 'known' ? item.catalog.applicability.value : 'Applicability unknown'}</Badge>}{sourcesDiffer && <Badge tone="warning">Sources differ</Badge>}{sourcePanel}</div>
       {ability?.effects.map(effect => <p className="reference-ability-effect" key={effect}><StatText>{effect}</StatText></p>)}
       {!item.trade && <ReferenceDescription catalog={item.catalog} entity={item.entity} showClassMaster={!isClass} onOpenDefinition={onOpenDefinition} omitGeneratedLines={ability && [ability.costLine, ability.scopeLine, ...ability.returnLines, description?.power && `${description.power.label}: ${description.power.expression}`]} hideGeneratedSummary/>}
       {summary?.hasProficiency && <div className="equipment-proficiency">
@@ -330,6 +336,8 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
   const possibleCount = totalResults - confirmedCount
   const invertedRange = route.ppMin !== undefined && route.ppMax !== undefined && route.ppMin > route.ppMax
   const resultCount = invertedRange ? 'Check PP range' : `${confirmedCount.toLocaleString()} ${confirmedCount === 1 ? 'match' : 'matches'}${possibleCount ? ` · ${possibleCount.toLocaleString()} possible` : ''}`
+  const baseResult = visibleResults.find(result => result.kind === 'catalog' && sharesBaseScope(result.item))
+  const resultSummary = <>{resultCount}{baseResult?.kind === 'catalog' && <small>Base game · {nativeDefinitionScope(baseResult.item.entity)}</small>}</>
   const selectedRef = page.view === 'detail' ? page.ref : undefined
   const selectionInScope = !temporary || !selectedRef || scopedKeys.has(entityDefinitionKey(selectedRef))
   const selectedSource = selectionInScope && selectedRef?.kind === 'catalog' ? items.find((item) => item.catalog.id === selectedRef.catalogId && item.catalog.revisionId === selectedRef.catalogRevisionId && item.entity.id === selectedRef.entityId) : undefined
@@ -377,6 +385,9 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     ...(route.ppMin === undefined ? [] : [{ key: 'ppMin', label: `PP minimum: ${route.ppMin}`, clear: { ppMin: undefined } }]),
     ...(route.ppMax === undefined ? [] : [{ key: 'ppMax', label: `PP maximum: ${route.ppMax}`, clear: { ppMax: undefined } }]),
   ]
+
+  const browseKinds = !activeFilters.length && !route.query.trim() && kindOptions.length > 1
+    ? BROWSE_KINDS.filter(kind => kindOptions.some(option => option.value === kind && option.count > 0)) : []
 
   const resetFilters = (query = '') => {
     // Temporary catalogs own their scope even when the player clears every list filter
@@ -450,7 +461,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     {catalogs.length === 0 && personalOptions.length === 0 ? <EmptyState aside={<>Your saved plans and records are still available.</>} description="Import a reference pack to browse definitions." icon="book" title="Reference library is empty"><Button icon="upload" onClick={onOpenData}>Import a reference pack</Button></EmptyState> : <div className={`reference-layout${selectedRef ? ' reference-layout--detail' : ' reference-layout--list'}`} ref={layoutRef}>
       {!selectedRef && <div className="reference-query panel" ref={queryBarRef}>
         <SearchField inputRef={searchRef} label="Search reference" onChange={changeQuery} placeholder="Name, effect or area" resultsRef={resultsRef} value={route.query}/>
-        <span className="reference-result-count" role="status">{resultCount}</span>
+        <span className="reference-result-count" role="status">{resultSummary}</span>
       </div>}
       {!selectedRef && <aside aria-label="Reference filters" className="panel facet-panel">
         <div className="panel__header reference-filter-heading"><h2>Filters</h2></div>
@@ -458,11 +469,11 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
           <span>{filtersOpen ? 'Hide filters' : 'Filters'}</span>
           {activeFilters.length > 0 && <Badge>{activeFilters.length} active</Badge>}
           <Icon name="chevron-down"/>
-          <span aria-hidden="true" className="reference-mobile-count">{resultCount}</span>
+          <span aria-hidden="true" className="reference-mobile-count">{resultSummary}</span>
         </button>
         <div className={`reference-filter-options${filtersOpen ? ' is-open' : ''}`} id="reference-filter-options">
-          <ReferenceFacetSection active={route.kinds.length} selection={route.kinds.map(kind => kindLabels[kind])} title="Definition type">
-            <div aria-label="Reference definition type filters" className="reference-kind-groups" role="group">
+          <ReferenceFacetSection active={route.kinds.length} selection={route.kinds.map(kind => kindLabels[kind])} title="Type">
+            <div aria-label="Reference type filters" className="reference-kind-groups" role="group">
               <button aria-pressed={route.kinds.length === 0} className="filter-chip" onClick={() => updateFilter({ kinds: [] }, 'push')} type="button">All types</button>
               {DEFINITION_KIND_GROUPS.map(group => {
                 const choices = group.kinds.flatMap(kind => {
@@ -504,6 +515,13 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
       </aside>}
       <section className={selected && isNativeEnemy(selected.entity) ? "reference-entry" : "panel"}>
         {!selectedRef && <h2 className="sr-only">Reference results</h2>}
+        {!selectedRef && browseKinds.length > 0 && <div aria-label="Browse by type" className="reference-browse" role="group">
+          {browseKinds.map(kind => <button key={kind} type="button" onClick={event => {
+            updateFilter({ kinds: [kind] }, 'push')
+            // The shortcuts give way to the active filters. Keep keyboard focus in the list controls
+            if (event.detail === 0) (filterToggleRef.current?.offsetHeight ? filterToggleRef.current : searchRef.current)?.focus({ preventScroll: true })
+          }}>{kindLabels[kind]}</button>)}
+        </div>}
         {!selectedRef && activeFilters.length > 0 && <div aria-label="Active reference filters" className="reference-active-filters" role="group">
           {activeFilters.map(filter => <button aria-label={`Remove ${filter.label} filter`} className="filter-chip" key={filter.key} onClick={() => {
             updateFilter(filter.clear, 'push')
@@ -540,7 +558,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
               </NavigationLink>
             }
             const { item, possible, availability } = result
-            const nativeLabel = nativeDefinitionLabel(item.entity) ?? bundledModLabel(item.entity) ?? nativeMechanic(item.entity)?.scope
+            const sourceLabel = sharesBaseScope(item) ? undefined : nativeDefinitionLabel(item.entity) ?? bundledModLabel(item.entity) ?? nativeMechanic(item.entity)?.scope ?? starterEntitySourceLabel(item.entity) ?? modCatalogTitle(item.catalog)
             const identity = duplicate(item) ? nativeIdentity(item.entity) : undefined
             const ref: EntityRef = { kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id }
             return <NavigationLink className="reference-card" data-search-result data-mod-state={availability?.requiredMod ? availability.state : undefined} key={item.key} route={{ ...routeForSearchTarget({ kind: 'definition', ref }), query: detailQuery }} onNavigate={navigation.navigate}>
@@ -548,9 +566,9 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
               <div className="reference-card__content">
                 <div className="reference-title">
                   <h3>{item.title}</h3>
-                  <Badge>{item.trade ? NPC_TRADE_LABEL : definitionKindLabel(item.entity.kind)}</Badge>
+                  <Badge>{item.kindLabel ?? definitionKindLabel(item.entity.kind)}</Badge>
                   {(item.entity.kind === 'passive' || item.entity.kind === 'innate') && <Badge tone={item.ppCost.state === 'known' ? 'info' : item.ppCost.state === 'conflicting' ? 'danger' : 'warning'}>{ppLabel(item)}</Badge>}
-                  <span className="reference-source-label">{nativeLabel ?? starterEntitySourceLabel(item.entity) ?? modCatalogTitle(item.catalog)}{identity && ` · Record #${identity.databaseId}`}</span>
+                  {(sourceLabel || identity) && <span className="reference-source-label">{[sourceLabel, identity && `Record #${identity.databaseId}`].filter(Boolean).join(' · ')}</span>}
                 </div>
                 <div className="reference-card__meta">
                   {item.context && <span>{item.context}</span>}
