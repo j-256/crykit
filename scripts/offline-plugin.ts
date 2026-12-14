@@ -3,7 +3,7 @@ import { HOSTED_SHARE_SHELL } from './hosted-share-plugin.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parse, type DefaultTreeAdapterTypes } from 'parse5'
+import { defaultTreeAdapter, html as markup, parse, serializeOuter, type DefaultTreeAdapterTypes } from 'parse5'
 import type { Plugin } from 'vite'
 import { OFFLINE_CONTENT_MANIFEST, OFFLINE_CONTENT_VERSION, OFFLINE_EXTRAS, type OfflineContentId } from '../src/offline-content.ts'
 
@@ -13,25 +13,36 @@ const coreArtworkFiles = new Set([...Object.values(artworkManifest.uiArtwork), .
 const startupSource = readFileSync(new URL('./browser-startup.ts', import.meta.url), 'utf8')
 const startupFile = `assets/startup-recovery-${createHash('sha256').update(startupSource).digest('hex').slice(0, 16)}.js`
 
+function entryHint(script: DefaultTreeAdapterTypes.Element): string {
+  const src = script.attrs.find(attribute => attribute.name === 'src')?.value
+  // Only hint local build entries, never an opt-in analytics module or an inline script
+  if (!src || !/^(?:\.\.?\/|\/(?!\/))/.test(src)) return '<!-- Entry module moved after startup recovery -->'
+  // Match the eventual module fetch and re-escape decoded HTML values before insertion
+  const policy = script.attrs.filter(attribute => ['crossorigin', 'integrity', 'referrerpolicy', 'fetchpriority', 'nonce'].includes(attribute.name))
+  return serializeOuter(defaultTreeAdapter.createElement('link', markup.NS.HTML, [
+    { name: 'rel', value: 'modulepreload' }, { name: 'href', value: src }, ...policy,
+  ]))
+}
+
 function installStartupRecovery(html: string, base: string): string {
-  const modules: { startOffset: number; endOffset: number }[] = []
+  const modules: { startOffset: number; endOffset: number; text: string }[] = []
   let bodyEnd: number | undefined
   function visit(node: DefaultTreeAdapterTypes.Node): void {
     if ('tagName' in node) {
       if (node.tagName === 'body') bodyEnd = node.sourceCodeLocation?.endTag?.startOffset
-      if (node.tagName === 'script' && node.attrs.some(attribute => attribute.name === 'type' && attribute.value.toLowerCase() === 'module') && node.sourceCodeLocation) modules.push(node.sourceCodeLocation)
+      if (node.tagName === 'script' && node.attrs.some(attribute => attribute.name === 'type' && attribute.value.toLowerCase() === 'module') && node.sourceCodeLocation) modules.push({ ...node.sourceCodeLocation, text: entryHint(node) })
     }
     if ('childNodes' in node) for (const child of node.childNodes) visit(child)
   }
   // Match actual HTML elements, not script-like text in comments, attributes or raw-text elements
-  // Source offsets preserve all other bytes; a comment keeps adjacent text from forming a new token
+  // Source offsets preserve all other bytes; the replacement keeps adjacent text from forming a new token
   visit(parse(html, { sourceCodeLocationInfo: true }))
   if (!modules.length || bodyEnd === undefined) return html
   modules.sort((a, b) => a.startOffset - b.startOffset)
   const scripts = modules.map(location => html.slice(location.startOffset, location.endOffset))
   // The loading screen must be parsed before recovery's download can block parsing
-  // Retain entry order after recovery so module errors cannot precede its listener
-  const edits = [...modules.map(location => ({ ...location, text: '<!-- Entry module moved after startup recovery -->' })), { startOffset: bodyEnd, endOffset: bodyEnd, text: `<script src="${base}${startupFile}"></script>\n${scripts.join('\n')}\n` }]
+  // Start fetching at the original location, but keep execution after the recovery listener
+  const edits = [...modules, { startOffset: bodyEnd, endOffset: bodyEnd, text: `<script src="${base}${startupFile}"></script>\n${scripts.join('\n')}\n` }]
   for (const edit of edits.sort((a, b) => b.startOffset - a.startOffset)) html = html.slice(0, edit.startOffset) + edit.text + html.slice(edit.endOffset)
   return html
 }

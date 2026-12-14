@@ -140,12 +140,22 @@ test('entry recovery loads before the module graph and remains in the versioned 
   assert.doesNotThrow(() => new Script(fixture.emitted.get(recovery)), 'Recovery must remain directly executable as a classic script')
   const html = fixture.bundle['index.html'].source
   const tag = `<script src="${new URL(SCOPE).pathname}${recovery}"></script>`
+  const preload = '<link rel="modulepreload" href="/assets/app.js">'
+  assert.ok(html.includes(preload))
+  assert.ok(html.indexOf(preload) < html.indexOf(tag))
   assert.ok(html.includes(tag))
   assert.ok(html.indexOf('<div id="root">') < html.indexOf(tag))
   assert.ok(html.indexOf(tag) < html.indexOf('<script type="module"'))
   await fixture.install()
   assert.ok(fixture.downloads.flat().includes(new URL(recovery, SCOPE).href))
   assert.equal((await fixture.message('CHECK_READINESS')).ready, true)
+})
+
+test('entry hints preserve fetch credentials and escape attributes without preloading inline or external scripts', () => {
+  const source = '<head><script type="module" crossorigin="use-credentials" src="./a.js?key=&quot;&amp;x"></script><script type="module">void 0</script><script type="module" src="https://example.org/external.js"></script></head><body></body>'
+  const fixture = workerFixture(SCOPE, { bundle: { 'index.html': { type: 'asset', source } } })
+  const html = fixture.bundle['index.html'].source
+  assert.deepEqual(html.match(/<link [^>]+>/g), ['<link rel="modulepreload" href="./a.js?key=&quot;&amp;x" crossorigin="use-credentials">'])
 })
 
 test('entry relocation preserves HTML tokens and inert script-like text', () => {
