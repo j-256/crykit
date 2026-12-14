@@ -3,8 +3,9 @@ import { CURRENT_NATIVE_LABEL, currentReferencePath, referenceUrlPattern } from 
 import { MOBILE_TEST_TAG } from './test-tags'
 import { DEFAULT_REFERENCE_ROUTE_STATE, formatReferenceRoute } from '../src/ui/route-state'
 import { LAUNCH_DATA_GENERATION } from '../src/domain/data-generation'
+import { immutablePackedCatalogSnapshot } from '../src/interchange/native'
 import { CURRENT_CATALOG } from '../src/catalog/bundled'
-import { saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, createBlankPlaythrough, openGameSetupSection, replacePlannerData, waitForPlannerReady, readLocalData, choosePlaythrough } from './local-data-helpers'
+import { saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, createBlankPlaythrough, openGameSetupSection, replacePlannerFixture, replacePlannerData, waitForPlannerReady, readLocalData, choosePlaythrough } from './local-data-helpers'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { strFromU8, unzipSync } from 'fflate'
@@ -544,4 +545,28 @@ test('saved catalog versions preserve stock and checkpoints and can be collected
   expect(selectedPlaythrough(restored).inventory).toEqual(selectedPlaythrough(linked.localData).inventory)
   expect(restored.gameSetups).toEqual(linked.localData.gameSetups)
   expect(restored.buildRevisions).toEqual(linked.localData.buildRevisions)
+})
+
+test('general searches open current Rogue while planning keeps the archived vanilla release', async ({ page }) => {
+  const archive = immutablePackedCatalogSnapshot(JSON.parse(await readFile('src/catalog/vanilla-archive/v3.aed1cade2cb73a31fbad7bb5e73ba557c3d10ceda3cc3df25e6adfa8a5bc291d.packed.json', 'utf8')))
+  await page.goto('/#/reference')
+  const local = await readLocalData(page)
+  const setup = local.gameSetups[local.planningGameSetupRevisionId!]!
+  const historical = { ...setup, gameVersion: { state: 'known' as const, value: '1.7.0.1' }, catalogLock: { [archive.id]: archive.revisionId } }
+  const saved = await replacePlannerFixture(page, { ...local, gameSetups: { ...local.gameSetups, [setup.id]: historical } }, [archive])
+  expect(saved.gameSetups[saved.planningGameSetupRevisionId!]!.catalogLock[archive.id]).toBe(archive.revisionId)
+  await page.getByRole('searchbox', { name: 'Search reference', exact: true }).fill('Rogue')
+  const result = page.locator('.reference-card').filter({ has: page.getByText('Rogue', { exact: true }) })
+  await expect(result).toHaveCount(1)
+  await result.click()
+  await expect(page).toHaveURL(referenceUrlPattern('base:job:2'))
+  await expect(page.locator('.reference-detail')).toContainText(CURRENT_NATIVE_LABEL)
+  const palette = await search(page, 'Rogue')
+  const match = palette.getByRole('link').filter({ has: page.getByText('Rogue', { exact: true }) })
+  await expect(match).toHaveCount(1)
+  await match.click()
+  await expect(page).toHaveURL(referenceUrlPattern('base:job:2'))
+  const after = await readLocalData(page)
+  expect(after.planningGameSetupRevisionId).toBe(saved.planningGameSetupRevisionId)
+  expect(after.gameSetups).toEqual(saved.gameSetups)
 })

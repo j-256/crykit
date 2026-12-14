@@ -1,3 +1,4 @@
+import { preferredStarterCatalog } from '../catalog/bundled'
 import { modCardIncludesEntry } from '../domain/mod-library'
 import { CRYSTAL_EDIT_CATALOG_SCHEMA, MOD_CATALOG_SCHEMA } from '../domain/mod-layers'
 import type { CatalogSnapshot, LocalData } from '../domain/types'
@@ -10,6 +11,10 @@ export function standingReferenceOptions(options: readonly DefinitionOption[], c
   const baseline = setup?.modComposition?.baseline
   const pins = { ...setup?.catalogLock, ...(baseline ? { [baseline.catalogId]: baseline.catalogRevisionId } : {}) }
   const originalPins = Object.fromEntries(catalogs.filter(catalog => catalog.schemaVersion !== MOD_CATALOG_SCHEMA && catalog.schemaVersion !== CRYSTAL_EDIT_CATALOG_SCHEMA && pins[catalog.id]).map(catalog => [catalog.id, pins[catalog.id]!]))
+  // General searches follow the packaged vanilla release. Setup pickers and saved records
+  // resolve their own pins separately, even while an archived Reference page is open
+  const current = preferredStarterCatalog(catalogs)
+  if (current) originalPins[current.id] = current.revisionId
   const schemas = new Map(catalogs.map(catalog => [JSON.stringify([catalog.id, catalog.revisionId]), catalog.schemaVersion]))
   const previews = new Set(catalogs.filter(isModSearchPreview).map(catalog => JSON.stringify([catalog.id, catalog.revisionId])))
   const excludedIds = new Set(data.referenceLibrary?.excludedMods ?? [])
