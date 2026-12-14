@@ -1,15 +1,16 @@
 import { referenceGuidance } from '../catalog/reference-guidance'
 import { skillAcceptsWeapon, skillWeaponRule, type SkillWeaponRule, type WeaponType } from '../domain/skill-weapons'
 import type { ModState } from '../domain/mods'
-import { nativeIdentity } from '../domain/native-game'
+import { nativeCatalogTarget, nativeDefinitionLabel, nativeIdentity, nativeSourceRecord } from '../domain/native-game'
 import { referenceDescription } from '../catalog/native-description'
 import { nativeFieldFacts } from '../catalog/native-field-facts'
 import { nativeEquipmentFacts } from '../catalog/native-equipment-facts'
 import { partitionQuery } from '../domain/query'
 import { normalizeImportedFieldName } from '../interchange/field-names'
 import { isImmutableCatalogRecord, isImmutableCatalogSnapshot } from '../interchange/native'
-import { referenceCategoryKeys, referenceCategoryLabel } from './reference-categories'
-import { combineFacetKnowledge, facetStringValues, referenceAudience, referenceCategoryKnowledge, referenceFieldFacets, REFERENCE_FACETS, type FacetRecord, type ReferenceAudience, type ReferenceFacetFilters, type ReferenceFacetKey } from './reference-facets'
+import { referenceCategoryKeys, referenceCategoryLabel, referenceCategorySearchText } from './reference-categories'
+import { combineFacetKnowledge, DEFINITION_KIND_LABELS, facetStringValues, referenceAudience, referenceCategoryKnowledge, referenceFieldFacets, REFERENCE_FACETS, type FacetRecord, type ReferenceAudience, type ReferenceFacetFilters, type ReferenceFacetKey } from './reference-facets'
+import { searchTerms, searchText } from './search-text'
 import type {
   CatalogClaim,
   CatalogEntity,
@@ -48,6 +49,7 @@ export interface ReferenceSearchItem {
   readonly weaponRule: Knowledge<SkillWeaponRule>
   readonly knowledgeCounts: KnowledgeCounts
   readonly audience: ReferenceAudience
+  readonly context: string
 }
 
 export interface NumericBound {
@@ -91,6 +93,28 @@ export interface FacetOption {
 }
 
 const PP_FIELDS = new Set(['pp', 'pp cost'])
+
+export function monsterSearchContext(entity: FacetRecord, catalog?: CatalogSnapshot): string {
+  const identity = nativeIdentity(entity)
+  if (identity?.database !== 'monster') return ''
+  const level = entity.fields.Level
+  const biomeId = nativeSourceRecord(entity)?.LocationBiomeID
+  // Same-name enemies can live in different areas. Only resolve the biome in this source and mode
+  const location = catalog && typeof biomeId === 'number' && Number.isSafeInteger(biomeId) && biomeId >= 0
+    ? nativeCatalogTarget(catalog, 'biome', biomeId, identity.mode)?.name : undefined
+  return [level?.state === 'known' ? `Level ${level.value}` : 'Level unresolved', location].filter(Boolean).join(' · ')
+}
+
+// These terms improve text lookup without converting an incidental mention into a facet match
+export function definitionSearchLabels(record: FacetRecord, categories: readonly string[], fields: Record<ReferenceFacetKey, QueryValue>) {
+  const identity = nativeIdentity(record)
+  return [
+    record.kind, DEFINITION_KIND_LABELS[record.kind],
+    ...categories.map(referenceCategorySearchText),
+    ...REFERENCE_FACETS.flatMap(({ key }) => fields[key].state === 'known' ? facetStringValues(fields[key]) : []),
+    ...(identity ? [nativeDefinitionLabel(record), `Record #${identity.databaseId}`] : []),
+  ]
+}
 
 function compareText(left: string, right: string): number {
   const normalizedLeft = left.normalize('NFKC').toLocaleLowerCase()
@@ -193,6 +217,8 @@ export function projectReferenceEntity(
     ...claims.flatMap((claim) => claim.sources.map((source) => source.sourceId)),
   ].filter(Boolean))).sort(compareText)
   const ppCost = ppCostKnowledge(projectedEntity)
+  const facets = referenceFieldFacets(factEntity, claims)
+  const context = monsterSearchContext(projectedEntity, catalog)
   const keyParts = { catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: projectedEntity.id }
   return {
     key: encodeReferenceEntityKey(keyParts),
@@ -202,15 +228,16 @@ export function projectReferenceEntity(
     claims,
     categories,
     sources,
+    context,
     ppCost,
     weaponRule: skillWeaponRule(projectedEntity),
     knowledgeCounts: countKnowledge(entityKnowledge(factEntity, claims)),
     audience: referenceAudience(projectedEntity, catalog.id),
     projection: {
-      text: { state: 'known', value: [projectedEntity.name, ...projectedEntity.aliases, referenceDescription(projectedEntity) ?? '', ...guidance.map(record => record.text), projectedEntity.rawDescription ?? ''].join('\n').normalize('NFKC') },
+      text: { state: 'known', value: searchText([projectedEntity.name, ...projectedEntity.aliases, referenceDescription(projectedEntity), ...guidance.map(record => record.text), projectedEntity.rawDescription, context, ...definitionSearchLabels(projectedEntity, categories, facets)].filter(Boolean).join('\n')) },
       kind: { state: 'known', value: projectedEntity.kind },
       category: combineFacetKnowledge(categoryKnowledge),
-      ...referenceFieldFacets(factEntity, claims),
+      ...facets,
       source: { state: 'known', value: sources },
       ppCost,
       ppCostUnit: ppUnitKnowledge(ppCost),
@@ -290,7 +317,7 @@ export function buildNumericBoundNodes(field: string, bound: NumericBound, expec
 
 export function buildReferenceQuery(filters: ReferenceFilters): QueryNode {
   const children: QueryNode[] = []
-  for (const token of filters.query.trim().split(/\s+/).filter(Boolean)) {
+  for (const token of searchTerms(filters.query).tokens) {
     children.push({ kind: 'predicate', field: 'text', operator: 'contains', value: token })
   }
   for (const node of [
@@ -336,11 +363,14 @@ export function partitionPersonalDefinitionOptions<Option extends PersonalDefini
   return {
     ...partitionQuery(options, query, (option): QueryRecord => {
       const ppCost = personalPpCost(option)
+      const record = option.record ?? { kind: option.kind, name: option.name, fields: {} }
+      const facets = referenceFieldFacets(record, [], option.modAvailability?.requiredMod)
+      const category = combineFacetKnowledge(personalDefinitionCategoryKnowledge(option))
       return {
-        text: { state: 'known', value: [option.name, ...option.aliases, option.description ?? '', option.kind, option.sourceLabel].join('\n').normalize('NFKC') },
+        text: { state: 'known', value: searchText([option.name, ...option.aliases, option.description, option.sourceLabel, ...definitionSearchLabels(record, facetStringValues(category), facets)].filter(Boolean).join('\n')) },
         kind: { state: 'known', value: option.kind },
-        category: combineFacetKnowledge(personalDefinitionCategoryKnowledge(option)),
-        ...referenceFieldFacets(option.record ?? { kind: option.kind, name: option.name, fields: {} }, [], option.modAvailability?.requiredMod),
+        category,
+        ...facets,
         source: { state: 'known', value: ['Personal definitions'] },
         ppCost,
         ppCostUnit: ppUnitKnowledge(ppCost),

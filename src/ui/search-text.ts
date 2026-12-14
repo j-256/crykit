@@ -1,0 +1,26 @@
+// Fold spelling differences for discovery only. Preserve punctuation in costs and stat changes
+export function searchText(value: string): string {
+  return value.normalize('NFKC').toLocaleLowerCase().replace(/(\p{L})['\u2018\u2019](?=\p{L})/gu, '$1')
+}
+
+export function searchTerms(value: string) {
+  const phrase = searchText(value).trim().replace(/\s+/g, ' ')
+  return { phrase, tokens: phrase ? [...new Set(phrase.split(' '))] : [] }
+}
+
+const RANK = { exact: 0, alias: 1, prefix: 2, contains: 3, words: 4, qualified: 5, partial: 6, details: 7 } as const
+
+// Score once per match before sorting. Empty searches retain the existing browse order
+export function nameMatchRank({ phrase, tokens }: ReturnType<typeof searchTerms>, title: string, aliases: readonly string[] = []) {
+  if (!phrase) return RANK.details
+  const name = searchText(title).trim().replace(/\s+/g, ' ')
+  if (name === phrase) return RANK.exact
+  const alternateNames = aliases.map(alias => searchText(alias).trim())
+  if (alternateNames.includes(phrase)) return RANK.alias
+  if (name.startsWith(phrase)) return RANK.prefix
+  if (name.includes(phrase)) return RANK.contains
+  if (tokens.every(token => name.includes(token))) return RANK.words
+  if (tokens.length > 1 && ` ${phrase} `.includes(` ${name} `)) return RANK.qualified
+  if (tokens.some(token => name.includes(token) || alternateNames.some(alias => alias.includes(token)))) return RANK.partial
+  return RANK.details
+}

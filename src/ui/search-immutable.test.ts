@@ -35,7 +35,7 @@ it.each([false, true])('recomputes nested changes when only the catalog shell is
   Object.assign(catalog.entities.blade!.fields.Location!, { reason: 'Changed unknown provenance' })
   const second = buildReferenceSearchItems([catalog])
   expect(second[0]!.entity.name).toBe('Changed synthetic blade')
-  expect(second[0]!.projection.text).toEqual({ state: 'known', value: 'Changed synthetic blade\nChanged description\nChanged description' })
+  expect(second[0]!.projection.text).toEqual({ state: 'known', value: 'changed synthetic blade\nchanged description\nchanged description\nitem\nitems' })
   expect(second[0]!.entity.fields.Location).toEqual({ state: 'unknown', reason: 'Changed unknown provenance' })
   expect(second[0]).not.toBe(first[0])
 })
