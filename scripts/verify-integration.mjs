@@ -26,6 +26,9 @@ CRYKIT_WT_QUEUE selects a coordinator executable for review or custom installs.
 WT_QUEUE_VERIFICATION_TOKEN is issued by the coordinator for scoped nested runs.
 -r, --resume rebuilds inputs and reuses passing checkpoints for matching inputs.
 -I, --if-needed uses the same resume behavior for integration queues.
+Local test-only repairs can reuse unaffected browser shards and Vitest lanes
+from the previous clean attempt here. Other source changes require exact-tree
+evidence. Omit both flags to execute every check from scratch.
 Guest and account browser phases use complete, sequential shard partitions.
 Failures and their per-attempt reports remain available after recovery.
 XDG_CACHE_HOME selects the cache root (default HOME/.cache).

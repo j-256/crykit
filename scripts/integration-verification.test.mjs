@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkPushVerification, verificationContext, verificationRecordPath, verifyIntegration } from './integration-verification.mjs'
 import { coordinateVerification } from './verification-coordination.mjs'
+import { repairScope } from './verification-repairs.mjs'
 
 const ZERO_OID = '0'.repeat(40)
 const VERIFICATION_COMMANDS = ['prepare:verification', 'check:deterministic:base', 'test:e2e:saves:prepared', 'test:vitest:prepared', 'test:e2e', 'test:e2e:accounts:remaining']
@@ -40,7 +41,11 @@ test('only complete successful verification creates a record for the exact tree'
   const f = fixture(t)
   assert.throws(() => checkPushVerification(f.input(), f.options), /missing or stale/)
   const commands = []
-  const result = await verifyIntegration({ ...f.options, run: async command => { commands.push(command); assert.throws(() => checkPushVerification(f.input(), f.options), /missing or stale/) } })
+  const result = await verifyIntegration({ ...f.options, run: async (command, { env }) => {
+    assert.equal(env.CLOUDFLARE_CF_FETCH_ENABLED, 'false')
+    commands.push(command)
+    assert.throws(() => checkPushVerification(f.input(), f.options), /missing or stale/)
+  } })
   assert.deepEqual(commands, VERIFICATION_COMMANDS)
   assert.equal(result.recorded, true)
   checkPushVerification(f.input(), f.options)
@@ -488,7 +493,7 @@ test('the actual pre-push hook blocks an unverified tree and permits a verified 
   mkdirSync(join(f.cwd, 'scripts'))
   mkdirSync(join(f.cwd, '.githooks'))
   mkdirSync(join(f.cwd, 'e2e'))
-  const files = ['integration-verification.mjs', 'check-push-verification.mjs', 'check-e2e-contracts.mjs', 'verification-coordination.mjs', 'verification-error.mjs', 'verification-checkpoints.mjs', 'verification-playwright.mjs', 'verification-plan.mjs']
+  const files = ['integration-verification.mjs', 'check-push-verification.mjs', 'check-e2e-contracts.mjs', 'verification-coordination.mjs', 'verification-error.mjs', 'verification-checkpoints.mjs', 'verification-playwright.mjs', 'verification-plan.mjs', 'verification-repairs.mjs', 'vitest-verification.mjs']
   for (const name of files) copyFileSync(scriptPath(name), join(f.cwd, 'scripts', name))
   writeFileSync(join(f.cwd, 'scripts/privacy-check.mjs'), '// Synthetic privacy check\n')
   copyFileSync(fileURLToPath(new URL('../.githooks/pre-push', import.meta.url)), join(f.cwd, '.githooks/pre-push'))
@@ -524,6 +529,84 @@ test('explicit resume retains passing phases after browser failure and keeps pub
   assert.deepEqual(commands, ['prepare:verification', 'test:e2e'])
   assert.deepEqual(result.checkpoints.recovered, ['test:e2e'])
   checkPushVerification(f.input(), f.options)
+})
+
+function repairFixture(t) {
+  const f = fixture(t)
+  delete f.env.CI
+  const executed = []
+  const files = {
+    'vitest:node': undefined, 'vitest:native-1': undefined,
+    'guest:1/2': ['e2e/first.spec.ts'], 'guest:2/2': ['e2e/second.spec.ts'],
+    'accounts:1/1': ['e2e/accounts/profile.spec.ts'], 'saves:1/1': ['e2e/local-save-performance.spec.ts'],
+  }
+  const commit = changes => {
+    for (const [path, content] of Object.entries(changes)) {
+      mkdirSync(join(f.cwd, path, '..'), { recursive: true })
+      writeFileSync(join(f.cwd, path), content)
+    }
+    f.git(['add', '--', ...Object.keys(changes)])
+    f.git(['commit', '--quiet', '-m', 'Fixture edit', '--', ...Object.keys(changes)])
+  }
+  commit({
+    'e2e/first.spec.ts': "import './helper'", 'e2e/second.spec.ts': 'second',
+    'e2e/helper.ts': "import './nested'", 'e2e/nested.ts': 'initial',
+    'e2e/accounts/profile.spec.ts': "import '../nested'", 'e2e/local-save-performance.spec.ts': 'saves',
+    'src/ui/view.test.tsx': 'initial', 'src/ui/view.tsx': 'app',
+  })
+  const verify = async ({ fail, ...options } = {}) => {
+    executed.length = 0
+    const group = prefix => ({ partitioned: true, execute: async session => {
+      for (const [id, sources] of Object.entries(files)) if (id.startsWith(prefix)) {
+        await session.run(id, async directory => {
+          executed.push(id)
+          if (id === fail) throw new Error('fixture failure')
+          writeFileSync(join(directory, 'evidence'), id)
+        }, directory => assert.equal(readFileSync(join(directory, 'evidence'), 'utf8'), id), sources)
+      }
+    } })
+    return verifyIntegration({ ...f.options, ifNeeded: true, ...options,
+      run: async command => { executed.push(command) },
+      createPlan: options => ({ ...f.options.createPlan(options),
+        [VERIFICATION_COMMANDS[2]]: group('saves:'), [VERIFICATION_COMMANDS[3]]: group('vitest:'),
+        [VERIFICATION_COMMANDS[4]]: group('guest:'), [VERIFICATION_COMMANDS[5]]: group('accounts:'),
+      }),
+    })
+  }
+  return { ...f, verify, executed, commit }
+}
+
+test('a browser repair revalidates unaffected partitions and retries failed ones before publishing the new tree', async t => {
+  const f = repairFixture(t)
+  await assert.rejects(f.verify({ fail: 'guest:2/2' }), /fixture failure/)
+  f.commit({ 'e2e/first.spec.ts': "import './helper'\n// Changed assertion without changing the manifest" })
+  assert.throws(() => checkPushVerification(f.input(), f.options), /missing or stale/)
+  const result = await f.verify()
+  assert.deepEqual(f.executed, [...VERIFICATION_COMMANDS.slice(0, 2), 'guest:1/2', 'guest:2/2'])
+  assert.deepEqual(result.checkpoints.reused.sort(), ['accounts:1/1', 'saves:1/1', 'vitest:native-1', 'vitest:node'])
+  checkPushVerification(f.input(), f.options)
+  f.commit({ 'src/ui/view.test.tsx': 'new assertion' })
+  await f.verify({ ifNeeded: false, resume: true })
+  assert.deepEqual(f.executed, [...VERIFICATION_COMMANDS.slice(0, 2), 'vitest:node'])
+  checkPushVerification(f.input(), f.options)
+})
+
+test('browser helpers invalidate transitive users and shared inputs or discovery changes require the full plan', t => {
+  const f = repairFixture(t)
+  const scope = edit => {
+    const previous = f.git(['rev-parse', 'HEAD^{tree}'])
+    f.commit(edit)
+    return repairScope(f.cwd, previous, f.git(['rev-parse', 'HEAD^{tree}']))
+  }
+  const allows = scope({ 'e2e/nested.ts': 'changed' })
+  assert.equal(allows('guest:1/2', ['e2e/first.spec.ts']), false)
+  assert.equal(allows('accounts:1/1', ['e2e/accounts/profile.spec.ts']), false)
+  assert.equal(allows('guest:2/2', ['e2e/second.spec.ts']), true)
+  assert.equal(allows('guest:2/2', []), false)
+  assert.equal(allows('vitest:node'), true)
+  assert.equal(scope({ 'src/ui/view.tsx': "import '../../e2e/helper'" }), undefined)
+  assert.equal(scope({ 'e2e/nested.ts': 'shared' }), undefined)
+  assert.equal(scope({ 'e2e/added.spec.ts': 'new' }), undefined)
 })
 
 test('a changed input identity prevents partial reuse even when the Git tree is unchanged', async t => {

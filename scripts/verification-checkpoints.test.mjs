@@ -45,6 +45,34 @@ test('fresh attempts and different identities cannot reuse checkpoints', async t
   assert.equal(count, 3)
 })
 
+test('repair recovery requires validated evidence and cannot supersede a failure on the destination tree', async t => {
+  const f = fixture(t)
+  const pass = dir => writeFileSync(join(dir, 'report'), 'passed')
+  const validate = dir => assert.equal(readFileSync(join(dir, 'report'), 'utf8'), 'passed')
+  const source = checkpoints.createCheckpointSession(f.options)
+  for (const id of ['intact', 'corrupt', 'missing-validator', 'changed']) await source.run(id, pass, validate)
+  source.close()
+  const donor = { identity: f.options.identity, tree: 'fixture', allows: id => id !== 'changed' }
+  const repair = { ...f.options, identity: 'repaired', resume: true, donor }
+  const first = checkpoints.createCheckpointSession(repair)
+  const sourceRecord = JSON.parse(readFileSync(join(f.directory, source.campaign, 'campaign.json'), 'utf8'))
+  writeFileSync(join(sourceRecord.steps.find(step => step.id === 'corrupt').directory, 'report'), 'corrupt')
+  await first.run('intact', pass, validate)
+  await first.run('corrupt', pass, validate)
+  await first.run('missing-validator', pass)
+  await assert.rejects(first.run('changed', () => { throw new Error('still broken') }, validate), /still broken/)
+  assert.deepEqual(first.summary().reused, ['intact'])
+  first.close()
+  const second = checkpoints.createCheckpointSession({ ...repair, donor: { ...donor, allows: () => true } })
+  await second.run('changed', pass, validate)
+  assert.deepEqual(second.summary().executed, ['changed'])
+  second.close()
+  const fresh = checkpoints.createCheckpointSession({ ...repair, resume: false })
+  await fresh.run('intact', pass, validate)
+  assert.deepEqual(fresh.summary().executed, ['intact'])
+  fresh.close()
+})
+
 test('corrupt saved evidence is rerun and a successful exit without valid evidence cannot pass', async t => {
   const f = fixture(t)
   let path

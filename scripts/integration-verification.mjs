@@ -7,6 +7,7 @@ import { runLogged } from './verification-playwright.mjs'
 import { VERIFICATION_STEPS, VERIFICATION_COMMANDS, createVerificationPlan, readInstalled, readPrepared, validateBrowserHost } from './verification-plan.mjs'
 import { VerificationError } from './verification-error.mjs'
 import { assertCoordinatedOwnership } from './verification-coordination.mjs'
+import { repairScope } from './verification-repairs.mjs'
 
 const BROWSER_PHASE_CONCURRENCY_ENV = 'CRYKIT_BROWSER_PHASE_CONCURRENCY'
 const DEFAULT_BROWSER_PHASE_CONCURRENCY = 2
@@ -92,7 +93,9 @@ export async function verifyIntegration({ cwd = process.cwd(), env = process.env
   const before = verificationContext(cwd, env)
   const ownership = acquireVerificationOwnership(join(before.directory, 'ownership'))
   try {
-    const options = { cwd: before.root, env, run }
+    // Use Miniflare's synthetic Request.cf data throughout verification. Fetching live metadata
+    // can create node_modules/.mf/cf.json during preparation or tests and invalidate the installation
+    const options = { cwd: before.root, env: { ...env, CLOUDFLARE_CF_FETCH_ENABLED: 'false' }, run }
     const path = verificationRecordPath(before)
     const attempt = randomUUID()
     const record = { version: RECORD_VERSION, status: 'running', attempt, tree: before.tree, runtime, browserPhaseConcurrency: concurrency, commands: VERIFICATION_COMMANDS }
@@ -106,8 +109,8 @@ export async function verifyIntegration({ cwd = process.cwd(), env = process.env
         const changed = Object.keys(inputStamp).filter(group => currentStamp[group] !== inputStamp[group])
         if (changed.length) throw new VerificationError(`Verification inputs changed during the run (${changed.join(', ')}); no publication record was created`)
       }
-      const current = verificationContext(before.root, env)
-      if (before.clean && (!current.clean || current.tree !== before.tree)) throw new VerificationError('Source changed during verification; commit and synchronize, then run npm run verify again')
+      if (before.clean && (git(before.root, ['rev-parse', 'HEAD^{tree}']) !== before.tree ||
+        git(before.root, ['status', '--porcelain', '--untracked-files=all']))) throw new VerificationError('Source changed during verification; commit and synchronize, then run npm run verify again')
       if (before.clean && readRecord(path)?.attempt !== attempt) throw new VerificationError('Another verification replaced this attempt; no publication record was created')
     }
     // Rebuild even on resume: a path or old successful receipt does not certify ignored build output
@@ -122,9 +125,27 @@ export async function verifyIntegration({ cwd = process.cwd(), env = process.env
     if (installedIdentity({ ...options, metadata: true }) !== installationStamp) throw new VerificationError('Verification inputs changed during preparation; no checkpoints were accepted')
     const prepared = preparedIdentity(options)
     inputStamp = stamp()
-    const identity = JSON.stringify({ version: RECORD_VERSION, tree: before.tree, runtime, commands: VERIFICATION_COMMANDS, installed, prepared, ...(before.clean ? {} : { dirtyAttempt: attempt }) })
+    const identityFor = tree => JSON.stringify({ version: RECORD_VERSION, tree, runtime, commands: VERIFICATION_COMMANDS, installed, prepared, ...(before.clean ? {} : { dirtyAttempt: attempt }) })
+    const identity = identityFor(before.tree)
+    const recover = before.clean && (resume || ifNeeded)
+    // Amended repairs need not descend from the failed commit. Only consult the preceding clean
+    // attempt in this worktree, substituting its tree into the full current input identity
+    const last = join(before.directory, `last-${digest(before.root)}.json`)
+    let donor
+    if (recover && !env.CI) {
+      const { tree, inputs } = readRecord(last) ?? {}
+      try {
+        if (inputs === digest(identityFor(tree))) {
+          const allows = repairScope(before.root, tree, before.tree)
+          if (allows) donor = { tree, identity: identityFor(tree), allows }
+        }
+      } catch {
+        report('[verify] Previous test inputs unavailable, requiring exact-tree checkpoints')
+      }
+    }
+    if (before.clean) writeRecord(last, { tree: before.tree, inputs: digest(identity) })
     const session = createCheckpointSession({ directory: join(before.directory, 'checkpoints'), identity,
-      resume: before.clean && (resume || ifNeeded), assertCurrent, report })
+      resume: recover, donor, assertCurrent, report })
     try {
       const plan = await createPlan(options)
       const coverage = new Map()

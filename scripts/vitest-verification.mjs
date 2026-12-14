@@ -31,11 +31,15 @@ async function configuredProjects({ cwd, configFile }) {
   return loaded?.config.test?.projects?.map(project => project?.test?.name) ?? []
 }
 
-async function runVitest(args, { cwd, env, label, report, stdio }) {
+async function runVitest(args, { cwd, env, label, report, stdio, log }) {
   const started = performance.now()
   report(`[vitest] ${label} started`)
   try {
-    await new Promise((resolveRun, reject) => {
+    if (log) {
+      // The integration verifier owns these children directly, including signal forwarding and attempt logs
+      const { runLogged } = await import('./verification-playwright.mjs')
+      await runLogged(process.execPath, [VITEST_CLI, ...args], { cwd, env, log })
+    } else await new Promise((resolveRun, reject) => {
       const child = spawn(process.execPath, [VITEST_CLI, ...args], { cwd, env, stdio })
       child.once('error', error => reject(new VerificationError(`Unable to start Vitest ${label}: ${error.code ?? 'spawn failed'}`, error.code === 'ENOENT' ? 3 : 1)))
       child.once('close', (code, signal) => code === 0 ? resolveRun() : reject(new VerificationError(`Vitest ${label} failed${signal ? ` (${signal})` : ''}`, code || 1)))
@@ -47,7 +51,7 @@ async function runVitest(args, { cwd, env, label, report, stdio }) {
   report(`[vitest] ${label} passed in ${((performance.now() - started) / 1000).toFixed(3)}s`)
 }
 
-export async function verifyVitest({ cwd = process.cwd(), env = process.env, stdio = 'inherit', run = runVitest, readProjects = configuredProjects, report = message => process.stderr.write(message + '\n') } = {}) {
+export async function verifyVitest({ cwd = process.cwd(), env = process.env, stdio = 'inherit', run = runVitest, checkpointLane, readProjects = configuredProjects, report = message => process.stderr.write(message + '\n') } = {}) {
   const nativeConcurrency = nativeTestConcurrency(env)
   if (!existsSync(VITEST_CLI)) throw new VerificationError('Vitest is required; run npm ci first', 3)
   const output = resolve(cwd, '.account-tests'), configFile = resolve(cwd, 'vite.config.ts')
@@ -58,7 +62,7 @@ export async function verifyVitest({ cwd = process.cwd(), env = process.env, std
   report(env.CI ? '[vitest] Hosted scheduling' : `[vitest] Local native concurrency=${nativeConcurrency}; shards=${NATIVE_SHARDS}; workers per shard=1`)
   // Preserve diagnostics from preceding attempts, but never leave an old successful report at the live path
   if (existsSync(resultFile)) renameSync(resultFile, join(attempt, 'previous-results.json'))
-  const execute = (args, label, runEnv = env) => run(args, { cwd, env: runEnv, label, report, stdio })
+  const execute = (args, label, runEnv = env, log) => run(args, { cwd, env: runEnv, label, report, stdio, log })
   if (env.CI) {
     // Hosted runners retain their established single-process scheduling and configured worker limits
     await execute(['run', `--config=${configFile}`, '--reporter=default', '--reporter=json', `--outputFile=${resultFile}`], 'hosted suite', { ...env, CRYKIT_NATIVE_TEST_LOOPBACK: '' })
@@ -77,8 +81,11 @@ export async function verifyVitest({ cwd = process.cwd(), env = process.env, std
     if (lane.shard) args.push(`--shard=${lane.shard}`)
     // Serial shards stop after a failed case without aborting another shard's active body
     if (lane.bail) args.push(`--bail=${lane.bail}`)
-    args.push('--reporter=default', '--reporter=blob', `--outputFile.blob=${join(blobs, `${lane.name}.json`)}`)
-    await execute(args, `${lane.name} lane`, { ...env, CRYKIT_NATIVE_TEST_PARTITION: lane.shard ? 'balanced' : '', CRYKIT_NATIVE_TEST_LOOPBACK: lane.loopback ?? '' })
+    const path = join(blobs, `${lane.name}.json`)
+    args.push('--reporter=default', '--reporter=blob', `--outputFile.blob=${path}`)
+    const executeLane = log => execute(args, `${lane.name} lane`, { ...env, CRYKIT_NATIVE_TEST_PARTITION: lane.shard ? 'balanced' : '', CRYKIT_NATIVE_TEST_LOOPBACK: lane.loopback ?? '' }, log)
+    if (checkpointLane) await checkpointLane(lane.name, path, executeLane)
+    else await executeLane()
   }
   // Complete source snapshots make Node validation expensive enough to compete with native sync deadlines
   // Preserve every case and deadline while separating Node work and bounding simultaneous native backends
@@ -96,7 +103,8 @@ export async function verifyVitest({ cwd = process.cwd(), env = process.env, std
   const completeReports = LANES.every(lane => existsSync(join(blobs, `${lane.name}.json`)))
   let mergeFailure
   if (completeReports) {
-    try { await execute([`--config=${configFile}`, `--merge-reports=${blobs}`, '--reporter=default', '--reporter=json', `--outputFile=${resultFile}`], 'combined report') }
+    const log = checkpointLane ? join(attempt, 'merge.log') : undefined
+    try { await execute([`--config=${configFile}`, `--merge-reports=${blobs}`, '--reporter=default', '--reporter=json', `--outputFile=${resultFile}`], 'combined report', env, log) }
     catch (error) { mergeFailure = error }
   }
   if (failed) throw failed.reason
