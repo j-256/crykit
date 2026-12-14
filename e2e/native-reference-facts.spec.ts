@@ -8,29 +8,48 @@ test('Equipment stat values align with their labels in Reference results and det
   const card = (name: string) => page.locator('a.reference-card').filter({ has: page.getByRole('heading', { name, exact: true }) })
   const shoes = card('Acrobat Shoes')
   const knife = card('Ambush Knife')
-  await expect(shoes).toBeVisible()
-  await page.evaluate(() => document.fonts.ready)
-  async function expectAligned(container: Locator, label: string, value: string) {
-    const row = container.locator('.equipment-stat').filter({ has: page.getByText(label, { exact: true }) })
-    await expect(row.locator('dd')).toHaveText(value)
-    // Read both text positions in one frame, even if navigation is still scrolling the page
-    const offset = await row.evaluate(element => {
-      const center = (selector: string) => {
-        const range = document.createRange()
-        range.selectNodeContents(element.querySelector(selector)!)
-        const line = range.getClientRects()[0]!
-        return line.top + line.height / 2
-      }
-      return Math.abs(center('dt .stat-label > span') - center('dd'))
+  const detail = page.locator('.reference-detail')
+  const shoeStats = [['Dexterity', '+14'], ['Agility', '+16']] as const
+  const knifeStats = [['Attack', '+115'], ['Crit. Damage', '+15%']] as const
+
+  async function expectAligned(container: Locator, stats: readonly (readonly [string, string])[]) {
+    await expect(container).toBeVisible()
+    const rows = container.locator('.equipment-stat')
+    await expect(rows.locator('dt')).toHaveText(stats.map(([label]) => label))
+    await expect(rows.locator('dd')).toHaveText(stats.map(([, value]) => value))
+    // Measure the text in one frame so icons and navigation scrolling cannot skew the comparison
+    const positions = await rows.evaluateAll(async elements => {
+      await document.fonts.ready
+      return elements.map(element => {
+        const rect = (selector: string) => {
+          const range = document.createRange()
+          range.selectNodeContents(element.querySelector(selector)!)
+          return range.getClientRects()[0]!
+        }
+        const label = rect('dt .stat-label > span')
+        const value = rect('dd')
+        return {
+          column: value.left,
+          gap: value.left - label.right,
+          offset: Math.abs((value.top + value.bottom - label.top - label.bottom) / 2),
+        }
+      })
     })
-    expect(offset, label).toBeLessThanOrEqual(2)
+    for (const [index, position] of positions.entries()) {
+      expect(position.offset, stats[index]![0]).toBeLessThanOrEqual(2)
+      expect(Math.abs(position.column - positions[0]!.column)).toBeLessThanOrEqual(1)
+      expect(position.gap).toBeGreaterThanOrEqual(6)
+    }
+    // The longest label sets the value column for this item, independent of any effect text
+    expect(Math.min(...positions.map(position => position.gap))).toBeLessThanOrEqual(12)
   }
-  await expectAligned(shoes, 'Dexterity', '+14')
-  await expectAligned(shoes, 'Agility', '+16')
-  await expectAligned(knife, 'Attack', '+115')
-  await expectAligned(knife, 'Crit. Damage', '+15%')
+  await expectAligned(shoes, shoeStats)
+  await expectAligned(knife, knifeStats)
+  await shoes.click()
+  await expectAligned(detail, shoeStats)
+  await page.goBack()
   await knife.click()
-  await expectAligned(page.locator('.reference-detail'), 'Attack', '+115')
+  await expectAligned(detail, knifeStats)
 })
 
 test('Healing Breeze separates initial recovery from Regen and explains integer rounding', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
