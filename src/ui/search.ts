@@ -3,7 +3,7 @@ import { nativeClassSealReward, nativeEquipmentLoan, nativeNpcTrade, NPC_TRADE_L
 import { coinAmounts } from '../domain/money'
 import { skillAcceptsWeapon, skillWeaponRule, type SkillWeaponRule, type WeaponType } from '../domain/skill-weapons'
 import type { ModState } from '../domain/mods'
-import { nativeCatalogTarget, nativeDefinitionLabel, nativeDisplayName, nativeIdentity, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
+import { nativeCatalogTarget, nativeDefinitionLabel, nativeDisplayName, nativeIdentity, nativeSourceRecord } from '../domain/native-game'
 import { referenceDescription } from '../catalog/native-description'
 import { nativeFieldFacts } from '../catalog/native-field-facts'
 import { nativeEquipmentFacts } from '../catalog/native-equipment-facts'
@@ -11,8 +11,8 @@ import { evaluateQuery, partitionQuery } from '../domain/query'
 import { normalizeImportedFieldName } from '../interchange/field-names'
 import { isImmutableCatalogRecord, isImmutableCatalogSnapshot } from '../interchange/native'
 import { referenceCategoryKey, referenceCategoryKeys, referenceCategoryLabel, referenceCategorySearchText } from './reference-categories'
-import { combineFacetKnowledge, DEFINITION_KIND_LABELS, facetStringValues, referenceAudience, referenceCategoryGroup, referenceCategoryKnowledge, referenceFieldFacets, referenceSlotLabel, REFERENCE_FACETS, type FacetRecord, type ReferenceAudience, type ReferenceFacetFilters, type ReferenceFacetKey } from './reference-facets'
-import { searchTerms, searchText } from './search-text'
+import { BASE_GAME_MOD, combineFacetKnowledge, DEFINITION_KIND_LABELS, facetStringValues, importedCatalogLabel, PERSONAL_SOURCE, referenceAudience, referenceCategoryGroup, referenceCategoryKnowledge, referenceFieldFacets, referenceSlotLabel, REFERENCE_FACETS, type FacetRecord, type ReferenceAudience, type ReferenceFacetFilters, type ReferenceFacetKey } from './reference-facets'
+import { duplicateSearchLabels, searchTerms, searchText } from './search-text'
 import type {
   CatalogClaim,
   CatalogEntity,
@@ -102,6 +102,7 @@ export interface FacetOption {
 }
 
 const PP_FIELDS = new Set(['pp', 'pp cost'])
+const IMPORT_ID_SUFFIX_LENGTH = 8
 
 export function monsterSearchContext(entity: FacetRecord, catalog?: CatalogSnapshot): string {
   const identity = nativeIdentity(entity)
@@ -276,7 +277,7 @@ export function projectReferenceEntity(
     ...claims.flatMap((claim) => claim.sources.map((source) => source.sourceId)),
   ].filter(Boolean))).sort(compareText)
   const ppCost = ppCostKnowledge(projectedEntity)
-  const facets = referenceFieldFacets(factEntity, claims)
+  const facets = referenceFieldFacets(factEntity, claims, undefined, catalog)
   const display = catalogSearchDisplay(catalog, projectedEntity)
   const keyParts = { catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: projectedEntity.id }
   return {
@@ -435,7 +436,7 @@ function personalProjection(option: PersonalDefinitionSearchOption, filters: Ref
     kind: { state: 'known', value: option.kind },
     category,
     ...facets,
-    source: { state: 'known', value: ['Personal definitions'] },
+    source: { state: 'known', value: [PERSONAL_SOURCE] },
     ppCost,
     ppCostUnit: ppUnitKnowledge(ppCost),
     ...(filters.weapon ? { weaponCompatible: skillAcceptsWeapon(skillWeaponRule(record), filters.weapon, filters.unrestrictedWeaponSkills) } : {}),
@@ -456,6 +457,14 @@ export function referenceFilterOptions(items: readonly ReferenceSearchItem[], pe
   const counts = new Map(FILTER_FIELDS.map(field => [field, new Map<string, number>()]))
   const kindsByCategory = new Map<string, Set<CatalogEntityKind>>()
 
+  // Exact citations remain queryable through saved links. List each imported catalog only once
+  const libraryLabels = new Map<string, string>()
+  if (personal.length) libraryLabels.set(PERSONAL_SOURCE, 'Custom definitions')
+  for (const catalog of new Set(items.map(item => item.catalog))) {
+    const label = importedCatalogLabel(catalog)
+    if (label) libraryLabels.set(catalog.id, label)
+  }
+
   let hasTrades = false
   let hasRecipes = false
   let hasOtherRecipeCategories = false
@@ -468,11 +477,13 @@ export function referenceFilterOptions(items: readonly ReferenceSearchItem[], pe
     const failed = eligible ? selected.filter(facet => evaluateQuery(facet.node, record) !== 'true') : []
     const inType = !filters.kinds.length || filters.kinds.includes(kind)
     for (const [field, options] of counts) {
+      if (field === 'source' && !libraryLabels.size) continue
       if (!inType && field !== 'kind' && field !== 'source') continue
       const fact = record[field]
       if (!fact) continue
       const confirmed = eligible && fact.state === 'known' && (failed.length === 0 || (failed.length === 1 && failed[0]!.field === field))
       for (const value of new Set(facetStringValues(fact))) {
+        if (field === 'source' && !libraryLabels.has(value)) continue
         options.set(value, (options.get(value) ?? 0) + Number(confirmed))
         if (field === 'category') {
           if (value === RECIPE_CATEGORY && !trade) hasOtherRecipeCategories = true
@@ -493,13 +504,20 @@ export function referenceFilterOptions(items: readonly ReferenceSearchItem[], pe
   const categoryLabel = (key: string) => key === RECIPE_CATEGORY ? label(hasOtherRecipeCategories) : referenceCategoryLabel(key)
   const options = (field: FilterField) => [...counts.get(field)!].map(([value, count]) => ({ value, count }))
     .sort((a, b) => Number(!a.count) - Number(!b.count) || compareText(field === 'category' ? categoryLabel(a.value) : a.value, field === 'category' ? categoryLabel(b.value) : b.value))
+  const libraries = options('source').map(option => ({ ...option, label: libraryLabels.get(option.value)! }))
+  const duplicate = duplicateSearchLabels(libraries, option => option.label)
+  const libraryOptions = libraries.map(option => duplicate(option) && option.value !== PERSONAL_SOURCE
+    ? { ...option, label: `${option.label} · ${option.value.slice(-IMPORT_ID_SUFFIX_LENGTH)}` }
+    : option).sort((a, b) => Number(!a.count) - Number(!b.count) || compareText(a.label, b.label))
+  const fieldFacetOptions = Object.fromEntries(REFERENCE_FACETS.map(({ key }) => [key, options(key)])) as Record<ReferenceFacetKey, FacetOption[]>
+  fieldFacetOptions.mods.sort((a, b) => Number(b.value === BASE_GAME_MOD) - Number(a.value === BASE_GAME_MOD))
   return {
     recipeLabel, categoryLabel,
     kindOptions: options('kind'),
     categoryOptions: options('category'),
     categoryGroups: new Map([...kindsByCategory].map(([value, kinds]) => [value, referenceCategoryGroup(value, [...kinds])])),
-    sourceOptions: options('source').sort((a, b) => Number(b.value.startsWith(NATIVE_SOURCE_PREFIX)) - Number(a.value.startsWith(NATIVE_SOURCE_PREFIX))),
-    fieldFacetOptions: Object.fromEntries(REFERENCE_FACETS.map(({ key }) => [key, options(key)])) as Record<ReferenceFacetKey, FacetOption[]>,
+    libraryOptions,
+    fieldFacetOptions,
   }
 }
 

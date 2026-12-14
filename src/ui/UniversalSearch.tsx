@@ -128,7 +128,7 @@ export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalo
       const display = catalog && entity ? catalogSearchDisplay(catalog, entity) : undefined
       const trade = display?.trade
       const details = trade ? [display.context, tradeCostText(trade)] : identity ? [display?.context, 'Game data'] : [starterEntitySourceLabel(option.record) ?? option.sourceLabel]
-      const fields = referenceFieldFacets(option.record, [], option.modAvailability?.requiredMod)
+      const fields = referenceFieldFacets(option.record, [], option.modAvailability?.requiredMod, catalog)
       const labels = definitionSearchLabels(option.record, personalDefinitionCategoryValues(option), fields)
       const guidance = catalog ? referenceGuidance(catalog, option.record).map(note => note.text) : []
       return {

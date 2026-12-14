@@ -1,4 +1,6 @@
-import { importSyntheticLibrary } from './mod-library-fixtures'
+import { importSyntheticLibrary, SYNTHETIC_LIBRARY_ROOTS } from './mod-library-fixtures'
+import { modContentFingerprint } from '../src/interchange/mod-content'
+import { DEFAULT_REFERENCE_ROUTE_STATE, formatReferenceRoute } from '../src/ui/route-state'
 import { waitForPlannerReady } from './local-data-helpers'
 import { referencePath } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
@@ -216,12 +218,12 @@ test('equipment categories combine base and mod records using stable keys', { ta
   await page.reload()
   await expect(active.getByRole('button', { name: 'Remove Axes filter', exact: true })).toBeVisible()
   await showFilters(page, isMobile)
-  await page.getByRole('button', { name: 'Source mod', exact: true }).click()
+  await page.getByRole('button', { name: 'Mod', exact: true }).click()
   const mods = page.getByRole('group', { name: 'Reference mods filters', exact: true })
   await mods.getByRole('button', { name: /^Base game \(\d+\)$/ }).click()
   await expect(card('Hand Axe')).toBeVisible()
   await expect(card('Synthetic Axe')).toHaveCount(0)
-  await active.getByRole('button', { name: 'Remove Source mod: Base game filter', exact: true }).click()
+  await active.getByRole('button', { name: 'Remove Mod: Base game filter', exact: true }).click()
   await mods.getByRole('button', { name: /^Synthetic Equipment \(\d+\)$/ }).click()
   await expect(card('Synthetic Axe')).toBeVisible()
   await expect(card('Hand Axe')).toHaveCount(0)
@@ -355,17 +357,31 @@ test('reference facets retain filtering, direct routes and offline navigation', 
   })
 })
 
-test('source mod facets include established catalog associations and agree with result badges', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
+test('Mod agrees with result badges and keeps project files out of the sidebar', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
   await importSyntheticLibrary(page, false)
   await page.goto('/#/reference?v=1&kind=item')
   await showFilters(page, isMobile)
-  await page.getByRole('button', { name: 'Source mod', exact: true }).click()
-  await page.getByRole('searchbox', { name: 'Search reference mods', exact: true }).fill('Synthetic Equipment')
-  await page.getByRole('group', { name: 'Reference mods filters', exact: true }).getByRole('button', { name: /^Synthetic Equipment \(\d+\)$/ }).click()
+  const filters = page.locator('.facet-panel')
+  await expect(filters.getByRole('button', { name: /^(Source|Source mod|Custom definitions & imports)$/ })).toHaveCount(0)
+  await filters.getByRole('button', { name: 'Mod', exact: true }).click()
+  const mods = filters.getByRole('group', { name: 'Reference mods filters', exact: true })
+  await expect(mods.getByRole('button', { name: /^Base game \(\d+\)$/ })).toHaveCount(1)
+  // This view is scoped to items, so class and ability projects are absent
+  await expect(mods.locator('.filter-chip__label')).toHaveText(['All', 'Base game', 'Synthetic Equipment', 'Synthetic Shield'])
+  await expect(page.getByRole('searchbox', { name: 'Search reference mods', exact: true })).toHaveCount(0)
+  await mods.getByRole('button', { name: /^Synthetic Equipment \(\d+\)$/ }).click()
   const result = page.locator('.reference-card').filter({ has: page.getByRole('heading', { name: 'Synthetic Axe', exact: true }) })
   await expect(result).toBeVisible()
   await expect(result.getByText('Mod: Synthetic Equipment', { exact: true })).toBeVisible()
   await expect(result).toContainText('Enabled status not recorded')
   await expect(result).not.toContainText('Possible match')
   await expect(page).toHaveURL(/mod=Synthetic\+Equipment/)
+
+  // Old links pin the normalized content identity even when other revisions have the same mod name
+  const sourceId = `source:${await modContentFingerprint(new TextEncoder().encode(JSON.stringify(SYNTHETIC_LIBRARY_ROOTS[0]!)))}`
+  const link = formatReferenceRoute({ ...DEFAULT_REFERENCE_ROUTE_STATE, sources: [sourceId] })
+  await page.goto('/' + link)
+  await expect(page.getByRole('button', { name: `Remove Source: ${sourceId} filter`, exact: true })).toBeVisible()
+  await expect(page.locator('a.reference-card h3')).toHaveText(['Synthetic Axe', 'Synthetic Blade', 'Synthetic Charm'])
+  await expect(page.getByRole('button', { name: 'Remove Mod: Synthetic Equipment filter', exact: true })).toHaveCount(0)
 })

@@ -56,7 +56,7 @@ import { routeForSearchTarget } from './search-navigation'
 import { SearchField, moveResultFocus } from './SearchField'
 import { ReferenceCategoryFilters, ReferenceFacetSection } from './ReferenceFacets'
 import { duplicateSearchLabels, nameMatchRank, searchTerms } from './search-text'
-import { DEFINITION_KIND_GROUPS, DEFINITION_KIND_LABELS, OPTIONAL_REFERENCE_AUDIENCES, referenceSlotLabel, REFERENCE_FACETS, type OptionalReferenceAudience } from './reference-facets'
+import { BASE_GAME_MOD, DEFINITION_KIND_GROUPS, DEFINITION_KIND_LABELS, OPTIONAL_REFERENCE_AUDIENCES, referenceSlotLabel, REFERENCE_FACETS, type OptionalReferenceAudience } from './reference-facets'
 import {
   aggregateKnowledgeCounts,
   buildReferenceSearchItems,
@@ -80,6 +80,8 @@ import {
 } from './route-state'
 
 const INLINE_MONSTER_LIMIT = 8
+// Five choices and All fit in the bounded list at the standard row height
+const SHORT_LIBRARY_LIST_LIMIT = 5
 
 function referenceDefinitionKey(item: ReferenceSearchItem): string {
   return entityDefinitionKey({ kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id })
@@ -289,7 +291,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     mods: route.mods,
     ...(route.ppMin === undefined && route.ppMax === undefined ? {} : { pp: { min: route.ppMin, max: route.ppMax, unit: 'PP' } }),
   }), [route.categories, route.kinds, route.ppMax, route.ppMin, route.query, route.sources, route.weapon, route.classes, route.slots, route.elements, route.mods, unrestrictedWeaponSkills])
-  const { categoryOptions, categoryGroups, kindOptions, fieldFacetOptions, sourceOptions, recipeLabel, categoryLabel } = useMemo(
+  const { categoryOptions, categoryGroups, kindOptions, fieldFacetOptions, libraryOptions, recipeLabel, categoryLabel } = useMemo(
     () => referenceFilterOptions(searchableItems, availablePersonalOptions, referenceFilters),
     [searchableItems, availablePersonalOptions, referenceFilters],
   )
@@ -361,13 +363,15 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     if (layout && bar && layout.getBoundingClientRect().top < bar.getBoundingClientRect().top) layout.scrollIntoView({ block: 'start' })
   }
 
+  // Older URLs can select a citation that has no sidebar choice. Keep it visible and independently removable
+  const librarySelection = libraryOptions.filter(option => route.sources.includes(option.value))
   const activeFilters: { key: string; label: string; clear: Partial<ReferenceRouteState> }[] = [
     ...(route.libraryMod ? [{ key: 'libraryMod', label: `Mod: ${scopedMod?.title ?? 'Unavailable mod'}`, clear: { libraryMod: undefined } }] : []),
     ...route.kinds.map(kind => ({ key: `kind:${kind}`, label: kindLabels[kind], clear: { kinds: route.kinds.filter(value => value !== kind) } })),
     ...route.categories.map(category => ({ key: `category:${category}`, label: categoryLabel(category), clear: { categories: route.categories.filter(value => value !== category) } })),
     ...route.audiences.map(audience => ({ key: `audience:${audience}`, label: `Include ${OPTIONAL_REFERENCE_AUDIENCES.find(option => option.value === audience)!.label}`, clear: { audiences: route.audiences.filter(value => value !== audience) } })),
     ...REFERENCE_FACETS.flatMap(facet => (route[facet.key] ?? []).map(value => ({ key: `${facet.key}:${value}`, label: `${facet.label}: ${facet.key === 'slots' ? referenceSlotLabel(value) : value}`, clear: { [facet.key]: route[facet.key]?.filter(entry => entry !== value) } }))),
-    ...route.sources.map(source => ({ key: `source:${source}`, label: `Source: ${sourceDisplay(source).label}`, clear: { sources: route.sources.filter(value => value !== source) } })),
+    ...route.sources.map(source => ({ key: `source:${source}`, label: librarySelection.find(option => option.value === source)?.label ?? `Source: ${sourceDisplay(source).label}`, clear: { sources: route.sources.filter(value => value !== source) } })),
     ...(route.weapon ? [{ key: 'weapon', label: `Weapon skills: ${route.weapon}`, clear: { weapon: undefined, includeUncertainSkills: undefined } }] : []),
     ...(route.includeUncertainSkills ? [{ key: 'uncertainSkills', label: 'Uncertain weapon skills', clear: { includeUncertainSkills: undefined } }] : []),
     ...(route.ppMin === undefined ? [] : [{ key: 'ppMin', label: `PP minimum: ${route.ppMin}`, clear: { ppMin: undefined } }]),
@@ -417,9 +421,12 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     const selected = route[facet.key] ?? []
     const options = fieldFacetOptions[facet.key]
     if (!options.length && !selected.length) return null
+    // A temporary catalog is already scoped to its mod and has its own removable selection
+    if (facet.key === 'mods' && (route.libraryMod || !options.some(option => option.value !== BASE_GAME_MOD))) return null
     const slot = facet.key === 'slots'
+    const searchable = facet.key === 'mods' ? options.length > SHORT_LIBRARY_LIST_LIMIT : !slot
     return <ReferenceFacetSection active={selected.length} key={facet.key} selection={slot ? selected.map(referenceSlotLabel) : selected} title={facet.label}>
-      <BoundedFacetOptions alwaysSearch={!slot} groupLabel={`Reference ${facet.key} filters`} onClear={() => updateFilter({ [facet.key]: [] }, 'push')}
+      <BoundedFacetOptions alwaysSearch={searchable} groupLabel={`Reference ${facet.key} filters`} onClear={() => updateFilter({ [facet.key]: [] }, 'push')}
         onToggle={value => updateFilter({ [facet.key]: toggleValue(selected, value) }, 'push')}
         options={slot ? options.map(option => ({ ...option, label: referenceSlotLabel(option.value) })) : options}
         searchLabel={`Search reference ${facet.key}`} searchPlaceholder={`Find ${facet.key}`} selected={selected}/>
@@ -477,9 +484,13 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
             </label>
           </ReferenceFacetSection>
           <ReferenceFacetSection active={(route.ppMin === undefined ? 0 : 1) + (route.ppMax === undefined ? 0 : 1)} title="PP cost"><div className="grid-2"><label className="field"><span className="field__label">Minimum</span><input inputMode="numeric" onChange={(event) => updateFilter({ ppMin: numericInput(event.target.value) })} type="number" value={route.ppMin ?? ''}/></label><label className="field"><span className="field__label">Maximum</span><input inputMode="numeric" onChange={(event) => updateFilter({ ppMax: numericInput(event.target.value) })} type="number" value={route.ppMax ?? ''}/></label></div>{invertedRange ? <small role="alert">Minimum PP exceeds maximum.</small> : <small>Unknown or conflicting PP costs may still match.</small>}</ReferenceFacetSection>
-          <h3 className="facet-group-label">Sources &amp; library</h3>
+          <h3 className="facet-group-label">Library</h3>
           {REFERENCE_FACETS.filter(facet => facet.key === 'mods').map(renderFieldFacet)}
-          <ReferenceFacetSection active={route.sources.length} selection={route.sources.map(source => sourceDisplay(source).label)} title="Source"><BoundedFacetOptions formatOption={sourceDisplay} groupLabel="Reference source filters" onClear={() => updateFilter({ sources: [] }, 'push')} onToggle={(value) => updateFilter({ sources: toggleValue(route.sources, value) }, 'push')} options={sourceOptions} searchLabel="Search reference sources" searchPlaceholder="Find sources" selected={route.sources}/></ReferenceFacetSection>
+          {libraryOptions.length > 0 && <ReferenceFacetSection active={librarySelection.length} selection={librarySelection.map(option => option.label)} title="Custom definitions &amp; imports">
+            <BoundedFacetOptions alwaysSearch={libraryOptions.length > SHORT_LIBRARY_LIST_LIMIT} groupLabel="Custom definitions and imports" onClear={() => updateFilter({ sources: [] }, 'push')}
+              onToggle={value => updateFilter({ sources: toggleValue(route.sources, value) }, 'push')}
+              options={libraryOptions} searchLabel="Search custom definitions and imports" searchPlaceholder="Find imports" selected={route.sources}/>
+          </ReferenceFacetSection>}
           {audienceOptions.length > 0 && <ReferenceFacetSection active={route.audiences.length} selection={audienceOptions.filter(option => route.audiences.includes(option.value)).map(option => option.label)} title="Additional reference">
             <div aria-label="Additional reference filters" className="reference-kind-options" role="group">{audienceOptions.map(audience => <button aria-pressed={route.audiences.includes(audience.value)} className="filter-chip" key={audience.value} onClick={() => updateFilter({ audiences: toggleValue(route.audiences, audience.value) as readonly OptionalReferenceAudience[] }, 'push')} title={audience.description} type="button">{audience.label} <span className="filter-chip__count">{audience.count}</span></button>)}</div>
           </ReferenceFacetSection>}
@@ -553,7 +564,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
             </NavigationLink>
           })}
           {totalResults > route.resultLimit && route.resultLimit < ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><Button onClick={() => updateRoute({ resultLimit: Math.min(ROUTE_MAX_RESULT_LIMIT, route.resultLimit + REFERENCE_PAGE_SIZE) }, 'replace')} tone="secondary">Show {Math.min(REFERENCE_PAGE_SIZE, totalResults - route.resultLimit)} more</Button></div>}
-          {totalResults > ROUTE_MAX_RESULT_LIMIT && route.resultLimit >= ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><InlineNotice title="Result display limit reached">Refine the name, category, source, type, or PP filters to reach entries beyond the first {ROUTE_MAX_RESULT_LIMIT.toLocaleString()} matches.</InlineNotice></div>}
+          {totalResults > ROUTE_MAX_RESULT_LIMIT && route.resultLimit >= ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><InlineNotice title="Result display limit reached">Refine the name, category, type, or PP filters to reach entries beyond the first {ROUTE_MAX_RESULT_LIMIT.toLocaleString()} matches.</InlineNotice></div>}
         </div> : !hiddenMatchNotice && <div className="panel__body">
           <InlineNotice title="No matches">
             {route.query.trim() && activeFilters.some(filter => !temporary || filter.key !== 'libraryMod')

@@ -120,7 +120,7 @@ Desktop can use a navigation rail and adjacent selection/detail panels. Mobile u
 
 Every page, selected record, tab, and modal workflow has a semantic URL. Use readable hash-path segments with bounded exact identifiers so static hosting, subdirectory installs, and offline navigation remain supported. Nested pickers and definition editors retain their parent route. Direct entry, refresh, in-app navigation, and browser Back/Forward use the same navigation state. A rejected draft-losing navigation restores the accepted route without replacing the destination history entry.
 
-URLs do not contain unsaved form fields or imported file bytes. Missing local records, unavailable revisions, malformed routes, and expired import previews show explicit recovery instead of substituting a different record. Source facets remain readable and searchable at narrow widths, use bounded scrolling for long option lists, and preserve full source identities and explicit links.
+URLs do not contain unsaved form fields or imported file bytes. Missing local records, unavailable revisions, malformed routes, and expired import previews show explicit recovery instead of substituting a different record. Reference offers named mods, custom definitions and imported catalogs when available. Citations stay with the relevant facts, and existing source links retain their exact selection. Long filter lists support search and bounded scrolling at narrow widths.
 
 ## Local verification gates
 

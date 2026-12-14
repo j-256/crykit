@@ -811,6 +811,7 @@ test('browses one temporary catalog without saving it, then explicitly adds it t
   await mod.getByRole('button', { name: 'View catalog entries', exact: true }).click()
   await expect(page.getByText('Temporary mod catalog', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: `Remove Mod: ${source.title} filter`, exact: true })).toBeVisible()
+  await expect(page.locator('.facet-panel').getByRole('button', { name: 'Mod', exact: true, includeHidden: true })).toHaveCount(0)
   await expect(page.locator('.reference-result-count')).toContainText(`${count} matches`)
   for (const [kind, name] of [['Class', 'Warrior'], ['Ability', 'Raging Crash'], ['Passive', 'Counter'], ['Status', 'Focus Chakra']]) {
     await referenceSearch.fill(name!)
