@@ -16,6 +16,13 @@ export function createNativeDescriptionContext(snapshot: NativeGameSnapshot, mod
   const specials: Record<string, string> = Object.fromEntries(staticKeys.flatMap(key => typeof battle[key] === 'number' && Number.isSafeInteger(battle[key]) ? [[key, String(battle[key])]] : []))
   // StringInterpreter.AppendSpecial uses a fixed defense cap and omits the suffix for 1:1 conversion
   if (REVIEWED_DESCRIPTION_VERSIONS.includes(snapshot.source.gameVersion)) Object.assign(specials, { PDefMax: '9999', MDefMax: '9999', ConvertMpToApRatio: '', ConvertApToMpRatio: '' })
+  // AppendSpecial displays the AP cost factor as a multiplier, omitting a neutral factor
+  const rate = battle.DamageBonusFromAPCostRate
+  if (REVIEWED_DESCRIPTION_VERSIONS.includes(snapshot.source.gameVersion) && typeof rate === 'number' && Number.isSafeInteger(rate) &&
+    typeof general.WinAbilityMod_Times_p1 === 'string' && typeof general.WinAbilityMod_Times_p2 === 'string' && typeof general.Decimal === 'string') {
+    const factor = String(rate / PERCENT).replace('.', general.Decimal)
+    specials.DamageBonusFromAPCostRate = rate === PERCENT ? '' : general.WinAbilityMod_Times_p1 + factor + general.WinAbilityMod_Times_p2
+  }
   if (typeof battle.DualWieldPAtkRate === 'number') specials.DualWieldPAtkPenalty = String(PERCENT - battle.DualWieldPAtkRate)
   if (typeof battle.TwoHandedPAtkFlat === 'number' && typeof battle.TwoHandedPAtkRate === 'number') specials.TwoHandedPAtkBonus = [battle.TwoHandedPAtkFlat ? String(battle.TwoHandedPAtkFlat) : '', battle.TwoHandedPAtkRate ? `${battle.TwoHandedPAtkRate}%` : ''].filter(Boolean).join(' & ')
   const sourceText = (text: string): string | undefined => {

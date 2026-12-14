@@ -8,9 +8,17 @@ The bundled vanilla catalog uses fingerprinted Crystal Project 1.7.1.3 databases
 
 The prelaunch native-only baseline replaces the former mixed community catalog. Full wiki and modding-guide snapshots, redundant community definitions, the broad community artwork snapshot, and historical source-disagreement records are not packaged. Small attributed guidance supplements retain practical directions and route choices where they add useful information beyond the native records. Old prelaunch bundled-catalog references are not remapped to the new revision. Personal records are not deleted, and missing exact sources remain unresolved. An old backup containing its own source bodies retains those bodies through the ordinary import rules; their presence does not make them part of the bundled baseline.
 
+When replacing a community field, compare its player-facing meaning against the native replacement. Retain attributed guidance when a database field alone loses useful information. For example, a crystal's biome does not describe the route to its class master.
+
 The forward compatibility baseline is the native vanilla `v3` catalog and importer interpretation `p3`. Persisted sources, imported originals, historical members, and saved identities authored from this baseline onward must survive upgrades without loss or silent reinterpretation. The intentional prelaunch reference and URL reset does not authorize clearing personal storage, changing retained source bodies, or aliasing an unavailable old entity to a new definition. Older self-contained data remains governed by its explicit format and exact source identity; unsupported references stay unresolved.
 
-Source identity, revision, and checksum remain exact. A changed bundled source requires a new revision. [`source-revisions.json`](../src/catalog/source-revisions.json) records packaged source receipts; a receipt cannot supply a missing definition. Saved workspaces and backups include the complete source bodies required by their dependencies. No latest-revision or name fallback is permitted.
+Source identity, revision, and checksum remain exact. A changed bundled source requires a new revision. [`source-revisions.json`](../src/catalog/source-revisions.json) records packaged source receipts. Direct Reference links and saved workspaces can use a receipt to verify the corresponding [archived vanilla body](development.md) from this site. Portable backups retain complete bodies. Never substitute a newer revision or a similarly named definition.
+
+### Native class overview
+
+For PC 1.7.0.1 and 1.7.1.3, `BattlerMember.RecalcPassiveStats` applies the job's innate passives. `BattlerMember.IsJobMastered` checks learned ability and passive flags in the tree. Sum each distinct learnable node's JP cost once, divide by 100 for LP and show sight learning separately. Resolve all targets in the job's own catalog and mode. The class crystal location comes from `LocationBiomeID`. The attributed master directions are a separate supplement shared by both releases.
+
+The standard level is 3 in `system.dat` member defaults. `Party.SetupNewGame` calls `HEquipment.EquipStarterEquipment`. The reviewed candidates pass the positive-level, level cap, auto-equip and job permission checks. The second hand accepts shields with a compatible main hand. Starter accessories are disabled. `EquipmentLevelJobPreferenceTypeComparer` prioritizes level, preferred type, type order and item sort order. Only jobs offered by `WindowJobOptions` have actual starting gear. Other classes show a hypothetical level 3 selection under the same rules. This projection makes no inventory, randomizer or mod claims.
 
 ## Game databases and implementation
 

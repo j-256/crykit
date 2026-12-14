@@ -4,6 +4,7 @@ import { NATIVE_GAME_DATA } from './native-game'
 import { nativeDescription } from './native-description'
 import { sameValue } from '../domain/definition-values'
 import { nativeIdentity, type NativeIdentity } from '../domain/native-game'
+import { sourcePayloadValid } from '../domain/source-fulfillment'
 import { sameCatalogLegacy } from '../interchange/native'
 import type { CatalogEntity, CatalogSnapshot, PersonalDefinition, SourceRef } from '../domain/types'
 
@@ -29,7 +30,14 @@ export function referenceGuidance(catalog: CatalogSnapshot, entity: CatalogEntit
   const baseline = CURRENT_CATALOG.entities[entity.id]
   // A numeric ID or retained native field cannot attach community text to an edited or imported definition
   // Compare mutable clones each time so a frozen shell cannot retain admission after a nested edit
-  if (!candidates || 'revision' in entity || !sourceMatches || catalog.id !== CURRENT_CATALOG.id || catalog.revisionId !== CURRENT_CATALOG.revisionId || catalog.checksum !== CURRENT_CATALOG.checksum || !sameCatalogLegacy(catalog, CURRENT_CATALOG) || !baseline || !sameValue(catalog.entities[entity.id], baseline) || !sameValue(entity, baseline)) return []
+  if (!candidates || 'revision' in entity || !sourceMatches || catalog.id !== CURRENT_CATALOG.id || !baseline) return []
+  // The v3 release carried the same class master directions. Validate the complete archived body
+  // before attaching that supplement, without extending unrelated guidance to older revisions
+  if (catalog.revisionId === 'v3' && entity.kind === 'class') {
+    if (!sameValue(catalog.entities[entity.id], entity) || !sourcePayloadValid(catalog)) return []
+    return candidates.filter(record => record.kind === 'master-directions' && (!kind || kind === record.kind) && sameValue(record.nativeIdentity, nativeIdentity(entity)))
+  }
+  if (catalog.revisionId !== CURRENT_CATALOG.revisionId || catalog.checksum !== CURRENT_CATALOG.checksum || !sameCatalogLegacy(catalog, CURRENT_CATALOG) || !sameValue(catalog.entities[entity.id], baseline) || !sameValue(entity, baseline)) return []
   const identity = nativeIdentity(entity)
   const native = nativeDescription(entity)
   const nativeText = normalizedText(native?.lines.join('\n') ?? '')
