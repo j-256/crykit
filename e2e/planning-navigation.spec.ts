@@ -209,6 +209,7 @@ test('primary destinations start at the heading from More and the bottom bar', {
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#/inventory')
   await waitForPlannerReady(page)
+  await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
   await scrollWorkspace(page, 600)
 
   const menu = page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true })

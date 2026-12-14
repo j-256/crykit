@@ -1,7 +1,8 @@
+import { AccountView, SigninReconciliation } from './deferred-screens'
 import { readAccountView } from '../account/management'
 import { createAccountRecoveryService } from '../workspace/account-recovery'
 import { createSigninReconciliation, readPendingRecoveryEntry } from '../workspace/signin-reconciliation'
-import { SigninReconciliation, type SigninPreviewDestination } from './account/SigninReconciliation'
+import type { SigninPreviewDestination } from './account/SigninReconciliation'
 import { downloadWorkspaceBackup, requestWorkspaceDownload } from './download-stream'
 import { guestPlannerValuesEqual } from '../persistence/guest-planner-equality'
 import { recordWorkspaceStartup, WORKSPACE_STARTUP_PHASE } from '../diagnostics/workspace-startup'
@@ -35,7 +36,6 @@ import type { WorkspaceRepository } from '../workspace/repository'
 import { ErrorBoundary } from './ErrorBoundary'
 import { GuestRecoveryNotice } from './GuestRecoveryNotice'
 import { Shell } from './Shell'
-import { AccountView } from './account/AccountView'
 import { Button, LoadingScreen } from './components'
 
 class GuestReopeningBlockedError extends Error {}

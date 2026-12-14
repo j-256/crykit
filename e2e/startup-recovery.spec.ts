@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { readLocalData, waitForPlannerReady } from './local-data-helpers'
+import { readLocalData, skipInitialModSetup, waitForPlannerReady } from './local-data-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 
@@ -25,7 +25,7 @@ test('a transient dependency-module failure reopens the saved planner once', { t
   const saved = await readLocalData(page)
   let failed = false, navigations = 0
   page.on('request', request => { if (request.resourceType() === 'document') navigations += 1 })
-  await page.route('**/assets/definitions-*.js', async route => {
+  await page.route('**/assets/startup-shared-*.js', async route => {
     // A browser can retry a failed preload inside the same document
     // Fault that document's dependency until the bounded application retry opens a new one
     if (navigations === 1) { failed = true; await route.abort('failed') }
@@ -114,4 +114,19 @@ test('offline startup failure recovers from the retained app cache without clear
   await page.getByRole('button', { name: 'Reload CryKit', exact: true }).click()
   await waitForPlannerReady(page)
   expect(await readLocalData(page)).toEqual(saved)
+})
+
+test('an unavailable Reference screen keeps the Build draft editable', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.route('**/assets/ReferenceView-*.js', route => route.abort('failed'))
+  await page.goto('/')
+  await skipInitialModSetup(page)
+  await page.getByRole('button', { name: 'New Build', exact: true }).click()
+  const title = page.getByRole('textbox', { name: 'Build title', exact: true })
+  await title.fill('Synthetic retained draft')
+  await page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).getByRole('link', { name: 'Reference', exact: true }).click()
+  await expect(page.getByText('Could not open Reference', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Return to build draft', exact: true }).click()
+  await expect(title).toHaveValue('Synthetic retained draft')
+  await title.fill('Continued editing')
+  await expect(title).toHaveValue('Continued editing')
 })

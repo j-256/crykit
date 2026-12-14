@@ -8,6 +8,8 @@ import { readManagedGuestPlanner } from './guest-planner-reader'
 export async function waitForPlannerReady(page: Page): Promise<void> {
   // First-run seed validation can outlast the browser load event; wait for the app shell before route assertions
   await page.getByRole('navigation', { name: 'Primary navigation', exact: true }).filter({ visible: true }).waitFor()
+  // The shell can precede the active screen after reload. Mobile disclosures look absent until it mounts
+  await expect(page.locator('[data-screen-loading]')).toHaveCount(0)
 }
 
 export async function selectedGuestPlannerName(page: Page): Promise<string> {
