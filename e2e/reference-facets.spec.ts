@@ -115,17 +115,22 @@ test('the castle teams have distinct links in Reference and quick search', { tag
   await page.getByRole('searchbox', { name: 'Search reference', exact: true }).fill('Astley')
   const cards = page.locator('a.reference-card')
   const titles = ['Astley · Final battle', 'Astley · Proof of Merit']
+  const ordered = [...titles, 'Astley', 'Home Point Stone']
+  await expect(cards.locator('h3')).toHaveText(ordered)
   for (const title of titles) await expect(cards.filter({ hasText: title })).toContainText('Level 57 · The New World (Castle)')
   await page.keyboard.press('Meta+k')
   const quick = page.getByRole('dialog', { name: 'Search CryKit' })
   await quick.getByRole('searchbox').fill('Astley')
   const matches = quick.locator('[data-universal-result]')
+  await expect(matches.locator('strong')).toHaveText(ordered)
   const query = formatReferenceRoute({ ...DEFAULT_REFERENCE_ROUTE_STATE, query: 'Astley' }).split('?')[1]
   for (const [index, id] of ['base:monster:259', 'base:monster:305'].entries()) {
     const path = referencePath(id).slice(1)
     await expect(cards.filter({ hasText: titles[index] })).toHaveAttribute('href', `${path}?${query}`)
     await expect(matches.filter({ hasText: titles[index] })).toHaveAttribute('href', path)
   }
+  await quick.getByRole('searchbox').fill('Astley proof')
+  await expect(matches.locator('strong')).toHaveText([titles[1]])
   await matches.filter({ hasText: titles[1] }).click()
   await expect(page.locator('.enemy-encounter')).toContainText('Choose to reveal it')
   await page.getByRole('link', { name: 'View standard fight' }).click()

@@ -321,8 +321,10 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     const possible = new Set([...partition.possible, ...personalPartition.possible])
     // Keep inactive mods and unconfirmed evidence identifiable even when their names are exact
     const score = (entry: ReferenceSearchItem | DefinitionOption, availability: DefinitionOption['modAvailability']) => {
-      const title = 'entity' in entry ? entry.title : nativeDisplayName(entry.record)
-      return { availability, possible: possible.has(entry), rank: nameMatchRank(terms, title, entry.aliases) }
+      const rank = 'entity' in entry
+        ? nameMatchRank(terms, entry.title, entry.aliases, entry.primaryName)
+        : nameMatchRank(terms, nativeDisplayName(entry.record), entry.aliases)
+      return { availability, possible: possible.has(entry), rank }
     }
     return [
       ...personalResults.map(option => ({ kind: 'personal' as const, option, ...score(option, option.modAvailability) })),
