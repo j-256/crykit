@@ -58,7 +58,7 @@ export interface FacetOptionDisplay {
   readonly detail?: string
 }
 
-export function BoundedFacetOptions({ groupLabel, searchLabel, options, selected, onClear, onToggle, formatOption, alwaysSearch = false, searchInputRef }: { groupLabel: string; searchLabel: string; options: readonly { value: string; label?: string; count: number }[]; selected: readonly string[]; onClear: () => void; onToggle: (value: string) => void; formatOption?: (value: string) => FacetOptionDisplay; alwaysSearch?: boolean; searchInputRef?: RefObject<HTMLInputElement | null> }) {
+export function BoundedFacetOptions({ groupLabel, searchLabel, searchPlaceholder = searchLabel, options, selected, onClear, onToggle, formatOption, alwaysSearch = false, searchInputRef }: { groupLabel: string; searchLabel: string; searchPlaceholder?: string; options: readonly { value: string; label?: string; count: number }[]; selected: readonly string[]; onClear: () => void; onToggle: (value: string) => void; formatOption?: (value: string) => FacetOptionDisplay; alwaysSearch?: boolean; searchInputRef?: RefObject<HTMLInputElement | null> }) {
   const [query, setQuery] = useState('')
   const searchable = alwaysSearch || options.length > FACET_OPTION_DOM_LIMIT
   const filtered = useMemo(() => {
@@ -71,7 +71,7 @@ export function BoundedFacetOptions({ groupLabel, searchLabel, options, selected
   const visible = filtered.slice(0, FACET_OPTION_DOM_LIMIT)
   const omitted = filtered.length - visible.length
   return <div className="bounded-facet-options">
-    {searchable && <div className="search-field bounded-facet-options__search"><Icon name="search"/><input aria-label={searchLabel} onChange={(event) => setQuery(event.target.value)} placeholder={searchLabel} ref={searchInputRef} type="search" value={query}/></div>}
+    {searchable && <div className="search-field bounded-facet-options__search"><Icon name="search"/><input aria-label={searchLabel} onChange={(event) => setQuery(event.target.value)} placeholder={searchPlaceholder} ref={searchInputRef} type="search" value={query}/></div>}
     <div aria-label={groupLabel} className="filter-chips" role="group"><button aria-pressed={selected.length === 0} className="filter-chip" onClick={onClear} type="button"><span className="filter-chip__label">All</span></button>{visible.map((option) => {
       const display = formatOption?.(option.value) ?? { label: option.label ?? option.value }
       const fullSource = formatOption && display.label !== option.value ? option.value : undefined

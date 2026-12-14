@@ -208,6 +208,8 @@ describe('reference search projection', () => {
     const independent = entity('synthetic:other:independent', { kind: 'other', name: 'Independent record' })
     const modeCatalog = { ...catalog([spear, mode, independent]), id: DEFAULT_CATALOG.id }
     const indexed = buildReferenceSearchItems([modeCatalog])
+    const filters = { query: 'Akamanto (Chaos mode)', kinds: [], categories: [], sources: [] }
+    expect(partitionReferenceItems(indexed, filters).confirmed.map(item => item.entity.id)).toEqual([mode.id])
     for (const item of indexed) expect(findReferenceSearchItem([modeCatalog], item.keyParts)).toEqual(item)
     expect(findReferenceSearchItem([modeCatalog], { catalogId: modeCatalog.id, catalogRevisionId: modeCatalog.revisionId, entityId: mode.id })?.audience).toBe('alternatives')
     expect(findReferenceSearchItem([modeCatalog], { catalogId: modeCatalog.id, catalogRevisionId: modeCatalog.revisionId, entityId: independent.id })?.entity).toEqual(independent)

@@ -246,7 +246,11 @@ Catalog entries are read-only. Create a standalone **personal definition** from 
 
 ## Search, drafts, and bookmarks
 
-Press Cmd+K on macOS or Ctrl+K elsewhere, or use the visible search button, to search definitions, inventory, characters, builds, teams, and progress. Arrow keys move through results, Enter opens one, and Escape closes the search. Open forms must be finished before navigating to another record.
+Press **Cmd+K** on macOS or **Ctrl+K** elsewhere, or tap **Search**. Look up a definition, inventory item, character, Build, Team, party plan, or progress record. You can use Build tags and look up a renamed inventory item by either name.
+
+Type a query and press **Enter** to open the first match. Use **Down** and **Up** to browse, or press the shortcut again to replace the query. **Escape** returns to the previous control. If an open form blocks navigation, choose **Return to editor** to resume it.
+
+Choose **Filter in Reference** to search definitions with the same text and source setting. This starts a fresh list so earlier filters stay out of the way. For same-name entries, check the type, location, or record number before opening one.
 
 Build drafts can remain open while browsing Reference or World Map in the same tab; use **Return to build draft** or the Builds navigation button to resume selections, title, and notes. Save before reloading or closing the tab. Other navigation, context changes, and failed saves retain their draft guards. When open edits block navigation, the app brings the relevant warning and resolution actions into view while preserving your draft.
 

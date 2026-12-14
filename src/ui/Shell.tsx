@@ -7,7 +7,7 @@ import { DevelopmentRefresh } from './DevelopmentRefresh'
 import { Icon, type IconName } from './icons'
 import { IconButton } from './components'
 import { Sheet } from './Sheet'
-import { UniversalSearch } from './UniversalSearch'
+import { UniversalSearch, type UniversalSearchHandle } from './UniversalSearch'
 import { NavigationLink } from './NavigationLink'
 import { ProgressBoards } from './ProgressBoards'
 import { modEditorView } from './mod-workspace'
@@ -153,6 +153,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const headerSlots = useMemo(() => props.accountPending || tracking ? null : { active: true, target: headerTarget, primaryTarget, setPrimaryTarget, titleTarget, setTitleTarget, setUnsavedObject }, [props.accountPending, tracking, headerTarget, primaryTarget, titleTarget])
   const activeDestination = navigation.route.page.page === 'settings' ? undefined : partyPage ? 'party-plans' : destination
   const searchOpen = navigation.route.overlays.some((overlay) => overlay.kind === 'search')
+  const searchRef = useRef<UniversalSearchHandle>(null)
   const page = navigation.route.page
   const accountPage = page.page === 'settings' && page.section === 'account'
   const focusPage = useCallback((preventScroll: boolean) => {
@@ -221,7 +222,11 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   const openSearch = (invoker?: HTMLElement) => {
     // Navigation has no draft to preserve when the search shortcut replaces its menu
     setMobileNavigationOpen(false)
-    if (searchOpen) return
+    if (searchOpen) {
+      // A nested definition editor owns focus until the player leaves it
+      if (navigation.route.overlays.at(-1)?.kind === 'search') searchRef.current?.selectQuery()
+      return
+    }
     // Pointer activation may leave focus elsewhere, but the Sheet needs its actual invoker
     invoker?.focus({ preventScroll: true })
     navigation.navigate(routeWithOverlay(navigation.route, { kind: 'search', query: '' }))
@@ -229,7 +234,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   useEffect(() => {
     if (props.accountPending) return
     const handleSearchShortcut = (event: globalThis.KeyboardEvent) => {
-      if (event.key.toLocaleLowerCase() !== 'k' || (!event.metaKey && !event.ctrlKey) || event.altKey) return
+      if (event.defaultPrevented || event.isComposing || event.key.toLocaleLowerCase() !== 'k' || (!event.metaKey && !event.ctrlKey) || event.altKey) return
       event.preventDefault()
       openSearch()
     }
@@ -316,7 +321,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
     </main>
     <nav aria-label="Primary navigation" className="bottom-nav"><div className="bottom-nav__scroll" ref={bottomNavRef}><div aria-label="Toolkit" className="bottom-nav__main" role="group">{MAIN_DESTINATIONS.map(destinationLink)}</div><div aria-label="Tracking" className="bottom-nav__tracking" role="group">{TRACKING_DESTINATIONS.map(destinationLink)}</div></div><button aria-label="More destinations" aria-expanded={mobileNavigationOpen} aria-haspopup="dialog" className="bottom-nav__more" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setMobileNavigationOpen(true) }} type="button"><Icon name="menu"/><span>More</span></button></nav>
     <Sheet description="Choose a tool or track your Playthrough." onClose={() => setMobileNavigationOpen(false)} open={mobileNavigationOpen} title="Navigate CryKit"><nav aria-label="All destinations" className="mobile-destinations"><section><h3>Toolkit</h3>{MAIN_DESTINATIONS.map(destinationLink)}</section><section><h3>Tracking</h3>{TRACKING_DESTINATIONS.map(destinationLink)}</section>{dataLink}{accountLink}</nav></Sheet>
-    {loaded && <UniversalSearch catalogs={loaded.catalogs} open={searchOpen}/>}
+    {loaded && <UniversalSearch catalogs={loaded.catalogs} open={searchOpen} ref={searchRef}/>}
   </div>
 }
 

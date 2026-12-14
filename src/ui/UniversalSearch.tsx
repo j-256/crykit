@@ -1,7 +1,7 @@
 import { teamSlots, teamSlotForViewId } from '../domain/team-checkpoints'
 import { normalizeWeaponType, WEAPON_TYPES } from '../domain/skill-weapons'
 import { nativeDefinitionLabel, nativeDisplayName, nativeIdentity } from '../domain/native-game'
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { entityDefinitionKey, selectedPlaythrough } from '../domain'
 import { modListPriority } from '../domain/mods'
 import type { DefinitionModAvailability } from '../catalog/mods'
@@ -13,16 +13,19 @@ import { Icon, type IconName } from './icons'
 import { DefinitionArtwork } from './GameIcon'
 import { routeForSearchTarget, type UniversalSearchTarget } from './search-navigation'
 import { Sheet } from './Sheet'
-import { routeWithOverlay, useNavigation } from './navigation'
+import { routeWithOverlay, useNavigation, type AppRoute } from './navigation'
+import { DEFAULT_REFERENCE_ROUTE_STATE, referenceQuery } from './route-state'
+import { SearchField, moveResultFocus } from './SearchField'
 import { ModBadge } from './DefinitionModLabel'
 import { preferredDefinitionChoices } from './definition-preferences'
 import { definitionSearchLabels, monsterSearchContext, personalDefinitionCategoryValues } from './search'
 import { referenceFieldFacets } from './reference-facets'
-import { nameMatchRank, searchTerms, searchText } from './search-text'
+import { duplicateSearchLabels, nameMatchRank, searchTerms, searchText } from './search-text'
 import { referenceGuidance } from '../catalog/reference-guidance'
 import { starterEntitySourceLabel } from '../catalog/provenance'
 import { NavigationLink } from './NavigationLink'
 import { useNavigationNotice } from './useNavigationNotice'
+import './universal-search.css'
 
 const UNIVERSAL_RESULT_LIMIT = 60
 const ALL_DEFINITION_KINDS: readonly CatalogEntityKind[] = ['item', 'class', 'ability', 'passive', 'innate', 'monsterMagic', 'monster', 'command', 'status', 'recipe', 'location', 'other']
@@ -36,7 +39,6 @@ interface UniversalSearchItem {
   readonly subtitle: string
   readonly keywords: string
   readonly aliases?: readonly string[]
-  readonly section: string
   readonly target: UniversalSearchTarget
   readonly artworkRef?: EntityRef
   readonly nativeContext?: string
@@ -49,16 +51,31 @@ function definitionName(localData: LocalData, optionsByKey: ReadonlyMap<string, 
   return optionsByKey.get(key) ?? (ref.kind === 'personal' ? localData.personalDefinitions[ref.definitionId]?.name : undefined) ?? 'Unresolved definition'
 }
 
-export function UniversalSearch({ open, catalogs }: { open: boolean; catalogs: readonly CatalogSnapshot[] }) {
+export interface UniversalSearchHandle {
+  selectQuery(): void
+}
+
+export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalogs: readonly CatalogSnapshot[]; ref: Ref<UniversalSearchHandle> }) {
   const navigation = useNavigation()
   const { localData, options } = useDefinitionLibrary()
   const referenceOptions = useMemo(() => open ? standingReferenceOptions(options, catalogs, localData) : [], [open, options, catalogs, localData])
   const [error, setError] = useState<string>()
   const { noticeRef, revealNotice } = useNavigationNotice()
-  const [createdName, setCreatedName] = useState<string>()
+  const [createdRef, setCreatedRef] = useState<EntityRef>()
   const [includeOtherSources, setIncludeOtherSources] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
+  const revealFirstResult = useCallback(() => {
+    // Focusing the sticky input alone can leave the result that Enter opens offscreen
+    searchRef.current?.closest('.sheet__body')?.scrollTo({ top: 0 })
+  }, [])
+  useImperativeHandle(ref, () => ({
+    selectQuery() {
+      searchRef.current?.focus()
+      searchRef.current?.select()
+      revealFirstResult()
+    },
+  }), [revealFirstResult])
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const restoreFocusRef = useRef(false)
   useLayoutEffect(() => {
@@ -66,7 +83,10 @@ export function UniversalSearch({ open, catalogs }: { open: boolean; catalogs: r
       // Capture the editor control before the search Sheet moves focus into its top layer
       const focused = document.activeElement
       returnFocusRef.current = focused instanceof HTMLElement ? focused : null
-    } else if (restoreFocusRef.current) {
+    } else {
+      setError(undefined)
+      setCreatedRef(undefined)
+      if (!restoreFocusRef.current) return
       restoreFocusRef.current = false
       if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus({ preventScroll: true })
     }
@@ -76,11 +96,25 @@ export function UniversalSearch({ open, catalogs }: { open: boolean; catalogs: r
   const query = searchOverlay?.kind === 'search' ? searchOverlay.query : ''
   const editor = searchIndex >= 0 ? navigation.route.overlays[searchIndex + 1] : undefined
   const creating = editor?.kind === 'definition-editor' && editor.mode === 'new'
-  const setQuery = (value: string) => {
+  const setQuery = useCallback((value: string) => {
     if (searchIndex < 0) return
     const overlays = navigation.route.overlays.map((overlay, index) => index === searchIndex ? { kind: 'search' as const, query: value } : overlay)
     navigation.navigate({ ...navigation.route, overlays }, { replace: true })
-  }
+  }, [navigation, searchIndex])
+  const created = createdRef?.kind === 'personal' ? localData.personalDefinitions[createdRef.definitionId] : undefined
+  const createdKey = createdRef ? `definition:${entityDefinitionKey(createdRef)}` : undefined
+  useLayoutEffect(() => {
+    // Closing an editor can traverse browser history asynchronously. Only update the parent search
+    // once its own route is active and the committed name (which may differ from the query) is known
+    if (created && navigation.route.overlays.at(-1)?.kind === 'search' && query !== created.name) setQuery(created.name)
+  }, [created, navigation.route.overlays, query, setQuery])
+  useEffect(() => {
+    // Wait for the nested modal to release focus before restoring keyboard navigation
+    if (created && !creating) searchRef.current?.focus()
+  }, [created, creating])
+  useLayoutEffect(() => {
+    if (open) revealFirstResult()
+  }, [open, query, includeOtherSources, revealFirstResult])
   const items = useMemo(() => {
     if (!open) return []
     const names = new Map(options.map((option) => [option.key, option.name]))
@@ -97,25 +131,45 @@ export function UniversalSearch({ open, catalogs }: { open: boolean; catalogs: r
         key: `definition:${option.key}`, title: nativeDisplayName(option.record), aliases: option.aliases,
         subtitle: [definitionKindLabel(option.kind), ...details].filter(Boolean).join(' · '),
         keywords: [option.description, option.record.rawDescription, ...guidance, option.sourceLabel, ...labels, option.modAvailability?.requiredMod].join(' '),
-        section: 'Definitions', target: { kind: 'definition', ref: option.ref }, artworkRef: option.ref,
+        target: { kind: 'definition', ref: option.ref }, artworkRef: option.ref,
         nativeContext: identity ? [nativeDefinitionLabel(option.record), `Record #${identity.databaseId}`].filter(Boolean).join(' · ') : undefined,
         preferred: option.preferred, modAvailability: option.modAvailability,
       }
     })
-    const inventory: UniversalSearchItem[] = Object.values((selectedPlaythrough(localData)?.inventory ?? {})).map((position) => ({ key: `inventory:${position.id}`, title: position.observedName ?? definitionName(localData, names, position.ref), subtitle: 'Inventory observation', keywords: `${position.note ?? ''} ${position.possession}`, section: 'Inventory', artworkRef: position.ref, target: { kind: 'inventory', positionId: position.id } }))
-    const characters: UniversalSearchItem[] = Object.values((selectedPlaythrough(localData)?.characters ?? {})).map((character) => ({ key: `character:${character.id}`, title: character.name, subtitle: 'Character', keywords: character.appearanceLabel ?? '', section: 'Characters', target: { kind: 'character', characterId: character.id } }))
-    const builds: UniversalSearchItem[] = Object.values(localData.builds).map((build) => ({ key: `build:${build.id}`, title: build.title, subtitle: 'Build', keywords: build.tags.join(' '), section: 'Builds & teams', target: { kind: 'build', buildId: build.id } }))
-    const teams: UniversalSearchItem[] = Object.values(localData.teams).map(team => ({ key: `team:${team.id}`, title: team.title, subtitle: 'Team', keywords: teamSlots(localData, team).map(id => id ? localData.builds[localData.buildRevisions[teamSlotForViewId(localData, id)?.sourceBuildRevisionId ?? id]?.buildId ?? '']?.title ?? '' : '').join(' '), section: 'Builds & teams', target: { kind: 'team', teamId: team.id } }))
-    const scenarios: UniversalSearchItem[] = Object.values((selectedPlaythrough(localData)?.scenarios ?? {})).map((scenario) => ({ key: `scenario:${scenario.id}`, title: scenario.label, subtitle: 'Party plan', keywords: scenario.kind, section: 'Tracking', target: { kind: 'scenario', scenarioId: scenario.id } }))
-    const progress: UniversalSearchItem[] = Object.values((selectedPlaythrough(localData)?.progress ?? {})).map((record) => ({ key: `progress:${record.id}`, title: record.displayName, subtitle: 'Party progress', keywords: `${record.stage.state === 'known' ? record.stage.value : ''} ${definitionName(localData, names, record.subject)}`, section: 'Progress', target: { kind: 'progress', recordId: record.id } }))
-    const skillLists: UniversalSearchItem[] = WEAPON_TYPES.map(weapon => ({ key: `weapon-skills:${weapon}`, title: `Skills usable with ${weapon}`, subtitle: 'Weapon skills · all classes', keywords: `${weapon}s ${weapon === 'Staff' ? 'staves' : ''} weapon skills abilities`, section: 'Skill lists', target: { kind: 'weaponSkills', weapon } }))
+    const playthrough = selectedPlaythrough(localData)
+    const inventory: UniversalSearchItem[] = Object.values(playthrough?.inventory ?? {}).map(position => {
+      const name = definitionName(localData, names, position.ref)
+      const title = position.observedName ?? name
+      return {
+        key: `inventory:${position.id}`, title, subtitle: title === name ? 'Inventory observation' : `Inventory observation · ${name}`,
+        keywords: `${position.note ?? ''} ${position.possession}`, artworkRef: position.ref, target: { kind: 'inventory', positionId: position.id },
+      }
+    })
+    const characters: UniversalSearchItem[] = Object.values(playthrough?.characters ?? {}).map(character => ({
+      key: `character:${character.id}`, title: character.name, subtitle: 'Character', keywords: `characters ${character.appearanceLabel ?? ''}`, target: { kind: 'character', characterId: character.id },
+    }))
+    const builds: UniversalSearchItem[] = Object.values(localData.builds).map(build => ({
+      key: `build:${build.id}`, title: build.title, subtitle: 'Build', keywords: ['builds', ...build.tags].join(' '), target: { kind: 'build', buildId: build.id },
+    }))
+    const teams: UniversalSearchItem[] = Object.values(localData.teams).map(team => ({
+      key: `team:${team.id}`, title: team.title, subtitle: 'Team', target: { kind: 'team', teamId: team.id },
+      keywords: ['teams', ...teamSlots(localData, team).map(id => id ? localData.builds[localData.buildRevisions[teamSlotForViewId(localData, id)?.sourceBuildRevisionId ?? id]?.buildId ?? '']?.title ?? '' : '')].join(' '),
+    }))
+    const scenarios: UniversalSearchItem[] = Object.values(playthrough?.scenarios ?? {}).map(scenario => ({
+      key: `scenario:${scenario.id}`, title: scenario.label, subtitle: 'Party plan', keywords: `party plans ${scenario.kind}`, target: { kind: 'scenario', scenarioId: scenario.id },
+    }))
+    const progress: UniversalSearchItem[] = Object.values(playthrough?.progress ?? {}).map(record => ({
+      key: `progress:${record.id}`, title: record.displayName, subtitle: 'Party progress',
+      keywords: `${record.stage.state === 'known' ? record.stage.value : ''} ${definitionName(localData, names, record.subject)}`, target: { kind: 'progress', recordId: record.id },
+    }))
+    const skillLists: UniversalSearchItem[] = WEAPON_TYPES.map(weapon => ({ key: `weapon-skills:${weapon}`, title: `Skills usable with ${weapon}`, subtitle: 'Weapon skills · all classes', keywords: `${weapon}s ${weapon === 'Staff' ? 'staves' : ''} weapon skills abilities`, target: { kind: 'weaponSkills', weapon } }))
     return [...skillLists, ...definitions, ...inventory, ...characters, ...builds, ...teams, ...scenarios, ...progress].map(item => ({
       ...item, keywords: searchText([item.title, ...(item.aliases ?? []), item.subtitle, item.keywords].join(' ')),
     }))
   }, [open, referenceOptions, options, localData, catalogs, includeOtherSources])
-  const results = useMemo(() => {
+  const { results, total } = useMemo(() => {
     const terms = searchTerms(query)
-    if (!terms.phrase) return []
+    if (!terms.phrase) return { results: [], total: 0 }
     const weapon = normalizeWeaponType(terms.phrase)
     const matches = items.filter(item => terms.tokens.every(token => item.keywords.includes(token)))
       .map(item => ({
@@ -125,17 +179,15 @@ export function UniversalSearch({ open, catalogs }: { open: boolean; catalogs: r
       }))
       .sort((left, right) => modListPriority(left.modAvailability) - modListPriority(right.modAvailability)
         || Number(right.weaponShortcut) - Number(left.weaponShortcut) || left.rank - right.rank
+        || Number(right.key === createdKey) - Number(left.key === createdKey)
         || Number(right.preferred ?? true) - Number(left.preferred ?? true)
         || left.title.localeCompare(right.title) || left.key.localeCompare(right.key))
-      .slice(0, UNIVERSAL_RESULT_LIMIT)
-    const labelCounts = new Map<string, number>()
-    for (const item of matches) {
-      const key = JSON.stringify([item.title, item.subtitle])
-      labelCounts.set(key, (labelCounts.get(key) ?? 0) + 1)
-    }
-    // Exact native records can share a name; add context after ranking only when labels collide
-    return matches.map(item => item.nativeContext && (labelCounts.get(JSON.stringify([item.title, item.subtitle])) ?? 0) > 1 ? { ...item, subtitle: `${item.subtitle} · ${item.nativeContext}` } : item)
-  }, [items, query])
+    const duplicate = duplicateSearchLabels(matches, item => JSON.stringify([item.title, item.subtitle]))
+    const results = matches.slice(0, UNIVERSAL_RESULT_LIMIT).map(item =>
+      item.nativeContext && duplicate(item)
+        ? { ...item, subtitle: `${item.subtitle} · ${item.nativeContext}` } : item)
+    return { results, total: matches.length }
+  }, [createdKey, items, query])
   const blockNavigation = () => {
     setError(BLOCKED_NAVIGATION_MESSAGE)
     // The open search dialog owns recovery focus while the underlying editor is inert
@@ -147,30 +199,81 @@ export function UniversalSearch({ open, catalogs }: { open: boolean; catalogs: r
     restoreFocusRef.current = true
     if (!navigation.close()) restoreFocusRef.current = false
   }
-  const choose = (target: UniversalSearchTarget) => {
+  const choose = (route: AppRoute) => {
     if (document.querySelector(OPEN_PARENT_DIALOG_SELECTOR)) {
       blockNavigation()
       return
     }
-    const accepted = navigation.navigate(routeForSearchTarget(target))
+    const accepted = navigation.navigate(route, { scrollToStart: true })
     if (!accepted) { blockNavigation(); return }
     setError(undefined)
   }
-  const focusResult = (direction: 1 | -1, event: KeyboardEvent<HTMLElement>) => {
-    const buttons = [...(resultsRef.current?.querySelectorAll<HTMLElement>('[data-universal-result="true"]') ?? [])]
-    if (!buttons.length) return
-    const current = buttons.indexOf(document.activeElement as HTMLElement)
-    const next = current < 0 ? direction > 0 ? 0 : buttons.length - 1 : (current + direction + buttons.length) % buttons.length
-    event.preventDefault()
-    buttons[next]?.focus()
+  const hasQuery = Boolean(query.trim())
+  // Explicit Reference query state keeps a prior session's filters from narrowing a new global search
+  const referenceRoute: AppRoute = {
+    page: { page: 'reference', view: 'list' }, overlays: [],
+    query: referenceQuery({ ...DEFAULT_REFERENCE_ROUTE_STATE, query, audiences: includeOtherSources ? ['alternatives'] : [] }),
   }
+  const create = () => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'new' }))
+  const referenceLink = <NavigationLink className="button button--quiet universal-search__reference" route={referenceRoute} onNavigate={choose}>
+    <Icon name="book"/>{hasQuery ? 'Filter in Reference' : 'Browse Reference'}
+  </NavigationLink>
+  const shortcuts = <div aria-hidden="true" className="universal-search__keys">
+    <span><kbd><Icon name="arrow-up"/><Icon name="arrow-down"/></kbd> Move</span>
+    <span><kbd>Enter</kbd> Open</span>
+    <span><kbd>Esc</kbd> Close</span>
+  </div>
   return <>
-    <Sheet description="Search definitions and this Playthrough's observations and plans." initialFocusRef={searchRef} layer={searchIndex + 1} onClose={closeSearch} open={open} title="Search CryKit" universalSearch width="command"><div className="universal-search"><div className="search-field universal-search__input"><Icon name="search"/><input aria-label="Search CryKit" onChange={(event) => { setQuery(event.target.value); setError(undefined) }} onKeyDown={(event) => { if (event.key === 'ArrowDown') focusResult(1, event) }} placeholder="Definitions, characters, builds, inventory, teams, or progress" ref={searchRef} type="search" value={query}/><kbd>Esc</kbd></div>
-      <label className="check-row universal-search__sources"><input checked={includeOtherSources} onChange={event => setIncludeOtherSources(event.target.checked)} type="checkbox"/><span>Include other sources and mode variants</span></label>
-      {error && <div aria-label="Resolve search navigation" ref={noticeRef} role="region" tabIndex={-1}><InlineNotice title="Navigation blocked" tone="warning">{error} Your search and open draft remain unchanged.<div className="cluster"><Button icon="arrow-left" onClick={closeSearch} tone="secondary" type="button">Return to editor</Button></div></InlineNotice></div>}
-      {createdName && <InlineNotice title="Custom definition created">{createdName} is saved. Select its exact result when you are ready to navigate.</InlineNotice>}
-      {!query.trim() ? <div className="universal-search__empty"><Icon name="compass"/><p>Search for an item, class, character, Build, or Team.</p><Button icon="plus" onClick={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'new' }))} tone="quiet">Create custom definition</Button></div> : <div className="universal-search__results" onKeyDown={(event) => { if (event.key === 'ArrowDown') focusResult(1, event); if (event.key === 'ArrowUp') focusResult(-1, event) }} ref={resultsRef}>{results.map((item) => <NavigationLink className="universal-search__result" data-universal-result="true" data-mod-state={item.modAvailability?.requiredMod ? item.modAvailability.state : undefined} key={item.key} route={routeForSearchTarget(item.target)} onNavigate={() => choose(item.target)}><span aria-hidden="true" className="universal-search__artwork">{item.artworkRef ? <DefinitionArtwork catalogs={catalogs} localData={localData} value={item.artworkRef}/> : <Icon name={SEARCH_TARGET_ICONS[item.target.kind]}/>}</span><span className="universal-search__copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span><span className="universal-search__result-meta">{item.modAvailability?.requiredMod && <ModBadge name={item.modAvailability.requiredMod} state={item.modAvailability.state}/>}</span></NavigationLink>)}{results.length === 0 && <InlineNotice title="No matches">Try another term or create a custom definition using this exact search.</InlineNotice>}<Button icon="plus" onClick={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'new' }))} tone="quiet">Create "{query.trim().slice(0, 80)}"</Button>{results.length === UNIVERSAL_RESULT_LIMIT && <small>Showing the first {UNIVERSAL_RESULT_LIMIT} matches. Refine the search to reach more.</small>}</div>}
-    </div></Sheet>
-    {creating && <DefinitionEditor allowedKinds={ALL_DEFINITION_KINDS} initialName={query} key={`universal-create:${query}`} onClose={() => navigation.close()} onSaved={() => { const savedName = query.trim() || 'The new definition'; navigation.close(); setCreatedName(savedName); setQuery(savedName) }} open routeIndex={searchIndex + 1}/>}
+    <Sheet footer={shortcuts} initialFocusRef={searchRef} layer={searchIndex + 1} onClose={closeSearch} open={open} title="Search CryKit" universalSearch width="command">
+      <div className="universal-search">
+        <div className="universal-search__input">
+          <SearchField inputRef={searchRef} label="Search CryKit" onChange={value => {
+            setCreatedRef(undefined)
+            setError(undefined)
+            setQuery(value)
+          }} placeholder="Name, effect or tag" resultsRef={resultsRef} value={query}/>
+        </div>
+        <div className="universal-search__options">
+          <label className="check-row universal-search__sources">
+            <input checked={includeOtherSources} onChange={event => setIncludeOtherSources(event.target.checked)} type="checkbox"/>
+            <span>Include other sources and mode variants</span>
+          </label>
+          {hasQuery && <>
+            <span className="universal-search__summary" role="status">
+              {total > UNIVERSAL_RESULT_LIMIT ? `First ${results.length} of ${total.toLocaleString()} matches` : total ? `${total} ${total === 1 ? 'match' : 'matches'}` : 'No matches'}
+            </span>
+            {referenceLink}
+          </>}
+        </div>
+        {error && <div aria-label="Resolve search navigation" className="universal-search__message" ref={noticeRef} role="region" tabIndex={-1}>
+          <InlineNotice title="Navigation blocked" tone="warning">
+            {error} Your search and open draft remain unchanged.
+            <div className="cluster"><Button icon="arrow-left" onClick={closeSearch} tone="secondary" type="button">Return to editor</Button></div>
+          </InlineNotice>
+        </div>}
+        {created && <div className="universal-search__message"><InlineNotice title="Custom definition created">{created.name} is saved.</InlineNotice></div>}
+        {!hasQuery ? <div className="universal-search__empty">
+          <p>Find a definition, inventory item, character, Build, Team, party plan or progress record.</p>
+          <div className="cluster">{referenceLink}<Button icon="plus" onClick={create} tone="quiet">Create custom definition</Button></div>
+        </div> :
+          <div className="universal-search__results" onKeyDown={event => moveResultFocus(event, searchRef.current)} ref={resultsRef}>
+            {results.map(item => <NavigationLink className="universal-search__result" data-search-result data-universal-result="true" data-mod-state={item.modAvailability?.requiredMod ? item.modAvailability.state : undefined} key={item.key} route={routeForSearchTarget(item.target)} onNavigate={choose}>
+              <span aria-hidden="true" className="universal-search__artwork">
+                {item.artworkRef ? <DefinitionArtwork catalogs={catalogs} localData={localData} value={item.artworkRef}/> : <Icon name={SEARCH_TARGET_ICONS[item.target.kind]}/>}
+              </span>
+              <span className="universal-search__copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span>
+              {item.modAvailability?.requiredMod && <span className="universal-search__result-meta">
+                <ModBadge name={item.modAvailability.requiredMod} state={item.modAvailability.state}/>
+              </span>}
+            </NavigationLink>)}
+            {total === 0 && <p>Try a shorter name or check the spelling.</p>}
+            <Button icon="plus" onClick={create} tone="quiet">Create "{query.trim().slice(0, 80)}"</Button>
+          </div>}
+      </div>
+    </Sheet>
+    {creating && <DefinitionEditor allowedKinds={ALL_DEFINITION_KINDS} initialName={query} key={`universal-create:${query}`} onClose={() => navigation.close()} onSaved={ref => {
+      setCreatedRef(ref)
+      navigation.close()
+    }} open routeIndex={searchIndex + 1}/>}
   </>
 }
