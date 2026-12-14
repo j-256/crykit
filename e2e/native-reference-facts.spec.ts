@@ -1,7 +1,37 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { referencePath, referenceUrlPattern } from './reference-helpers'
 import { CONFLICTING_LOCATIONS, IMPORTED_DESCRIPTION, ORIGINAL_EFFECTS, REFERENCE_EVIDENCE_ENTITIES, REFERENCE_EVIDENCE_SOURCES, evidenceReferencePath, installReferenceEvidence } from './reference-evidence-fixtures'
 import { MOBILE_TEST_TAG } from './test-tags'
+
+test('Equipment stat values align with their labels in Reference results and details', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto('/#/reference')
+  const card = (name: string) => page.locator('a.reference-card').filter({ has: page.getByRole('heading', { name, exact: true }) })
+  const shoes = card('Acrobat Shoes')
+  const knife = card('Ambush Knife')
+  await expect(shoes).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  async function expectAligned(container: Locator, label: string, value: string) {
+    const row = container.locator('.equipment-stat').filter({ has: page.getByText(label, { exact: true }) })
+    await expect(row.locator('dd')).toHaveText(value)
+    // Read both text positions in one frame, even if navigation is still scrolling the page
+    const offset = await row.evaluate(element => {
+      const center = (selector: string) => {
+        const range = document.createRange()
+        range.selectNodeContents(element.querySelector(selector)!)
+        const line = range.getClientRects()[0]!
+        return line.top + line.height / 2
+      }
+      return Math.abs(center('dt .stat-label > span') - center('dd'))
+    })
+    expect(offset, label).toBeLessThanOrEqual(2)
+  }
+  await expectAligned(shoes, 'Dexterity', '+14')
+  await expectAligned(shoes, 'Agility', '+16')
+  await expectAligned(knife, 'Attack', '+115')
+  await expectAligned(knife, 'Crit. Damage', '+15%')
+  await knife.click()
+  await expectAligned(page.locator('.reference-detail'), 'Attack', '+115')
+})
 
 test('Healing Breeze separates initial recovery from Regen and explains integer rounding', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(referencePath('base:ability:109'))
