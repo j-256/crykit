@@ -44,7 +44,7 @@ try {
   const { nativeDescription } = await server.ssrLoadModule('/src/catalog/native-description.ts')
   const { nativeFieldFacts } = await server.ssrLoadModule('/src/catalog/native-field-facts.ts')
   const { nativeEquipmentFacts } = await server.ssrLoadModule('/src/catalog/native-equipment-facts.ts')
-  const { nativeItemAcquisition } = await server.ssrLoadModule('/src/catalog/acquisition-guidance.ts')
+  const { nativeItemAcquisition } = await server.ssrLoadModule('/src/catalog/acquisition-routes.ts')
   const descriptionFamilies = new Set(['equipment', 'passive', 'item', 'ability', 'status'])
   const { nativeIdentity } = await server.ssrLoadModule('/src/domain/native-game.ts')
   const presentation = {

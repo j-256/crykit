@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CURRENT_CATALOG } from './bundled'
-import { nativeClassSealReward, nativeEquipmentLoan, nativeItemAcquisition, nativeNpcTrade, tradeForMode } from './acquisition-guidance'
+import { nativeClassSealReward, nativeEquipmentLoan, nativeNpcTrade } from './acquisition-guidance'
+import { nativeItemAcquisition, tradeForMode } from './acquisition-routes'
 import { VANILLA_CLASS_SEAL_PAIRS } from './class-seals'
 import conditions from './acquisition-condition-facts.json' with { type: 'json' }
 import world from './world-acquisition-v1.json' with { type: 'json' }

@@ -1,33 +1,20 @@
-import worldJson from './world-acquisition-v1.json' with { type: 'json' }
+import NPC_WORLD from './npc-world'
 import conditionJson from './acquisition-condition-facts.json' with { type: 'json' }
 import routeFactJson from './acquisition-route-facts.json' with { type: 'json' }
-import { bundledCatalogForSnapshot, CURRENT_CATALOG, matchesBundledRecord } from './bundled'
+import { CURRENT_CATALOG, matchesBundledRecord } from './bundled'
 import { VANILLA_CLASS_SEAL_PAIRS } from './class-seals'
-import { sameValue } from '../domain/definition-values'
-import { itemAcquisition, matchesAcquisitionWorld, npcTradeOffers, type AcquisitionConditionFacts, type AcquisitionRoute, type ItemAcquisition, type WorldAcquisitionSnapshot } from '../domain/item-acquisition'
+import { matchesAcquisitionWorld, npcTradeOffers, type AcquisitionConditionFacts, type AcquisitionRoute, type WorldAcquisitionSnapshot } from '../domain/item-acquisition'
 import { nativeCatalogTarget, nativeIdentity, nativeRelationships, nativeSourceRecord } from '../domain/native-game'
 import type { CatalogEntity, CatalogSnapshot } from '../domain/types'
 
-const WORLD = worldJson as WorldAcquisitionSnapshot
 const CONDITIONS = conditionJson as AcquisitionConditionFacts
-const NATIVE_SCOPE_FIELDS = ['Game platform', 'Game version', 'Mode data', 'Native source record'] as const
-const ROUTE_FACTS = routeFactJson as unknown as { readonly source: typeof routeFactJson.source; readonly prices: readonly { readonly entityId: string; readonly expectedRoute: AcquisitionRoute; readonly price: number; readonly evidence: readonly string[] }[] }
-const ROUTE_SOURCE_MATCHES = ROUTE_FACTS.source.worldContentDigest === WORLD.contentDigest && ROUTE_FACTS.source.worldSha256 === WORLD.source.world.sha256 && ROUTE_FACTS.source.gameExecutableSha256 === WORLD.source.gameExecutableSha256 && ROUTE_FACTS.source.nativeContentDigest === WORLD.source.nativeContentDigest && ROUTE_FACTS.source.platform === WORLD.source.platform && ROUTE_FACTS.source.gameVersion === WORLD.source.gameVersion
-function reviewedNativeEntity(catalog: CatalogSnapshot, entity: CatalogEntity): boolean {
-  const snapshot = bundledCatalogForSnapshot(catalog)
-  const baseline = snapshot?.entities[entity.id]
-  return Boolean(snapshot && baseline && entity.kind === baseline.kind && sameValue(entity.sources, baseline.sources) && sameValue(nativeIdentity(baseline), nativeIdentity(entity)) && sameValue(nativeSourceRecord(baseline), nativeSourceRecord(entity)) && NATIVE_SCOPE_FIELDS.every(field => sameValue(entity.fields[field], baseline.fields[field])))
+
+export function matchesRouteSource(world: WorldAcquisitionSnapshot): boolean {
+  const { source } = routeFactJson
+  return source.worldContentDigest === world.contentDigest && source.worldSha256 === world.source.world.sha256 && source.gameExecutableSha256 === world.source.gameExecutableSha256 && source.nativeContentDigest === world.source.nativeContentDigest && source.platform === world.source.platform && source.gameVersion === world.source.gameVersion
 }
 
-export function nativeItemAcquisition(catalog: CatalogSnapshot, entity: CatalogEntity, mode = nativeIdentity(entity)?.mode ?? 'base'): ItemAcquisition {
-  const acquisition = itemAcquisition(catalog, entity, WORLD, mode, CONDITIONS)
-  if (mode !== 'base' || !acquisition.worldMatched || !ROUTE_SOURCE_MATCHES || !reviewedNativeEntity(catalog, entity)) return acquisition
-  const routes = acquisition.routes.map(route => {
-    const fact = ROUTE_FACTS.prices.find(entry => entry.entityId === entity.id && sameValue(entry.expectedRoute, route))
-    return fact ? { ...route, price: fact.price, evidence: `${route.evidence}; ${fact.evidence.join('; ')}` } : route
-  })
-  return { ...acquisition, routes }
-}
+const ROUTE_SOURCE_MATCHES = matchesRouteSource(NPC_WORLD)
 
 export const NPC_TRADE_LABEL = 'NPC trade'
 
@@ -36,26 +23,9 @@ export interface NpcTrade {
   readonly offers: readonly [AcquisitionRoute, ...AcquisitionRoute[]]
 }
 
-export function tradeForMode(catalog: CatalogSnapshot, trade: NpcTrade, mode: string, routes?: readonly AcquisitionRoute[]): NpcTrade | undefined {
-  if (mode === 'base') return trade
-  const original = nativeIdentity(trade.result)
-  const ref = trade.offers[0].ref
-  if (!original || (original.database !== 'equipment' && original.database !== 'item') || !ref) return undefined
-  const result = nativeCatalogTarget(catalog, original.database, original.databaseId, mode)
-  if (!result || !matchesBundledRecord(catalog, result)) return undefined
-  // Equipment can have a mode override even when the shop record and its quantities are unchanged
-  const [first, ...rest] = (routes ?? nativeItemAcquisition(catalog, result, mode).routes).filter(route =>
-    route.kind === 'craft' && route.station && route.ref?.entityId === ref.entityId)
-  if (!first || first.ingredients.length !== trade.offers[0].ingredients.length || first.ingredients.some(input => {
-    const target = input.ref && catalog.entities[input.ref.entityId]
-    return !target || !matchesBundledRecord(catalog, target)
-  })) return undefined
-  return { result, offers: [first, ...rest] }
-}
-
 function indexNpcTrades() {
   const trades = new Map<string, NpcTrade>()
-  for (const offer of npcTradeOffers(CURRENT_CATALOG, WORLD, CONDITIONS)) {
+  for (const offer of npcTradeOffers(CURRENT_CATALOG, NPC_WORLD, CONDITIONS)) {
     if (!offer.ref || !offer.ingredients.length || offer.ingredients.some(input => !input.ref || input.count <= 0)) continue
     const record = CURRENT_CATALOG.entities[offer.ref.entityId]
     const ingredients = record && nativeSourceRecord(record)?.Ingredients
@@ -89,12 +59,12 @@ export function nativeNpcTrade(catalog: CatalogSnapshot, entity: CatalogEntity):
 
 export function nativeClassSealReward(catalog: CatalogSnapshot, entity: CatalogEntity) {
   const jobId = sealClasses.get(entity.id)
-  if (!jobId || !matchesBundledRecord(catalog, entity) || !matchesAcquisitionWorld(catalog, WORLD)) return undefined
+  if (!jobId || !matchesBundledRecord(catalog, entity) || !matchesAcquisitionWorld(catalog, NPC_WORLD)) return undefined
   const job = catalog.entities[jobId]
   if (!job || !matchesBundledRecord(catalog, job)) return undefined
   const sealId = nativeIdentity(entity)?.databaseId
   const classId = nativeIdentity(job)?.databaseId
-  const reward = WORLD.entries.find(entry => entry.family === 'equipment' && entry.targetID === sealId &&
+  const reward = NPC_WORLD.entries.find(entry => entry.family === 'equipment' && entry.targetID === sealId &&
     entry.kind === 'reward' && !entry.costs?.length && entry.conditions.some(condition =>
       condition.type === 'IsJobMastered' && !condition.negated && condition.data.Number === classId))
   if (!reward) return undefined
@@ -108,9 +78,9 @@ export function nativeEquipmentLoan(catalog: CatalogSnapshot, entity: CatalogEnt
   if (identity?.database !== 'equipment' || identity.mode !== 'base') return undefined
   // The acquisition index captures grants, but only a reviewed return branch proves a loan
   const loan = routeFactJson.loans.find(entry => entry.equipmentID === identity.databaseId)
-  if (!loan || !matchesBundledRecord(catalog, entity) || !matchesAcquisitionWorld(catalog, WORLD)) return undefined
+  if (!loan || !matchesBundledRecord(catalog, entity) || !matchesAcquisitionWorld(catalog, NPC_WORLD)) return undefined
   const alternative = nativeCatalogTarget(catalog, 'equipment', loan.alternativeID, 'base')
-  const grant = WORLD.entries.find(entry => entry.entityID === loan.npcID && entry.kind === 'reward' &&
+  const grant = NPC_WORLD.entries.find(entry => entry.entityID === loan.npcID && entry.kind === 'reward' &&
     entry.family === 'equipment' && entry.targetID === loan.equipmentID && !entry.costs?.length)
   if (!grant || !alternative || !matchesBundledRecord(catalog, alternative)) return undefined
   const location = grant.biomeID === undefined ? undefined : nativeCatalogTarget(CURRENT_CATALOG, 'biome', grant.biomeID, 'base')?.name
