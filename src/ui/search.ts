@@ -1,4 +1,6 @@
 import { referenceGuidance } from '../catalog/reference-guidance'
+import { nativeClassSealReward, nativeEquipmentLoan, nativeNpcTrade, NPC_TRADE_LABEL, type NpcTrade } from '../catalog/acquisition-guidance'
+import { coinAmounts } from '../domain/money'
 import { skillAcceptsWeapon, skillWeaponRule, type SkillWeaponRule, type WeaponType } from '../domain/skill-weapons'
 import type { ModState } from '../domain/mods'
 import { nativeCatalogTarget, nativeDefinitionLabel, nativeDisplayName, nativeIdentity, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
@@ -8,7 +10,7 @@ import { nativeEquipmentFacts } from '../catalog/native-equipment-facts'
 import { evaluateQuery, partitionQuery } from '../domain/query'
 import { normalizeImportedFieldName } from '../interchange/field-names'
 import { isImmutableCatalogRecord, isImmutableCatalogSnapshot } from '../interchange/native'
-import { referenceCategoryKeys, referenceCategoryLabel, referenceCategorySearchText } from './reference-categories'
+import { referenceCategoryKey, referenceCategoryKeys, referenceCategoryLabel, referenceCategorySearchText } from './reference-categories'
 import { combineFacetKnowledge, DEFINITION_KIND_LABELS, facetStringValues, referenceAudience, referenceCategoryGroup, referenceCategoryKnowledge, referenceFieldFacets, referenceSlotLabel, REFERENCE_FACETS, type FacetRecord, type ReferenceAudience, type ReferenceFacetFilters, type ReferenceFacetKey } from './reference-facets'
 import { searchTerms, searchText } from './search-text'
 import type {
@@ -36,7 +38,15 @@ export interface KnowledgeCounts {
   readonly notApplicable: number
 }
 
-export interface ReferenceSearchItem {
+interface CatalogSearchDisplay {
+  readonly title: string
+  readonly context: string
+  readonly trade?: NpcTrade
+  readonly aliases: readonly string[]
+  readonly keywords?: string
+}
+
+export interface ReferenceSearchItem extends CatalogSearchDisplay {
   readonly key: string
   readonly keyParts: ReferenceEntityKey
   readonly entity: CatalogEntity
@@ -49,7 +59,6 @@ export interface ReferenceSearchItem {
   readonly weaponRule: Knowledge<SkillWeaponRule>
   readonly knowledgeCounts: KnowledgeCounts
   readonly audience: ReferenceAudience
-  readonly context: string
 }
 
 export interface NumericBound {
@@ -103,6 +112,39 @@ export function monsterSearchContext(entity: FacetRecord, catalog?: CatalogSnaps
   const location = catalog && typeof biomeId === 'number' && Number.isSafeInteger(biomeId) && biomeId >= 0
     ? nativeCatalogTarget(catalog, 'biome', biomeId, identity.mode)?.name : undefined
   return [level?.state === 'known' ? `Level ${level.value}` : 'Level unresolved', location].filter(Boolean).join(' · ')
+}
+
+const RECIPE_CATEGORY = referenceCategoryKey('Recipes')
+
+export function tradeCostText(trade: NpcTrade): string {
+  const { ingredients, price } = trade.offers[0]
+  const costs = ingredients.map(input => input.count > 1 ? `${input.count} × ${input.name}` : input.name)
+  if (trade.offers.some(offer => offer.price !== price)) costs.push('price varies')
+  else if (price === undefined) costs.push('price unknown')
+  else if (price > 0) costs.push(...coinAmounts(price).map(({ coin, amount }) => `${amount} ${coin}`))
+  return `Give ${costs.join(' + ')}`
+}
+
+// Both searches use the displayed name for ranking. Old offer names and items given
+// remain searchable without being mistaken for the equipment a player receives
+export function catalogSearchDisplay(catalog: CatalogSnapshot, entity: CatalogEntity): CatalogSearchDisplay {
+  const trade = nativeNpcTrade(catalog, entity)
+  if (trade) {
+    const stations = [...new Set(trade.offers.map(offer => offer.station))]
+    const locations = [...new Set(trade.offers.map(offer => offer.location).filter(Boolean))]
+    return {
+      title: trade.result.name, trade,
+      aliases: trade.result.name === entity.name ? entity.aliases : [entity.name, ...entity.aliases],
+      context: [stations.join(', '), locations.length > 1 ? `${locations.length} locations` : locations[0]].filter(Boolean).join(' · '),
+      keywords: [`${NPC_TRADE_LABEL}s`, 'crafting', tradeCostText(trade), ...locations].join(' '),
+    }
+  }
+  const base = { title: nativeDisplayName(entity), aliases: entity.aliases }
+  const seal = nativeClassSealReward(catalog, entity)
+  if (seal) return { ...base, context: ['Class mastery reward', seal.master, seal.location].filter(Boolean).join(' · '), keywords: 'class master' }
+  const loan = nativeEquipmentLoan(catalog, entity)
+  if (loan) return { ...base, context: ['Loan', loan.lender, loan.location].filter(Boolean).join(' · '), keywords: 'borrow return' }
+  return { ...base, context: monsterSearchContext(entity, catalog) }
 }
 
 // These terms improve text lookup without converting an incidental mention into a facet match
@@ -198,9 +240,9 @@ export function decodeReferenceEntityKey(value: string): ReferenceEntityKey | un
   }
 }
 
-function catalogSearchText(entity: CatalogEntity, categories: readonly string[], fields: Record<ReferenceFacetKey, QueryValue>, context: string, guidance: ReturnType<typeof referenceGuidance>) {
+function catalogSearchText(entity: CatalogEntity, categories: readonly string[], fields: Record<ReferenceFacetKey, QueryValue>, display: CatalogSearchDisplay, guidance: ReturnType<typeof referenceGuidance>) {
   // Include the displayed mode suffix so a name copied from quick search still matches in Reference
-  return searchText([nativeDisplayName(entity), ...entity.aliases, referenceDescription(entity), ...guidance.map(record => record.text), entity.rawDescription, context, ...definitionSearchLabels(entity, categories, fields)].filter(Boolean).join('\n'))
+  return searchText([display.title, ...display.aliases, referenceDescription(entity), ...guidance.map(record => record.text), entity.rawDescription, display.context, display.keywords, ...definitionSearchLabels(entity, categories, fields)].filter(Boolean).join('\n'))
 }
 
 // Game Setup associations can replace the native "Base game" fallback. Rebuild the search terms
@@ -208,7 +250,7 @@ function catalogSearchText(entity: CatalogEntity, categories: readonly string[],
 export function withRequiredMod(item: ReferenceSearchItem, requiredMod: string): ReferenceSearchItem {
   const { mods } = referenceFieldFacets(item.entity, item.claims, requiredMod)
   const projection = { ...item.projection, mods }
-  const text = catalogSearchText(item.entity, item.categories, projection, item.context, referenceGuidance(item.catalog, item.entity))
+  const text = catalogSearchText(item.entity, item.categories, projection, item, referenceGuidance(item.catalog, item.entity))
   return { ...item, projection: { ...projection, text: { state: 'known', value: text } } }
 }
 
@@ -235,7 +277,7 @@ export function projectReferenceEntity(
   ].filter(Boolean))).sort(compareText)
   const ppCost = ppCostKnowledge(projectedEntity)
   const facets = referenceFieldFacets(factEntity, claims)
-  const context = monsterSearchContext(projectedEntity, catalog)
+  const display = catalogSearchDisplay(catalog, projectedEntity)
   const keyParts = { catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: projectedEntity.id }
   return {
     key: encodeReferenceEntityKey(keyParts),
@@ -245,13 +287,13 @@ export function projectReferenceEntity(
     claims,
     categories,
     sources,
-    context,
+    ...display,
     ppCost,
     weaponRule: skillWeaponRule(projectedEntity),
     knowledgeCounts: countKnowledge(entityKnowledge(factEntity, claims)),
     audience: referenceAudience(projectedEntity, catalog.id),
     projection: {
-      text: { state: 'known', value: catalogSearchText(projectedEntity, categories, facets, context, guidance) },
+      text: { state: 'known', value: catalogSearchText(projectedEntity, categories, facets, display, guidance) },
       kind: { state: 'known', value: projectedEntity.kind },
       category: combineFacetKnowledge(categoryKnowledge),
       ...facets,
@@ -309,7 +351,7 @@ function catalogSearchItems(catalog: CatalogSnapshot): readonly ReferenceSearchI
 export function buildReferenceSearchItems(catalogs: readonly CatalogSnapshot[]): readonly ReferenceSearchItem[] {
   return catalogs.flatMap(catalogSearchItems)
     .sort((left, right) => (
-      compareText(left.entity.name, right.entity.name) ||
+      compareText(left.trade?.result.name ?? left.entity.name, right.trade?.result.name ?? right.entity.name) ||
       compareText(left.entity.kind, right.entity.kind) ||
       Number(nativeIdentity(right.entity)?.mode === 'base') - Number(nativeIdentity(left.entity)?.mode === 'base') ||
       compareText(left.catalog.id, right.catalog.id) ||
@@ -414,7 +456,12 @@ export function referenceFilterOptions(items: readonly ReferenceSearchItem[], pe
   const counts = new Map(FILTER_FIELDS.map(field => [field, new Map<string, number>()]))
   const kindsByCategory = new Map<string, Set<CatalogEntityKind>>()
 
-  function add(record: QueryRecord, kind: CatalogEntityKind) {
+  let hasTrades = false
+  let hasRecipes = false
+  let hasOtherRecipeCategories = false
+  function add(record: QueryRecord, kind: CatalogEntityKind, trade = false) {
+    if (trade) hasTrades = true
+    else if (kind === 'recipe') hasRecipes = true
     // Count a choice against the other filters only. A failed class must not erase other classes
     // Unknown and conflicting facts remain searchable, but never inflate a confirmed count
     const eligible = shared.every(node => evaluateQuery(node, record) === 'true')
@@ -428,6 +475,7 @@ export function referenceFilterOptions(items: readonly ReferenceSearchItem[], pe
       for (const value of new Set(facetStringValues(fact))) {
         options.set(value, (options.get(value) ?? 0) + Number(confirmed))
         if (field === 'category') {
+          if (value === RECIPE_CATEGORY && !trade) hasOtherRecipeCategories = true
           const kinds = kindsByCategory.get(value) ?? new Set()
           kinds.add(kind)
           kindsByCategory.set(value, kinds)
@@ -435,12 +483,18 @@ export function referenceFilterOptions(items: readonly ReferenceSearchItem[], pe
       }
     }
   }
-  for (const item of items) add(catalogProjection(item, filters), item.entity.kind)
+  for (const item of items) add(catalogProjection(item, filters), item.entity.kind, Boolean(item.trade))
   for (const option of personal) add(personalProjection(option, filters), option.kind)
 
+  // Keep the route's original kind and category keys. A mixed library must still explain
+  // that the same filter includes unverified imported or personal recipes
+  const label = (mixed: boolean) => hasTrades ? mixed ? 'NPC trades & recipes' : `${NPC_TRADE_LABEL}s` : DEFINITION_KIND_LABELS.recipe
+  const recipeLabel = label(hasRecipes)
+  const categoryLabel = (key: string) => key === RECIPE_CATEGORY ? label(hasOtherRecipeCategories) : referenceCategoryLabel(key)
   const options = (field: FilterField) => [...counts.get(field)!].map(([value, count]) => ({ value, count }))
-    .sort((a, b) => Number(!a.count) - Number(!b.count) || compareText(field === 'category' ? referenceCategoryLabel(a.value) : a.value, field === 'category' ? referenceCategoryLabel(b.value) : b.value))
+    .sort((a, b) => Number(!a.count) - Number(!b.count) || compareText(field === 'category' ? categoryLabel(a.value) : a.value, field === 'category' ? categoryLabel(b.value) : b.value))
   return {
+    recipeLabel, categoryLabel,
     kindOptions: options('kind'),
     categoryOptions: options('category'),
     categoryGroups: new Map([...kindsByCategory].map(([value, kinds]) => [value, referenceCategoryGroup(value, [...kinds])])),

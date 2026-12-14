@@ -54,7 +54,11 @@ Ability power expressions use the native record's base, attack, and stat coeffic
 
 Native descriptions expand the game's vocabulary and supported display rules, including linked item abilities. Unsupported display rules remain explicit. Imported text and formulas are never executed. Equipment categories, flat stats, class permissions, costs, and learn trees resolve from their source records rather than inherited wiki fields.
 
-[`world-acquisition-v1.json`](../src/catalog/world-acquisition-v1.json) and reviewed condition facts supply acquisition routes, including chest rewards, shops, crafting, drops, steals, and world interactions. Loot availability and per-attempt steal success stay separate. A missing supported route does not prove an item unobtainable. Gardening, encounter conditions, and reviewed shop prices retain their own fingerprinted evidence.
+[`world-acquisition-v1.json`](../src/catalog/world-acquisition-v1.json) and reviewed condition facts supply acquisition routes, including chest rewards, shops, NPC trades, drops, steals, and world interactions. Loot availability and per-attempt steal success stay separate. A missing supported route does not prove an item unobtainable. Gardening, encounter conditions, and reviewed shop prices retain their own fingerprinted evidence.
+
+The native `Recipe` name can refer to an item the shop takes. Reference names a verified NPC trade by the result of its top-level loot relationship and retains the original name for search. Matching the bundled catalog, the shop placement, and the linked items protects imported definitions with similar names or IDs. The source record and its link identity stay intact.
+
+Class seal rewards require a matching mastery condition on the grant. The Boomer Treasury grants are loans because the [reviewed route facts](../src/catalog/acquisition-route-facts.json) also establish how to return each item. A grant alone cannot establish a loan or rule out other conditions.
 
 The [world map](../src/catalog/world-map.json) uses native placements and authored world records. Coordinates establish placements rather than player progress or route recommendations. Mod previews follow exact enabled source layers and retain unresolved references when a record is unavailable.
 

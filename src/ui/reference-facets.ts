@@ -118,7 +118,7 @@ export const DEFINITION_KIND_LABELS: Record<CatalogEntityKind, string> = {
   item: 'Items', recipe: 'Recipes', class: 'Classes', command: 'Commands', ability: 'Abilities', passive: 'Passives', innate: 'Innates', monsterMagic: 'Monster Magic', monster: 'Monsters', location: 'Locations', status: 'Status effects', other: 'Other',
 }
 
-export const CATEGORY_GROUPS = ['Weapons', 'Armor & headgear', 'Accessories & shields', 'Items & crafting', 'Classes & skills', 'Skill types & effects', 'Status effects', 'World & exploration', 'Enemies & bosses', 'Enemy locations & levels', 'Enemy drops & abilities', 'Mods & reference', 'Other categories'] as const
+export const CATEGORY_GROUPS = ['Weapons', 'Armor & headgear', 'Accessories & shields', 'Items & trades', 'Classes & skills', 'Skill types & effects', 'Status effects', 'World & exploration', 'Enemies & bosses', 'Enemy locations & levels', 'Enemy drops & abilities', 'Mods & reference', 'Other categories'] as const
 export type CategoryGroup = typeof CATEGORY_GROUPS[number]
 
 export function referenceCategoryGroup(value: string, kinds: readonly CatalogEntityKind[]): CategoryGroup {
@@ -133,9 +133,9 @@ export function referenceCategoryGroup(value: string, kinds: readonly CatalogEnt
   if (/^monsters (?:that |with )/.test(name)) return 'Enemy drops & abilities'
   if (/^(?:abilities that |single |multi-|self only|everything-targeted|stance change|weapon skill)/.test(name)) return 'Skill types & effects'
   if (['buffs', 'debuffs', 'stances', 'status effects'].includes(name)) return 'Status effects'
-  if (['crafting', 'consumables', 'key items', 'keys', 'maps', 'seeds', 'tools', 'pouches', 'items'].includes(name)) return 'Items & crafting'
+  if (['crafting', 'consumables', 'key items', 'keys', 'maps', 'seeds', 'tools', 'pouches', 'items'].includes(name)) return 'Items & trades'
   if (kinds.some(kind => ['class', 'command', 'ability', 'passive', 'innate', 'monsterMagic'].includes(kind))) return 'Classes & skills'
-  if (kinds.includes('item') || kinds.includes('recipe')) return 'Items & crafting'
+  if (kinds.includes('item') || kinds.includes('recipe')) return 'Items & trades'
   if (kinds.includes('monster')) return 'Enemies & bosses'
   if (kinds.includes('status')) return 'Status effects'
   if (kinds.includes('location') || ['exploration', 'fishing', 'gameplay', 'npcs', 'quintar breeding'].includes(name)) return 'World & exploration'

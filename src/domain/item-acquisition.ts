@@ -183,13 +183,22 @@ function worldRoutes(catalog: CatalogSnapshot, records: ReadonlyMap<string, Cata
     const recipe = entry.family === 'recipe' ? records.get(`recipe:${entry.targetID}`) : undefined
     if (!include(entry, recipe)) continue
     const conditionEvidence = reviewed.filter(fact => fact.entityID === entry.entityID)
-    const conditions = [...new Set(entry.conditions.flatMap(condition => conditionDescription(condition, records, conditionEvidence)))].filter(Boolean)
+    const route = recipe ? recipeRoute(catalog, records, recipe) : undefined
+    const costs = (entry.costs ?? []).map(cost => material(catalog, records, cost.family, cost.id, cost.count))
+    const inputs = route?.ingredients ?? costs
+    // A shop may check for the exact item it takes. Repeating that as a separate
+    // requirement suggests a second copy is needed. Preserve larger or independent checks
+    const extra = inputs.length ? entry.conditions.filter(condition => {
+      if (condition.type !== 'CheckInventory' || condition.negated || conditionEvidence.some(fact => JSON.stringify(fact.condition) === JSON.stringify(condition))) return true
+      const [required] = conditionRequirements(catalog, records, condition)
+      return !required?.ref || !inputs.some(input => input.ref?.entityId === required.ref?.entityId && input.count === required.count)
+    }) : entry.conditions
+    const conditions = [...new Set(extra.flatMap(condition => conditionDescription(condition, records, conditionEvidence)))].filter(Boolean)
     if (conditions.includes(DISABLED_INTERACTION)) continue
     const target = entry.kind === 'shop' ? records.get(`${entry.family}:${entry.targetID}`) : undefined
     const cost = target && nativeSourceRecord(target)?.Cost
-    const route: Partial<AcquisitionRoute> = recipe ? recipeRoute(catalog, records, recipe) : EMPTY_ROUTE
-    const price = entry.kind === 'shop' && typeof cost === 'number' && entry.costRate !== undefined ? shopPrice(cost, entry.costRate) : recipe && route.price !== undefined && entry.costRate !== undefined ? Math.trunc(route.price * entry.costRate / PERCENT) : undefined
-    routes.push({ ...EMPTY_ROUTE, ...route, kind: entry.kind, ...(entry.kind === 'shop' && entry.entityID !== undefined ? { shopEntityId: entry.entityID } : {}), ...(entry.kind === 'chest' && entry.entityID !== undefined ? { chestEntityId: entry.entityID } : {}), label: recipe ? recipe.name : entry.label, ...(recipe ? { station: entry.label } : {}), location: entry.biomeID === undefined ? undefined : records.get(`biome:${entry.biomeID}`)?.name, coord: entry.coord, quantity: entry.count, ...(price === undefined ? {} : { price }), costs: (entry.costs ?? []).map(cost => material(catalog, records, cost.family, cost.id, cost.count)), requirements: requirementsFor(catalog, records, entry.conditions), conditions, evidence: `${entry.entityID === undefined ? 'System' : `World entity ${entry.entityID}`} ${entry.path}` })
+    const price = entry.kind === 'shop' && typeof cost === 'number' && entry.costRate !== undefined ? shopPrice(cost, entry.costRate) : route?.price !== undefined && entry.costRate !== undefined ? Math.trunc(route.price * entry.costRate / PERCENT) : undefined
+    routes.push({ ...EMPTY_ROUTE, ...route, kind: entry.kind, ...(entry.kind === 'shop' && entry.entityID !== undefined ? { shopEntityId: entry.entityID } : {}), ...(entry.kind === 'chest' && entry.entityID !== undefined ? { chestEntityId: entry.entityID } : {}), label: recipe ? recipe.name : entry.label, ...(recipe ? { station: entry.label } : {}), location: entry.biomeID === undefined ? undefined : records.get(`biome:${entry.biomeID}`)?.name, coord: entry.coord, quantity: entry.count, ...(price === undefined ? {} : { price }), costs, requirements: requirementsFor(catalog, records, extra), conditions, evidence: `${entry.entityID === undefined ? 'System' : `World entity ${entry.entityID}`} ${entry.path}` })
   }
   return routes
 }

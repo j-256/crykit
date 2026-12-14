@@ -94,6 +94,19 @@
 
 .reference-entry-status { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
 .reference-entry-status:empty { display: none; }
+.trade-terms { margin: 0; font-size: .9375rem; }
+.trade-terms > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: baseline; gap: .75rem; padding-block: .65rem; }
+.trade-terms > div + div { border-top: 1px solid var(--line); }
+.trade-terms dt { color: var(--text-dim); }
+.trade-terms dd, .acquisition-guidance { margin: 0; overflow-wrap: anywhere; }
+.trade-terms .button, .acquisition-guidance .button { display: inline; padding: 0; min-height: 0; white-space: normal; font: inherit; }
+.trade-location + .trade-location { margin-top: .85rem; }
+.trade-terms .acquisition-note { margin: .35rem 0; }
+.trade-terms .acquisition-materials li { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+.trade-terms .acquisition-materials + .money-amount { margin-top: .35rem; }
+@media (max-width: 360px) {
+  .trade-terms > div { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+}
 .ability-kind-glyph { display: inline-flex; color: var(--cyan-300); }
 .ability-kind-glyph svg { width: 1.5rem; height: 1.5rem; }
 .ability-users h3 { margin: 0 0 .4rem; }

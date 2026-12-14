@@ -37,6 +37,15 @@ describe('item acquisition', () => {
     expect(shop({ ...exact, entries: [{ ...exact.entries[0]!, conditions: [{ ...condition, negated: true }] }] })).toEqual(['Additional story or interaction conditions apply'])
   })
 
+  it('does not imply an additional copy when a shop checks the exact amount it consumes', () => {
+    const { catalog, world, item } = fixture()
+    const check = { type: 'CheckInventory', negated: false, data: { LootType: 'Item', LootValue: 1, Count: 2 } }
+    const offer = (condition: typeof check) => itemAcquisition(catalog, item, { ...world, entries: [{ ...world.entries[1]!, conditions: [condition] }] }).routes.find(route => route.kind === 'craft')
+    expect(offer(check)).toMatchObject({ ingredients: [{ name: 'Synthetic herb', count: 2 }], requirements: [], conditions: [] })
+    expect(offer({ ...check, data: { ...check.data, Count: 3 } })).toMatchObject({ requirements: [{ count: 3 }], conditions: ['Have at least 3 Synthetic herb'] })
+    expect(offer({ ...check, negated: true })?.conditions).toEqual(['Have fewer than 2 Synthetic herb'])
+  })
+
   it('links exact item identities, keeps drop and steal rates distinct, and resolves ingredients and crafting locations', () => {
     const { catalog, world, item } = fixture()
     const before = JSON.stringify(catalog)

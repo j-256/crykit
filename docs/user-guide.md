@@ -194,7 +194,7 @@ To author placements, open **Mods > Editor workspace > Map editor**. **New map m
 
 Verified native game facts appear as ordinary content without citation markers. Uncertain values and external claims, including mod or imported records, use a small superscript quotation-mark **Sources** icon attached to the relevant text. Click or tap it for attribution and evidence in a compact popup. Escape closes the popup and returns focus to the icon; readable descriptions and gameplay requirements stay with the content. Original source records remain preserved even when their citations are not shown.
 
-A searchable, revisioned reference combines native Crystal Project 1.7.1.3 game records, mod exports, and attributed community evidence for items, classes, abilities, passives, innates, Monster Magic, monsters, commands, statuses, recipes, and locations. Catalog presence never establishes ownership or learning. Documented facts, source conflicts, and missing details remain distinct, and Nintendo Switch or official mod-pack parity is not assumed; see [catalog sources](catalog-sources.md). Sample equipment follows the bundled class pages' initial equipment lists, while unverified rules and displayed stats remain unresolved. Additional reference files and personal records can be imported locally.
+A searchable, revisioned reference combines native Crystal Project 1.7.1.3 game records, mod exports, and attributed community evidence for items, classes, abilities, passives, innates, Monster Magic, monsters, commands, statuses, NPC trades, and locations. Catalog presence never establishes ownership or learning. Documented facts, source conflicts, and missing details remain distinct, and Nintendo Switch or official mod-pack parity is not assumed; see [catalog sources](catalog-sources.md). Sample equipment follows the bundled class pages' initial equipment lists, while unverified rules and displayed stats remain unresolved. Additional reference files and personal records can be imported locally.
 
 ### Search and filter
 
@@ -214,9 +214,13 @@ Native **Ability details** shows targeting, use in battle or in the field, appli
 
 ### Find item acquisition routes
 
-Open an item or equipment entry and look under **How to obtain** for supported shops, chests, monster drops, steals, recipes, rewards and trades, starting inventory, and Lost & Found recovery. Follow a monster, recipe, ingredient, or required-item link to inspect its exact reference. **Game mode** selects Standard, Vanilla, or Chaos and stays in acquisition links and the address through reloads.
+Open an item or equipment entry and look under **How to obtain** for shops, chests, monster drops, steals, NPC trades, rewards, loans, starting inventory, and Lost & Found recovery. Follow links to inspect a monster or find an item you need. **Game mode** selects Standard, Vanilla, or Chaos and stays in acquisition links and the address through reloads.
 
-Routes retain their costs, quantities, conditions, and source limits. Steal availability and per-attempt success are separate values. **No acquisition route found** means the indexed sources did not resolve a route; it does not mean the item is unobtainable. Base-world routes do not establish Switch, modded, or randomized placement. See [acquisition sources and boundaries](catalog-sources.md#finding-acquisition-routes-from-an-item).
+Search for either side of an **NPC trade** in Reference or quick search. The title names what you get. Open the trade to see what to give, the coin cost, and where to go. Choose **Craft** at the shop.
+
+For example, master Warrior and speak to Master Warrior in Capital Sequoia for the **Warrior Seal**. Quizard in Jade Cavern takes that seal and 25 gold for **Warrior Mail**. The **Boomer Sword** and **Boomer Shield** are loans. Borrow one from Boomer Treasury in Boomer Society and return it to switch.
+
+Routes retain their costs, quantities, conditions, and source limits. Steal availability and per-attempt success are separate values. An item with no known route may still be obtainable. Base-world routes do not establish Switch, modded, or randomized placement. See [acquisition sources and boundaries](catalog-sources.md#finding-acquisition-routes-from-an-item).
 
 ### Inspect enemy modes and difficulty
 

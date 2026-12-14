@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CURRENT_CATALOG } from './bundled'
-import { nativeClassSealReward, nativeEquipmentLoan, nativeItemAcquisition, nativeNpcTrade } from './acquisition-guidance'
+import { nativeClassSealReward, nativeEquipmentLoan, nativeItemAcquisition, nativeNpcTrade, tradeForMode } from './acquisition-guidance'
 import { VANILLA_CLASS_SEAL_PAIRS } from './class-seals'
 import conditions from './acquisition-condition-facts.json' with { type: 'json' }
 import world from './world-acquisition-v1.json' with { type: 'json' }
@@ -26,6 +26,15 @@ describe('native acquisition presentation', () => {
     }
     expect(nativeNpcTrade(CURRENT_CATALOG, entity('base:recipe:44'))?.result).toBe(entity('base:equipment:519'))
     expect(nativeNpcTrade(CURRENT_CATALOG, entity('base:recipe:34'))?.offers.map(offer => offer.location)).toContain('Sara Sara Bazaar')
+  })
+
+  it('follows the selected mode for trade inputs and leaves unrecognized modes unresolved', () => {
+    const trade = nativeNpcTrade(CURRENT_CATALOG, entity('base:recipe:36'))!
+    const input = (mode: string) => tradeForMode(CURRENT_CATALOG, trade, mode)?.offers[0].ingredients.find(entry => entry.name === 'Quintar Pelt')?.ref?.entityId
+    expect(input('base')).toBe('base:equipment:493')
+    expect(input('Vanilla')).toBe('base:equipment:493:mode:Vanilla')
+    expect(input('Chaos')).toBe('base:equipment:493')
+    expect(tradeForMode(CURRENT_CATALOG, trade, 'Other')).toBeUndefined()
   })
 
   it('keeps each class mastery reward distinct from an offer that takes the seal', () => {
