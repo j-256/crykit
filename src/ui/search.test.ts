@@ -144,6 +144,15 @@ describe('reference search projection', () => {
     expect(partitionReferenceItems(records, { ...filters, query: 'Woke Record #179' }).confirmed.map(item => item.entity.id)).toEqual(['base:monster:179'])
   })
 
+  it('distinguishes the two final battles while keeping exact names searchable', () => {
+    const records = ['base:monster:259', 'base:monster:305'].map(id => projectReferenceEntity(CURRENT_CATALOG, CURRENT_CATALOG.entities[id]!))
+    expect(records.map(record => record.title)).toEqual(['Astley · Final battle', 'Astley · Proof of Merit'])
+    expect(records.every(record => record.context === 'Level 57 · The New World (Castle)')).toBe(true)
+    const filters = { query: 'Astley', kinds: [], categories: [], sources: [] }
+    expect(partitionReferenceItems(records, filters).confirmed).toEqual(records)
+    expect(partitionReferenceItems(records, { ...filters, query: 'Astley proof' }).confirmed.map(item => item.entity.id)).toEqual(['base:monster:305'])
+  })
+
   it('indexes admitted explanations and directions without changing native source records', () => {
     const shard = CURRENT_CATALOG.entities['base:item:22']!
     const before = JSON.stringify(shard)
