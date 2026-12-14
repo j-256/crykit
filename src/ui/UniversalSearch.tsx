@@ -36,6 +36,7 @@ const SEARCH_TARGET_ICONS: Readonly<Record<UniversalSearchTarget['kind'], IconNa
 interface UniversalSearchItem {
   readonly key: string
   readonly title: string
+  readonly primaryName?: string
   readonly subtitle: string
   readonly keywords: string
   readonly aliases?: readonly string[]
@@ -136,7 +137,8 @@ export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalo
       const labels = definitionSearchLabels(option.record, personalDefinitionCategoryValues(option), fields)
       const guidance = catalog ? referenceGuidance(catalog, option.record).map(note => note.text) : []
       return {
-        key: `definition:${option.key}`, title: display?.title ?? nativeDisplayName(option.record), aliases: display?.aliases ?? option.aliases,
+        key: `definition:${option.key}`, title: display?.title ?? nativeDisplayName(option.record),
+        primaryName: display?.primaryName, aliases: display?.aliases ?? option.aliases,
         subtitle: [display?.kindLabel ?? definitionKindLabel(option.kind), ...details].filter(Boolean).join(' · '),
         // Keep the general source term searchable while reserving the visible source and record number for ties
         keywords: [identity && !trade ? 'Game data' : undefined, display?.keywords, option.description, option.record.rawDescription, ...guidance, option.sourceLabel, ...labels, option.modAvailability?.requiredMod].join(' '),
@@ -185,12 +187,15 @@ export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalo
       .map(item => ({
         ...item,
         weaponShortcut: item.target.kind === 'weaponSkills' && item.target.weapon === weapon,
-        rank: nameMatchRank(terms, item.title, item.aliases),
+        rank: nameMatchRank(terms, item.title, item.aliases, item.primaryName),
+        sortName: item.primaryName ?? item.title,
       }))
       .sort((left, right) => modListPriority(left.modAvailability) - modListPriority(right.modAvailability)
         || Number(right.weaponShortcut) - Number(left.weaponShortcut) || left.rank - right.rank
         || Number(right.key === createdKey) - Number(left.key === createdKey)
         || Number(right.preferred ?? true) - Number(left.preferred ?? true)
+        // Keep named encounters together ahead of same-name growth ratings, as in Reference
+        || left.sortName.localeCompare(right.sortName) || Number(!left.primaryName) - Number(!right.primaryName)
         || left.title.localeCompare(right.title) || left.key.localeCompare(right.key))
     const duplicate = duplicateSearchLabels(matches, item => JSON.stringify([item.title, item.subtitle]))
     const results = matches.slice(0, UNIVERSAL_RESULT_LIMIT).map(item =>

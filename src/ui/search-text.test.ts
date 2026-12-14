@@ -15,6 +15,16 @@ describe('search relevance', () => {
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
   })
 
+  it('treats both the original name and its full encounter label as exact matches', () => {
+    const title = 'Rival · Final battle'
+    for (const query of ['rival', 'rival · final battle']) {
+      const terms = searchTerms(query)
+      expect(nameMatchRank(terms, title, [], 'Rival')).toBe(nameMatchRank(terms, query))
+    }
+    const terms = searchTerms('rival battle')
+    expect(nameMatchRank(terms, title, [], 'Rival')).toBeLessThan(nameMatchRank(terms, 'Rival'))
+  })
+
   it('accepts reordered name fragments, typographic apostrophes and compatibility characters', () => {
     const query = searchTerms('  SHI   Ｉron ')
     expect(nameMatchRank(query, 'Iron Shield')).toBeLessThan(nameMatchRank(query, 'Shield of Flame'))

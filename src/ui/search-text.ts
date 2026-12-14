@@ -3,8 +3,12 @@ export function searchText(value: string): string {
   return value.normalize('NFKC').toLocaleLowerCase().replace(/(\p{L})['\u2018\u2019](?=\p{L})/gu, '$1')
 }
 
+function searchPhrase(value: string) {
+  return searchText(value).trim().replace(/\s+/g, ' ')
+}
+
 export function searchTerms(value: string) {
-  const phrase = searchText(value).trim().replace(/\s+/g, ' ')
+  const phrase = searchPhrase(value)
   return { phrase, tokens: phrase ? [...new Set(phrase.split(' '))] : [] }
 }
 
@@ -23,10 +27,11 @@ export function duplicateSearchLabels<T>(items: readonly T[], label: (item: T) =
 const RANK = { exact: 0, alias: 1, prefix: 2, contains: 3, words: 4, qualified: 5, partial: 6, details: 7 } as const
 
 // Score once per match before sorting. Empty searches retain the existing browse order
-export function nameMatchRank({ phrase, tokens }: ReturnType<typeof searchTerms>, title: string, aliases: readonly string[] = []) {
+export function nameMatchRank({ phrase, tokens }: ReturnType<typeof searchTerms>, title: string, aliases: readonly string[] = [], primaryName?: string) {
   if (!phrase) return RANK.details
-  const name = searchText(title).trim().replace(/\s+/g, ' ')
-  if (name === phrase) return RANK.exact
+  const name = searchPhrase(title)
+  // A label that distinguishes encounters must not demote the monster's name to an alias
+  if (name === phrase || (primaryName && searchPhrase(primaryName) === phrase)) return RANK.exact
   const alternateNames = aliases.map(alias => searchText(alias).trim())
   if (alternateNames.includes(phrase)) return RANK.alias
   if (name.startsWith(phrase)) return RANK.prefix
