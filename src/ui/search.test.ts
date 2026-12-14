@@ -86,15 +86,33 @@ describe('reference search projection', () => {
   }])
   const items = buildReferenceSearchItems([snapshot])
 
+  it('finds definitions by a combination of name, type and recorded labels', () => {
+    const search = (query: string) => partitionReferenceItems(items, { query, kinds: [], categories: [], sources: [] }).confirmed.map(item => item.entity.id)
+    expect(search('item field lance')).toEqual(['spear'])
+    expect(search('defense passive mantle')).toEqual(['mantle'])
+    expect(search('passive field lance')).toEqual([])
+    const record = entity('hood', { kind: 'item', name: "Cleric's Hood" })
+    const filters = { query: 'clerics hood item', kinds: [], categories: [], sources: [] }
+    expect(partitionReferenceItems(buildReferenceSearchItems([catalog([record])]), filters).confirmed).toHaveLength(1)
+    expect(partitionPersonalDefinitionOptions([{ ...record, sourceLabel: 'Personal' }], filters).confirmed).toHaveLength(1)
+  })
+
+  it('uses the exact source and monster location to separate repeated names', () => {
+    const records = ['base:monster:179', 'base:monster:318'].map(id => projectReferenceEntity(CURRENT_CATALOG, CURRENT_CATALOG.entities[id]!))
+    const filters = { query: 'woke qui overpass', kinds: [], categories: [], sources: [] }
+    expect(partitionReferenceItems(records, filters).confirmed.map(item => item.entity.id)).toEqual(['base:monster:318'])
+    expect(partitionReferenceItems(records, { ...filters, query: 'Woke Record #179' }).confirmed.map(item => item.entity.id)).toEqual(['base:monster:179'])
+  })
+
   it('indexes admitted explanations and directions without changing native source records', () => {
     const shard = CURRENT_CATALOG.entities['base:item:22']!
     const before = JSON.stringify(shard)
     const item = projectReferenceEntity(CURRENT_CATALOG, shard)
-    expect(item.projection.text).toMatchObject({ state: 'known', value: expect.stringContaining('The roof of the Gaea Shrine') })
+    expect(item.projection.text).toMatchObject({ state: 'known', value: expect.stringContaining('the roof of the gaea shrine') })
     const sword = projectReferenceEntity(CURRENT_CATALOG, CURRENT_CATALOG.entities['base:equipment:0']!)
-    expect(sword.projection.text).toMatchObject({ state: 'known', value: expect.stringContaining("Nan's Knick Knacks") })
+    expect(sword.projection.text).toMatchObject({ state: 'known', value: expect.stringContaining('nans knick knacks') })
     const imported = projectReferenceEntity({ ...CURRENT_CATALOG, checksum: 'synthetic-import' }, shard)
-    expect(imported.projection.text).toMatchObject({ state: 'known', value: expect.not.stringContaining('The roof of the Gaea Shrine') })
+    expect(imported.projection.text).toMatchObject({ state: 'known', value: expect.not.stringContaining('the roof of the gaea shrine') })
     expect(JSON.stringify(shard)).toBe(before)
     for (const source of shard.sources) expect(source.sourceId).not.toContain('fandom.com')
   })

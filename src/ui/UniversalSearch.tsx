@@ -1,6 +1,6 @@
 import { teamSlots, teamSlotForViewId } from '../domain/team-checkpoints'
 import { normalizeWeaponType, WEAPON_TYPES } from '../domain/skill-weapons'
-import { nativeDefinitionLabel, nativeDisplayName, nativeIdentity, nativeRelationships } from '../domain/native-game'
+import { nativeDefinitionLabel, nativeDisplayName, nativeIdentity } from '../domain/native-game'
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { entityDefinitionKey, selectedPlaythrough } from '../domain'
 import { modListPriority } from '../domain/mods'
@@ -16,6 +16,10 @@ import { Sheet } from './Sheet'
 import { routeWithOverlay, useNavigation } from './navigation'
 import { ModBadge } from './DefinitionModLabel'
 import { preferredDefinitionChoices } from './definition-preferences'
+import { definitionSearchLabels, monsterSearchContext, personalDefinitionCategoryValues } from './search'
+import { referenceFieldFacets } from './reference-facets'
+import { nameMatchRank, searchTerms, searchText } from './search-text'
+import { referenceGuidance } from '../catalog/reference-guidance'
 import { starterEntitySourceLabel } from '../catalog/provenance'
 import { NavigationLink } from './NavigationLink'
 import { useNavigationNotice } from './useNavigationNotice'
@@ -31,6 +35,7 @@ interface UniversalSearchItem {
   readonly title: string
   readonly subtitle: string
   readonly keywords: string
+  readonly aliases?: readonly string[]
   readonly section: string
   readonly target: UniversalSearchTarget
   readonly artworkRef?: EntityRef
@@ -42,19 +47,6 @@ interface UniversalSearchItem {
 function definitionName(localData: LocalData, optionsByKey: ReadonlyMap<string, string>, ref: EntityRef) {
   const key = entityDefinitionKey(ref)
   return optionsByKey.get(key) ?? (ref.kind === 'personal' ? localData.personalDefinitions[ref.definitionId]?.name : undefined) ?? 'Unresolved definition'
-}
-
-function normalize(value: string) {
-  return value.normalize('NFKC').toLocaleLowerCase()
-}
-
-function itemScore(item: UniversalSearchItem, query: string) {
-  if (item.target.kind === 'weaponSkills' && normalizeWeaponType(query) === item.target.weapon) return -1
-  const title = normalize(item.title)
-  if (title === query) return 0
-  if (title.startsWith(query)) return 1
-  if (title.includes(query)) return 2
-  return 3
 }
 
 export function UniversalSearch({ open, catalogs }: { open: boolean; catalogs: readonly CatalogSnapshot[] }) {
@@ -97,10 +89,18 @@ export function UniversalSearch({ open, catalogs }: { open: boolean; catalogs: r
     const definitions: UniversalSearchItem[] = definitionChoices.map((option) => {
       const identity = nativeIdentity(option.record)
       const catalog = option.ref.kind === 'catalog' ? snapshots.get(JSON.stringify([option.ref.catalogId, option.ref.catalogRevisionId])) : undefined
-      const level = option.record.fields.Level
-      const location = identity?.database === 'monster' && catalog ? nativeRelationships(catalog, option.record).find(link => link.label === '/LocationBiomeID')?.name : undefined
-      const details = identity ? [identity.database === 'monster' ? level?.state === 'known' ? `Level ${level.value}` : 'Level unresolved' : undefined, location, 'Game data'] : [starterEntitySourceLabel(option.record) ?? option.sourceLabel]
-      return { key: `definition:${option.key}`, title: nativeDisplayName(option.record), subtitle: [definitionKindLabel(option.kind), ...details].filter(Boolean).join(' · '), keywords: `${option.aliases.join(' ')} ${option.description ?? ''} ${option.kind} ${option.sourceLabel} ${identity ? `Record #${identity.databaseId} ${nativeDefinitionLabel(option.record)}` : ''} ${option.modAvailability?.requiredMod ?? ''}`, section: 'Definitions', target: { kind: 'definition', ref: option.ref }, artworkRef: option.ref, nativeContext: identity ? [nativeDefinitionLabel(option.record), `Record #${identity.databaseId}`].filter(Boolean).join(' · ') : undefined, preferred: option.preferred, modAvailability: option.modAvailability }
+      const details = identity ? [monsterSearchContext(option.record, catalog), 'Game data'] : [starterEntitySourceLabel(option.record) ?? option.sourceLabel]
+      const fields = referenceFieldFacets(option.record, [], option.modAvailability?.requiredMod)
+      const labels = definitionSearchLabels(option.record, personalDefinitionCategoryValues(option), fields)
+      const guidance = catalog ? referenceGuidance(catalog, option.record).map(note => note.text) : []
+      return {
+        key: `definition:${option.key}`, title: nativeDisplayName(option.record), aliases: option.aliases,
+        subtitle: [definitionKindLabel(option.kind), ...details].filter(Boolean).join(' · '),
+        keywords: [option.description, option.record.rawDescription, ...guidance, option.sourceLabel, ...labels, option.modAvailability?.requiredMod].join(' '),
+        section: 'Definitions', target: { kind: 'definition', ref: option.ref }, artworkRef: option.ref,
+        nativeContext: identity ? [nativeDefinitionLabel(option.record), `Record #${identity.databaseId}`].filter(Boolean).join(' · ') : undefined,
+        preferred: option.preferred, modAvailability: option.modAvailability,
+      }
     })
     const inventory: UniversalSearchItem[] = Object.values((selectedPlaythrough(localData)?.inventory ?? {})).map((position) => ({ key: `inventory:${position.id}`, title: position.observedName ?? definitionName(localData, names, position.ref), subtitle: 'Inventory observation', keywords: `${position.note ?? ''} ${position.possession}`, section: 'Inventory', artworkRef: position.ref, target: { kind: 'inventory', positionId: position.id } }))
     const characters: UniversalSearchItem[] = Object.values((selectedPlaythrough(localData)?.characters ?? {})).map((character) => ({ key: `character:${character.id}`, title: character.name, subtitle: 'Character', keywords: character.appearanceLabel ?? '', section: 'Characters', target: { kind: 'character', characterId: character.id } }))
@@ -109,13 +109,25 @@ export function UniversalSearch({ open, catalogs }: { open: boolean; catalogs: r
     const scenarios: UniversalSearchItem[] = Object.values((selectedPlaythrough(localData)?.scenarios ?? {})).map((scenario) => ({ key: `scenario:${scenario.id}`, title: scenario.label, subtitle: 'Party plan', keywords: scenario.kind, section: 'Tracking', target: { kind: 'scenario', scenarioId: scenario.id } }))
     const progress: UniversalSearchItem[] = Object.values((selectedPlaythrough(localData)?.progress ?? {})).map((record) => ({ key: `progress:${record.id}`, title: record.displayName, subtitle: 'Party progress', keywords: `${record.stage.state === 'known' ? record.stage.value : ''} ${definitionName(localData, names, record.subject)}`, section: 'Progress', target: { kind: 'progress', recordId: record.id } }))
     const skillLists: UniversalSearchItem[] = WEAPON_TYPES.map(weapon => ({ key: `weapon-skills:${weapon}`, title: `Skills usable with ${weapon}`, subtitle: 'Weapon skills · all classes', keywords: `${weapon}s ${weapon === 'Staff' ? 'staves' : ''} weapon skills abilities`, section: 'Skill lists', target: { kind: 'weaponSkills', weapon } }))
-    return [...skillLists, ...definitions, ...inventory, ...characters, ...builds, ...teams, ...scenarios, ...progress]
+    return [...skillLists, ...definitions, ...inventory, ...characters, ...builds, ...teams, ...scenarios, ...progress].map(item => ({
+      ...item, keywords: searchText([item.title, ...(item.aliases ?? []), item.subtitle, item.keywords].join(' ')),
+    }))
   }, [open, referenceOptions, options, localData, catalogs, includeOtherSources])
   const results = useMemo(() => {
-    const normalizedQuery = normalize(query.trim())
-    if (!normalizedQuery) return []
-    const tokens = normalizedQuery.split(/\s+/).filter(Boolean)
-    const matches = items.filter((item) => tokens.every((token) => normalize(`${item.title} ${item.subtitle} ${item.keywords}`).includes(token))).sort((left, right) => modListPriority(left.modAvailability) - modListPriority(right.modAvailability) || itemScore(left, normalizedQuery) - itemScore(right, normalizedQuery) || Number(right.preferred ?? true) - Number(left.preferred ?? true) || left.title.localeCompare(right.title) || left.key.localeCompare(right.key)).slice(0, UNIVERSAL_RESULT_LIMIT)
+    const terms = searchTerms(query)
+    if (!terms.phrase) return []
+    const weapon = normalizeWeaponType(terms.phrase)
+    const matches = items.filter(item => terms.tokens.every(token => item.keywords.includes(token)))
+      .map(item => ({
+        ...item,
+        weaponShortcut: item.target.kind === 'weaponSkills' && item.target.weapon === weapon,
+        rank: nameMatchRank(terms, item.title, item.aliases),
+      }))
+      .sort((left, right) => modListPriority(left.modAvailability) - modListPriority(right.modAvailability)
+        || Number(right.weaponShortcut) - Number(left.weaponShortcut) || left.rank - right.rank
+        || Number(right.preferred ?? true) - Number(left.preferred ?? true)
+        || left.title.localeCompare(right.title) || left.key.localeCompare(right.key))
+      .slice(0, UNIVERSAL_RESULT_LIMIT)
     const labelCounts = new Map<string, number>()
     for (const item of matches) {
       const key = JSON.stringify([item.title, item.subtitle])

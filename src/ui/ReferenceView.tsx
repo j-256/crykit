@@ -54,6 +54,7 @@ import { DefinitionLink, NavigationLink } from './NavigationLink'
 import { routeForSearchTarget } from './search-navigation'
 import { ReferenceCategoryFilters, ReferenceFacetSection } from './ReferenceFacets'
 import { referenceCategoryLabel } from './reference-categories'
+import { nameMatchRank, searchTerms } from './search-text'
 import { DEFINITION_KIND_GROUPS, DEFINITION_KIND_LABELS, OPTIONAL_REFERENCE_AUDIENCES, referenceCategoryGroup, referenceFieldFacets, REFERENCE_FACETS, type OptionalReferenceAudience, type ReferenceFacetKey } from './reference-facets'
 import {
   aggregateKnowledgeCounts,
@@ -306,10 +307,19 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
   const hiddenPartition = useMemo(() => partitionReferenceItems(hiddenAudienceItems, referenceFilters), [hiddenAudienceItems, referenceFilters])
   const hiddenResults = useMemo(() => [...hiddenPartition.confirmed, ...(!route.weapon || route.includeUncertainSkills ? hiddenPartition.possible : [])], [hiddenPartition.confirmed, hiddenPartition.possible, route.weapon, route.includeUncertainSkills])
   const hiddenAudienceMatches = OPTIONAL_REFERENCE_AUDIENCES.map(audience => ({ ...audience, count: hiddenResults.filter(item => item.audience === audience.value).length })).filter(audience => audience.count > 0)
-  const visibleResults = useMemo(() => [
-    ...personalResults.map(option => ({ kind: 'personal' as const, option, availability: option.modAvailability })),
-    ...results.map(item => ({ kind: 'catalog' as const, item, availability: optionsByKey.get(referenceDefinitionKey(item))?.modAvailability })),
-  ].sort((a, b) => modListPriority(a.availability) - modListPriority(b.availability)).slice(0, route.resultLimit), [personalResults, results, optionsByKey, route.resultLimit])
+  const visibleResults = useMemo(() => {
+    const terms = searchTerms(route.query)
+    const possible = new Set([...partition.possible, ...personalPartition.possible])
+    // Keep inactive mods and unconfirmed evidence identifiable even when their names are exact
+    const score = (entry: ReferenceSearchItem | DefinitionOption, availability: DefinitionOption['modAvailability']) => {
+      const record = 'entity' in entry ? entry.entity : entry.record
+      return { availability, possible: possible.has(entry), rank: nameMatchRank(terms, nativeDisplayName(record), record.aliases) }
+    }
+    return [
+      ...personalResults.map(option => ({ kind: 'personal' as const, option, ...score(option, option.modAvailability) })),
+      ...results.map(item => ({ kind: 'catalog' as const, item, ...score(item, optionsByKey.get(referenceDefinitionKey(item))?.modAvailability) })),
+    ].sort((a, b) => modListPriority(a.availability) - modListPriority(b.availability) || Number(a.possible) - Number(b.possible) || a.rank - b.rank).slice(0, route.resultLimit)
+  }, [partition.possible, personalPartition.possible, personalResults, results, optionsByKey, route.query, route.resultLimit])
   const totalResults = personalResults.length + results.length
   const confirmedCount = partition.confirmed.length + personalPartition.confirmed.length
   const possibleCount = partition.possible.length + personalPartition.possible.length
@@ -430,13 +440,13 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
           {visibleResults.map(result => {
             if (result.kind === 'personal') {
               const option = result.option
-              const possible = personalPartition.possible.includes(option)
+              const possible = result.possible
               const root = definitionLineageRootRef(localData, option.ref)
               const source = root.kind === 'catalog' ? catalogSource(baseline, root) : undefined
               return <NavigationLink className="reference-card" data-mod-state={option.modAvailability?.requiredMod ? option.modAvailability.state : undefined} key={option.key} route={{ ...routeForSearchTarget({ kind: 'definition', ref: option.ref }), query: navigation.route.query }} onNavigate={() => openDetail(option.ref)} style={{ width: '100%', borderInline: 0, borderTop: 0, textAlign: 'left' }}><div className="reference-card__meta"><Badge>{definitionKindLabel(option.kind)}</Badge><Badge>Custom</Badge>{option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} state={option.modAvailability.state}/>} {possible && <Badge tone="warning">Possible match</Badge>}<Badge tone={option.preferred ? 'positive' : 'warning'}>{option.preferred ? 'Preferred revision' : 'Historical revision'}</Badge>{option.ppCost?.state === 'known' && <Badge tone="info">{option.ppCost.value} PP</Badge>}</div><div className="reference-title">{source ? <CatalogArtwork catalogId={source.catalog.id} entity={source.entity}/> : <ArtworkPlaceholder entity={option.record}/>}<h3>{option.name}</h3></div>{route.weapon && <SkillSummary entity={option.record}/>}<p><MoneyText>{option.description ?? `${option.sourceLabel} · ${option.stockLabel}`}</MoneyText></p></NavigationLink>
             }
             const item = result.item
-            const nativeLabel = nativeDefinitionLabel(item.entity) ?? bundledModLabel(item.entity) ?? nativeMechanic(item.entity)?.scope; const possible = partition.possible.includes(item); const availability = optionsByKey.get(referenceDefinitionKey(item))?.modAvailability; const ref: EntityRef = { kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id }; return <NavigationLink className="reference-card" data-mod-state={availability?.requiredMod ? availability.state : undefined} key={item.key} route={{ ...routeForSearchTarget({ kind: 'definition', ref }), query: navigation.route.query }} onNavigate={() => openDetail(ref)} style={{ width: '100%', borderInline: 0, borderTop: 0, textAlign: 'left' }}><div className="reference-card__meta"><Badge>{definitionKindLabel(item.entity.kind)}</Badge><span className="reference-source-label">{nativeLabel ?? starterEntitySourceLabel(item.entity) ?? modCatalogTitle(item.catalog)}</span>{availability?.requiredMod && <ModBadge name={availability.requiredMod} state={availability.state}/>} {possible && <Badge tone="warning">Possible match</Badge>}{item.knowledgeCounts.conflicting > 0 && <Badge tone="danger">Sources differ</Badge>}{(item.entity.kind === 'passive' || item.entity.kind === 'innate') && <Badge tone={item.ppCost.state === 'known' ? 'info' : item.ppCost.state === 'conflicting' ? 'danger' : 'warning'}>{ppLabel(item)}</Badge>}</div><div className="reference-title"><CatalogArtwork catalogId={item.catalog.id} entity={item.entity}/><h3>{nativeDisplayName(item.entity)}</h3></div>{route.weapon && <SkillSummary entity={item.entity}/>}<ReferenceDescription compact catalog={item.catalog} entity={item.entity} hideGeneratedSummary fallback="Open for details."/></NavigationLink> })}
+            const nativeLabel = nativeDefinitionLabel(item.entity) ?? bundledModLabel(item.entity) ?? nativeMechanic(item.entity)?.scope; const { possible, availability } = result; const ref: EntityRef = { kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id }; return <NavigationLink className="reference-card" data-mod-state={availability?.requiredMod ? availability.state : undefined} key={item.key} route={{ ...routeForSearchTarget({ kind: 'definition', ref }), query: navigation.route.query }} onNavigate={() => openDetail(ref)} style={{ width: '100%', borderInline: 0, borderTop: 0, textAlign: 'left' }}><div className="reference-card__meta"><Badge>{definitionKindLabel(item.entity.kind)}</Badge>{item.context && <span>{item.context}</span>}<span className="reference-source-label">{nativeLabel ?? starterEntitySourceLabel(item.entity) ?? modCatalogTitle(item.catalog)}</span>{availability?.requiredMod && <ModBadge name={availability.requiredMod} state={availability.state}/>} {possible && <Badge tone="warning">Possible match</Badge>}{item.knowledgeCounts.conflicting > 0 && <Badge tone="danger">Sources differ</Badge>}{(item.entity.kind === 'passive' || item.entity.kind === 'innate') && <Badge tone={item.ppCost.state === 'known' ? 'info' : item.ppCost.state === 'conflicting' ? 'danger' : 'warning'}>{ppLabel(item)}</Badge>}</div><div className="reference-title"><CatalogArtwork catalogId={item.catalog.id} entity={item.entity}/><h3>{nativeDisplayName(item.entity)}</h3></div>{route.weapon && <SkillSummary entity={item.entity}/>}<ReferenceDescription compact catalog={item.catalog} entity={item.entity} hideGeneratedSummary fallback="Open for details."/></NavigationLink> })}
           {totalResults > route.resultLimit && route.resultLimit < ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><Button onClick={() => updateRoute({ resultLimit: Math.min(ROUTE_MAX_RESULT_LIMIT, route.resultLimit + REFERENCE_PAGE_SIZE) }, 'replace')} tone="secondary">Show {Math.min(REFERENCE_PAGE_SIZE, totalResults - route.resultLimit)} more</Button></div>}
           {totalResults > ROUTE_MAX_RESULT_LIMIT && route.resultLimit >= ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><InlineNotice title="Result display limit reached">Refine the name, category, source, type, or PP filters to reach entries beyond the first {ROUTE_MAX_RESULT_LIMIT.toLocaleString()} matches.</InlineNotice></div>}
         </div> : <div className="panel__body">{hiddenMatchNotice ?? <InlineNotice title="No matches">Try another search or change the filters.</InlineNotice>}</div>}

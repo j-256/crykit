@@ -10,6 +10,41 @@ async function showFilters(page: Page, isMobile: boolean) {
   if (isMobile) await page.getByRole('button', { name: /^Filters/ }).click()
 }
 
+test('Reference and global search put names before mentions and distinguish enemies by area', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto('/#/reference?v=1')
+  await waitForPlannerReady(page)
+  const search = page.getByRole('searchbox', { name: 'Search reference', exact: true })
+  const matches = page.locator('a.reference-card')
+  for (const [query, title] of [['Fire', 'Fire'], ['warrior', 'Warrior'], ['clerics hood', "Cleric's Hood"], ['potion item', 'Potion'], ['Taunt Warrior', 'Taunt']] as const) {
+    await search.fill(query)
+    await expect(matches.first().getByRole('heading', { level: 3 })).toHaveText(title)
+  }
+  await search.fill('woke qui')
+  const enemies = matches.filter({ has: page.getByRole('heading', { name: 'Woke Quintar', exact: true }) })
+  await expect(enemies).toHaveCount(2)
+  await expect(matches.nth(0).getByRole('heading')).toHaveText('Woke Quintar')
+  await expect(matches.nth(1).getByRole('heading')).toHaveText('Woke Quintar')
+  await expect(enemies.filter({ hasText: 'Level 54' })).toContainText('Quintar Reserve')
+  await expect(enemies.filter({ hasText: 'Level 63' })).toContainText('Overpass')
+  await search.fill('woke qui overpass')
+  await expect(matches).toHaveCount(1)
+  const href = await matches.getAttribute('href')
+  await page.keyboard.press('Meta+k')
+  const palette = page.getByRole('dialog', { name: 'Search CryKit' })
+  const input = palette.getByRole('searchbox')
+  await input.fill('woke qui overpass')
+  const global = palette.locator('[data-universal-result="true"]')
+  await expect(global).toHaveCount(1)
+  await expect(global).toHaveAttribute('href', href!.split('?')[0]!)
+  await input.fill('potion item')
+  await expect(global.first().locator('strong')).toHaveText('Potion')
+  await expect(global.first()).toContainText('Item')
+  await input.fill('clerics hood')
+  await expect(global.first().locator('strong')).toHaveText("Cleric's Hood")
+  await page.keyboard.press('Escape')
+  await expect(search).toHaveValue('woke qui overpass')
+})
+
 test('equipment categories combine base and mod records using stable keys', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
   await importSyntheticLibrary(page, false)
   await page.goto('/#/reference?v=1&kind=item')
