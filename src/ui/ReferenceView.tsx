@@ -241,7 +241,7 @@ export interface ReferenceViewProps {
   readonly onPromoteDefinitions?: (sourceGameSetupRevisionId: GameSetupRevisionId, definitionRefs: readonly EntityRef[], label: string) => Promise<void>
 }
 
-export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefinitions, temporary = false, temporaryAction, associationCatalogs = catalogs }: ReferenceViewProps & { readonly temporary?: boolean; readonly temporaryAction?: ReactNode; readonly associationCatalogs?: readonly CatalogSnapshot[] }) {
+export function ReferenceView({ localData, catalogs, loadingArchive, retryArchive, onOpenData, onPromoteDefinitions, temporary = false, temporaryAction, associationCatalogs = catalogs }: ReferenceViewProps & { readonly loadingArchive?: boolean; readonly retryArchive?: () => void; readonly temporary?: boolean; readonly temporaryAction?: ReactNode; readonly associationCatalogs?: readonly CatalogSnapshot[] }) {
   const navigation = useNavigation()
   const baseline = catalogs
   const page = navigation.route.page.page === 'reference' ? navigation.route.page : { page: 'reference', view: 'list' } as const
@@ -460,7 +460,8 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
   return <>
     <ScreenHeader breadcrumb={resultsBreadcrumb} className={selectedRef ? 'reference-entry-header' : 'reference-list-header'} actions={selectedRef || temporary || !onOpenData ? undefined : <><Button icon="upload" onClick={onOpenData} tone="secondary">Import reference</Button>{collectionAction && <WorkspaceMoreActions title="Reference actions"><p className="definition-scope">Use your custom definitions in a reusable Game Setup.</p>{collectionAction}</WorkspaceMoreActions>}</>} description={temporary ? `Search only ${scopedMod?.title ?? 'this mod'}'s catalog.` : onOpenData ? 'Browse native definitions and the mods you add to Reference.' : 'Base-game definitions'} eyebrow="Game reference" title={selectedRef ? <span className="sr-only">Reference</span> : 'Reference'}/>
     {temporary && <InlineNotice title="Temporary mod catalog"><p>Browsing this catalog does not add it to Reference or change any Game Setup.</p><div className="cluster">{temporaryAction}<Button onClick={() => navigation.navigate({ page: { page: 'reference', view: 'list' }, overlays: [], query: {} })} tone="secondary">Return to Reference</Button></div></InlineNotice>}
-    {missingDetail && <MissingSourceNotice reference={page.view === 'detail' ? page.ref : undefined} catalogs={catalogs} onImport={onOpenData}/>}
+    {loadingArchive && <p role="status">Loading the exact vanilla catalog...</p>}
+    {missingDetail && !loadingArchive && <MissingSourceNotice reference={page.view === 'detail' ? page.ref : undefined} catalogs={detailCatalogs} onRetry={retryArchive} onImport={onOpenData}/>}
     {catalogs.length === 0 && personalOptions.length === 0 ? <EmptyState aside={<>Your saved plans and records are still available.</>} description="Import a reference pack to browse definitions." icon="book" title="Reference library is empty"><Button icon="upload" onClick={onOpenData}>Import a reference pack</Button></EmptyState> : <div className={`reference-layout${selectedRef ? ' reference-layout--detail' : ' reference-layout--list'}`} ref={layoutRef}>
       {!selectedRef && <div className="reference-query panel" ref={queryBarRef}>
         <SearchField inputRef={searchRef} label="Search reference" onChange={changeQuery} placeholder="Name, effect or area" resultsRef={resultsRef} value={route.query}/>

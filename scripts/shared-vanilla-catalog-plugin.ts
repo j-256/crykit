@@ -74,7 +74,16 @@ function packedBody(source: string, revisionId: string): CatalogSnapshot {
 export function sharedVanillaCatalogPlugin(directory = fileURLToPath(new URL('../src/catalog/', import.meta.url))): Plugin {
   return {
     name: 'crykit-shared-vanilla-catalog',
-    apply: 'build',
+    configureServer(server) {
+      // Mirror production archive URLs in development without resolving user-supplied filesystem paths
+      const files = new Map(retainedSources(directory).map(({ identity, file }) => [`/${SHARED_VANILLA_ASSET_DIRECTORY}/${identity.revisionId}/${checksumHex(identity.checksum)}.json`, file]))
+      server.middlewares.use((request, response, next) => {
+        const file = request.method === 'GET' && request.url && files.get(request.url)
+        if (!file) return next()
+        response.setHeader('Content-Type', 'application/json')
+        response.end(readFileSync(file))
+      })
+    },
     generateBundle: { order: 'pre', async handler() {
       const current = JSON.parse(readFileSync(join(directory, CURRENT_RECEIPT_FILE), 'utf8')) as (ArchiveIdentity & { id: string; schemaVersion: number }) | null
       if (!current || current.schemaVersion !== 1 || current.id !== STARTER_CATALOG_ID || typeof current.revisionId !== 'string' || revisionVersion(current.revisionId) === undefined || typeof current.checksum !== 'string' || !SHA256_HEX.test(checksumHex(current.checksum))) throw new Error('Invalid current vanilla catalog receipt')

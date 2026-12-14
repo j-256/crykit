@@ -66,6 +66,8 @@ Use `#/inventory/new` to open the inventory form and `#/settings/game-setup` to 
 
 Reference links identify a definition by its source, exact revision, and record ID. For example, `#/reference/crystal-project/vanilla/v4/monster/316/brutish-quintar-desert` opens the desert variant of Brutish Quintar, and `#/reference/crystal-project/vanilla/v4/item/203/quintar-berries` opens Quintar Berries. The final name makes the link readable. When CryKit resolves the record, it corrects an outdated name in place and preserves browser history.
 
+The archived link `#/reference/crystal-project/vanilla/v3/job/2/rogue` opens Rogue from PC 1.7.0.1. CryKit checks your local sources first. For archived vanilla revisions starting with v3, it can also load and verify the exact release from this site without adding it to your workspace. An uncached archive requires a connection. If the revision is unavailable, the link keeps its original version. Choose **Retry archive** to try again. Older revisions such as v1 require a retained local copy or backup.
+
 Bundled mod links use `#/reference/crystal-project/mod/<project>/<revision>/<family>/<id>/<name>`. Imported mod links start with `#/reference/crystal-project/imported/<source-key>/<revision>/` and require the matching source in the recipient's workspace. Vanilla mode variants add `mode/<mode>/` before the record family. Records with opaque IDs use `entries/<escaped-id>/<name>`. Definitions specific to a composed Game Setup use `#/reference/local/catalog/<escaped-catalog>/<escaped-revision>/entries/<escaped-id>/<name>` when they have no exact source record to link to. See [publication verification](development.md#publication-verification) for the route contract checks.
 
 ## Editing and browser history
