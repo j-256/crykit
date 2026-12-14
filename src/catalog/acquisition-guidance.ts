@@ -1,10 +1,9 @@
 import worldJson from './world-acquisition-v1.json' with { type: 'json' }
 import conditionJson from './acquisition-condition-facts.json' with { type: 'json' }
 import routeFactJson from './acquisition-route-facts.json' with { type: 'json' }
-import { bundledCatalogForSnapshot, CURRENT_CATALOG } from './bundled'
+import { bundledCatalogForSnapshot, CURRENT_CATALOG, matchesBundledRecord } from './bundled'
 import { VANILLA_CLASS_SEAL_PAIRS } from './class-seals'
 import { sameValue } from '../domain/definition-values'
-import { sameCatalogLegacy } from '../interchange/native'
 import { itemAcquisition, matchesAcquisitionWorld, npcTradeOffers, type AcquisitionConditionFacts, type AcquisitionRoute, type ItemAcquisition, type WorldAcquisitionSnapshot } from '../domain/item-acquisition'
 import { nativeCatalogTarget, nativeIdentity, nativeRelationships, nativeSourceRecord } from '../domain/native-game'
 import type { CatalogEntity, CatalogSnapshot } from '../domain/types'
@@ -74,12 +73,6 @@ function indexNpcTrades() {
 
 const sealClasses = new Map(VANILLA_CLASS_SEAL_PAIRS.map(pair => [pair.sealEntityId, pair.classEntityId]))
 let trades: ReturnType<typeof indexNpcTrades> | undefined
-
-function matchesBundledRecord(catalog: CatalogSnapshot, entity: CatalogEntity): boolean {
-  const baseline = CURRENT_CATALOG.entities[entity.id]
-  return Boolean(baseline && catalog.entities[entity.id] === entity && bundledCatalogForSnapshot(catalog) === CURRENT_CATALOG &&
-    sameCatalogLegacy(catalog, CURRENT_CATALOG) && (entity === baseline || sameValue(entity, baseline)))
-}
 
 export function nativeNpcTrade(catalog: CatalogSnapshot, entity: CatalogEntity): NpcTrade | undefined {
   if (entity.kind !== 'recipe' || !matchesBundledRecord(catalog, entity)) return undefined

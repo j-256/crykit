@@ -1,5 +1,6 @@
 import { Select } from './Select'
 import { statColorStyle } from './stat-colors'
+import { enemyEncounter } from '../catalog/native-enemies'
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { previewEnemyDifficulty, referenceEnemyDifficulties, referenceEnemyGameMode, referenceEnemyModes, type EnemyDifficultyPreview } from '../domain/enemy-difficulty'
 import { nativeDefinitionLabel, nativeIdentity, nativeRecord, nativeRelationships, nativeSourceRecord, type NativeRelationship } from '../domain/native-game'
@@ -8,7 +9,7 @@ import { Badge } from './components'
 import { Icon, type IconName } from './icons'
 import { KnowledgeValue } from './KnowledgeValue'
 import { CatalogArtwork } from './WikiSprite'
-import { DefinitionLink } from './NavigationLink'
+import { DefinitionLink, NavigationLink } from './NavigationLink'
 import { useNavigation } from './navigation'
 
 const UNKNOWN: Knowledge<JsonValue> = Object.freeze({ state: 'unknown' })
@@ -47,14 +48,23 @@ function EnemyMetric({ entity, field, label, className = '', preview }: { entity
   return <div className={`enemy-metric ${className}`} data-numeric={numeric || undefined}><dt style={statColorStyle(label)}>{label}</dt><dd style={statColorStyle(label)}><KnowledgeValue compact field={field} value={value}/></dd></div>
 }
 
+function EnemyEncounter({ catalog, battle }: { catalog: CatalogSnapshot; battle: NonNullable<ReturnType<typeof enemyEncounter>> }) {
+  const navigation = useNavigation()
+  const other = battle.counterpart
+  const ref = other && { kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: other.id } as const
+  return <p className="enemy-encounter"><strong>{battle.label}</strong> · {battle.instruction}{other && ref && <> <NavigationLink onNavigate={navigation.navigate} route={{ ...navigation.route, page: { page: 'reference', view: 'detail', ref } }}>{other.link}</NavigationLink></>}</p>
+}
+
 export function NativeEnemyHero({ catalog, entity, name, description, meta, preview, settingsControl }: { catalog: CatalogSnapshot; entity: CatalogEntity; name: ReactNode; description?: ReactNode; meta?: ReactNode; preview?: EnemyDifficultyPreview; settingsControl?: ReactNode }) {
   const vitalDigits = Math.max(1, ...[entity.fields.Level, preview?.hp ?? entity.fields.HP, preview?.mp ?? entity.fields.MP].map(value => value?.state === 'known' && typeof value.value === 'number' ? String(value.value).length : 1))
   const boss = entity.fields.Boss
-  const location = nativeRelationships(catalog, entity).find(link => link.label === '/LocationBiomeID')
+  const battle = enemyEncounter(catalog, entity)
+  const location = battle?.location ?? nativeRelationships(catalog, entity).find(link => link.label === '/LocationBiomeID')?.name
   return <header className="enemy-hero">
     <div className="enemy-hero__identity"><div className="enemy-hero__art"><CatalogArtwork catalogId={catalog.id} detailed entity={entity}/></div><div className="enemy-hero__copy"><p className="eyebrow">Bestiary{boss?.state === 'known' && boss.value === true ? ' / Boss' : ''}</p>{name}<div className="reference-card__meta"><Badge>{nativeDefinitionLabel(entity)}</Badge>{meta}{boss && (boss.state === 'unknown' || boss.state === 'conflicting') && <Badge tone="warning">Boss status unresolved</Badge>}</div>{description}</div></div>
     <dl aria-label="Enemy overview" className="enemy-vitals" style={{ '--vital-digits': vitalDigits } as CSSProperties}><EnemyMetric entity={entity} field="Level" label="Level"/><EnemyMetric className="enemy-metric--hp" entity={entity} field="HP" label="HP" preview={preview?.hp}/><EnemyMetric className="enemy-metric--mp" entity={entity} field="MP" label="MP" preview={preview?.mp}/></dl>
-    <div className="enemy-hero__footer"><dl aria-label="Enemy rewards" className="enemy-rewards"><EnemyMetric entity={entity} field="Experience" label="EXP"/><EnemyMetric entity={entity} field="JP reward" label="JP"/><EnemyMetric className="enemy-metric--money" entity={entity} field="Money (copper)" label="Money"/></dl>{settingsControl}{location?.name && <span className="enemy-location"><Icon name="compass"/>{location.name}</span>}</div>
+    {battle && <EnemyEncounter catalog={catalog} battle={battle}/>}
+    <div className="enemy-hero__footer"><dl aria-label="Enemy rewards" className="enemy-rewards"><EnemyMetric entity={entity} field="Experience" label="EXP"/><EnemyMetric entity={entity} field="JP reward" label="JP"/><EnemyMetric className="enemy-metric--money" entity={entity} field="Money (copper)" label="Money"/></dl>{settingsControl}{location && <span className="enemy-location"><Icon name="compass"/>{location}</span>}</div>
   </header>
 }
 

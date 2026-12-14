@@ -1,8 +1,9 @@
 import sourceEntityIds from './bundled-source-entity-ids.json' with { type: 'json' }
 import vanillaReceipt from './vanilla-current.json' with { type: 'json' }
 import vanillaPacked from './vanilla-current.packed.json' with { type: 'json' }
-import { immutablePackedCatalogSnapshot } from '../interchange/native'
-import type { CatalogSnapshot, EntityId } from '../domain/types'
+import { immutablePackedCatalogSnapshot, sameCatalogLegacy } from '../interchange/native'
+import { sameValue } from '../domain/definition-values'
+import type { CatalogEntity, CatalogSnapshot, EntityId } from '../domain/types'
 
 export const CURRENT_CATALOG = immutablePackedCatalogSnapshot(vanillaPacked)
 if (CURRENT_CATALOG.checksum !== vanillaReceipt.checksum) throw new Error('The generated vanilla catalog does not match its checksum receipt')
@@ -30,4 +31,11 @@ export function compileBundledSourceBindings<T>(bindings: Readonly<Record<string
 
 export function bundledCatalogForSnapshot(catalog: CatalogSnapshot): CatalogSnapshot | undefined {
   return BUNDLED_CATALOGS.find(snapshot => snapshot.id === catalog.id && snapshot.revisionId === catalog.revisionId && snapshot.checksum === catalog.checksum)
+}
+
+// Saved copies can match the bundle by value. Reusing a record ID alone cannot qualify an override
+export function matchesBundledRecord(catalog: CatalogSnapshot, entity: CatalogEntity): boolean {
+  const baseline = CURRENT_CATALOG.entities[entity.id]
+  return Boolean(baseline && catalog.entities[entity.id] === entity && bundledCatalogForSnapshot(catalog) === CURRENT_CATALOG &&
+    sameCatalogLegacy(catalog, CURRENT_CATALOG) && (entity === baseline || sameValue(entity, baseline)))
 }

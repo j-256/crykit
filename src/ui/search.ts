@@ -7,6 +7,7 @@ import type { ModState } from '../domain/mods'
 import { nativeCatalogTarget, nativeDefinitionLabel, nativeDisplayName, nativeIdentity, nativeSourceRecord } from '../domain/native-game'
 import { referenceDescription } from '../catalog/native-description'
 import { nativeFieldFacts } from '../catalog/native-field-facts'
+import { enemyEncounter } from '../catalog/native-enemies'
 import { nativeEquipmentFacts } from '../catalog/native-equipment-facts'
 import { evaluateQuery, partitionQuery } from '../domain/query'
 import { normalizeImportedFieldName } from '../interchange/field-names'
@@ -106,7 +107,7 @@ export interface FacetOption {
 const PP_FIELDS = new Set(['pp', 'pp cost'])
 const IMPORT_ID_SUFFIX_LENGTH = 8
 
-export function monsterSearchContext(entity: FacetRecord, catalog?: CatalogSnapshot): string {
+export function monsterSearchContext(entity: FacetRecord, catalog?: CatalogSnapshot, encounterLocation?: string): string {
   const identity = nativeIdentity(entity)
   if (identity?.database !== 'monster') return ''
   const level = entity.fields.Level
@@ -114,7 +115,7 @@ export function monsterSearchContext(entity: FacetRecord, catalog?: CatalogSnaps
   // Same-name enemies can live in different areas. Only resolve the biome in this source and mode
   const location = catalog && typeof biomeId === 'number' && Number.isSafeInteger(biomeId) && biomeId >= 0
     ? nativeCatalogTarget(catalog, 'biome', biomeId, identity.mode)?.name : undefined
-  return [level?.state === 'known' ? `Level ${level.value}` : 'Level unresolved', location].filter(Boolean).join(' · ')
+  return [level?.state === 'known' ? `Level ${level.value}` : 'Level unresolved', encounterLocation ?? location].filter(Boolean).join(' · ')
 }
 
 const RECIPE_CATEGORY = referenceCategoryKey('Recipes')
@@ -153,7 +154,10 @@ export function catalogSearchDisplay(catalog: CatalogSnapshot, entity: CatalogEn
   if (seal) return { ...base, context: ['Class mastery reward', seal.master, seal.location].filter(Boolean).join(' · '), keywords: 'class master' }
   const loan = nativeEquipmentLoan(catalog, entity)
   if (loan) return { ...base, context: ['Loan', loan.lender, loan.location].filter(Boolean).join(' · '), keywords: 'borrow return' }
-  return { ...base, context: monsterSearchContext(entity, catalog) }
+  const encounter = enemyEncounter(catalog, entity)
+  const context = monsterSearchContext(entity, catalog, encounter?.location)
+  if (encounter) return { title: `${base.title} · ${encounter.label}`, aliases: [base.title, ...base.aliases], context }
+  return { ...base, context }
 }
 
 // These terms improve text lookup without converting an incidental mention into a facet match

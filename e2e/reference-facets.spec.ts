@@ -109,6 +109,39 @@ test('Reference and quick search distinguish a class seal reward from the NPC tr
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
+test('the castle teams have distinct links in Reference and quick search', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto('/#/reference')
+  await waitForPlannerReady(page)
+  await page.getByRole('searchbox', { name: 'Search reference', exact: true }).fill('Astley')
+  const cards = page.locator('a.reference-card')
+  const titles = ['Astley · Final battle', 'Astley · Proof of Merit']
+  for (const title of titles) await expect(cards.filter({ hasText: title })).toContainText('Level 57 · The New World (Castle)')
+  await page.keyboard.press('Meta+k')
+  const quick = page.getByRole('dialog', { name: 'Search CryKit' })
+  await quick.getByRole('searchbox').fill('Astley')
+  const matches = quick.locator('[data-universal-result]')
+  const query = formatReferenceRoute({ ...DEFAULT_REFERENCE_ROUTE_STATE, query: 'Astley' }).split('?')[1]
+  for (const [index, id] of ['base:monster:259', 'base:monster:305'].entries()) {
+    const path = referencePath(id).slice(1)
+    await expect(cards.filter({ hasText: titles[index] })).toHaveAttribute('href', `${path}?${query}`)
+    await expect(matches.filter({ hasText: titles[index] })).toHaveAttribute('href', path)
+  }
+  await matches.filter({ hasText: titles[1] }).click()
+  await expect(page.locator('.enemy-encounter')).toContainText('Choose to reveal it')
+  await page.getByRole('link', { name: 'View standard fight' }).click()
+  await expect(page.locator('.enemy-encounter')).toContainText('Decline to reveal')
+  const proof = page.getByRole('link', { name: 'View Proof of Merit fight' })
+  await expect(proof).toHaveAttribute('href', referencePath('base:monster:305').slice(1))
+  const mode = page.getByRole('combobox', { name: 'Game mode', exact: true })
+  const difficulty = page.getByRole('combobox', { name: 'Difficulty', exact: true })
+  await mode.selectOption({ label: 'Chaos' })
+  await difficulty.selectOption({ label: 'Hard' })
+  await proof.click()
+  await expect(page.locator('.enemy-encounter')).toContainText('Choose to reveal it')
+  await expect(mode).toHaveValue('chaos')
+  await expect(difficulty).toHaveValue('2')
+})
+
 test('internal encounters stay optional across both searches and open at their exact links', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto('/#/reference')
   await waitForPlannerReady(page)
