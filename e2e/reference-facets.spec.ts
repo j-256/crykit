@@ -1,8 +1,8 @@
 import { importSyntheticLibrary, SYNTHETIC_LIBRARY_ROOTS } from './mod-library-fixtures'
 import { modContentFingerprint } from '../src/interchange/mod-content'
-import { DEFAULT_REFERENCE_ROUTE_STATE, formatReferenceRoute } from '../src/ui/route-state'
+import { DEFAULT_REFERENCE_ROUTE_STATE, formatReferenceRoute, parseReferenceRoute } from '../src/ui/route-state'
 import { waitForPlannerReady } from './local-data-helpers'
-import { referencePath } from './reference-helpers'
+import { CURRENT_NATIVE_LABEL, referencePath } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 import { expect, test, type Page } from '@playwright/test'
@@ -11,6 +11,59 @@ import { EQUIPMENT_CATEGORIES } from '../src/ui/reference-categories'
 async function showFilters(page: Page, isMobile: boolean) {
   if (isMobile) await page.getByRole('button', { name: /^Filters/ }).click()
 }
+
+test('browse shortcuts use the same type filters and share the base version across results', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 })
+  await page.goto('/#/reference')
+  await waitForPlannerReady(page)
+  const browse = page.getByRole('group', { name: 'Browse by type' })
+  const cards = page.locator('a.reference-card')
+  const summary = page.locator(isMobile ? '.reference-mobile-count' : '.reference-result-count')
+  await expect(summary).toContainText(`Base game · ${CURRENT_NATIVE_LABEL}`)
+  await expect(cards.filter({ hasText: CURRENT_NATIVE_LABEL })).toHaveCount(0)
+  await expect(browse.getByRole('button')).toHaveText(['Items', 'Classes', 'Abilities', 'Monsters'])
+  // Count only complete rows above the bottom navigation after the game font has loaded
+  const row = cards.nth(isMobile ? 3 : 6)
+  await expect(row).toBeVisible()
+  expect(await row.evaluate(async link => {
+    await document.fonts.ready
+    const { bottom, left, width } = link.getBoundingClientRect()
+    return link.contains(document.elementFromPoint(left + width / 2, bottom - 2))
+  })).toBe(true)
+  const artwork = cards.filter({ has: page.getByRole('heading', { name: 'Acrobat Shoes', exact: true }) }).locator('.reference-card__art')
+  expect(await artwork.evaluate(column => column.scrollWidth <= column.clientWidth)).toBe(true)
+  if (!isMobile) {
+    const effects = cards.filter({ has: page.getByRole('heading', { name: 'Acid II', exact: true }) }).locator('.applied-status')
+    await expect(effects).toHaveCount(2)
+    const [burn, fatigue] = await effects.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+    expect(burn).toBe(fatigue)
+  }
+  const active = page.getByRole('group', { name: 'Active reference filters' })
+  for (const [label, kind] of [['Items', 'item'], ['Classes', 'class'], ['Abilities', 'ability'], ['Monsters', 'monster']] as const) {
+    const shortcut = browse.getByRole('button', { name: label, exact: true })
+    if (isMobile) await shortcut.tap()
+    else await shortcut.press('Enter')
+    const remove = active.getByRole('button', { name: `Remove ${label} filter`, exact: true })
+    await expect(remove).toBeVisible()
+    await expect(browse).toHaveCount(0)
+    expect(parseReferenceRoute(new URL(page.url()).hash).kinds).toEqual([kind])
+    if (!isMobile) await expect(page.getByRole('searchbox', { name: 'Search reference' })).toBeFocused()
+    await remove.click()
+    await expect(browse).toBeVisible()
+  }
+  await browse.getByRole('button', { name: 'Items' }).click()
+  await page.reload()
+  await showFilters(page, isMobile)
+  const types = page.getByRole('group', { name: 'Reference type filters' })
+  await expect(types.getByRole('button', { name: /^Items / })).toHaveAttribute('aria-pressed', 'true')
+  await types.getByRole('button', { name: /^Classes / }).click()
+  await expect(active.getByRole('button', { name: 'Remove Classes filter' })).toBeVisible()
+  await page.goBack()
+  await expect(active.getByRole('button', { name: 'Remove Classes filter' })).toHaveCount(0)
+  await expect(active.getByRole('button', { name: 'Remove Items filter' })).toBeVisible()
+  await page.goBack()
+  await expect(browse).toBeVisible()
+})
 
 test('Reference and quick search distinguish a class seal reward from the NPC trade that uses it', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
   await page.goto('/#/reference')
@@ -25,7 +78,7 @@ test('Reference and quick search distinguish a class seal reward from the NPC tr
   await expect(cards.last()).toContainText('Give Warrior Seal')
   await expect(cards.last().getByRole('img', { name: '25 gold' })).toBeVisible()
   await showFilters(page, isMobile)
-  await page.getByRole('button', { name: 'Definition type', exact: true }).click()
+  await page.getByRole('button', { name: 'Type', exact: true }).click()
   await page.getByRole('button', { name: 'NPC trades 1', exact: true }).click()
   await expect(cards.getByRole('heading')).toHaveText(['Warrior Mail'])
   await page.getByRole('button', { name: 'Category', exact: true }).click()
@@ -78,12 +131,16 @@ test('internal encounters stay optional across both searches and open at their e
   await quick.getByRole('searchbox').fill('Slime')
   const matches = quick.locator('[data-universal-result]')
   await expect(matches.locator('strong')).toHaveText(titles)
+  await expect(matches.first().locator('small')).toHaveText('Monster · Level 3 · Spawning Meadows')
   const expand = quick.getByRole('checkbox', { name: 'Include mode variants and technical data' })
   await expand.check()
   const entry = matches.filter({ has: page.getByText(group, { exact: true }) })
   await expect(entry).toHaveAttribute('href', referencePath('base:troop:103').slice(1))
+  await expect(entry).toContainText('Encounter compositions')
   await quick.getByRole('link', { name: 'Filter in Reference' }).click()
   await expect(cards.getByRole('heading', { name: group, exact: true })).toBeVisible()
+  await expect(cards.filter({ hasText: group })).toContainText('Encounter compositions')
+  await expect(cards.filter({ hasText: 'Slime (Chaos mode)' }).first().locator('.reference-source-label')).toHaveText(`${CURRENT_NATIVE_LABEL} · Chaos mode`)
   await page.getByRole('button', { name: 'Remove Technical data filter' }).click()
   await expect(cards.locator('h3')).toHaveText(['Slime', 'Slime (Chaos mode)', 'Slime Coat', 'Gelid Slime', 'Gelid Slime (Chaos mode)'])
   await page.getByRole('button', { name: 'Remove Mode variants filter' }).click()
@@ -274,8 +331,8 @@ test('reference facets retain filtering, direct routes and offline navigation', 
     await waitForPlannerReady(page)
     await expect(page.getByRole('heading', { name: 'Reference', exact: true })).toBeVisible()
     await showFilters(page, isMobile)
-    await page.getByRole('button', { name: 'Definition type', exact: true }).click()
-    const types = page.getByRole('group', { name: 'Reference definition type filters', exact: true })
+    await page.getByRole('button', { name: 'Type', exact: true }).click()
+    const types = page.getByRole('group', { name: 'Reference type filters', exact: true })
     await expect(types.getByRole('heading', { name: 'Equipment & items', exact: true })).toBeVisible()
     await expect(types.getByRole('heading', { name: 'Classes & skills', exact: true })).toBeVisible()
     await types.getByRole('button', { name: /^Items \d+$/ }).click()
@@ -409,6 +466,8 @@ test('Mod agrees with result badges and keeps project files out of the sidebar',
   const result = page.locator('.reference-card').filter({ has: page.getByRole('heading', { name: 'Synthetic Axe', exact: true }) })
   await expect(result).toBeVisible()
   await expect(result.getByText('Mod: Synthetic Equipment', { exact: true })).toBeVisible()
+  await expect(result.locator('.reference-source-label')).toBeVisible()
+  await expect(page.locator('.reference-result-count')).not.toContainText(CURRENT_NATIVE_LABEL)
   await expect(result).toContainText('Enabled status not recorded')
   await expect(result).not.toContainText('Possible match')
   await expect(page).toHaveURL(/mod=Synthetic\+Equipment/)

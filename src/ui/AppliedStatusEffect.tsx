@@ -9,12 +9,13 @@ import { CatalogArtwork } from './WikiSprite'
 
 interface Props {
   readonly application: AppliedStatus
+  readonly compact?: boolean
   readonly catalog: CatalogSnapshot
   readonly entity: CatalogEntity
   readonly onOpenDefinition?: (ref: EntityRef) => void
 }
 
-export function AppliedStatusEffect({ application, catalog, entity, onOpenDefinition }: Props) {
+export function AppliedStatusEffect({ application, catalog, entity, compact = false, onOpenDefinition }: Props) {
   const mode = nativeIdentity(entity)?.mode
   const target = mode && equipmentReferenceTarget(catalog, 'status', application.statusId, mode)
   // The parent supplies the text even if the referenced status is missing or has been edited
@@ -26,7 +27,7 @@ export function AppliedStatusEffect({ application, catalog, entity, onOpenDefini
       {application.label}: {status && onOpenDefinition
         ? <DefinitionLink preserveQuery definitionRef={{ kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: status.id }} onOpenDefinition={onOpenDefinition}>{name}</DefinitionLink>
         : name}{application.qualifier}.
-      {application.effects.map((line, index) => <span className="applied-status__effect" key={index}><StatText>{line}</StatText></span>)}
+      {!compact && application.effects.map((line, index) => <span className="applied-status__effect" key={index}><StatText>{line}</StatText></span>)}
     </span>
   </span>
 }
