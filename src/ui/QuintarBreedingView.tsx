@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useState } from 'react'
-import { preferredStarterCatalog } from '../catalog/bundled'
+import { progressCatalog } from './progress-catalog'
 import { QUINTAR_BREEDING_STEPS, QUINTAR_GUIDE_SOURCE, QUINTAR_NURSERY_CAPACITY, QUINTAR_PHASES, QUINTAR_STEP, quintarParentsAfterStep, quintarRaceRequirements, type QuintarBreedingStep, type QuintarBreedingStepId } from '../catalog/quintar-breeding'
 import { QUINTAR_NATIVE_EVIDENCE } from '../catalog/quintar-native-rules'
 import { BABEL_RANDOMIZER_VERSION_NOTE } from '../catalog/quintar-guide-supplement'
@@ -89,7 +89,7 @@ export function QuintarBreedingView({ localData, catalogs, onToggle }: {
   readonly onToggle: (stepId: QuintarBreedingStepId) => Promise<void>
 }) {
   const playthrough = requirePlaythrough(localData)
-  const referenceCatalog = preferredStarterCatalog(catalogs)
+  const referenceCatalog = progressCatalog(localData, catalogs)
   const completed = playthrough.quintarBreeding
   const activeStepIds = new Set(QUINTAR_BREEDING_STEPS.map(step => step.id))
   const earlierCompletions = Object.keys(completed ?? {}).filter(id => !activeStepIds.has(id as QuintarBreedingStepId)).length

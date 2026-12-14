@@ -150,6 +150,8 @@ If you try to close an edited stock observation or historical event, the form ke
 
 Inventory records what you have observed about your current stock. A historical acquisition is kept separately from current stock. Party-wide progress and character learning have separate editors; neither is inferred from the other.
 
+Progress uses the vanilla catalog saved with the selected Playthrough's Game Setup. If you use mods, the checklists and Quintar guide link to the underlying vanilla definitions. An app update leaves your marks and their original references in place.
+
 ### Track class seals
 
 Open **Progress > Class seals** to track each vanilla class from **Class not acquired** through **Class unlocked**, **Class mastered**, and **Seal acquired**. Click a tile to advance it; clicking an acquired seal resets it to not acquired. The class and seal links open their Reference entries without changing the mark. Use **Edit multiple** to select a group and set it to one state, or **Details** on a recorded tile to inspect its observations and notes.

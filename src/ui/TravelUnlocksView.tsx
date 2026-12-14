@@ -1,7 +1,7 @@
 import { Select } from './Select'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { STARTER_CATALOG_ID } from '../catalog/catalog-ids'
-import { preferredStarterCatalog } from '../catalog/bundled'
+import { progressCatalog } from './progress-catalog'
 import { TRAVEL_UNLOCK_GROUPS } from '../catalog/travel-unlock-groups'
 import { catalogEntity } from '../domain/entity-identities'
 import { acquisitionState, logicalEntityKey, preferredDefinitionRef, requirePlaythrough } from '../domain'
@@ -27,7 +27,7 @@ interface TravelUnlockEntry {
 }
 
 export function travelUnlockEntries(localData: LocalData, catalogs: readonly CatalogSnapshot[]): readonly TravelUnlockEntry[] {
-  const catalog = preferredStarterCatalog(catalogs)
+  const catalog = progressCatalog(localData, catalogs)
   if (!catalog) return []
   const records = new Map(Object.values(requirePlaythrough(localData).progress).map(record => [logicalEntityKey(localData, record.subject), record]))
   return TRAVEL_UNLOCK_GROUPS.flatMap(group => group.entityIds.flatMap(entityId => {
