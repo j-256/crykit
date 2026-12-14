@@ -56,6 +56,8 @@ Native descriptions expand the game's vocabulary and supported display rules, in
 
 [`world-acquisition-v1.json`](../src/catalog/world-acquisition-v1.json) and reviewed condition facts supply acquisition routes, including chest rewards, shops, NPC trades, drops, steals, and world interactions. Loot availability and per-attempt steal success stay separate. A missing supported route does not prove an item unobtainable. Gardening, encounter conditions, and reviewed shop prices retain their own fingerprinted evidence.
 
+Search and browser titles use a subset of the world acquisition data. The production build includes NPC offers and equipment grants in the startup catalog so Cmd-K can open immediately. Item details and the World Map load the complete set of routes. Both use the same source fingerprints and reviewed conditions.
+
 The native `Recipe` name can refer to an item the shop takes. Reference names a verified NPC trade by the result of its top-level loot relationship and retains the original name for search. Matching the bundled catalog, the shop placement, and the linked items protects imported definitions with similar names or IDs. The source record and its link identity stay intact.
 
 Class seal rewards require a matching mastery condition on the grant. The Boomer Treasury grants are loans because the [reviewed route facts](../src/catalog/acquisition-route-facts.json) also establish how to return each item. A grant alone cannot establish a loan or rule out other conditions.

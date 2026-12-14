@@ -1,4 +1,4 @@
-import { nativeItemAcquisition } from './acquisition-guidance'
+import { nativeItemAcquisition } from './acquisition-routes'
 import { QUINTAR_BREEDING_STEPS, QUINTAR_STARTING_QUINTARS, QUINTAR_STEP, type QuintarBreedingStepId } from './quintar-breeding'
 import type { CatalogEntityKind, CatalogSnapshot } from '../domain/types'
 

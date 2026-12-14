@@ -1,3 +1,4 @@
+import npcWorld from './src/catalog/npc-world.ts'
 import { hostedSharePlugin } from './scripts/hosted-share-plugin.ts'
 import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
@@ -83,6 +84,15 @@ export default defineConfig({
   base: './',
   plugins: [
     react(),
+    {
+      name: 'npc-search-data',
+      apply: 'build',
+      // Compile the same projection used by Node and tests into the shell. Importing
+      // the full world here at runtime would make every screen load every item route
+      load(id) {
+        if (id.endsWith('/src/catalog/npc-world.ts')) return `export default ${JSON.stringify(npcWorld)}`
+      },
+    },
     ocrAssets(),
     softwareLicenses(),
     previewPlugin(),
@@ -102,7 +112,7 @@ export default defineConfig({
     // Coalesce only code already required at startup so deferred tools cannot expand the first download
     rolldownOptions: { output: { codeSplitting: { groups: [
       // Preserve independent cache keys for the large immutable catalog inputs across UI changes
-      { name: 'startup-data', tags: ['$initial'], test: /\/src\/catalog\/.*\.json$/, priority: 1 },
+      { name: 'startup-data', tags: ['$initial'], test: /\/src\/catalog\/(?:.*\.json|npc-world\.ts)$/, priority: 1 },
       { name: 'startup-shared', tags: ['$initial'], minShareCount: 2 },
     ] } } },
   },
