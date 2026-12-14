@@ -100,6 +100,9 @@
 .trade-terms dt { color: var(--text-dim); }
 .trade-terms dd, .acquisition-guidance { margin: 0; overflow-wrap: anywhere; }
 .trade-terms .button, .acquisition-guidance .button { display: inline; padding: 0; min-height: 0; white-space: normal; font: inherit; }
+/* Let long names wrap inside a single tap target, even at narrow widths */
+.acquisition-guidance .button { display: inline-block; max-width: 100%; }
+.acquisition-guidance .acquisition-map-link { max-width: 100%; gap: .25em; font-size: inherit; }
 .trade-location + .trade-location { margin-top: .85rem; }
 .trade-terms .acquisition-note { margin: .35rem 0; }
 .trade-terms .acquisition-materials li { display: grid; grid-template-columns: max-content minmax(0, 1fr); }

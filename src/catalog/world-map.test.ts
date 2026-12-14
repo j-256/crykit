@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { composeWorldMap } from '../domain/world-map'
+import { composeWorldMap, markerSearch, type WorldMapModLayer } from '../domain/world-map'
 import { previewCrystalEdit } from '../interchange/crystal-edit'
 import { catalogSnapshotKey } from '../interchange/identity'
 import { CryKitDatabase, setDatabaseForTests } from '../persistence/database'
 import { CURRENT_CATALOG, DEFAULT_CATALOG } from './bundled'
-import { createWorldMapLoader, createMapModLayerLoader, loadMapGeometryTile, loadMapModLayer, loadWorldMap, validateWorldMapSource, worldMapImage, worldMapTargetRef } from './world-map'
+import { composeCatalogWorldMap, createWorldMapLoader, createMapModLayerLoader, loadMapGeometryTile, loadMapModLayer, loadWorldMap, validateWorldMapSource, worldMapImage, worldMapTargetRef } from './world-map'
 import { encodeMapGeometry } from '../domain/map-geometry'
 import { sha256 } from '../interchange/util'
 import { BUNDLED_MOD_LIBRARY, STARTER_MOD_PROJECT_IDS } from './mod-library-metadata'
@@ -23,6 +23,50 @@ describe('bundled native world map and original mod source joining', () => {
       const marker = markers.get(`base:entity:${shop.entityID}`)
       expect(marker).toMatchObject({ sourceId: 'base', kind: 'shop', x: shop.coord!.X, y: shop.coord!.Y, z: shop.coord!.Z, layer: expect.any(Number) })
     }
+  })
+
+  it('resolves trade, loan and mastery locations and keeps the original Reference identities', async () => {
+    const manifest = await loadWorldMap()
+    const map = composeCatalogWorldMap(manifest, [])
+    const markers = new Map(map.markers.map(marker => [marker.entityId, marker]))
+    const placements = acquisition.entries.filter(entry => entry.kind === 'craft' || (entry.kind === 'reward' && entry.family === 'equipment' &&
+      (entry.conditions.some(condition => condition.type === 'IsJobMastered') || [177, 178].includes(entry.targetID))))
+    expect(placements.length).toBeGreaterThan(0)
+    for (const placement of placements) {
+      const marker = markers.get(placement.entityID!)!
+      expect(marker).toMatchObject({ sourceId: 'base', x: placement.coord!.X, y: placement.coord!.Y, z: placement.coord!.Z, layer: expect.any(Number) })
+      const target = marker.targets.find(target => target.id === placement.targetID && target.family === placement.family)!
+      expect(target).toBeDefined()
+      if (placement.kind === 'craft') expect(target.name).toMatch(/\(NPC trade\)$/)
+      else expect(marker.description).toContain(placement.entityID === 547 ? 'Equipment loan' : 'Class mastery reward')
+    }
+    const quizard = markers.get(3603)!
+    const mail = quizard.targets.find(target => target.family === 'recipe' && target.id === 61)!
+    expect(mail.name).toBe('Warrior Mail (NPC trade)')
+    expect(worldMapTargetRef(mail, [CURRENT_CATALOG])?.entityId).toBe('base:recipe:61')
+    expect(markerSearch(quizard, 'Warrior Mail')).toBe(true)
+    expect(markerSearch(quizard, 'Warrior Seal')).toBe(true)
+    const armorsmith = markers.get(401)!
+    for (const query of ['Silver Cape', 'Silver Robe', 'Craftwork Robe', 'Silver Dust']) expect(markerSearch(armorsmith, query), query).toBe(true)
+    expect(manifest.markers.find(marker => marker.entityId === 3603)?.targets.find(target => target.id === 61)?.name).toBe('Warrior Seal')
+  })
+
+  it('keeps native trade labels off unrelated worlds and overridden offers and materials', async () => {
+    const manifest = await loadWorldMap()
+    const find = (map: typeof manifest, layers: readonly WorldMapModLayer[]) => composeCatalogWorldMap(map, layers).markers.find(marker => marker.entityId === 3603)!
+    const layer = (family: string, id: number) => ({
+      sourceId: 'example', sourceName: 'Example', revisionId: 'v1', entities: [], warnings: [],
+      definitions: [{ family, id, name: 'Mod offer', sourceId: 'example', sourceRevisionId: 'v1' }],
+    })
+    const replaced = find(manifest, [layer('recipe', 61)])
+    expect(replaced.targets.find(target => target.id === 61)).toMatchObject({ sourceId: 'example', name: 'Mod offer' })
+    expect(markerSearch(replaced, 'Warrior')).toBe(false)
+    for (const id of [533, 564]) {
+      const changed = find(manifest, [layer('equipment', id)])
+      expect(changed.targets.find(target => target.id === 61)?.name).toBe('Warrior Seal')
+    }
+    const other = find({ ...manifest, source: { ...manifest.source, world: { sha256: 'unrelated' } } }, [])
+    expect(other.targets.find(target => target.id === 61)?.name).toBe('Warrior Seal')
   })
 
   it('bounds simultaneous geometry downloads and drains queued requests', async () => {

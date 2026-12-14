@@ -26,6 +26,7 @@ export interface WorldMarker {
   readonly z: number
   readonly description: string
   readonly targets: readonly WorldMapTarget[]
+  readonly searchTerms?: readonly string[]
   readonly conditions?: readonly string[]
   readonly warnings?: readonly string[]
 }
@@ -352,7 +353,7 @@ export function composeWorldMap(manifest: WorldMapManifest, layers: readonly Wor
 
 export function markerSearch(marker: WorldMarker, query: string): boolean {
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
-  const haystack = [marker.name, marker.region, marker.kind, marker.sourceName, marker.entityId, marker.description, ...marker.targets.map(target => target.name)].join(' ').toLocaleLowerCase()
+  const haystack = [marker.name, marker.region, marker.kind, marker.sourceName, marker.entityId, marker.description, ...marker.searchTerms ?? [], ...marker.targets.map(target => target.name)].join(' ').toLocaleLowerCase()
   return terms.every(term => haystack.includes(term))
 }
 export interface WorldMarkerFilter { readonly layer?: number | null; readonly kinds?: readonly WorldMarkerKind[]; readonly query?: string; readonly sourceIds?: readonly string[] }

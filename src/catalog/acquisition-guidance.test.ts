@@ -54,7 +54,7 @@ describe('native acquisition presentation', () => {
     const sword = entity('base:equipment:177')
     const shield = entity('base:equipment:178')
     for (const [gear, alternative] of [[sword, shield], [shield, sword]] as const) {
-      expect(nativeEquipmentLoan(CURRENT_CATALOG, gear)).toEqual({ lender: 'Boomer Treasury', location: 'Boomer Society', alternative })
+      expect(nativeEquipmentLoan(CURRENT_CATALOG, gear)).toEqual({ lender: 'Boomer Treasury', location: 'Boomer Society', alternative, npcId: 547 })
       expect(nativeNpcTrade(CURRENT_CATALOG, gear)).toBeUndefined()
       expect(nativeEquipmentLoan({ ...CURRENT_CATALOG, legacy: {} }, gear)).toBeUndefined()
     }

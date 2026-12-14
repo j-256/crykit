@@ -2,11 +2,11 @@ import { Select } from './Select'
 import { BABEL_RANDOMIZER_VERSION_NOTE, BABEL_RECOVERY_ENTITY_ID } from '../catalog/quintar-guide-supplement'
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { BUNDLED_MOD_LIBRARY } from '../catalog/mod-library'
-import { createMapModLayerLoader, loadWorldMap, mapModPinKey, worldMapTargetRef } from '../catalog/world-map'
+import { composeCatalogWorldMap, createMapModLayerLoader, loadWorldMap, mapModPinKey, worldMapTargetRef } from '../catalog/world-map'
 import { latestGameSetups } from '../domain/game-setups'
 import { completeModLibrary } from '../domain/mod-library'
 import { normalizeModName } from '../domain/mods'
-import { composeWorldMap, filterWorldMarkers, markerSearch, type WorldMapManifest, type WorldMapModLayer, type WorldMarker } from '../domain/world-map'
+import { filterWorldMarkers, markerSearch, type WorldMapManifest, type WorldMapModLayer, type WorldMarker } from '../domain/world-map'
 import type { CatalogSnapshot, LocalData, ModCatalogPin } from '../domain/types'
 import { Button, Field, InlineNotice, ScreenHeader } from './components'
 import { Sources } from './Sources'
@@ -151,7 +151,7 @@ export default function WorldMapView({ localData, catalogs }: { readonly localDa
   }, [pins, catalogs, loadModLayer])
   // A previous selection can finish loading before the effect for a new load order starts
   const layers = loaded?.pins === pins ? loaded.layers : undefined
-  const composed = useMemo(() => manifest ? composeWorldMap(manifest, layers ?? []) : undefined, [manifest, layers])
+  const composed = useMemo(() => manifest ? composeCatalogWorldMap(manifest, layers ?? []) : undefined, [manifest, layers])
   const selectedId = navigation.route.query.marker?.[0]
   const regionMarkers = useMemo(() => composed?.regions.map(regionMarker) ?? [], [composed?.regions])
   const selected = composed?.markers.find(marker => marker.id === selectedId) ?? regionMarkers.find(marker => marker.id === selectedId)

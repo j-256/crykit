@@ -180,7 +180,7 @@ Completion marks belong to the selected Playthrough, save automatically, and sur
 
 Open **World Map** to explore the bundled Crystal Project 1.7.1.3 map. Drag to pan, use the zoom controls or the mouse wheel to zoom, and choose **Fit map** to see the selected layer. Nearby markers group together at wider views; zooming reveals individual locations. Use **Map layer** to switch between the overworld and underground maps where places overlap.
 
-Use **Search map** to find a place, NPC, boss, resource, chest, or chest contents. Selecting a result reveals its marker and opens its details, even when it belongs to another map layer. Marker details retain source coordinates, contents, conditions, and available Reference links. Filters let you choose the kinds of locations and sources to show. **Resources** covers source-backed mining nodes, planting plots, and ground pickups; **Objects** keeps voxel props such as buttons and movable blocks separate from people. Mod markers have a separate outline and source label so their provenance remains visible without relying on color alone.
+Use **Search map** to find a place, NPC, boss, resource, chest, chest contents, or either side of a base-game NPC trade. Selecting a result reveals its marker and opens its details, even when it belongs to another map layer. Marker details retain source coordinates, contents, conditions, and available Reference links. Filters let you choose the kinds of locations and sources to show. **Resources** covers source-backed mining nodes, planting plots, and ground pickups; **Objects** keeps voxel props such as buttons and movable blocks separate from people. Mod markers have a separate outline and source label so their provenance remains visible without relying on color alone.
 
 Select a **Game Setup** to preview its ordered mod layers. You can also preview mods separately from your saved setups, using available Crystal Edit projects. Preview choices affect this map view; they do not enable a mod in your game or rewrite saved builds. Import a project through **Mods > Editor workspace** and save it to CryKit to make its exact source available for preview.
 
@@ -216,7 +216,7 @@ Native **Ability details** shows targeting, use in battle or in the field, appli
 
 Open an item or equipment entry and look under **How to obtain** for shops, chests, monster drops, steals, NPC trades, rewards, loans, starting inventory, and Lost & Found recovery. Follow links to inspect a monster or find an item you need. **Game mode** selects Standard, Vanilla, or Chaos and stays in acquisition links and the address through reloads.
 
-Search for either side of an **NPC trade** in Reference or quick search. The title names what you get. Open the trade to see what to give, the coin cost, and where to go. Choose **Craft** at the shop.
+Search for either side of an **NPC trade** in Reference or quick search. The title names what you get. Open the trade to see what to give, the coin cost, and where to go. Select the location to see the NPC on the World Map. Choose **Craft** at the shop.
 
 For example, master Warrior and speak to Master Warrior in Capital Sequoia for the **Warrior Seal**. Quizard in Jade Cavern takes that seal and 25 gold for **Warrior Mail**. The **Boomer Sword** and **Boomer Shield** are loans. Borrow one from Boomer Treasury in Boomer Society and return it to switch.
 
