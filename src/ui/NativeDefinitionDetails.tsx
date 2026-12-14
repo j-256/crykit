@@ -4,6 +4,8 @@ import type { CatalogEntity, CatalogSnapshot, EntityRef, JsonValue } from '../do
 import { DefinitionLink } from './NavigationLink'
 import { KnowledgeValue } from './KnowledgeValue'
 import { NativeEnemyBehavior } from './NativeEnemyDetails'
+import { enemyDetailFacts } from '../domain/enemy-details'
+import { DefinitionFactsPanel } from './DefinitionDetailSections'
 
 const DETAILS = Object.freeze({ ItemDrops: 'Drops', ItemSteals: 'Steals', Actions: 'Enemy actions and conditions', TargetStatuses: 'Target statuses', UserStatuses: 'User statuses', Ingredients: 'Crafting materials', Members: 'Encounter members' })
 const CONDITION_ENUMS: Readonly<Record<string, string>> = Object.freeze({ CondVar: 'ActionConditionVar', CondEval: 'ActionConditionEval', CondGroup: 'ActionConditionGroup' })
@@ -34,19 +36,34 @@ export function NativeClassSourceDetails({ catalog, entity, onOpenDefinition }: 
   </div>
 }
 
+export function NativeEnemySourceDetails({ catalog, entity, mode, onOpenDefinition }: { catalog: CatalogSnapshot; entity: CatalogEntity; mode?: string; onOpenDefinition: (ref: EntityRef) => void }) {
+  const record = nativeSourceRecord(entity)
+  if (nativeIdentity(entity)?.database !== 'monster' || !record) return null
+  const { source } = enemyDetailFacts(entity, Object.entries(entity.fields))
+  const legacy = nativeRecord(catalog.legacy) ? catalog.legacy : {}
+  const enums = nativeRecord(legacy.nativeEnums) ? legacy.nativeEnums : {}
+  const modifiers = entity.fields['Stat modifiers']
+  return <div className="enemy-source-data">
+    {source.length > 0 && <details><summary>Source values</summary><DefinitionFactsPanel embedded facts={source} label="Source values" moneyFormat="integer" readableBooleans/></details>}
+    {modifiers?.state === 'known' && Array.isArray(modifiers.value) && modifiers.value.length > 0 && <details><summary>Stat modifier data</summary><pre className="native-source-record">{JSON.stringify(modifiers.value, null, 2)}</pre></details>}
+    {Array.isArray(record.Actions) && record.Actions.length > 0 && <details><summary>Action data</summary><pre className="native-source-record">{JSON.stringify(describeCodes(record.Actions, enums), null, 2)}</pre></details>}
+    <NativeRelatedDefinitions catalog={catalog} relationships={nativeRelationships(catalog, entity, mode)} onOpenDefinition={onOpenDefinition}/>
+  </div>
+}
+
 export function NativeDefinitionDetails({ catalog, entity, enemyMode, onOpenDefinition, technicalDetails }: { catalog: CatalogSnapshot; entity: CatalogEntity; enemyMode?: string; onOpenDefinition: (ref: EntityRef) => void; technicalDetails?: ReactNode }) {
   const identity = nativeIdentity(entity)
   const record = nativeSourceRecord(entity)
   if (!identity || !record || identity.database === 'job') return null
+  if (identity.database === 'monster') return <section aria-label="Game details" className="enemy-details">
+    {identity.mode !== 'base' && <p className="enemy-scope-note">Values for this game mode. Viewing them does not enable the mode or a mod.</p>}
+    <NativeEnemyBehavior catalog={catalog} entity={entity} nativeMode={enemyMode} onOpenDefinition={onOpenDefinition}/>
+    {technicalDetails}
+  </section>
   const relationships = nativeRelationships(catalog, entity)
   const legacy = nativeRecord(catalog.legacy) ? catalog.legacy : {}
   const enums = nativeRecord(legacy.nativeEnums) ? legacy.nativeEnums : {}
   const related = <NativeRelatedDefinitions catalog={catalog} relationships={relationships} onOpenDefinition={onOpenDefinition}/>
-  if (identity.database === 'monster') return <section aria-label="Game details" className="enemy-details">
-    {identity.mode !== 'base' && <p className="enemy-scope-note">Values for this game mode. Viewing them does not enable the mode or a mod.</p>}
-    <NativeEnemyBehavior catalog={catalog} entity={entity} nativeMode={enemyMode} onOpenDefinition={onOpenDefinition}/>
-    <details className="enemy-technical"><summary>Technical details <span>Engine fields and related definitions</span></summary><div className="stack">{entity.aliases.length > 0 && <p>Aliases: {entity.aliases.join(', ')}</p>}{technicalDetails}{Array.isArray(record.Actions) && record.Actions.length > 0 && <details><summary>Action data</summary><pre className="native-source-record">{JSON.stringify(describeCodes(record.Actions, enums), null, 2)}</pre></details>}{related}</div></details>
-  </section>
   const details = Object.entries(DETAILS).filter(([key]) => {
     const value = record[key]
     return Object.hasOwn(record, key) && !(identity.database === 'ability' && Array.isArray(value) && value.length === 0)

@@ -1,7 +1,7 @@
 import { formatAppRoute, parseAppRoute } from '../src/ui/navigation'
 import { openSavedCatalogVersion } from './definition-fixtures'
 import { MOBILE_TEST_TAG } from './test-tags'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { referencePath, referenceUrlPattern } from './reference-helpers'
 import { waitForPlannerReady } from './local-data-helpers'
 
@@ -9,7 +9,19 @@ const DESERT_QUINTAR = referencePath('base:monster:316')
 const BOSS = referencePath('base:monster:201')
 const CHAOS_BOSS = referencePath('base:monster:201:mode:Chaos')
 
-test('enemy difficulty scales source inputs, survives reloads, and retains raw technical integers', async ({ page }) => {
+async function expectSourceCopper(page: Page, amount: string) {
+  await expect(page.locator('.enemy-technical')).not.toContainText('Money (copper)')
+  await page.locator('.enemy-hero').getByRole('button', { name: /^Sources for / }).click()
+  const dialog = page.getByRole('dialog', { name: /^Sources for / })
+  await dialog.getByText('Source values', { exact: true }).click()
+  const money = dialog.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Money \(copper\)$/ }) })
+  await expect(money.locator('dd')).toHaveText(amount)
+  await expect(money.locator('.money-amount')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+}
+
+test('enemy difficulty scales source inputs, survives reloads, and retains original values only where needed', async ({ page }) => {
   await page.goto(DESERT_QUINTAR)
   const difficulty = page.getByRole('combobox', { name: 'Difficulty', exact: true })
   const hp = page.locator('.enemy-metric--hp dd')
@@ -33,8 +45,14 @@ test('enemy difficulty scales source inputs, survives reloads, and retains raw t
   await page.getByText('Technical details', { exact: false }).click()
   const facts = page.getByRole('region', { name: 'Definition facts', exact: true })
   await expect(facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^HP$/ }) }).locator('dd')).toHaveText('4900')
-  await expect(facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Money \(copper\)$/ }) }).locator('dd')).toHaveText('10000')
+  await expect(facts.locator('dt')).toHaveText(['HP', 'Mind', 'Attack', 'Defense', 'Magic defense'])
+  await expect(facts.locator('dd')).toHaveText(['4900', '180', '280', '370', '230'])
   await expect(facts.locator('.money-amount')).toHaveCount(0)
+  await expectSourceCopper(page, '10000')
+  await difficulty.selectOption({ label: 'Normal' })
+  await expect(page.locator('.enemy-technical')).toHaveAttribute('open', '')
+  await expect(page.getByText('Before difficulty adjustments')).toHaveCount(0)
+  await expect(page.locator('.enemy-technical')).toContainText('Abilities charge instantly.')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
@@ -77,7 +95,7 @@ test('game mode switches enemy records, rewards, and actions while preserving di
   await page.getByText('Technical details', { exact: false }).click()
   const facts = page.getByRole('region', { name: 'Definition facts', exact: true })
   await expect(facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^HP$/ }) }).locator('dd')).toHaveText('5500')
-  await expect(facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Money \(copper\)$/ }) }).locator('dd')).toHaveText('15000')
+  await expectSourceCopper(page, '15000')
   await mode.selectOption({ label: 'Vanilla' })
   await expect(page).toHaveURL(referenceUrlPattern('base:monster:316:mode:Vanilla'))
   await expect(difficulty).toHaveValue('2')
@@ -120,7 +138,7 @@ test('saved personal versions scale their recorded inputs without changing the s
   const savedPersonalUrl = page.url()
   await page.getByText('Technical details', { exact: false }).click()
   await expect(facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^HP$/ }) }).locator('dd')).toHaveText('17')
-  await expect(facts.locator('.definition-row').filter({ has: page.locator('dt', { hasText: /^Money \(copper\)$/ }) }).locator('dd')).toHaveText('10000')
+  await expectSourceCopper(page, '10000')
   await mode.selectOption({ label: 'Chaos' })
   await expect(page.locator('.enemy-metric--hp dd')).toHaveText('8250')
   await expect(page).toHaveURL(referenceUrlPattern('base:monster:316:mode:Chaos'))
@@ -178,4 +196,25 @@ test('Astley explains Banish by use and only marks Swallowtail unavailable in th
   await page.getByRole('link', { name: 'View standard fight' }).click()
   await expect(actions.getByRole('link', { name: 'Banish' })).toHaveCount(0)
   await expect(actions).toContainText('Only Talon counts')
+  const technical = page.locator('.enemy-technical')
+  await technical.locator('summary').click()
+  await expect(technical.locator('.enemy-immunities a')).toHaveText(['Instant Kill'])
+  await expect(technical).not.toContainText('Abilities cost 100% less MP')
+  await page.getByRole('link', { name: 'View Proof of Merit fight' }).click()
+  await expect(actions.getByRole('link', { name: 'Banish' })).toBeVisible()
+  if (!(await technical.evaluate(el => el.hasAttribute('open')))) await technical.locator('summary').click()
+  await expect(technical.locator('.enemy-immunities a')).toHaveText(['Instant Kill', 'Sleep', 'Paralyze', 'Stop'])
+  await expect(technical.getByRole('link', { name: 'Sleep' })).toHaveAttribute('href', referencePath('base:status:11').slice(1))
+  await expect(technical).toContainText('Abilities cost 100% less MP')
+  await expect(technical).toContainText('94% less')
+  await expect(technical.locator('.enemy-appearance a')).toHaveText(['Fencer', 'Female', 'Diamond Rapier'])
+  await expect(technical.locator('table')).toHaveCount(0)
+  await expect(technical.locator('.definition-row dt')).toHaveText(['Monster type', 'Automatic stats'])
+  await expect(technical).not.toContainText(/Banish|Swallowtail|Learning cost|Money|JP reward|Raw attributes|Raw combat inputs|Related definitions/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.locator('.enemy-hero').getByRole('button', { name: /^Sources for Astley/ }).click()
+  const source = page.getByRole('dialog', { name: /^Sources for Astley/ })
+  await source.getByText('Action data', { exact: true }).click()
+  await expect(source.getByText(/SelfTimesAbilityUsed/)).toBeVisible()
+  await expect(source).toContainText('"Weight": 100')
 })

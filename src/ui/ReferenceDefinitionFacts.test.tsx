@@ -9,8 +9,16 @@ import { nativeSourceRecord } from '../domain/native-game'
 import type { CatalogEntity, Knowledge } from '../domain/types'
 import { ReferenceDefinitionFacts, isTechnicalReferenceFact } from './ReferenceDefinitionFacts'
 import { ReferenceDescription } from './ReferenceDescription'
+import { EnemyTechnicalDetails } from './EnemyTechnicalDetails'
 
 describe('Reference gameplay hierarchy', () => {
+  it('omits an empty monster disclosure when all recorded facts are already visible', () => {
+    const entity = DEFAULT_CATALOG.entities['base:monster:2']!
+    const facts = ['Level', 'HP', 'MP', 'Raw attributes', 'Raw combat inputs', 'Experience', 'JP reward', 'Money (copper)'].map(field => [field, entity.fields[field]!] as const)
+    const html = renderToStaticMarkup(<EnemyTechnicalDetails catalog={DEFAULT_CATALOG} entity={entity} facts={facts} onOpenDefinition={() => {}}/>)
+    expect(html).toBe('')
+  })
+
   it('shows only class-specific vanilla permissions without changing the Rogue source or its verification', () => {
     const definition = DEFAULT_CATALOG.entities['base:job:2']!
     const permissions = definition.fields[CLASS_FIELDS.equipment]!

@@ -232,6 +232,8 @@ Native monster pages offer separate **Game mode** and **Difficulty** controls. M
 
 **Actions** lists the highest priorities first. The monster chooses among usable moves at the highest available priority. Equal weights give each eligible move the same chance. A move with twice the weight of another at that priority is twice as likely to be chosen when both qualify. Each move keeps its own use count and waiting period, even when several share a description. All listed requirements apply together unless a group says **Any of these**. A threat target is the party member the monster checks when choosing its action. Missing or unverified conditions stay explicit.
 
+Open **Technical details** for immunities, other modifiers and monster setup. **Before difficulty adjustments** shows the original values for stats that differ from the preview. To check raw rewards in copper, priorities, weights, exact conditions or linked record IDs, open **Sources** beside the monster's name.
+
 ### Find weapon skills
 
 To browse weapon skills, choose **Reference > Weapon skills > Weapon skills usable with > Dagger**, or press Cmd+K / Ctrl+K, type **dagger**, and open **Skills usable with Dagger**. On mobile, open **Filters** first. Results include multi-weapon and any-weapon skills, with class, listed weapon requirements, and cost visible. Spells and ordinary abilities are excluded. Unknown or conflicting requirements are available through an explicit checkbox. Filters survive details, reloads, and browser navigation. An explicitly enabled **Unrestricted Weapon Skills** mod broadens the list while retaining the original requirements. Other mod visibility follows the current Game Setup.

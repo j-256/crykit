@@ -4,6 +4,7 @@ import { enemyEncounter } from '../catalog/native-enemies'
 import { enemyActionGroups } from '../catalog/native-enemy-actions'
 import { EnemyActions } from './EnemyActions'
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
+import { ATTRIBUTE_LABELS, COMBAT_LABELS } from '../domain/enemy-details'
 import { previewEnemyDifficulty, referenceEnemyDifficulties, referenceEnemyGameMode, referenceEnemyModes, type EnemyDifficultyPreview } from '../domain/enemy-difficulty'
 import { nativeDefinitionLabel, nativeIdentity, nativeRecord, nativeRelationships, nativeSourceRecord, type NativeRelationship } from '../domain/native-game'
 import type { CatalogEntity, CatalogSnapshot, EntityRef, JsonValue, Knowledge } from '../domain/types'
@@ -15,8 +16,6 @@ import { DefinitionLink, NavigationLink } from './NavigationLink'
 import { useNavigation } from './navigation'
 
 const UNKNOWN: Knowledge<JsonValue> = Object.freeze({ state: 'unknown' })
-const ATTRIBUTE_LABELS: Readonly<Record<string, string>> = Object.freeze({ Str: 'Strength', Vit: 'Vitality', Dex: 'Dexterity', Agi: 'Agility', Mnd: 'Mind', Spi: 'Spirit', Spd: 'Speed', Lck: 'Luck' })
-const COMBAT_LABELS: Readonly<Record<string, string>> = Object.freeze({ 'Physical attack input': 'Attack', 'Physical defense input': 'Defense', 'Magical defense input': 'Magic defense', 'Physical accuracy rating input': 'Accuracy rating', 'Physical critical chance input': 'Critical chance', 'Physical evasion rating input': 'Evasion rating', 'Physical critical damage input': 'Critical damage', 'Physical variance input': 'Attack variance', 'Physical penetration input': 'Physical penetration', 'Magical penetration input': 'Magical penetration' })
 const DIFFICULTY_QUERY = 'difficulty'
 export const ENEMY_MODE_QUERY = 'mode'
 

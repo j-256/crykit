@@ -1426,7 +1426,23 @@ h1::before { position: absolute; right: 0; bottom: -2px; width: 6px; height: 6px
 .enemy-technical { min-width: 0; padding: 14px 18px; border: 1px solid var(--line); background: rgba(32, 39, 44, .5); }
 .enemy-technical > summary { color: var(--text-dim); font-size: .83rem; cursor: pointer; }
 .enemy-technical > summary > span { margin-left: 12px; color: var(--text-faint); font-size: .73rem; }
-.enemy-technical > .stack { margin-top: 22px; font-size: .8rem; }
+.enemy-technical > .stack { margin-top: 18px; gap: 16px; font-size: .88rem; }
+.enemy-technical h4 { margin: 0 0 6px; font-size: .9rem; }
+.enemy-technical ul { margin: 0; padding-left: 1.1rem; line-height: 1.55; color: var(--text-dim); }
+.enemy-technical li::marker { color: var(--cyan-300); }
+.enemy-immunities, .enemy-immunities ul, .enemy-appearance { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 14px; margin: 0; padding: 0; list-style: none; }
+.enemy-immunities:has(+ h4) { margin-bottom: 8px; }
+.enemy-technical .enemy-definition-link { min-height: 0; padding: 5px 0; font-size: .9rem; text-decoration: underline; text-underline-offset: 2px; }
+.enemy-appearance { column-gap: 28px; }
+.enemy-appearance > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; }
+.enemy-appearance dt { color: var(--text-faint); }
+.enemy-appearance dd { margin: 0; }
+.enemy-source-data { display: grid; min-width: 0; gap: 10px; }
+.enemy-source-data > * { min-width: 0; }
+.enemy-source-data .definition-facts { grid-template-columns: 1fr; }
+.enemy-source-data summary { cursor: pointer; }
+.enemy-source-data ul { padding-left: 1.2rem; }
+.enemy-source-data li { overflow-wrap: anywhere; }
 .enemy-technical .structured-value__record { max-width: 100%; }
 .enemy-technical .definition-row > dd { min-width: 0; }
 .enemy-scope-note { color: var(--amber); font-size: .8rem; }
