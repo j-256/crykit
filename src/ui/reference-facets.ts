@@ -25,18 +25,25 @@ export type ReferenceFacetFilters = Readonly<Partial<Record<ReferenceFacetKey, r
 export type FacetRecord = Pick<CatalogEntity, 'kind' | 'fields'> & Partial<Pick<CatalogEntity, 'name' | 'slotKinds' | 'legacy'>>
 
 export const OPTIONAL_REFERENCE_AUDIENCES = [
-  { value: 'technical', label: 'Technical mechanics', description: 'Engine modifiers for modding and mechanics research' },
+  { value: 'technical', label: 'Technical data', description: 'Enemy groups, overworld enemy behavior, game configuration and engine mechanics' },
   { value: 'diagnostic', label: 'Catalog diagnostics', description: 'Catalog coverage and extraction diagnostics' },
   { value: 'about', label: 'About & history', description: 'Game, developer, release, and media articles' },
   { value: 'tooling', label: 'Tools & modding', description: 'External tools and modding articles' },
-  { value: 'alternatives', label: 'Other sources & mode variants', description: 'Alternative sources and game-mode versions' },
+  { value: 'alternatives', label: 'Mode variants', description: 'Alternate versions of definitions for other game modes' },
 ] as const
 
 export type OptionalReferenceAudience = typeof OPTIONAL_REFERENCE_AUDIENCES[number]['value']
 export type ReferenceAudience = 'default' | OptionalReferenceAudience
 
-export function referenceAudience(entity: Pick<CatalogEntity, 'id'>, catalogId?: string): ReferenceAudience {
-  return catalogId === CURRENT_CATALOG.id && entity.id.startsWith('mechanic:') ? 'technical' : 'default'
+export function referenceAudience(entity: Pick<CatalogEntity, 'id' | 'fields' | 'legacy'>, catalogId: string): ReferenceAudience {
+  const identity = nativeIdentity(entity)
+  // Only the vanilla catalog owns these internal record families. System records have no native identity
+  // Encounter patches are still technical data, even when players include alternate modes
+  if (catalogId === CURRENT_CATALOG.id && (
+    identity?.database === 'troop' || identity?.database === 'spark' ||
+    entity.id.startsWith('base:system:') || entity.id.startsWith('mechanic:')
+  )) return 'technical'
+  return identity && identity.mode !== 'base' ? 'alternatives' : 'default'
 }
 
 const CATEGORY_FIELDS = new Set(['category', 'categories', 'class category', 'equipment type', 'item type', 'type'])

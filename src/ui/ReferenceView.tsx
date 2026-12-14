@@ -369,7 +369,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     ...(route.libraryMod ? [{ key: 'libraryMod', label: `Mod: ${scopedMod?.title ?? 'Unavailable mod'}`, clear: { libraryMod: undefined } }] : []),
     ...route.kinds.map(kind => ({ key: `kind:${kind}`, label: kindLabels[kind], clear: { kinds: route.kinds.filter(value => value !== kind) } })),
     ...route.categories.map(category => ({ key: `category:${category}`, label: categoryLabel(category), clear: { categories: route.categories.filter(value => value !== category) } })),
-    ...route.audiences.map(audience => ({ key: `audience:${audience}`, label: `Include ${OPTIONAL_REFERENCE_AUDIENCES.find(option => option.value === audience)!.label}`, clear: { audiences: route.audiences.filter(value => value !== audience) } })),
+    ...route.audiences.map(audience => ({ key: `audience:${audience}`, label: OPTIONAL_REFERENCE_AUDIENCES.find(option => option.value === audience)!.label, clear: { audiences: route.audiences.filter(value => value !== audience) } })),
     ...REFERENCE_FACETS.flatMap(facet => (route[facet.key] ?? []).map(value => ({ key: `${facet.key}:${value}`, label: `${facet.label}: ${facet.key === 'slots' ? referenceSlotLabel(value) : value}`, clear: { [facet.key]: route[facet.key]?.filter(entry => entry !== value) } }))),
     ...route.sources.map(source => ({ key: `source:${source}`, label: librarySelection.find(option => option.value === source)?.label ?? `Source: ${sourceDisplay(source).label}`, clear: { sources: route.sources.filter(value => value !== source) } })),
     ...(route.weapon ? [{ key: 'weapon', label: `Weapon skills: ${route.weapon}`, clear: { weapon: undefined, includeUncertainSkills: undefined } }] : []),
@@ -434,7 +434,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     </ReferenceFacetSection>
   }
 
-  const hiddenMatchNotice = route.query.trim() && hiddenAudienceMatches.length > 0 && <div className="reference-additional" role="status">
+  const hiddenMatchNotice = (route.query.trim() || (!totalResults && route.categories.length > 0)) && hiddenAudienceMatches.length > 0 && <div className="reference-additional" role="status">
     <span className={totalResults ? 'sr-only' : undefined}>{hiddenResults.length} additional {hiddenResults.length === 1 ? 'match is' : 'matches are'} hidden</span>
     {hiddenAudienceMatches.map(audience => <Button aria-label={`Show ${audience.label}`} icon="plus" key={audience.value} onClick={() => updateFilter({ audiences: [...route.audiences, audience.value] }, 'push')} tone="quiet">
       {audience.label} ({audience.count.toLocaleString()})
@@ -512,7 +512,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
           }} title="Remove filter" type="button"><span>{filter.label}</span><Icon name="close"/></button>)}
           <Button aria-label={route.query ? 'Clear all filters and search' : undefined} onClick={() => resetFilters()} tone="quiet">{route.query ? 'Clear all' : 'Clear all filters'}</Button>
         </div>}
-        {!selectedRef && !invertedRange && hiddenMatchNotice}
+        {!selectedRef && !invertedRange && !totalResults && hiddenMatchNotice}
         {!selectedRef && route.weapon && <div className="panel__header"><div><h2>Skills usable with {route.weapon}</h2><p>Weapon skills only, including multi-weapon and any-weapon skills.</p>{partition.possible.length + personalPartition.possible.length > 0 && <label className="check-row"><input checked={route.includeUncertainSkills ?? false} onChange={event => updateFilter({ includeUncertainSkills: event.target.checked }, 'push')} type="checkbox"/><span>Include skills with unknown or conflicting requirements ({partition.possible.length + personalPartition.possible.length})</span></label>}{unrestrictedWeaponSkills === 'enabled' && <p>Unrestricted Weapon Skills is enabled. All documented weapon skills match; original requirements are shown below.</p>}</div></div>}
         {selectedPersonal ? <PersonalDetail readOnly={temporary} collectionAction={collectionAction} key={selectedPersonal.key} onOpenDefinition={openDetail} onEdit={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'override', ref: preferredDefinitionRef(localData, selectedPersonal.ref) }))} option={selectedPersonal}/> : selected ? <DetailView key={selected.key} item={selected} modAvailability={selectedAvailability} onOpenDefinition={openDetail}/> : invertedRange ? <div className="panel__body">
           <InlineNotice title="Minimum PP exceeds maximum" tone="warning"><Button onClick={() => updateFilter({ ppMin: route.ppMax, ppMax: route.ppMin }, 'push')} tone="secondary">Swap minimum and maximum</Button></InlineNotice>
@@ -565,6 +565,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
           })}
           {totalResults > route.resultLimit && route.resultLimit < ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><Button onClick={() => updateRoute({ resultLimit: Math.min(ROUTE_MAX_RESULT_LIMIT, route.resultLimit + REFERENCE_PAGE_SIZE) }, 'replace')} tone="secondary">Show {Math.min(REFERENCE_PAGE_SIZE, totalResults - route.resultLimit)} more</Button></div>}
           {totalResults > ROUTE_MAX_RESULT_LIMIT && route.resultLimit >= ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><InlineNotice title="Result display limit reached">Refine the name, category, type, or PP filters to reach entries beyond the first {ROUTE_MAX_RESULT_LIMIT.toLocaleString()} matches.</InlineNotice></div>}
+          {hiddenMatchNotice}
         </div> : !hiddenMatchNotice && <div className="panel__body">
           <InlineNotice title="No matches">
             {route.query.trim() && activeFilters.some(filter => !temporary || filter.key !== 'libraryMod')

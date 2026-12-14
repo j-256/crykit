@@ -17,10 +17,9 @@ import { routeWithOverlay, useNavigation, type AppRoute } from './navigation'
 import { DEFAULT_REFERENCE_ROUTE_STATE, referenceQuery } from './route-state'
 import { SearchField, moveResultFocus } from './SearchField'
 import { ModBadge } from './DefinitionModLabel'
-import { preferredDefinitionChoices } from './definition-preferences'
 import { NPC_TRADE_LABEL } from '../catalog/acquisition-guidance'
 import { catalogSearchDisplay, definitionSearchLabels, personalDefinitionCategoryValues, tradeCostText } from './search'
-import { referenceFieldFacets } from './reference-facets'
+import { referenceAudience, referenceFieldFacets, type OptionalReferenceAudience } from './reference-facets'
 import { duplicateSearchLabels, nameMatchRank, searchTerms, searchText } from './search-text'
 import { referenceGuidance } from '../catalog/reference-guidance'
 import { starterEntitySourceLabel } from '../catalog/provenance'
@@ -29,6 +28,7 @@ import { useNavigationNotice } from './useNavigationNotice'
 import './universal-search.css'
 
 const UNIVERSAL_RESULT_LIMIT = 60
+const EXTENDED_SEARCH_AUDIENCES: readonly OptionalReferenceAudience[] = ['alternatives', 'technical']
 const ALL_DEFINITION_KINDS: readonly CatalogEntityKind[] = ['item', 'class', 'ability', 'passive', 'innate', 'monsterMagic', 'monster', 'command', 'status', 'recipe', 'location', 'other']
 const OPEN_PARENT_DIALOG_SELECTOR = 'dialog[open]:not([data-universal-search])'
 const BLOCKED_NAVIGATION_MESSAGE = 'Finish or discard the open form before navigating to this result.'
@@ -63,7 +63,8 @@ export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalo
   const [error, setError] = useState<string>()
   const { noticeRef, revealNotice } = useNavigationNotice()
   const [createdRef, setCreatedRef] = useState<EntityRef>()
-  const [includeOtherSources, setIncludeOtherSources] = useState(false)
+  const [expandedSearch, setExpandedSearch] = useState(false)
+  const audiences = expandedSearch ? EXTENDED_SEARCH_AUDIENCES : DEFAULT_REFERENCE_ROUTE_STATE.audiences
   const searchRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
   const revealFirstResult = useCallback(() => {
@@ -115,16 +116,20 @@ export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalo
   }, [created, creating])
   useLayoutEffect(() => {
     if (open) revealFirstResult()
-  }, [open, query, includeOtherSources, revealFirstResult])
+  }, [open, query, expandedSearch, revealFirstResult])
   const items = useMemo(() => {
     if (!open) return []
     const names = new Map(options.map((option) => [option.key, option.name]))
     const snapshots = new Map(catalogs.map(catalog => [JSON.stringify([catalog.id, catalog.revisionId]), catalog]))
-    const definitionChoices = includeOtherSources ? referenceOptions : preferredDefinitionChoices(referenceOptions)
-    const definitions: UniversalSearchItem[] = definitionChoices.map((option) => {
+    const definitions = referenceOptions.flatMap<UniversalSearchItem>(option => {
       const identity = nativeIdentity(option.record)
       const catalog = option.ref.kind === 'catalog' ? snapshots.get(JSON.stringify([option.ref.catalogId, option.ref.catalogRevisionId])) : undefined
       const entity = catalog && option.ref.kind === 'catalog' && catalog.entities[option.ref.entityId]
+      // Only filter catalog results. A player's own definition can share the name of a hidden record
+      if (catalog && entity) {
+        const audience = referenceAudience(entity, catalog.id)
+        if (audience !== 'default' && !audiences.includes(audience)) return []
+      }
       const display = catalog && entity ? catalogSearchDisplay(catalog, entity) : undefined
       const trade = display?.trade
       const details = trade ? [display.context, tradeCostText(trade)] : identity ? [display?.context, 'Game data'] : [starterEntitySourceLabel(option.record) ?? option.sourceLabel]
@@ -171,7 +176,7 @@ export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalo
     return [...skillLists, ...definitions, ...inventory, ...characters, ...builds, ...teams, ...scenarios, ...progress].map(item => ({
       ...item, keywords: searchText([item.title, ...(item.aliases ?? []), item.subtitle, item.keywords].join(' ')),
     }))
-  }, [open, referenceOptions, options, localData, catalogs, includeOtherSources])
+  }, [open, referenceOptions, options, localData, catalogs, audiences])
   const { results, total } = useMemo(() => {
     const terms = searchTerms(query)
     if (!terms.phrase) return { results: [], total: 0 }
@@ -217,7 +222,7 @@ export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalo
   // Explicit Reference query state keeps a prior session's filters from narrowing a new global search
   const referenceRoute: AppRoute = {
     page: { page: 'reference', view: 'list' }, overlays: [],
-    query: referenceQuery({ ...DEFAULT_REFERENCE_ROUTE_STATE, query, audiences: includeOtherSources ? ['alternatives'] : [] }),
+    query: referenceQuery({ ...DEFAULT_REFERENCE_ROUTE_STATE, query, audiences }),
   }
   const create = () => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'new' }))
   const referenceLink = <NavigationLink className="button button--quiet universal-search__reference" route={referenceRoute} onNavigate={choose}>
@@ -240,8 +245,8 @@ export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalo
         </div>
         <div className="universal-search__options">
           <label className="check-row universal-search__sources">
-            <input checked={includeOtherSources} onChange={event => setIncludeOtherSources(event.target.checked)} type="checkbox"/>
-            <span>Include other sources and mode variants</span>
+            <input checked={expandedSearch} onChange={event => setExpandedSearch(event.target.checked)} type="checkbox"/>
+            <span>Include mode variants and technical data</span>
           </label>
           {hasQuery && <>
             <span className="universal-search__summary" role="status">

@@ -309,6 +309,19 @@ describe('reference search projection', () => {
     expect(findReferenceSearchItem([modeCatalog], { catalogId: modeCatalog.id, catalogRevisionId: modeCatalog.revisionId, entityId: independent.id })?.entity).toEqual(independent)
   })
 
+  it('keeps enemy groups out of ordinary lookups while preserving their exact detail links', () => {
+    const items = buildReferenceSearchItems([CURRENT_CATALOG])
+    const matches = partitionReferenceItems(items, { query: 'Slime', kinds: [], categories: [], sources: [] }).confirmed
+    const visible = matches.filter(item => item.audience === 'default')
+    expect(visible.map(item => item.title)).toEqual(['Gelid Slime', 'Slime', 'Slime Coat'])
+    const group = matches.find(item => item.entity.id === 'base:troop:103')!
+    expect(group.audience).toBe('technical')
+    expect(findReferenceSearchItem([CURRENT_CATALOG], group.keyParts)).toEqual(group)
+    const internals = items.filter(item => /^base:(?:troop|spark|system):/.test(item.entity.id))
+    expect(internals.some(item => item.entity.id.includes(':mode:'))).toBe(true)
+    expect(internals.every(item => item.audience === 'technical')).toBe(true)
+  })
+
   it('projects native technical audiences without classifying imported records by their names', () => {
     const technical = CURRENT_CATALOG.entities['mechanic:stat:467']!
     const imported = entity('imported:other:technical-looking', { kind: 'other', name: technical.name })

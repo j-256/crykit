@@ -57,14 +57,16 @@ describe('reference facet organization', () => {
     expect(projected.mods).toEqual({ state: 'conflicting', claims: [{ value: ['Pack A'], sources: [] }, { value: ['Pack B'], sources: [] }, { value: ['Documented expansion'], sources: [] }] })
   })
 
-  it('classifies only exact bundled native mechanics as technical without guessing imported content', () => {
-    for (const id of ['mechanic:stat:467', 'mechanic:ability:2', 'mechanic:stat:83', 'mechanic:stat:526', 'mechanic:calculations']) {
+  it('keeps native internals out of player searches without guessing from names or imported IDs', () => {
+    for (const id of ['mechanic:stat:467', 'mechanic:ability:2', 'mechanic:stat:83', 'mechanic:stat:526', 'mechanic:calculations', 'base:system:0', 'base:spark:73', 'base:troop:103']) {
       const definition = CURRENT_CATALOG.entities[id]!
       expect(definition).toBeDefined()
       expect(referenceAudience(definition, CURRENT_CATALOG.id)).toBe('technical')
       expect(referenceAudience(definition, 'imported:synthetic')).toBe('default')
     }
-    expect(referenceAudience(DEFAULT_CATALOG.entities['base:job:0']!, DEFAULT_CATALOG.id)).toBe('default')
-    expect(referenceAudience({ id: 'imported:other:AbilityItemConsumptionDown' as EntityId })).toBe('default')
+    for (const id of ['base:job:0', 'base:actor:0', 'base:difficulty:0', 'base:gender:0', 'base:monster:0']) {
+      expect(referenceAudience(DEFAULT_CATALOG.entities[id]!, DEFAULT_CATALOG.id)).toBe('default')
+    }
+    expect(referenceAudience({ id: 'imported:other:AbilityItemConsumptionDown' as EntityId, fields: {} }, 'imported:synthetic')).toBe('default')
   })
 })
