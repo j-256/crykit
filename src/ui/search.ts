@@ -157,7 +157,7 @@ export function catalogSearchDisplay(catalog: CatalogSnapshot, entity: CatalogEn
   if (loan) return { ...base, context: ['Loan', loan.lender, loan.location].filter(Boolean).join(' · '), keywords: 'borrow return' }
   const encounter = enemyEncounter(catalog, entity)
   const context = monsterSearchContext(entity, catalog, encounter?.location)
-  if (encounter) return { ...base, title: `${base.title} · ${encounter.label}`, primaryName: base.title, context }
+  if (encounter) return { ...base, title: encounter.title, primaryName: base.title, context }
   return { ...base, context }
 }
 

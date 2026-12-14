@@ -1,4 +1,4 @@
-import { nativeCatalogTarget, nativeIdentity, nativeRecord } from '../domain/native-game'
+import { nativeCatalogTarget, nativeDisplayName, nativeIdentity, nativeRecord } from '../domain/native-game'
 import type { CatalogEntity, CatalogSnapshot } from '../domain/types'
 import { matchesBundledRecord } from './bundled'
 
@@ -23,5 +23,8 @@ export function enemyEncounter(catalog: CatalogSnapshot, entity: CatalogEntity) 
   const other = battle === FINAL_BATTLE ? PROOF_BATTLE : FINAL_BATTLE
   const target = nativeCatalogTarget(catalog, 'monster', other.members[battle.members.indexOf(identity.databaseId)], identity.mode)
   const counterpart = target && reviewedEnemy(catalog, target) ? { link: other.link, id: target.id } : undefined
-  return { label: battle.label, members: battle.members, location: 'The New World (Castle)', instruction: battle.instruction, counterpart }
+  return {
+    label: battle.label, title: `${nativeDisplayName(entity)} · ${battle.label}`, members: battle.members,
+    location: 'The New World (Castle)', instruction: battle.instruction, counterpart,
+  }
 }
