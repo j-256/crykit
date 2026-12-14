@@ -141,3 +141,51 @@ test('missing exact source routes preserve the request and show recovery', async
   await expect(page.getByRole('heading', { name: 'Dirk', exact: true })).toHaveCount(0)
   await expect(page).toHaveURL(new RegExp(`${path}$`))
 })
+
+const ARCHIVED_ROGUE = '/#/reference/crystal-project/vanilla/v3/job/2/rogue'
+const ARCHIVED_ASSET = '**/catalogs/vanilla/v3/*.json'
+
+test.describe('archived vanilla links', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('opens the exact retired record, corrects the slug and keeps related links pinned', async ({ page }) => {
+    await page.goto(ARCHIVED_ROGUE.replace('rogue', 'wrong-name'))
+    await expect(page.getByRole('heading', { name: 'Rogue', exact: true })).toBeVisible()
+    await expect(page.locator('.reference-detail')).toContainText('PC 1.7.0.1')
+    await expect(page).toHaveURL(new RegExp(ARCHIVED_ROGUE + '$'))
+    await page.getByText('Learn tree', { exact: true }).click()
+    const steal = page.locator('a[href$="/vanilla/v3/ability/37/steal"]')
+    await expect(steal).toBeVisible()
+    await steal.click()
+    await expect(page.getByRole('heading', { name: 'Steal', exact: true })).toBeVisible()
+    await page.goBack()
+    await page.reload()
+    await expect(page.locator('.reference-detail')).toContainText('PC 1.7.0.1')
+    await expect(page).toHaveURL(new RegExp(ARCHIVED_ROGUE + '$'))
+  })
+
+  test('keeps an unavailable revision recoverable and retries in place', async ({ page }) => {
+    await page.route(ARCHIVED_ASSET, route => route.fulfill({ status: 503 }), { times: 1 })
+    await page.goto(ARCHIVED_ROGUE)
+    await expect(page.getByText('Exact source unavailable', { exact: true })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(ARCHIVED_ROGUE + '$'))
+    await expect(page.locator('.reference-detail')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Retry archive' }).click()
+    await expect(page.locator('.reference-detail')).toContainText('PC 1.7.0.1')
+  })
+
+  test('leaving an in-flight archive request keeps the new selection', async ({ page }) => {
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    await page.route(ARCHIVED_ASSET, async route => { await gate; await route.continue() })
+    await page.goto(ARCHIVED_ROGUE)
+    await expect(page.getByText('Loading the exact vanilla catalog...')).toBeVisible()
+    await expect(page.getByText('Exact source unavailable')).toHaveCount(0)
+    await page.goto(referencePath('base:job:0'))
+    const response = page.waitForResponse(ARCHIVED_ASSET)
+    release()
+    await (await response).finished()
+    await expect(page.getByRole('heading', { name: 'Warrior', exact: true })).toBeVisible()
+    await expect(page.locator('.reference-detail')).toContainText('PC 1.7.1.3')
+  })
+})

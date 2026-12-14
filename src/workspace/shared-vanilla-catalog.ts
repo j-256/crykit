@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { BUNDLED_CATALOGS } from '../catalog/bundled'
 import { STARTER_CATALOG_ID } from '../catalog/catalog-ids'
-import { SOURCE_REVISION_RECEIPTS } from '../catalog/source-revisions'
+import { SOURCE_REVISION_RECEIPTS, type BundledSourceRevisionReceipt } from '../catalog/source-revisions'
 import { SHARED_VANILLA_ARCHIVE_START, SHARED_VANILLA_ASSET_BYTES, SHARED_VANILLA_ASSET_DIRECTORY, SHARED_VANILLA_BODY_BYTES, VANILLA_CHECKSUM_PREFIX } from '../catalog/shared-vanilla-archive'
 import { parseSourceRevision } from '../domain/source-identity'
 import { sourcePayloadValid } from '../domain/source-fulfillment'
@@ -97,6 +97,14 @@ export async function readSharedVanillaCatalog(value: unknown, key: string): Pro
   if (!value || typeof value !== 'object' || !('kind' in value) || value.kind !== 'shared-vanilla-catalog-reference') return undefined
   const reference = ReferenceSchema.parse(value)
   if (key !== JSON.stringify(['catalog', reference.catalogId, reference.catalogRevisionId])) throw new Error('Shared vanilla catalog frame identity mismatch')
+  return resolveVanillaCatalog(reference)
+}
+
+export function readReleasedVanillaCatalog(receipt: BundledSourceRevisionReceipt): Promise<CatalogSnapshot> {
+  return resolveVanillaCatalog(ReferenceSchema.parse({ version: 1, kind: 'shared-vanilla-catalog-reference', catalogId: receipt.id, catalogRevisionId: receipt.revisionId, checksum: receipt.checksum }))
+}
+
+async function resolveVanillaCatalog(reference: Reference): Promise<CatalogSnapshot> {
   const packaged = BUNDLED_CATALOGS.find(catalog => catalog.id === STARTER_CATALOG_ID && catalog.revisionId === reference.catalogRevisionId)
   if (packaged) {
     if (packaged.checksum !== reference.checksum) throw new Error('Shared vanilla catalog checksum differs from the packaged revision')
