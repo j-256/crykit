@@ -9,6 +9,21 @@ describe('reference facet organization', () => {
     expect(referenceCategoryKnowledge({ kind: 'item', fields: { 'Native source record': { state: 'known', value: { EquipmentType: 15 } }, 'Equipment type': { state: 'known', value: 'Light Armor' } } })).toEqual([{ state: 'known', value: [EQUIPMENT_CATEGORY_KEY, EQUIPMENT_CATEGORIES['Heavy Body'].key] }])
     expect(referenceCategoryKnowledge({ kind: 'item', fields: { 'Native source record': { state: 'known', value: { EquipmentType: 0 } } } })).toEqual([{ state: 'known', value: [EQUIPMENT_CATEGORY_KEY, EQUIPMENT_CATEGORIES.Sword.key] }])
   })
+  it('uses recorded equipment types for slot families without inferring permission or filling unknown imports', () => {
+    const slot = (value: number) => referenceFieldFacets({ kind: 'item', fields: { 'Native source record': { state: 'known', value: { EquipmentType: value } } } }).slots
+    expect(slot(0)).toEqual({ state: 'known', value: ['mainHand', 'offHand'] })
+    expect(slot(11)).toEqual({ state: 'known', value: ['offHand'] })
+    expect(slot(12)).toEqual({ state: 'known', value: ['head'] })
+    expect(slot(17)).toEqual({ state: 'known', value: ['body'] })
+    expect(slot(18)).toEqual({ state: 'known', value: ['accessory'] })
+    expect(slot(-1).state).toBe('unknown')
+    expect(referenceFieldFacets(DEFAULT_CATALOG.entities['base:item:1']!).slots.state).toBe('notApplicable')
+    const fields = { 'Crystal Edit source record': { state: 'known' as const, value: { EquipmentType: 11 } } }
+    expect(referenceFieldFacets({ kind: 'item', fields }).slots).toEqual({ state: 'known', value: ['offHand'] })
+    expect(referenceFieldFacets({ kind: 'item', fields, slotKinds: { state: 'unknown' } }).slots.state).toBe('unknown')
+    expect(referenceFieldFacets({ kind: 'item', name: 'Shield', fields: {} }).slots.state).toBe('unknown')
+  })
+
   it('groups equipment identities and source-defined category tags', () => {
     expect(referenceCategoryGroup(referenceCategoryKey('Staff'), ['item'])).toBe('Weapons')
     expect(referenceCategoryGroup(referenceCategoryKey('Staves'), ['item'])).toBe('Weapons')

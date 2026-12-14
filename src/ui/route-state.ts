@@ -150,7 +150,7 @@ function routeQueryFromParams(params: URLSearchParams): RouteQuery {
   return query
 }
 
-function referenceQuery(state: ReferenceRouteState): RouteQuery {
+export function referenceQuery(state: ReferenceRouteState): RouteQuery {
   const params = new URLSearchParams({ v: ROUTE_VERSION })
   if (state.query) params.set('q', state.query)
   if (state.libraryMod) params.set('library-mod', state.libraryMod)

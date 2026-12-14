@@ -1,0 +1,9 @@
+.search-field.lookup-field { min-width: 0; }
+.lookup-field input { min-height: 46px; padding-right: 12px; font-size: 1rem; }
+.lookup-field:has(.icon-button) input { padding-right: 46px; }
+.lookup-field input::-webkit-search-cancel-button { display: none; }
+.lookup-field > svg { pointer-events: none; }
+.lookup-field .icon-button { position: absolute; top: 50%; right: 1px; transform: translateY(-50%); color: var(--text-dim); border: 0; background: transparent; }
+.lookup-field .icon-button:hover { background: var(--panel); }
+.lookup-field .icon-button svg { position: static; transform: none; color: inherit; }
+.lookup-field .icon-button:active:not(:disabled) { transform: translateY(-50%); }

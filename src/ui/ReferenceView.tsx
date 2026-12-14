@@ -27,9 +27,9 @@ import { BUNDLED_CATALOGS, bundledCatalogForSnapshot } from '../catalog/bundled'
 import { standingReferenceOptions } from './reference-library'
 import { modCatalogTitle } from '../domain/mod-layers'
 import { normalizeWeaponType, skillWeaponLabel, skillWeaponRule, UNRESTRICTED_WEAPON_SKILLS_MOD, WEAPON_TYPES } from '../domain/skill-weapons'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { definitionLineageRootRef, entityDefinitionKey, preferredDefinitionRef } from '../domain'
-import type { CatalogEntity, CatalogEntityKind, CatalogSnapshot, CatalogRef, EntityRef, LocalData, GameSetupRevisionId } from '../domain/types'
+import type { CatalogEntity, CatalogSnapshot, CatalogRef, EntityRef, LocalData, GameSetupRevisionId } from '../domain/types'
 import { Badge, BoundedFacetOptions, Button, EmptyState, InlineNotice, ScreenHeader } from './components'
 import { WorkspacePrimaryAction } from './WorkspaceHeader'
 import { WorkspaceMoreActions } from './WorkspaceMoreActions'
@@ -52,20 +52,19 @@ import { ENEMY_MODE_QUERY, isNativeEnemy, NativeEnemyHero, NativeEnemyStats, use
 import { resolveReferenceEnemyMode } from '../domain/enemy-difficulty'
 import { DefinitionLink, NavigationLink } from './NavigationLink'
 import { routeForSearchTarget } from './search-navigation'
+import { SearchField, moveResultFocus } from './SearchField'
 import { ReferenceCategoryFilters, ReferenceFacetSection } from './ReferenceFacets'
 import { referenceCategoryLabel } from './reference-categories'
 import { nameMatchRank, searchTerms } from './search-text'
-import { DEFINITION_KIND_GROUPS, DEFINITION_KIND_LABELS, OPTIONAL_REFERENCE_AUDIENCES, referenceCategoryGroup, referenceFieldFacets, REFERENCE_FACETS, type OptionalReferenceAudience, type ReferenceFacetKey } from './reference-facets'
+import { DEFINITION_KIND_GROUPS, DEFINITION_KIND_LABELS, OPTIONAL_REFERENCE_AUDIENCES, referenceSlotLabel, REFERENCE_FACETS, type OptionalReferenceAudience } from './reference-facets'
 import {
   aggregateKnowledgeCounts,
-  buildFacetOptions,
   buildReferenceSearchItems,
   findReferenceSearchItem,
   partitionPersonalDefinitionOptions,
   partitionReferenceItems,
-  personalDefinitionCategoryValues,
-  personalDefinitionFacetValues,
-  type FacetOption,
+  referenceFilterOptions,
+  withRequiredMod,
   type ReferenceFilters,
   type ReferenceSearchItem,
 } from './search'
@@ -73,6 +72,7 @@ import {
   commitReferenceRouteState,
   DEFAULT_REFERENCE_ROUTE_STATE,
   readReferenceRouteState,
+  referenceQuery,
   REFERENCE_PAGE_SIZE,
   ROUTE_MAX_RESULT_LIMIT,
   type ReferenceRouteState,
@@ -213,12 +213,6 @@ function PersonalDetail({ option, onEdit, onOpenDefinition, collectionAction, re
   </div>
 }
 
-function mergeFacetOptions(base: readonly { readonly value: string; readonly count: number }[], additions: readonly string[]) {
-  const counts = new Map(base.map((option) => [option.value, option.count]))
-  for (const value of additions) counts.set(value, (counts.get(value) ?? 0) + 1)
-  return [...counts].map(([value, count]) => ({ value, count })).sort((left, right) => left.value.localeCompare(right.value))
-}
-
 export interface ReferenceViewProps {
   readonly localData: LocalData
   readonly catalogs: readonly CatalogSnapshot[]
@@ -233,6 +227,11 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
   const { options } = useDefinitionLibrary()
   const route = readReferenceRouteState()
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const resultsRef = useRef<HTMLDivElement>(null)
+  const filterToggleRef = useRef<HTMLButtonElement>(null)
+  const layoutRef = useRef<HTMLDivElement>(null)
+  const queryBarRef = useRef<HTMLDivElement>(null)
   const [promotionRefs, setPromotionRefs] = useState<readonly EntityRef[]>([])
   const [promotionGameSetupId, setPromotionGameSetupId] = useState<GameSetupRevisionId | ''>(localData.planningGameSetupRevisionId ?? '')
   const [promotionLabel, setPromotionLabel] = useState('Reviewed custom definitions')
@@ -257,35 +256,13 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
   const scopedKeys = useMemo(() => new Set(scopedOptions.map(option => option.key)), [scopedOptions])
   const allSearchableItems = useMemo(() => items.filter(item => scopedKeys.has(referenceDefinitionKey(item))).map(item => {
     const requiredMod = optionsByKey.get(referenceDefinitionKey(item))?.modAvailability?.requiredMod
-    return requiredMod ? { ...item, projection: { ...item.projection, ...referenceFieldFacets(item.entity, item.claims, requiredMod) } } : item
+    return requiredMod ? withRequiredMod(item, requiredMod) : item
   }), [scopedKeys, items, optionsByKey])
-  const audienceOptions = useMemo(() => OPTIONAL_REFERENCE_AUDIENCES.map(audience => ({ ...audience, count: allSearchableItems.filter(item => item.audience === audience.value).length })).filter(audience => audience.count > 0), [allSearchableItems])
   const searchableItems = useMemo(() => allSearchableItems.filter(item => item.audience === 'default' || route.audiences.includes(item.audience)), [allSearchableItems, route.audiences])
   const hiddenAudienceItems = useMemo(() => allSearchableItems.filter(item => item.audience !== 'default' && !route.audiences.includes(item.audience)), [allSearchableItems, route.audiences])
   const availablePersonalOptions = useMemo(() => scopedOptions.filter(option => option.ref.kind === 'personal'), [scopedOptions])
   const personalOptions = useMemo(() => options.filter((option) => option.ref.kind === 'personal'), [options])
   const preferredPersonalOptions = useMemo(() => personalOptions.filter((option) => option.preferred), [personalOptions])
-  const facetItems = useMemo(() => searchableItems.filter(item => !route.kinds.length || route.kinds.includes(item.entity.kind)), [searchableItems, route.kinds])
-  const facetPersonalOptions = useMemo(() => availablePersonalOptions.filter(option => !route.kinds.length || route.kinds.includes(option.kind)), [availablePersonalOptions, route.kinds])
-  const kindOptions = useMemo(() => mergeFacetOptions(buildFacetOptions(searchableItems, 'kind'), availablePersonalOptions.map((option) => option.kind)), [searchableItems, availablePersonalOptions])
-  const categoryOptions = useMemo(() => mergeFacetOptions(buildFacetOptions(facetItems, 'category'), facetPersonalOptions.flatMap(personalDefinitionCategoryValues)).sort((left, right) => referenceCategoryLabel(left.value).localeCompare(referenceCategoryLabel(right.value))), [facetItems, facetPersonalOptions])
-  const categoryGroups = useMemo(() => {
-    const kindsByCategory = new Map<string, Set<CatalogEntityKind>>()
-    for (const entry of [...facetItems.map(item => ({ kind: item.entity.kind, categories: item.categories })), ...facetPersonalOptions.map(option => ({ kind: option.kind, categories: personalDefinitionCategoryValues(option) }))]) {
-      for (const category of entry.categories) {
-        const kinds = kindsByCategory.get(category) ?? new Set()
-        kinds.add(entry.kind)
-        kindsByCategory.set(category, kinds)
-      }
-    }
-    return new Map(categoryOptions.map(option => [option.value, referenceCategoryGroup(option.value, [...(kindsByCategory.get(option.value) ?? [])])]))
-  }, [categoryOptions, facetItems, facetPersonalOptions])
-  const fieldFacetOptions = useMemo(() => {
-    const facets: Record<ReferenceFacetKey, readonly FacetOption[]> = { classes: [], slots: [], elements: [], mods: [] }
-    for (const facet of REFERENCE_FACETS) facets[facet.key] = mergeFacetOptions(buildFacetOptions(facetItems, facet.key), facetPersonalOptions.flatMap(option => personalDefinitionFacetValues(option, facet.key)))
-    return facets
-  }, [facetItems, facetPersonalOptions])
-  const sourceOptions = useMemo(() => mergeFacetOptions(buildFacetOptions(searchableItems, 'source'), availablePersonalOptions.map(() => 'Personal definitions')).sort((left, right) => Number(right.value.startsWith(NATIVE_SOURCE_PREFIX)) - Number(left.value.startsWith(NATIVE_SOURCE_PREFIX))), [searchableItems, availablePersonalOptions])
   const unrestrictedWeaponSkills = modState(localData.planningGameSetupRevisionId ? localData.gameSetups[localData.planningGameSetupRevisionId] : undefined, UNRESTRICTED_WEAPON_SKILLS_MOD)
   const referenceFilters = useMemo<ReferenceFilters>(() => ({
     query: route.query,
@@ -300,6 +277,10 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     mods: route.mods,
     ...(route.ppMin === undefined && route.ppMax === undefined ? {} : { pp: { min: route.ppMin, max: route.ppMax, unit: 'PP' } }),
   }), [route.categories, route.kinds, route.ppMax, route.ppMin, route.query, route.sources, route.weapon, route.classes, route.slots, route.elements, route.mods, unrestrictedWeaponSkills])
+  const { categoryOptions, categoryGroups, kindOptions, fieldFacetOptions, sourceOptions } = useMemo(
+    () => referenceFilterOptions(searchableItems, availablePersonalOptions, referenceFilters),
+    [searchableItems, availablePersonalOptions, referenceFilters],
+  )
   const partition = useMemo(() => partitionReferenceItems(searchableItems, referenceFilters), [referenceFilters, searchableItems])
   const results = useMemo(() => [...partition.confirmed, ...(!route.weapon || route.includeUncertainSkills ? partition.possible : [])], [partition.confirmed, partition.possible, route.weapon, route.includeUncertainSkills])
   const personalPartition = useMemo(() => partitionPersonalDefinitionOptions(availablePersonalOptions, referenceFilters), [availablePersonalOptions, referenceFilters])
@@ -307,6 +288,12 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
   const hiddenPartition = useMemo(() => partitionReferenceItems(hiddenAudienceItems, referenceFilters), [hiddenAudienceItems, referenceFilters])
   const hiddenResults = useMemo(() => [...hiddenPartition.confirmed, ...(!route.weapon || route.includeUncertainSkills ? hiddenPartition.possible : [])], [hiddenPartition.confirmed, hiddenPartition.possible, route.weapon, route.includeUncertainSkills])
   const hiddenAudienceMatches = OPTIONAL_REFERENCE_AUDIENCES.map(audience => ({ ...audience, count: hiddenResults.filter(item => item.audience === audience.value).length })).filter(audience => audience.count > 0)
+  const audienceOptions = OPTIONAL_REFERENCE_AUDIENCES.filter(audience =>
+    route.audiences.includes(audience.value) || allSearchableItems.some(item => item.audience === audience.value)
+  ).map(audience => ({
+    ...audience,
+    count: (route.audiences.includes(audience.value) ? results : hiddenResults).filter(item => item.audience === audience.value).length,
+  }))
   const visibleResults = useMemo(() => {
     const terms = searchTerms(route.query)
     const possible = new Set([...partition.possible, ...personalPartition.possible])
@@ -322,8 +309,9 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
   }, [partition.possible, personalPartition.possible, personalResults, results, optionsByKey, route.query, route.resultLimit])
   const totalResults = personalResults.length + results.length
   const confirmedCount = partition.confirmed.length + personalPartition.confirmed.length
-  const possibleCount = partition.possible.length + personalPartition.possible.length
-  const resultCount = `${confirmedCount.toLocaleString()} ${confirmedCount === 1 ? 'match' : 'matches'}${possibleCount ? ` · ${possibleCount.toLocaleString()} possible` : ''}`
+  const possibleCount = totalResults - confirmedCount
+  const invertedRange = route.ppMin !== undefined && route.ppMax !== undefined && route.ppMin > route.ppMax
+  const resultCount = invertedRange ? 'Check PP range' : `${confirmedCount.toLocaleString()} ${confirmedCount === 1 ? 'match' : 'matches'}${possibleCount ? ` · ${possibleCount.toLocaleString()} possible` : ''}`
   const selectedRef = page.view === 'detail' ? page.ref : undefined
   const selectionInScope = !temporary || !selectedRef || scopedKeys.has(entityDefinitionKey(selectedRef))
   const selectedSource = selectionInScope && selectedRef?.kind === 'catalog' ? items.find((item) => item.catalog.id === selectedRef.catalogId && item.catalog.revisionId === selectedRef.catalogRevisionId && item.entity.id === selectedRef.entityId) : undefined
@@ -348,17 +336,21 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     commitReferenceRouteState({ ...route, ...change }, mode)
   }, [route])
 
-  const updateFilter = useCallback((change: Partial<ReferenceRouteState>, mode: 'push' | 'replace' = 'replace') => {
+  const updateFilter = (change: Partial<ReferenceRouteState>, mode: 'push' | 'replace' = 'replace') => {
     updateRoute({ ...change, selectedKey: undefined, resultLimit: REFERENCE_PAGE_SIZE }, mode)
-  }, [updateRoute])
+    // Mobile filters share the list's scroll container. Keep them in place until View results
+    if (filtersOpen && filterToggleRef.current?.offsetHeight && change.query === undefined) return
+    const layout = layoutRef.current
+    const bar = queryBarRef.current
+    if (layout && bar && layout.getBoundingClientRect().top < bar.getBoundingClientRect().top) layout.scrollIntoView({ block: 'start' })
+  }
 
   const activeFilters: { key: string; label: string; clear: Partial<ReferenceRouteState> }[] = [
     ...(route.libraryMod ? [{ key: 'libraryMod', label: `Mod: ${scopedMod?.title ?? 'Unavailable mod'}`, clear: { libraryMod: undefined } }] : []),
-    ...(route.query ? [{ key: 'query', label: `Search: ${route.query}`, clear: { query: '' } }] : []),
     ...route.kinds.map(kind => ({ key: `kind:${kind}`, label: DEFINITION_KIND_LABELS[kind], clear: { kinds: route.kinds.filter(value => value !== kind) } })),
     ...route.categories.map(category => ({ key: `category:${category}`, label: referenceCategoryLabel(category), clear: { categories: route.categories.filter(value => value !== category) } })),
     ...route.audiences.map(audience => ({ key: `audience:${audience}`, label: `Include ${OPTIONAL_REFERENCE_AUDIENCES.find(option => option.value === audience)!.label}`, clear: { audiences: route.audiences.filter(value => value !== audience) } })),
-    ...REFERENCE_FACETS.flatMap(facet => (route[facet.key] ?? []).map(value => ({ key: `${facet.key}:${value}`, label: `${facet.label}: ${value}`, clear: { [facet.key]: route[facet.key]?.filter(entry => entry !== value) } }))),
+    ...REFERENCE_FACETS.flatMap(facet => (route[facet.key] ?? []).map(value => ({ key: `${facet.key}:${value}`, label: `${facet.label}: ${facet.key === 'slots' ? referenceSlotLabel(value) : value}`, clear: { [facet.key]: route[facet.key]?.filter(entry => entry !== value) } }))),
     ...route.sources.map(source => ({ key: `source:${source}`, label: `Source: ${sourceDisplay(source).label}`, clear: { sources: route.sources.filter(value => value !== source) } })),
     ...(route.weapon ? [{ key: 'weapon', label: `Weapon skills: ${route.weapon}`, clear: { weapon: undefined, includeUncertainSkills: undefined } }] : []),
     ...(route.includeUncertainSkills ? [{ key: 'uncertainSkills', label: 'Uncertain weapon skills', clear: { includeUncertainSkills: undefined } }] : []),
@@ -366,8 +358,25 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     ...(route.ppMax === undefined ? [] : [{ key: 'ppMax', label: `PP maximum: ${route.ppMax}`, clear: { ppMax: undefined } }]),
   ]
 
-  const clearFilters = () => updateFilter({ ...DEFAULT_REFERENCE_ROUTE_STATE, ...Object.fromEntries(REFERENCE_FACETS.map(facet => [facet.key, []])), libraryMod: temporary && scopedMod ? route.libraryMod : undefined, weapon: undefined, includeUncertainSkills: undefined, ppMin: undefined, ppMax: undefined }, 'push')
+  const resetFilters = (query = '') => {
+    // Temporary catalogs own their scope even when the player clears every list filter
+    commitReferenceRouteState({ ...DEFAULT_REFERENCE_ROUTE_STATE, query, libraryMod: temporary && scopedMod ? route.libraryMod : undefined }, 'push')
+    if (filterToggleRef.current?.offsetHeight) showResults()
+    else searchRef.current?.focus()
+  }
+  const showResults = () => {
+    setFiltersOpen(false)
+    filterToggleRef.current?.focus({ preventScroll: true })
+    layoutRef.current?.scrollIntoView({ block: 'start' })
+  }
+  const changeQuery = (query: string) => {
+    updateFilter({ query })
+    if (filtersOpen) setFiltersOpen(false)
+  }
 
+  // A bare list URL restores this profile's last filters. Carry them into detail links, including new tabs
+  const detailQuery = !Object.keys(navigation.route.query).length && (route.query || activeFilters.length || route.resultLimit !== REFERENCE_PAGE_SIZE)
+    ? referenceQuery(route) : navigation.route.query
   const navigate = (next: ReferencePageRoute, replace = false) => navigation.navigate({ ...navigation.route, page: next, overlays: [] }, { replace })
   const resultsRoute = { page: { page: 'reference', view: 'list' }, overlays: [], query: navigation.route.query } as const
   const resultsBreadcrumb = selectedRef && <nav aria-label="Breadcrumb"><NavigationLink className="button button--quiet reference-results-link" route={resultsRoute} onNavigate={navigation.navigate}><Icon name="arrow-left"/>Reference results</NavigationLink></nav>
@@ -388,22 +397,46 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     }
   }
 
-  const renderFieldFacet = (facet: typeof REFERENCE_FACETS[number]) => fieldFacetOptions[facet.key].length || route[facet.key]?.length ? <ReferenceFacetSection active={route[facet.key]?.length ?? 0} key={facet.key} selection={route[facet.key]} title={facet.label}><BoundedFacetOptions alwaysSearch groupLabel={`Reference ${facet.key} filters`} onClear={() => updateFilter({ [facet.key]: [] }, 'push')} onToggle={value => updateFilter({ [facet.key]: toggleValue(route[facet.key] ?? [], value) }, 'push')} options={fieldFacetOptions[facet.key]} searchLabel={`Search reference ${facet.key}`} selected={route[facet.key] ?? []}/></ReferenceFacetSection> : null
+  const renderFieldFacet = (facet: typeof REFERENCE_FACETS[number]) => {
+    const selected = route[facet.key] ?? []
+    const options = fieldFacetOptions[facet.key]
+    if (!options.length && !selected.length) return null
+    const slot = facet.key === 'slots'
+    return <ReferenceFacetSection active={selected.length} key={facet.key} selection={slot ? selected.map(referenceSlotLabel) : selected} title={facet.label}>
+      <BoundedFacetOptions alwaysSearch={!slot} groupLabel={`Reference ${facet.key} filters`} onClear={() => updateFilter({ [facet.key]: [] }, 'push')}
+        onToggle={value => updateFilter({ [facet.key]: toggleValue(selected, value) }, 'push')}
+        options={slot ? options.map(option => ({ ...option, label: referenceSlotLabel(option.value) })) : options}
+        searchLabel={`Search reference ${facet.key}`} selected={selected}/>
+      {slot && <small>Class permissions and hand requirements still apply.</small>}
+    </ReferenceFacetSection>
+  }
 
-  const hiddenMatchNotice = route.query && hiddenAudienceMatches.length > 0 ? <InlineNotice title={`${hiddenResults.length} additional ${hiddenResults.length === 1 ? 'match is' : 'matches are'} hidden`} tone="warning"><p>Include the matching category to see technical records or alternative sources.</p><div className="cluster">{hiddenAudienceMatches.map(audience => <Button key={audience.value} onClick={() => updateFilter({ audiences: [...route.audiences, audience.value] }, 'push')} tone="quiet">Show {audience.label}</Button>)}</div></InlineNotice> : null
+  const hiddenMatchNotice = route.query.trim() && hiddenAudienceMatches.length > 0 && <div className="reference-additional" role="status">
+    <span className={totalResults ? 'sr-only' : undefined}>{hiddenResults.length} additional {hiddenResults.length === 1 ? 'match is' : 'matches are'} hidden</span>
+    {hiddenAudienceMatches.map(audience => <Button aria-label={`Show ${audience.label}`} icon="plus" key={audience.value} onClick={() => updateFilter({ audiences: [...route.audiences, audience.value] }, 'push')} tone="quiet">
+      {audience.label} ({audience.count.toLocaleString()})
+    </Button>)}
+  </div>
 
   const collectionAction = temporary || !preferredPersonalOptions.length || !gameSetups.length ? null : <Button icon="layers" onClick={() => { setPromotionRefs(preferredPersonalOptions.map(option => option.ref)); navigate({ page: 'reference', view: 'promote' }) }} tone="secondary">Collect into Game Setup revision</Button>
 
   return <>
-    <ScreenHeader breadcrumb={resultsBreadcrumb} className={selectedRef ? 'reference-entry-header' : undefined} actions={selectedRef || temporary || !onOpenData ? undefined : <><Button icon="upload" onClick={onOpenData} tone="secondary">Import reference</Button>{collectionAction && <WorkspaceMoreActions title="Reference actions"><p className="definition-scope">Use your custom definitions in a reusable Game Setup.</p>{collectionAction}</WorkspaceMoreActions>}</>} description={temporary ? `Search only ${scopedMod?.title ?? 'this mod'}'s catalog.` : onOpenData ? 'Browse native definitions and the mods you add to Reference.' : 'Base-game definitions'} eyebrow="Game reference" title={selectedRef ? <span className="sr-only">Reference</span> : 'Reference'}/>
+    <ScreenHeader breadcrumb={resultsBreadcrumb} className={selectedRef ? 'reference-entry-header' : 'reference-list-header'} actions={selectedRef || temporary || !onOpenData ? undefined : <><Button icon="upload" onClick={onOpenData} tone="secondary">Import reference</Button>{collectionAction && <WorkspaceMoreActions title="Reference actions"><p className="definition-scope">Use your custom definitions in a reusable Game Setup.</p>{collectionAction}</WorkspaceMoreActions>}</>} description={temporary ? `Search only ${scopedMod?.title ?? 'this mod'}'s catalog.` : onOpenData ? 'Browse native definitions and the mods you add to Reference.' : 'Base-game definitions'} eyebrow="Game reference" title={selectedRef ? <span className="sr-only">Reference</span> : 'Reference'}/>
     {temporary && <InlineNotice title="Temporary mod catalog"><p>Browsing this catalog does not add it to Reference or change any Game Setup.</p><div className="cluster">{temporaryAction}<Button onClick={() => navigation.navigate({ page: { page: 'reference', view: 'list' }, overlays: [], query: {} })} tone="secondary">Return to Reference</Button></div></InlineNotice>}
-    {!selectedRef && activeFilters.length > 0 && <div aria-label="Active reference filters" className="reference-active-filters" role="group">{activeFilters.map(filter => <button aria-label={`Remove ${filter.label} filter`} className="filter-chip" key={filter.key} onClick={() => updateFilter(filter.clear, 'push')} title="Remove filter" type="button"><span>{filter.label}</span><Icon name="close"/></button>)}<Button onClick={clearFilters} tone="quiet">Clear all filters</Button></div>}
     {missingDetail && <MissingSourceNotice reference={page.view === 'detail' ? page.ref : undefined} catalogs={catalogs} onImport={onOpenData}/>}
-    {catalogs.length === 0 && personalOptions.length === 0 ? <EmptyState aside={<>Your saved plans and records are still available.</>} description="Import a reference pack to browse definitions." icon="book" title="Reference library is empty"><Button icon="upload" onClick={onOpenData}>Import a reference pack</Button></EmptyState> : <div className={`reference-layout${selectedRef ? ' reference-layout--detail' : ''}`}>
+    {catalogs.length === 0 && personalOptions.length === 0 ? <EmptyState aside={<>Your saved plans and records are still available.</>} description="Import a reference pack to browse definitions." icon="book" title="Reference library is empty"><Button icon="upload" onClick={onOpenData}>Import a reference pack</Button></EmptyState> : <div className={`reference-layout${selectedRef ? ' reference-layout--detail' : ' reference-layout--list'}`} ref={layoutRef}>
+      {!selectedRef && <div className="reference-query panel" ref={queryBarRef}>
+        <SearchField inputRef={searchRef} label="Search reference" onChange={changeQuery} placeholder="Search reference" resultsRef={resultsRef} value={route.query}/>
+        <span className="reference-result-count" role="status">{resultCount}</span>
+      </div>}
       {!selectedRef && <aside aria-label="Reference filters" className="panel facet-panel">
         <div className="panel__header reference-filter-heading"><h2>Filters</h2></div>
-        <div className="facet-group"><div className="search-field"><Icon name="search"/><input aria-label="Search reference" onChange={(event) => updateFilter({ query: event.target.value })} placeholder="Search reference" type="search" value={route.query}/></div></div>
-        <button aria-controls="reference-filter-options" aria-expanded={filtersOpen} className="mobile-filter-toggle" onClick={() => setFiltersOpen((value) => !value)} type="button"><span>{filtersOpen ? 'Hide filters' : 'Filters'}</span>{activeFilters.length > 0 && <Badge>{activeFilters.length} active</Badge>}<Icon name="chevron-down"/></button>
+        <button aria-controls="reference-filter-options" aria-expanded={filtersOpen} className="mobile-filter-toggle" onClick={() => setFiltersOpen(value => !value)} ref={filterToggleRef} type="button">
+          <span>{filtersOpen ? 'Hide filters' : 'Filters'}</span>
+          {activeFilters.length > 0 && <Badge>{activeFilters.length} active</Badge>}
+          <Icon name="chevron-down"/>
+          <span aria-hidden="true" className="reference-mobile-count">{resultCount}</span>
+        </button>
         <div className={`reference-filter-options${filtersOpen ? ' is-open' : ''}`} id="reference-filter-options">
           <ReferenceFacetSection active={route.kinds.length} selection={route.kinds.map(kind => DEFINITION_KIND_LABELS[kind])} title="Definition type">
             <div aria-label="Reference definition type filters" className="reference-kind-groups" role="group">
@@ -416,8 +449,15 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
           </ReferenceFacetSection>
           {(categoryOptions.length > 0 || route.categories.length > 0) && <ReferenceFacetSection title="Category" active={route.categories.length} selection={route.categories.map(referenceCategoryLabel)}><ReferenceCategoryFilters groups={categoryGroups} onClear={() => updateFilter({ categories: [] }, 'push')} onToggle={value => updateFilter({ categories: toggleValue(route.categories, value) }, 'push')} options={categoryOptions} selected={route.categories}/></ReferenceFacetSection>}
           {REFERENCE_FACETS.filter(facet => facet.key !== 'mods').map(renderFieldFacet)}
-          {!selectedRef && <ReferenceFacetSection active={route.weapon ? 1 : 0} selection={route.weapon ? [route.weapon] : []} title="Weapon skills"><label className="field"><span className="field__label">Weapon skills usable with</span><Select onChange={event => updateFilter({ weapon: normalizeWeaponType(event.target.value), kinds: [], categories: [], slots: [], ppMin: undefined, ppMax: undefined }, 'push')} value={route.weapon ?? ''}><option value="">Any skill or definition</option>{WEAPON_TYPES.map(weapon => <option key={weapon} value={weapon}>{weapon}</option>)}</Select></label></ReferenceFacetSection>}
-          <ReferenceFacetSection active={(route.ppMin === undefined ? 0 : 1) + (route.ppMax === undefined ? 0 : 1)} title="PP cost"><div className="grid-2"><label className="field"><span className="field__label">Minimum</span><input inputMode="numeric" onChange={(event) => updateFilter({ ppMin: numericInput(event.target.value) })} type="number" value={route.ppMin ?? ''}/></label><label className="field"><span className="field__label">Maximum</span><input inputMode="numeric" onChange={(event) => updateFilter({ ppMax: numericInput(event.target.value) })} type="number" value={route.ppMax ?? ''}/></label></div><small>Unknown or conflicting PP costs may still match.</small></ReferenceFacetSection>
+          <ReferenceFacetSection active={route.weapon ? 1 : 0} selection={route.weapon ? [route.weapon] : []} title="Weapon skills">
+            <label className="field"><span className="field__label">Weapon skills usable with</span>
+              <Select onChange={event => updateFilter({ weapon: normalizeWeaponType(event.target.value) }, 'push')} value={route.weapon ?? ''}>
+                <option value="">Any skill or definition</option>
+                {WEAPON_TYPES.map(weapon => <option key={weapon} value={weapon}>{weapon}</option>)}
+              </Select>
+            </label>
+          </ReferenceFacetSection>
+          <ReferenceFacetSection active={(route.ppMin === undefined ? 0 : 1) + (route.ppMax === undefined ? 0 : 1)} title="PP cost"><div className="grid-2"><label className="field"><span className="field__label">Minimum</span><input inputMode="numeric" onChange={(event) => updateFilter({ ppMin: numericInput(event.target.value) })} type="number" value={route.ppMin ?? ''}/></label><label className="field"><span className="field__label">Maximum</span><input inputMode="numeric" onChange={(event) => updateFilter({ ppMax: numericInput(event.target.value) })} type="number" value={route.ppMax ?? ''}/></label></div>{invertedRange ? <small role="alert">Minimum PP exceeds maximum.</small> : <small>Unknown or conflicting PP costs may still match.</small>}</ReferenceFacetSection>
           <h3 className="facet-group-label">Sources &amp; library</h3>
           {REFERENCE_FACETS.filter(facet => facet.key === 'mods').map(renderFieldFacet)}
           <ReferenceFacetSection active={route.sources.length} selection={route.sources.map(source => sourceDisplay(source).label)} title="Source"><BoundedFacetOptions formatOption={sourceDisplay} groupLabel="Reference source filters" onClear={() => updateFilter({ sources: [] }, 'push')} onToggle={(value) => updateFilter({ sources: toggleValue(route.sources, value) }, 'push')} options={sourceOptions} searchLabel="Search reference sources" selected={route.sources}/></ReferenceFacetSection>
@@ -429,13 +469,24 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
             <h4>Reference packs</h4>{catalogs.map(catalog => <div className="source-claim" key={JSON.stringify([catalog.id, catalog.revisionId])}><span className="source-claim__line"/><div><strong>{catalog.id}</strong><p>Revision {catalog.revisionId}</p><small>{catalog.schemaVersion} · {Object.keys(catalog.entities).length} definitions</small></div></div>)}
             {personalOptions.length > 0 && <><h4>Custom definitions</h4><p className="settings-section__intro">{preferredPersonalOptions.length} preferred {preferredPersonalOptions.length === 1 ? 'definition' : 'definitions'} and {personalOptions.length - preferredPersonalOptions.length} older versions.</p></>}
           </ReferenceFacetSection>
+          {filtersOpen && <div className="reference-show-results"><Button onClick={showResults} type="button">{invertedRange ? 'Review PP range' : `View results (${totalResults.toLocaleString()})`}</Button></div>}
         </div>
       </aside>}
       <section className={selected && isNativeEnemy(selected.entity) ? "reference-entry" : "panel"}>
-        {!selectedRef && <div className="panel__header reference-result-count"><h2>Reference results</h2><span>{resultCount}</span></div>}
+        {!selectedRef && <h2 className="sr-only">Reference results</h2>}
+        {!selectedRef && activeFilters.length > 0 && <div aria-label="Active reference filters" className="reference-active-filters" role="group">
+          {activeFilters.map(filter => <button aria-label={`Remove ${filter.label} filter`} className="filter-chip" key={filter.key} onClick={() => {
+            updateFilter(filter.clear, 'push')
+            if (!filterToggleRef.current?.offsetHeight) searchRef.current?.focus({ preventScroll: true })
+            else if (!filtersOpen) filterToggleRef.current.focus({ preventScroll: true })
+          }} title="Remove filter" type="button"><span>{filter.label}</span><Icon name="close"/></button>)}
+          <Button aria-label={route.query ? 'Clear all filters and search' : undefined} onClick={() => resetFilters()} tone="quiet">{route.query ? 'Clear all' : 'Clear all filters'}</Button>
+        </div>}
+        {!selectedRef && !invertedRange && hiddenMatchNotice}
         {!selectedRef && route.weapon && <div className="panel__header"><div><h2>Skills usable with {route.weapon}</h2><p>Weapon skills only, including multi-weapon and any-weapon skills.</p>{partition.possible.length + personalPartition.possible.length > 0 && <label className="check-row"><input checked={route.includeUncertainSkills ?? false} onChange={event => updateFilter({ includeUncertainSkills: event.target.checked }, 'push')} type="checkbox"/><span>Include skills with unknown or conflicting requirements ({partition.possible.length + personalPartition.possible.length})</span></label>}{unrestrictedWeaponSkills === 'enabled' && <p>Unrestricted Weapon Skills is enabled. All documented weapon skills match; original requirements are shown below.</p>}</div></div>}
-        {selectedPersonal ? <PersonalDetail readOnly={temporary} collectionAction={collectionAction} key={selectedPersonal.key} onOpenDefinition={openDetail} onEdit={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'override', ref: preferredDefinitionRef(localData, selectedPersonal.ref) }))} option={selectedPersonal}/> : selected ? <DetailView key={selected.key} item={selected} modAvailability={selectedAvailability} onOpenDefinition={openDetail}/> : results.length || personalResults.length ? <div>
-          {hiddenMatchNotice && <div className="panel__body">{hiddenMatchNotice}</div>}
+        {selectedPersonal ? <PersonalDetail readOnly={temporary} collectionAction={collectionAction} key={selectedPersonal.key} onOpenDefinition={openDetail} onEdit={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'override', ref: preferredDefinitionRef(localData, selectedPersonal.ref) }))} option={selectedPersonal}/> : selected ? <DetailView key={selected.key} item={selected} modAvailability={selectedAvailability} onOpenDefinition={openDetail}/> : invertedRange ? <div className="panel__body">
+          <InlineNotice title="Minimum PP exceeds maximum" tone="warning"><Button onClick={() => updateFilter({ ppMin: route.ppMax, ppMax: route.ppMin }, 'push')} tone="secondary">Swap minimum and maximum</Button></InlineNotice>
+        </div> : totalResults ? <div onKeyDown={event => moveResultFocus(event, searchRef.current)} ref={resultsRef}>
           {partition.confirmed.length + personalPartition.confirmed.length === 0 && partition.possible.length + personalPartition.possible.length > 0 && <div className="panel__body"><InlineNotice title="Only possible matches">Unknown or conflicting details may match these filters. Check the sources.</InlineNotice></div>}
           {visibleResults.map(result => {
             if (result.kind === 'personal') {
@@ -443,13 +494,53 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
               const possible = result.possible
               const root = definitionLineageRootRef(localData, option.ref)
               const source = root.kind === 'catalog' ? catalogSource(baseline, root) : undefined
-              return <NavigationLink className="reference-card" data-mod-state={option.modAvailability?.requiredMod ? option.modAvailability.state : undefined} key={option.key} route={{ ...routeForSearchTarget({ kind: 'definition', ref: option.ref }), query: navigation.route.query }} onNavigate={() => openDetail(option.ref)} style={{ width: '100%', borderInline: 0, borderTop: 0, textAlign: 'left' }}><div className="reference-card__meta"><Badge>{definitionKindLabel(option.kind)}</Badge><Badge>Custom</Badge>{option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} state={option.modAvailability.state}/>} {possible && <Badge tone="warning">Possible match</Badge>}<Badge tone={option.preferred ? 'positive' : 'warning'}>{option.preferred ? 'Preferred revision' : 'Historical revision'}</Badge>{option.ppCost?.state === 'known' && <Badge tone="info">{option.ppCost.value} PP</Badge>}</div><div className="reference-title">{source ? <CatalogArtwork catalogId={source.catalog.id} entity={source.entity}/> : <ArtworkPlaceholder entity={option.record}/>}<h3>{option.name}</h3></div>{route.weapon && <SkillSummary entity={option.record}/>}<p><MoneyText>{option.description ?? `${option.sourceLabel} · ${option.stockLabel}`}</MoneyText></p></NavigationLink>
+              return <NavigationLink className="reference-card" data-search-result data-mod-state={option.modAvailability?.requiredMod ? option.modAvailability.state : undefined} key={option.key} route={{ ...routeForSearchTarget({ kind: 'definition', ref: option.ref }), query: detailQuery }} onNavigate={navigation.navigate}>
+                <div className="reference-card__art">{source ? <CatalogArtwork catalogId={source.catalog.id} entity={source.entity}/> : <ArtworkPlaceholder entity={option.record}/>}</div>
+                <div className="reference-card__content">
+                  <div className="reference-title"><h3>{option.name}</h3><Badge>{definitionKindLabel(option.kind)}</Badge><Badge>Custom</Badge></div>
+                  <div className="reference-card__meta">
+                    {option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} state={option.modAvailability.state}/>}
+                    {possible && <Badge tone="warning">Possible match</Badge>}
+                    <Badge tone={option.preferred ? 'positive' : 'warning'}>{option.preferred ? 'Preferred revision' : 'Historical revision'}</Badge>
+                    {option.ppCost?.state === 'known' && <Badge tone="info">{option.ppCost.value} PP</Badge>}
+                  </div>
+                  {route.weapon && <SkillSummary entity={option.record}/>}
+                  <p><MoneyText>{option.description ?? `${option.sourceLabel} · ${option.stockLabel}`}</MoneyText></p>
+                </div>
+              </NavigationLink>
             }
-            const item = result.item
-            const nativeLabel = nativeDefinitionLabel(item.entity) ?? bundledModLabel(item.entity) ?? nativeMechanic(item.entity)?.scope; const { possible, availability } = result; const ref: EntityRef = { kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id }; return <NavigationLink className="reference-card" data-mod-state={availability?.requiredMod ? availability.state : undefined} key={item.key} route={{ ...routeForSearchTarget({ kind: 'definition', ref }), query: navigation.route.query }} onNavigate={() => openDetail(ref)} style={{ width: '100%', borderInline: 0, borderTop: 0, textAlign: 'left' }}><div className="reference-card__meta"><Badge>{definitionKindLabel(item.entity.kind)}</Badge>{item.context && <span>{item.context}</span>}<span className="reference-source-label">{nativeLabel ?? starterEntitySourceLabel(item.entity) ?? modCatalogTitle(item.catalog)}</span>{availability?.requiredMod && <ModBadge name={availability.requiredMod} state={availability.state}/>} {possible && <Badge tone="warning">Possible match</Badge>}{item.knowledgeCounts.conflicting > 0 && <Badge tone="danger">Sources differ</Badge>}{(item.entity.kind === 'passive' || item.entity.kind === 'innate') && <Badge tone={item.ppCost.state === 'known' ? 'info' : item.ppCost.state === 'conflicting' ? 'danger' : 'warning'}>{ppLabel(item)}</Badge>}</div><div className="reference-title"><CatalogArtwork catalogId={item.catalog.id} entity={item.entity}/><h3>{nativeDisplayName(item.entity)}</h3></div>{route.weapon && <SkillSummary entity={item.entity}/>}<ReferenceDescription compact catalog={item.catalog} entity={item.entity} hideGeneratedSummary fallback="Open for details."/></NavigationLink> })}
+            const { item, possible, availability } = result
+            const nativeLabel = nativeDefinitionLabel(item.entity) ?? bundledModLabel(item.entity) ?? nativeMechanic(item.entity)?.scope
+            const ref: EntityRef = { kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id }
+            return <NavigationLink className="reference-card" data-search-result data-mod-state={availability?.requiredMod ? availability.state : undefined} key={item.key} route={{ ...routeForSearchTarget({ kind: 'definition', ref }), query: detailQuery }} onNavigate={navigation.navigate}>
+              <div className="reference-card__art"><CatalogArtwork catalogId={item.catalog.id} entity={item.entity}/></div>
+              <div className="reference-card__content">
+                <div className="reference-title">
+                  <h3>{nativeDisplayName(item.entity)}</h3>
+                  <Badge>{definitionKindLabel(item.entity.kind)}</Badge>
+                  {(item.entity.kind === 'passive' || item.entity.kind === 'innate') && <Badge tone={item.ppCost.state === 'known' ? 'info' : item.ppCost.state === 'conflicting' ? 'danger' : 'warning'}>{ppLabel(item)}</Badge>}
+                  <span className="reference-source-label">{nativeLabel ?? starterEntitySourceLabel(item.entity) ?? modCatalogTitle(item.catalog)}</span>
+                </div>
+                <div className="reference-card__meta">
+                  {item.context && <span>{item.context}</span>}
+                  {availability?.requiredMod && <ModBadge name={availability.requiredMod} state={availability.state}/>}
+                  {possible && <Badge tone="warning">Possible match</Badge>}
+                  {item.knowledgeCounts.conflicting > 0 && <Badge tone="danger">Sources differ</Badge>}
+                </div>
+                {route.weapon && <SkillSummary entity={item.entity}/>}
+                <ReferenceDescription compact catalog={item.catalog} entity={item.entity} hideGeneratedSummary fallback=""/>
+              </div>
+            </NavigationLink>
+          })}
           {totalResults > route.resultLimit && route.resultLimit < ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><Button onClick={() => updateRoute({ resultLimit: Math.min(ROUTE_MAX_RESULT_LIMIT, route.resultLimit + REFERENCE_PAGE_SIZE) }, 'replace')} tone="secondary">Show {Math.min(REFERENCE_PAGE_SIZE, totalResults - route.resultLimit)} more</Button></div>}
           {totalResults > ROUTE_MAX_RESULT_LIMIT && route.resultLimit >= ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><InlineNotice title="Result display limit reached">Refine the name, category, source, type, or PP filters to reach entries beyond the first {ROUTE_MAX_RESULT_LIMIT.toLocaleString()} matches.</InlineNotice></div>}
-        </div> : <div className="panel__body">{hiddenMatchNotice ?? <InlineNotice title="No matches">Try another search or change the filters.</InlineNotice>}</div>}
+        </div> : !hiddenMatchNotice && <div className="panel__body">
+          <InlineNotice title="No matches">
+            {route.query.trim() && activeFilters.some(filter => !temporary || filter.key !== 'libraryMod')
+              ? <Button onClick={() => resetFilters(route.query)} tone="secondary">Clear filters and keep search</Button>
+              : route.query.trim() ? 'Try a shorter name or a different spelling.' : 'Remove a filter to broaden the results.'}
+          </InlineNotice>
+        </div>}
       </section>
     </div>}
     {missingEditingRef && <InlineNotice title="Definition override unavailable" tone="warning">This definition is unavailable. Close the editor and choose another. The original reference is unchanged. <Button onClick={() => navigation.close()} tone="quiet">Close editor</Button></InlineNotice>}

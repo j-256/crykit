@@ -13,6 +13,8 @@ import type {
 import {
   aggregateKnowledgeCounts,
   buildFacetOptions,
+  referenceFilterOptions,
+  withRequiredMod,
   buildReferenceSearchItems,
   decodeReferenceEntityKey,
   encodeReferenceEntityKey,
@@ -123,6 +125,29 @@ describe('reference search projection', () => {
     const effectSearch = partitionReferenceItems(items, { query: 'poison', kinds: [], categories: [], sources: [] })
     expect(effectSearch.confirmed).toEqual([])
     expect(effectSearch.possible).toEqual([])
+  })
+
+  it('replaces the fallback source in search and filters without modifying the cached definition', () => {
+    const source = projectReferenceEntity(CURRENT_CATALOG, CURRENT_CATALOG.entities['base:monster:179']!)
+    const linked = withRequiredMod(source, 'Synthetic expansion')
+    const search = (query: string) => partitionReferenceItems([source, linked], { query, kinds: [], categories: [], sources: [] }).confirmed
+    expect(search('base game')).toEqual([source])
+    expect(search('synthetic expansion')).toEqual([linked])
+    expect(linked.projection.mods).toEqual({ state: 'known', value: ['Synthetic expansion'] })
+    expect(source.projection.mods).toEqual({ state: 'known', value: ['Base game'] })
+  })
+
+  it('counts confirmed matches under the other filters and keeps same-filter alternatives reachable', () => {
+    const options = referenceFilterOptions(items, [
+      { name: 'Personal mantle', aliases: [], kind: 'item', sourceLabel: 'Personal definitions' },
+    ], { query: 'mantle', kinds: ['item'], categories: [], sources: [] })
+    expect(options.kindOptions).toEqual([{ value: 'item', count: 1 }, { value: 'passive', count: 1 }])
+    expect(options.sourceOptions.find(option => option.value === 'Personal definitions')?.count).toBe(1)
+    expect(options.sourceOptions.find(option => option.value === 'equipment-sheet')?.count).toBe(0)
+    const filtered = referenceFilterOptions(items, [], { query: '', kinds: ['passive'], categories: [referenceCategoryKey('Defense')], sources: [] })
+    expect(filtered.kindOptions).toContainEqual({ value: 'passive', count: 1 })
+    expect(filtered.categoryOptions).toContainEqual({ value: referenceCategoryKey('Defense'), count: 1 })
+    expect(filtered.categoryOptions).not.toContainEqual({ value: referenceCategoryKey('Weapon'), count: 1 })
   })
 
   it('combines facets with OR within a facet and AND across facets', () => {
