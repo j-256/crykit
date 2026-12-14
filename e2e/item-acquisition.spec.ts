@@ -82,6 +82,22 @@ test('the class seal reward and the equipment it buys link to separate Reference
   await expect(section).not.toContainText(/trade|craft|recipe/i)
 })
 
+test('NPC trade locations open the right map layer and link back to the offer by result', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto(referencePath('base:recipe:61'))
+  await page.getByRole('link', { name: 'Show Quizard in Jade Cavern on World Map' }).click()
+  const marker = page.getByRole('region', { name: 'Map location details' })
+  await expect(marker.getByRole('heading', { name: 'Quizard', exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Map layer' })).toHaveValue('1')
+  await expect(marker.getByRole('link', { name: 'Warrior Seal', exact: true })).toHaveCount(0)
+  await marker.getByRole('link', { name: 'Warrior Mail (NPC trade)', exact: true }).click()
+  await expect(page).toHaveURL(referenceUrlPattern('base:recipe:61'))
+  await page.getByRole('region', { name: 'Trade details' }).getByRole('link', { name: 'Warrior Seal' }).click()
+  await page.getByRole('link', { name: 'Show Master Warrior in Capital Sequoia on World Map' }).click()
+  await expect(marker.getByRole('heading', { name: 'Master Warrior', exact: true })).toBeVisible()
+  await expect(marker).toContainText('Class mastery reward')
+  await expect(marker.getByRole('link', { name: 'Warrior Seal', exact: true })).toBeVisible()
+})
+
 test('NPC trade links keep the selected game mode when an input has a mode variant', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto(referencePath('base:recipe:36'))
   const details = page.getByRole('region', { name: 'Trade details' })
@@ -114,6 +130,27 @@ test('the Boomer Treasury loans link to each other and explain the return rule',
     await section.getByRole('link', { name: alternative, exact: true }).click()
     await expect(page).toHaveURL(referenceUrlPattern(id))
   }
+})
+
+test('the Boomer Treasury map marker describes the loan and links to both choices', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(referencePath('base:equipment:177'))
+  const treasury = page.getByRole('link', { name: 'Show Boomer Treasury in Boomer Society on World Map' })
+  await expect(treasury).toBeVisible()
+  // A wrapped inline link can have an unclickable gap at the center of its bounding box
+  expect(await treasury.evaluate(async link => {
+    await document.fonts.ready
+    link.scrollIntoView({ behavior: 'instant', block: 'center' })
+    const rect = link.getBoundingClientRect()
+    return link.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+  })).toBe(true)
+  await treasury.click()
+  const marker = page.getByRole('region', { name: 'Map location details' })
+  await expect(marker.getByRole('heading', { name: 'Boomer Treasury', exact: true })).toBeVisible()
+  await expect(marker).toContainText('Equipment loan')
+  await expect(marker.getByRole('link', { name: 'Boomer Sword', exact: true })).toBeVisible()
+  await marker.getByRole('link', { name: 'Boomer Shield', exact: true }).click()
+  await expect(page).toHaveURL(referenceUrlPattern('base:equipment:178'))
 })
 
 test('NPC trade inputs link to their own acquisition routes and missing routes stay explicit', async ({ page }) => {
@@ -167,6 +204,22 @@ test('native rewards explain their requirements and seed facts link to the harve
   await page.goto(referencePath('base:item:183'))
   await expect(section).toContainText("Watering does not shorten this seed's growth time")
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('dialogue item trades show the item taken once without a shop recipe', async ({ page }) => {
+  await page.goto(referencePath('base:equipment:175'))
+  const section = page.getByRole('region', { name: 'How to obtain' })
+  await expect(section.getByRole('heading', { name: 'Item trades' })).toBeVisible()
+  await expect(section).toContainText('Fish Merchant')
+  await expect(section).toContainText('You give')
+  await expect(section.getByRole('link', { name: 'Rotten Salmon', exact: true })).toHaveCount(1)
+  await expect(section).not.toContainText(/reward|craft|recipe/i)
+  await section.getByRole('link', { name: 'Rotten Salmon', exact: true }).click()
+  await expect(page).toHaveURL(referenceUrlPattern('base:item:11'))
+  await expect(section.getByRole('heading', { name: 'Buy', exact: true })).toBeVisible()
+  await expect(section).toContainText('Shady Merchant')
+  await expect(section.getByRole('img', { name: '13 copper', exact: true })).toBeVisible()
+  await expect(section).not.toContainText(/reward|trade/i)
 })
 
 test('native choice requirements and independent original acquisition claims keep their own sources', async ({ page }) => {

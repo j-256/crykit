@@ -17,6 +17,13 @@ const GROUPS: readonly { readonly kind: AcquisitionKind | 'trade'; readonly titl
   { kind: 'shop', title: 'Buy' }, { kind: 'chest', title: 'Find in a chest' }, { kind: 'drop', title: 'Monster drops' }, { kind: 'steal', title: 'Steal' }, { kind: 'craft', title: 'Craft' }, { kind: 'trade', title: 'Item trades' }, { kind: 'reward', title: 'Rewards' }, { kind: 'start', title: 'Starting inventory' }, { kind: 'recovery', title: 'Lost & Found recovery' },
 ])
 
+// Dialogue grants can take payment even when they bypass the shop menu
+function acquisitionGroup(route: AcquisitionRoute) {
+  if (route.kind !== 'reward') return route.kind
+  if (route.costs.length) return 'trade'
+  return route.price !== undefined && route.price > 0 ? 'shop' : 'reward'
+}
+
 function AcquisitionLink({ definitionRef, onOpenDefinition, children }: { definitionRef: EntityRef; onOpenDefinition: (ref: EntityRef) => void; children: ReactNode }) {
   return <DefinitionLink preserveQuery definitionRef={definitionRef} onOpenDefinition={onOpenDefinition}>{children}</DefinitionLink>
 }
@@ -29,6 +36,13 @@ function Coordinates({ coord }: Pick<AcquisitionRoute, 'coord'>) {
   return coord && <details className="acquisition-coordinates"><summary>Coordinates</summary><p>X {coord.X} · Y {coord.Y} · Z {coord.Z}</p></details>
 }
 
+function AcquisitionLocation({ markerId, name, location, chest = false }: { markerId?: number; name: string; location?: string; chest?: boolean }) {
+  const navigation = useNavigation()
+  if (markerId === undefined) return location && <span className="acquisition-location">{location}</span>
+  const label = `Show ${chest ? 'chest' : name}${location ? ` in ${location}` : ''} on World Map`
+  return <NavigationLink className="acquisition-map-link" aria-label={label} route={{ page: { page: 'map' }, overlays: [], query: { marker: [`base:entity:${markerId}`] } }} onNavigate={navigation.navigate}><Icon name="compass"/>{chest ? 'Show chest on map' : location ?? 'World Map'}</NavigationLink>
+}
+
 function TradeTerms({ trade, resultRef, onOpenDefinition }: { trade: NpcTrade; resultRef?: EntityRef; onOpenDefinition: (ref: EntityRef) => void }) {
   const [first] = trade.offers
   const samePrice = trade.offers.every(offer => offer.price === first.price)
@@ -37,7 +51,7 @@ function TradeTerms({ trade, resultRef, onOpenDefinition }: { trade: NpcTrade; r
     {resultRef && <div><dt>You get</dt><dd><AcquisitionLink definitionRef={resultRef} onOpenDefinition={onOpenDefinition}>{trade.result.name}</AcquisitionLink></dd></div>}
     <div><dt>You give</dt><dd><Materials items={first.ingredients} onOpenDefinition={onOpenDefinition}/>{samePrice && price(first)}</dd></div>
     <div><dt>Where</dt><dd>{trade.offers.map(offer => <div className="trade-location" key={offer.evidence}>
-      <div className="acquisition-route__title"><strong>{offer.station}</strong>{offer.location && <span>{offer.location}</span>}{!samePrice && price(offer)}</div>
+      <div className="acquisition-route__title"><strong>{offer.station}</strong><AcquisitionLocation markerId={offer.shopEntityId} name={offer.station ?? offer.label} location={offer.location}/>{!samePrice && price(offer)}</div>
       {offer.requirements.length > 0 && <div><p className="acquisition-caption">Also required</p><Materials items={offer.requirements} onOpenDefinition={onOpenDefinition}/></div>}
       {offer.conditions.map(condition => <p className="acquisition-note" key={condition}>{condition}</p>)}
       <Coordinates coord={offer.coord}/>
@@ -66,15 +80,14 @@ export function NpcTradeDetails({ catalog, trade, onOpenDefinition }: { catalog:
 }
 
 function Route({ route, directions, onOpenDefinition }: { route: AcquisitionRoute; directions: readonly ReferenceGuidanceRecord[]; onOpenDefinition: (ref: EntityRef) => void }) {
-  const navigation = useNavigation()
-  const shop = route.kind === 'shop'
+  const shop = acquisitionGroup(route) === 'shop'
   const chest = route.chestEntityId !== undefined
   const markerId = route.chestEntityId ?? route.shopEntityId
   return <li className="acquisition-route">
     <div className="acquisition-route__title">
       {route.ref ? <AcquisitionLink definitionRef={route.ref} onOpenDefinition={onOpenDefinition}>{route.label}</AcquisitionLink> : <strong>{chest ? route.location ?? route.label : route.label}</strong>}
       {route.station && <span>at {route.station}</span>}
-      {markerId !== undefined ? <NavigationLink className="acquisition-map-link" aria-label={`Show ${chest ? 'chest' : route.label}${route.location ? ` in ${route.location}` : ''} on World Map`} route={{ page: { page: 'map' }, overlays: [], query: { marker: [`base:entity:${markerId}`] } }} onNavigate={navigation.navigate}><Icon name="compass"/>{chest ? 'Show chest on map' : route.location ?? 'World Map'}</NavigationLink> : route.location && <span className="acquisition-location">{route.location}</span>}
+      <AcquisitionLocation markerId={markerId} name={route.station ?? route.label} location={route.location} chest={chest}/>
       {shop && route.price !== undefined && <Money copper={route.price}/>}
     </div>
     {directions.map(record => <div className="acquisition-shop-directions" key={record.text}><GuidanceText record={record}/></div>)}
@@ -97,8 +110,9 @@ export function ItemAcquisition({ catalog, entity, onOpenDefinition }: { catalog
   const result = useMemo(() => nativeItemAcquisition(catalog, entity, nativeMode), [catalog, entity, nativeMode])
   const gardening = useMemo(() => nativeMode === 'base' ? nativeGardening(catalog, entity) : undefined, [catalog, entity, nativeMode])
   const directions = nativeMode === identity?.mode ? referenceGuidance(catalog, entity, 'directions') : []
-  // Attach a wiki excerpt only to its reviewed shop, even when the item has several sellers
-  const shopFor = (record: ReferenceGuidanceRecord) => record.shopEntityId === undefined ? undefined : result.routes.find(route => route.shopEntityId === record.shopEntityId)
+  // Only purchase rows render a shop excerpt. Sharing a marker with a trade
+  // must not move the purchase directions to that trade or hide their source
+  const shopFor = (record: ReferenceGuidanceRecord) => record.shopEntityId === undefined ? undefined : result.routes.find(route => route.kind === 'shop' && route.shopEntityId === record.shopEntityId)
   const generalDirections = directions.filter(record => !shopFor(record))
   const loan = nativeEquipmentLoan(catalog, entity)
   const guidance = generalDirections.map(record => <GuidanceText key={record.text} record={record}/>)
@@ -108,7 +122,7 @@ export function ItemAcquisition({ catalog, entity, onOpenDefinition }: { catalog
     <div className="panel__body stack">
       {result.routes.length === 0 && directions.length === 0 && <p>No source here says how to obtain this item. It may still be obtainable.</p>}
       {GROUPS.map(group => {
-        const routes = result.routes.filter(route => (route.kind === 'reward' && route.costs.length ? 'trade' : route.kind) === group.kind)
+        const routes = result.routes.filter(route => acquisitionGroup(route) === group.kind)
         const [first] = routes
         if (!first) return null
         if (group.kind === 'craft' && first.ref && routes.every(route => route.station && route.ref?.entityId === first.ref?.entityId)) {
@@ -126,7 +140,7 @@ export function ItemAcquisition({ catalog, entity, onOpenDefinition }: { catalog
           const seal = nativeClassSealReward(catalog, entity)
           if (seal || loan) return <div className="acquisition-group" key={group.kind}>
             <h4>{seal ? 'Class mastery reward' : 'Equipment loan'}</h4>
-            <p className="acquisition-guidance">{seal && <>Once a party member has mastered {link(seal.job)}, speak to <strong>{seal.master}</strong>{seal.location && ` in ${seal.location}`}.</>}{loan && <>Borrow it from <strong>{loan.lender}</strong>{loan.location && ` in ${loan.location}`}. You can borrow one piece at a time. Return it there to borrow {link(loan.alternative)}.</>}</p>
+            <p className="acquisition-guidance">{seal && <>Once a party member has mastered {link(seal.job)}, speak to <strong>{seal.master}</strong>{seal.location && <> in <AcquisitionLocation markerId={seal.npcId} name={seal.master} location={seal.location}/></>}.</>}{loan && <>Borrow one piece at a time from <strong>{loan.lender}</strong>{loan.location && <> in <AcquisitionLocation markerId={loan.npcId} name={loan.lender} location={loan.location}/></>}. Return it there to borrow {link(loan.alternative)}.</>}</p>
             <Coordinates coord={first.coord}/>
           </div>
         }

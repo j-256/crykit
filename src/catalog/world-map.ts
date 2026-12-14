@@ -8,14 +8,18 @@ import { jsonRecord } from '../domain/crystal-edit'
 import { z } from 'zod'
 import { MAX_MOD_SOURCE_BYTES, MAX_MOD_SOURCE_NODES } from '../domain/mod-library'
 import { modCatalogForPin, modCatalogTitle } from '../domain/mod-layers'
-import { WORLD_MARKER_KINDS, worldMapModLayer, worldMapTargetRef as targetRef } from '../domain/world-map'
+import { composeWorldMap, WORLD_MARKER_KINDS, worldMapModLayer, worldMapTargetRef as targetRef } from '../domain/world-map'
 import { bundledModSearchCatalogs } from './mod-search'
-import type { WorldMapDefinition, WorldMapManifest, WorldMapModLayer, WorldMapLayer, WorldMapTarget } from '../domain/world-map'
+import type { WorldMapComposition, WorldMapDefinition, WorldMapManifest, WorldMapModLayer, WorldMapLayer, WorldMapTarget } from '../domain/world-map'
 import type { CatalogRef, CatalogSnapshot, ModCatalogPin } from '../domain/types'
 import { parseBoundedJson } from '../interchange/json'
 import { readModSource } from '../persistence/mod-library'
 import { BUNDLED_MOD_LIBRARY, bundledModEditableSource } from './mod-library'
 import { NATIVE_GAME_DATA } from './native-game'
+import { CURRENT_CATALOG } from './bundled'
+import { nativeClassSealReward, nativeEquipmentLoan, nativeNpcTrade, NPC_TRADE_LABEL } from './acquisition-guidance'
+import { nativeCatalogTarget, nativeIdentity } from '../domain/native-game'
+import acquisition from './world-acquisition-v1.json' with { type: 'json' }
 
 export function worldMapTargetRef(target: WorldMapTarget, catalogs: readonly CatalogSnapshot[]): CatalogRef | undefined { return targetRef(target, catalogs, BUNDLED_MOD_LIBRARY) ?? targetRef(target, bundledModSearchCatalogs(), BUNDLED_MOD_LIBRARY) }
 
@@ -149,6 +153,45 @@ export function createWorldMapLoader(): () => Promise<WorldMapManifest> {
 
 const defaultWorldMapLoader = createWorldMapLoader()
 export function loadWorldMap(): Promise<WorldMapManifest> { return defaultWorldMapLoader() }
+
+export function composeCatalogWorldMap(manifest: WorldMapManifest, layers: readonly WorldMapModLayer[]): WorldMapComposition {
+  const map = composeWorldMap(manifest, layers)
+  const { world, nativeContentDigest } = manifest.source
+  if (!jsonRecord(world) || world.sha256 !== acquisition.source.world.sha256 || nativeContentDigest !== acquisition.source.nativeContentDigest) return map
+
+  // Apply verified labels after resolving layer priority. A mod may replace a shop,
+  // the offer itself, or an item it uses while leaving the offer ID unchanged
+  const overrides = new Set(layers.flatMap(layer => layer.definitions.map(definition => `${definition.family}:${definition.id}`)))
+  const changed = (id?: string) => {
+    const entity = id && CURRENT_CATALOG.entities[id]
+    const identity = entity && nativeIdentity(entity)
+    return !identity || overrides.has(`${identity.database}:${identity.databaseId}`)
+  }
+  const markers = map.markers.map(marker => {
+    if (marker.change !== 'base' || marker.sourceId !== 'base' || !marker.targets.length) return marker
+    if (marker.kind === 'npc' && marker.targets.every(target => target.family === 'equipment')) {
+      const equipment = marker.targets.map(target => nativeCatalogTarget(CURRENT_CATALOG, 'equipment', target.id, 'base'))
+      if (equipment.every(item => item && nativeEquipmentLoan(CURRENT_CATALOG, item)?.npcId === marker.entityId)) return { ...marker, description: 'Equipment loan. Return one piece to borrow the other.' }
+      const [seal] = equipment
+      const reward = equipment.length === 1 && seal && nativeClassSealReward(CURRENT_CATALOG, seal)
+      if (reward && reward.npcId === marker.entityId && !changed(reward.job.id)) return { ...marker, description: 'Class mastery reward' }
+    }
+    if (marker.kind !== 'shop') return marker
+    const searchTerms = new Set<string>()
+    const targets = marker.targets.map(target => {
+      if (target.family !== 'recipe' || target.sourceId !== 'base') return target
+      const record = nativeCatalogTarget(CURRENT_CATALOG, 'recipe', target.id, 'base')
+      const trade = record && nativeNpcTrade(CURRENT_CATALOG, record)
+      const offer = trade?.offers.find(route => route.shopEntityId === marker.entityId)
+      if (!trade || !offer || changed(trade.result.id) || offer.ingredients.some(input => changed(input.ref?.entityId))) return target
+      searchTerms.add(target.name)
+      for (const input of offer.ingredients) searchTerms.add(input.name)
+      return { ...target, name: `${trade.result.name} (${NPC_TRADE_LABEL})` }
+    })
+    return searchTerms.size ? { ...marker, targets, searchTerms: [...searchTerms], description: 'Shop stock and NPC trades' } : marker
+  })
+  return { ...map, markers }
+}
 
 type MapModSourceReader = (pin: ModCatalogPin) => Promise<{ readonly filename: string; readonly text: string }>
 

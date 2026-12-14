@@ -106,7 +106,7 @@ export function nativeClassSealReward(catalog: CatalogSnapshot, entity: CatalogE
       condition.type === 'IsJobMastered' && !condition.negated && condition.data.Number === classId))
   if (!reward) return undefined
   const location = reward.biomeID === undefined ? undefined : nativeCatalogTarget(CURRENT_CATALOG, 'biome', reward.biomeID, 'base')?.name
-  return { job, master: reward.label, location }
+  return { job, master: reward.label, location, npcId: reward.entityID }
 }
 
 export function nativeEquipmentLoan(catalog: CatalogSnapshot, entity: CatalogEntity) {
@@ -121,5 +121,5 @@ export function nativeEquipmentLoan(catalog: CatalogSnapshot, entity: CatalogEnt
     entry.family === 'equipment' && entry.targetID === loan.equipmentID && !entry.costs?.length)
   if (!grant || !alternative || !matchesBundledRecord(catalog, alternative)) return undefined
   const location = grant.biomeID === undefined ? undefined : nativeCatalogTarget(CURRENT_CATALOG, 'biome', grant.biomeID, 'base')?.name
-  return { lender: grant.label, location, alternative }
+  return { lender: grant.label, location, alternative, npcId: loan.npcID }
 }
