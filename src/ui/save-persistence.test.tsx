@@ -758,8 +758,10 @@ describe('actual encrypted account Save owner', () => {
         await seedManagedWorkspace(other, token, { ...fixture.state, retainedContent: [], blobs: [] })
         await act(async () => previous.openAccount(token))
       } else {
-        // The account panel releases its pending access before the actual Continue action opens a guest epoch
-        await act(async () => { [...container.querySelectorAll('button')].find(button => button.textContent === 'Continue using this device')!.click() })
+        // The workspace can lock before the deferred account panel offers local continuation
+        const continueButton = () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Continue using this device')
+        await wait(() => expect(continueButton()?.disabled).toBe(false))
+        await act(async () => { continueButton()!.click() })
         await wait(() => expect(workspace.repository.kind).toBe('guest'))
       }
       await act(async () => root.render(<WorkspaceProvider><Owner/></WorkspaceProvider>))
