@@ -1,18 +1,23 @@
 import { EQUIPMENT_TYPES } from '../domain/crystal-edit'
 import { equipmentFitsRole, EQUIPMENT_ROLE_LABELS } from '../domain/mechanics-facts'
 import { NATIVE_GAME_DATA } from '../catalog/native-game'
-import { CURRENT_CATALOG } from '../catalog/bundled'
-import type { CatalogClaim, CatalogEntity, CatalogEntityKind, EquipmentRole, JsonValue, Knowledge, QueryValue } from '../domain/types'
+import { bundledCatalogForSnapshot, CURRENT_CATALOG } from '../catalog/bundled'
+import { CRYSTAL_EDIT_CATALOG_SCHEMA, MOD_CATALOG_SCHEMA } from '../domain/catalog-schemas'
+import { parseCatalogSourceId } from '../domain/source-identity'
+import type { CatalogClaim, CatalogEntity, CatalogEntityKind, CatalogSnapshot, EquipmentRole, JsonValue, Knowledge, QueryValue } from '../domain/types'
 import { normalizeImportedFieldName } from '../interchange/field-names'
-import { nativeIdentity, nativeSourceRecord } from '../domain/native-game'
+import { nativeIdentity, nativeRecord, nativeSourceRecord } from '../domain/native-game'
 import { bundledModRecord } from '../domain/bundled-mods'
 import { equipmentCategory, EQUIPMENT_CATEGORY_KEY, referenceCategoryKeys, referenceCategoryLabel, referenceEquipmentCategoryGroup } from './reference-categories'
+
+export const BASE_GAME_MOD = 'Base game'
+export const PERSONAL_SOURCE = 'Personal definitions'
 
 export const REFERENCE_FACETS = [
   { key: 'classes', label: 'Class', parameter: 'class', fields: ['class', 'associated class'], kinds: ['class', 'command', 'ability', 'passive', 'innate', 'monsterMagic'] },
   { key: 'slots', label: 'Equipment slot', parameter: 'slot', fields: ['slot', 'slot kind', 'slot kinds', 'equipment slot'], kinds: ['item'] },
   { key: 'elements', label: 'Element', parameter: 'element', fields: ['element', 'elements'], kinds: ['item', 'ability', 'monsterMagic', 'monster', 'status'] },
-  { key: 'mods', label: 'Source mod', parameter: 'mod', fields: ['source mod', 'required mod', 'mod'], kinds: [] },
+  { key: 'mods', label: 'Mod', parameter: 'mod', fields: ['source mod', 'required mod', 'mod'], kinds: [] },
 ] as const
 
 export type ReferenceFacetKey = typeof REFERENCE_FACETS[number]['key']
@@ -91,7 +96,20 @@ function equipmentSlots(entity: FacetRecord): Knowledge<JsonValue> | undefined {
   return nativeIdentity(entity)?.database === 'item' ? { state: 'notApplicable' } : undefined
 }
 
-export function referenceFieldFacets(entity: FacetRecord, claims: readonly CatalogClaim[] = [], requiredMod?: string): Record<ReferenceFacetKey, QueryValue> {
+export function importedCatalogLabel(catalog: CatalogSnapshot): string | undefined {
+  // Crystal Edit imports already have a Mod choice. Vanilla and bundled sources are not user imports
+  if (catalog.schemaVersion === CRYSTAL_EDIT_CATALOG_SCHEMA || catalog.schemaVersion === MOD_CATALOG_SCHEMA) return undefined
+  const identity = parseCatalogSourceId(catalog.id)
+  if (identity && identity.origin !== 'imported') return undefined
+  const metadata = nativeRecord(catalog.legacy) ? catalog.legacy : undefined
+  const name = metadata?.catalog_id ?? metadata?.source_namespace
+  if (typeof name === 'string' && name.trim()) return name.trim()
+  if (catalog.schemaVersion === 'xlsx-v2') return 'Workbook'
+  if (catalog.schemaVersion === '1.1.0') return 'Research data'
+  return identity ? 'Imported catalog' : catalog.id
+}
+
+export function referenceFieldFacets(entity: FacetRecord, claims: readonly CatalogClaim[] = [], requiredMod?: string, catalog?: CatalogSnapshot): Record<ReferenceFacetKey, QueryValue> {
   const entries = fieldEntries(entity, claims)
   return Object.fromEntries(REFERENCE_FACETS.map(facet => {
     const values = entries.filter(([field]) => (facet.fields as readonly string[]).includes(field)).map(([, value]) => value)
@@ -101,8 +119,11 @@ export function referenceFieldFacets(entity: FacetRecord, claims: readonly Catal
       const slots = entity.slotKinds ?? (values.length ? undefined : equipmentSlots(entity))
       if (slots) values.push(slots)
     }
-    if (facet.key === 'mods' && requiredMod) values.push({ state: 'known', value: requiredMod })
-    else if (facet.key === 'mods' && !values.length && nativeIdentity(entity)) values.push({ state: 'known', value: 'Base game' })
+    if (facet.key === 'mods') {
+      // System records have no native identity. The exact bundled snapshot establishes their origin
+      if (requiredMod) values.push({ state: 'known', value: requiredMod })
+      else if (!values.length && (nativeIdentity(entity) || (catalog && bundledCatalogForSnapshot(catalog) === CURRENT_CATALOG))) values.push({ state: 'known', value: BASE_GAME_MOD })
+    }
     const applicable = !facet.kinds.length || (facet.kinds as readonly CatalogEntityKind[]).includes(entity.kind)
     return [facet.key, values.length || applicable ? combineFacetKnowledge(values, facet.key === 'elements' ? referenceElementLabel : undefined) : { state: 'notApplicable' }]
   })) as Record<ReferenceFacetKey, QueryValue>

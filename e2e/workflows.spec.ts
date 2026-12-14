@@ -1,5 +1,7 @@
 import { MOBILE_TEST_TAG } from './test-tags'
 import { modContentFingerprint } from '../src/interchange/mod-content'
+import { previewResearchJson } from '../src/interchange/research'
+import { DEFAULT_REFERENCE_ROUTE_STATE, formatReferenceRoute, parseReferenceRoute } from '../src/ui/route-state'
 import { saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, createBlankPlaythrough, openGameSetupSection, replacePlannerData, waitForPlannerReady, choosePlaythrough } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
 import { expect, test, type Page } from '@playwright/test'
@@ -326,17 +328,27 @@ test('Playthrough switching isolates records and undo restores the previous obse
 
 test('reference facets combine alternatives and keep unknown numeric values as possible matches', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
   const panel = await openData(page)
-  await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-facets.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SYNTHETIC_RESEARCH)) })
+  const file = { name: 'synthetic-facets.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SYNTHETIC_RESEARCH)) }
+  await panel.getByLabel('Choose import file', { exact: true }).setInputFiles(file)
   await expect(panel.getByText('Import preview', { exact: true })).toBeVisible()
   await replacePlannerData(panel)
   await expect(panel).not.toBeVisible()
-  await page.getByRole('link', { name: 'Reference', exact: true }).click()
+  const sourceId = `source:${await modContentFingerprint(file.buffer)}`
+  await page.goto('/' + formatReferenceRoute({ ...DEFAULT_REFERENCE_ROUTE_STATE, sources: [sourceId] }))
+  await expect(page.getByRole('link', { name: /Reed Staff/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Acrobat Shoes/ })).toHaveCount(0)
+  await page.getByRole('button', { name: `Remove Source: ${sourceId} filter`, exact: true }).click()
+  await expect(page.getByRole('link', { name: /Acrobat Shoes/ })).toBeVisible()
   if (isMobile) await page.getByRole('button', { name: /^Filters/ }).click()
-  await page.getByRole('button', { name: 'Source', exact: true }).click()
-  const sources = page.getByRole('group', { name: 'Reference source filters', exact: true })
-  const sourceId = `source:${await modContentFingerprint(new TextEncoder().encode(JSON.stringify(SYNTHETIC_RESEARCH)))}`
-  await page.getByLabel('Search reference sources', { exact: true }).fill(sourceId)
-  await sources.getByRole('button', { name: new RegExp(`^${sourceId} \\(\\d+\\)$`) }).click()
+  await page.getByRole('button', { name: 'Custom definitions & imports', exact: true }).click()
+  const imports = page.getByRole('group', { name: 'Custom definitions and imports' })
+  await expect(imports.getByRole('button')).toHaveCount(2)
+  await expect(page.getByRole('searchbox', { name: 'Search custom definitions and imports' })).toHaveCount(0)
+  await imports.getByRole('button', { name: /^Research data \(\d+\)$/ }).click()
+  await expect(page.getByRole('button', { name: 'Remove Research data filter', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Acrobat Shoes/ })).toHaveCount(0)
+  const preview = await previewResearchJson(file.buffer, file.name)
+  expect(parseReferenceRoute(new URL(page.url()).hash).sources).toEqual([preview.proposed.catalogs[0]!.id])
   await page.getByRole('button', { name: 'Category', exact: true }).click()
   const categories = page.locator('.facet-group').filter({ has: page.getByRole('heading', { name: 'Category', exact: true }) })
   const categorySearch = page.getByLabel('Search reference categories', { exact: true })

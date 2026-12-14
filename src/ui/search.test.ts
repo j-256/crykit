@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CURRENT_CATALOG, DEFAULT_CATALOG } from '../catalog/bundled'
 import { nativeSourceRecord } from '../domain/native-game'
+import { CRYSTAL_EDIT_CATALOG_SCHEMA } from '../domain/catalog-schemas'
 import type {
   CatalogClaim,
   CatalogEntity,
@@ -174,13 +175,69 @@ describe('reference search projection', () => {
     expect(source.projection.mods).toEqual({ state: 'known', value: ['Base game'] })
   })
 
+  it('offers the base game once and keeps exact citations searchable only through existing source filters', () => {
+    const context = { query: '', kinds: [], categories: [], sources: [] }
+    const base = buildReferenceSearchItems([CURRENT_CATALOG]).filter(item => item.audience === 'default')
+    const filters = referenceFilterOptions(base, [], context)
+    expect(filters.libraryOptions).toEqual([])
+    expect(filters.fieldFacetOptions.mods).toEqual([{ value: 'Base game', count: base.length }])
+    const standard = partitionReferenceItems(base, { ...context, mods: ['Base game'] })
+    expect(standard.confirmed.map(item => item.key)).toEqual(base.map(item => item.key))
+    expect(standard.possible).toEqual([])
+    const shard = base.find(item => item.entity.id === 'base:item:22')!
+    const wiki = shard.sources.find(source => source.includes('fandom.com'))!
+    expect(partitionReferenceItems(base, { ...context, sources: [wiki] }).confirmed.map(item => item.key)).toEqual([shard.key])
+    const native = shard.sources.find(source => source.startsWith('native-game:'))!
+    for (const source of [CURRENT_CATALOG.id, native]) {
+      expect(partitionReferenceItems(base, { ...context, sources: [source] }).confirmed.map(item => item.key)).toEqual(standard.confirmed.map(item => item.key))
+    }
+  })
+
+  it('uses one choice per imported catalog alongside custom definitions and keeps mod projects under Mod', () => {
+    const research = { ...snapshot, id: `crystal-project/imported/research1-${'a'.repeat(64)}` as CatalogId, schemaVersion: '1.1.0' }
+    const workbook = { ...snapshot, id: `crystal-project/imported/xlsx1-${'b'.repeat(64)}` as CatalogId, schemaVersion: 'xlsx-v2' }
+    const mod = { ...catalog([entity('bonus', { name: 'Bonus', kind: 'passive', fields: { 'Source mod': { state: 'known', value: 'Test pack' } } })]), id: `crystal-project/imported/ce1-${'c'.repeat(64)}` as CatalogId, schemaVersion: CRYSTAL_EDIT_CATALOG_SCHEMA }
+    const records = buildReferenceSearchItems([research, workbook, mod])
+    const personal = [{ name: 'Custom spear', aliases: [], kind: 'item' as const, sourceLabel: 'Custom revision 1' }]
+    const context = { query: 'spear', kinds: [], categories: [], sources: [research.id] }
+    const filters = referenceFilterOptions(records, personal, context)
+    expect(filters.libraryOptions).toEqual([
+      { value: 'Personal definitions', label: 'Custom definitions', count: 1 },
+      { value: research.id, label: 'Research data', count: 1 },
+      { value: workbook.id, label: 'Workbook', count: 1 },
+    ])
+    expect(filters.fieldFacetOptions.mods).toEqual([{ value: 'Test pack', count: 0 }])
+    expect(partitionReferenceItems(records, context).confirmed.map(item => item.catalog.id)).toEqual([research.id])
+    expect(partitionPersonalDefinitionOptions(personal, context).confirmed).toEqual([])
+    expect(partitionPersonalDefinitionOptions(personal, { ...context, sources: ['Personal definitions'] }).confirmed).toEqual(personal)
+  })
+
+  it('keeps same-name imports distinct without treating unclassified records as native', () => {
+    const copies = ['a', 'b'].map(key => ({
+      ...catalog([CURRENT_CATALOG.entities['base:system:0']!]),
+      id: `crystal-project/imported/research1-${key.repeat(64)}` as CatalogId,
+      legacy: { catalog_id: 'Test project' },
+    }))
+    const records = buildReferenceSearchItems(copies)
+    const context = { query: '', kinds: [], categories: [], sources: [] }
+    const { fieldFacetOptions, libraryOptions } = referenceFilterOptions(records, [], context)
+    expect(fieldFacetOptions.mods).toEqual([])
+    expect(libraryOptions.map(option => option.value)).toEqual(copies.map(copy => copy.id))
+    expect(new Set(libraryOptions.map(option => option.label)).size).toBe(copies.length)
+    for (const option of libraryOptions) {
+      expect(option.label).toContain('Test project')
+      expect(partitionReferenceItems(records, { ...context, sources: [option.value] }).confirmed.map(item => item.catalog.id)).toEqual([option.value])
+    }
+  })
+
   it('counts confirmed matches under the other filters and keeps same-filter alternatives reachable', () => {
     const options = referenceFilterOptions(items, [
       { name: 'Personal mantle', aliases: [], kind: 'item', sourceLabel: 'Personal definitions' },
     ], { query: 'mantle', kinds: ['item'], categories: [], sources: [] })
     expect(options.kindOptions).toEqual([{ value: 'item', count: 1 }, { value: 'passive', count: 1 }])
-    expect(options.sourceOptions.find(option => option.value === 'Personal definitions')?.count).toBe(1)
-    expect(options.sourceOptions.find(option => option.value === 'equipment-sheet')?.count).toBe(0)
+    expect(options.libraryOptions.find(option => option.value === 'Personal definitions')?.count).toBe(1)
+    expect(options.libraryOptions.find(option => option.value === snapshot.id)?.count).toBe(0)
+    expect(options.libraryOptions.some(option => option.value === 'equipment-sheet')).toBe(false)
     const filtered = referenceFilterOptions(items, [], { query: '', kinds: ['passive'], categories: [referenceCategoryKey('Defense')], sources: [] })
     expect(filtered.kindOptions).toContainEqual({ value: 'passive', count: 1 })
     expect(filtered.categoryOptions).toContainEqual({ value: referenceCategoryKey('Defense'), count: 1 })

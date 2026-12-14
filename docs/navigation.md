@@ -88,7 +88,7 @@ Playthrough and party-plan choices persist in browser storage. Their selector se
 
 Import previews depend on the file selected in that browser session. Their URLs cannot restore the file bytes after refresh; reopen the local file to review the preview again. Visiting any route does not approve an import or perform a saved-data mutation.
 
-Reference and inventory filter parameters remain in the address where needed. Source filters display readable labels while retaining the exact source values for filtering and provenance. Search results and reference selections use semantic paths; JSON-encoded target and selection queries do not navigate to records.
+Reference and Inventory keep filter selections in the address. In Reference, `mod` selects the base game or named mods. `source` selects custom definitions or individual imported catalogs. Older links with a game file or wiki citation in `source` still match that exact value. Remove the selection above the results to return to the broader list. Inventory retains its own source filter. Search results and reference selections use semantic paths. JSON-encoded target and selection queries do not navigate to records.
 
 Mods open temporary Reference pages with a `library-mod` identity in the query. List searches, filters, and detail links retain that catalog scope. A reload decodes the selected bundled source again or reuses its latest explicitly saved revision; it does not import the mod. Temporary filters are omitted from the standing Reference's session storage. Clearing search filters keeps the selected catalog; **Return to Reference** restores the standing library and its previous search.
 
