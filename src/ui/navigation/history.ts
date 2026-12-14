@@ -9,6 +9,7 @@ const NAVIGATION_STATE_KEY = 'crykitNavigation'
 
 interface NavigationHistoryState {
   readonly index: number
+  readonly emptySearch?: true
   readonly parentHash?: string
   readonly returnHash?: string
   readonly returnIndex?: number
@@ -21,6 +22,7 @@ export function navigationState(value: unknown): NavigationHistoryState | undefi
   const record = candidate as Record<string, unknown>
   return Number.isSafeInteger(record.index) ? {
     index: record.index as number,
+    ...(record.emptySearch === true ? { emptySearch: true } : {}),
     ...(typeof record.parentHash === 'string' ? { parentHash: record.parentHash } : {}),
     ...(typeof record.returnHash === 'string' ? { returnHash: record.returnHash } : {}),
     ...(Number.isSafeInteger(record.returnIndex) ? { returnIndex: record.returnIndex as number } : {}),
@@ -30,6 +32,13 @@ export function navigationState(value: unknown): NavigationHistoryState | undefi
 export function withNavigationState(state: unknown, navigation: NavigationHistoryState) {
   // Other history consumers may store state here, so navigation owns only its namespaced field
   return state && typeof state === 'object' ? { ...state, [NAVIGATION_STATE_KEY]: navigation } : { [NAVIGATION_STATE_KEY]: navigation }
+}
+
+export function replaceCanonicalHref(route: AppRoute, href: string) {
+  const state = window.history.state
+  // Upgrade an old unfiltered link in place, including on the initial load before history has an index
+  const next = route.emptySearch ? withNavigationState(state, { index: 0, ...state?.[NAVIGATION_STATE_KEY], emptySearch: true }) : state
+  window.history.replaceState(next, '', href)
 }
 
 // View state belongs to one visit. A new route write creates a fresh navigation record, even for the same URL
@@ -56,9 +65,12 @@ export function writeRouteHistory(next: AppRoute, replace: boolean, notify: bool
   const nextIndex = replace ? currentIndex : currentIndex + 1
   const enteringSettings = next.page.page === 'settings' && currentRoute.page.page !== 'settings'
   const remainingInSettings = next.page.page === 'settings' && currentRoute.page.page === 'settings'
+  const emptySearch = (next.page.page === 'reference' || next.page.page === 'inventory') && !Object.keys(next.query).length
+    && (next.emptySearch || (currentRoute.page.page === next.page.page && currentState?.emptySearch))
   // Keep the entry route and index through settings detours so Back returns to the original page
   const state = withNavigationState(window.history.state, {
     index: nextIndex,
+    ...(emptySearch ? { emptySearch: true } : {}),
     ...(replace && currentState?.parentHash ? { parentHash: currentState.parentHash } : !replace ? { parentHash: formatAppRoute(currentRoute, resolveName) } : {}),
     ...(enteringSettings ? { returnHash: formatAppRoute(currentRoute, resolveName), returnIndex: currentIndex }
       : remainingInSettings && currentState?.returnHash && currentState.returnIndex !== undefined ? { returnHash: currentState.returnHash, returnIndex: currentState.returnIndex }

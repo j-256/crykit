@@ -103,6 +103,8 @@ export interface AppRoute {
   readonly page: PageRoute
   readonly overlays: readonly RouteOverlay[]
   readonly query: RouteQuery
+  // An intentional reset and a sidebar visit share the same address but only the latter restores saved filters
+  readonly emptySearch?: true
   readonly legacy?: true
 }
 

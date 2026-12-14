@@ -3,12 +3,12 @@ import { normalizeWeaponType, type WeaponType } from '../domain/skill-weapons'
 import type { CatalogEntityKind, CatalogRef } from '../domain/types'
 import { decodeReferenceEntityKey, encodeReferenceEntityKey } from './search'
 import { referenceElementLabel, OPTIONAL_REFERENCE_AUDIENCES, REFERENCE_FACETS, type OptionalReferenceAudience, type ReferenceFacetFilters } from './reference-facets'
-import { formatAppRoute, parseAppRoute, writeNavigationRoute, type AppRoute, type RouteQuery } from './navigation'
+import { formatAppRoute, parseAppRoute, routeForDestination, writeNavigationRoute, type AppRoute, type RouteQuery } from './navigation'
+import { navigationState, replaceCanonicalHref } from './navigation/history'
 
 export const REFERENCE_ROUTE_STORAGE_KEY = 'crykit:reference-route:v1'
 export const REFERENCE_PAGE_SIZE = 100
 
-const ROUTE_VERSION = '1'
 const MAX_QUERY_LENGTH = 500
 const MAX_FACET_LENGTH = 256
 const MAX_FACET_VALUES = 64
@@ -121,6 +121,16 @@ export function normalizeReferenceRouteState(value: unknown): ReferenceRouteStat
   }
 }
 
+function storedSearch(key: string) {
+  if (navigationState(window.history.state)?.emptySearch) return null
+  try {
+    return readSelectionPreference(key)
+  } catch {
+    // Browsers can disable session storage while history navigation remains usable
+    return null
+  }
+}
+
 function parseStoredState(stored: string | null | undefined): ReferenceRouteState | undefined {
   if (!stored || stored.length > 32_768) return undefined
   try {
@@ -150,8 +160,33 @@ function routeQueryFromParams(params: URLSearchParams): RouteQuery {
   return query
 }
 
+export function searchRouteFields(query: RouteQuery): Pick<AppRoute, 'query' | 'emptySearch'> {
+  return { query, emptySearch: Object.keys(query).length ? undefined : true }
+}
+
+function commitSearch(destination: 'reference' | 'inventory', query: RouteQuery, mode: 'push' | 'replace', preference: ReferenceRouteState | InventoryRouteState | undefined) {
+  if (typeof window === 'undefined') return
+  const current = parseAppRoute(window.location.hash)
+  const base = current.page.page === destination ? current : routeForDestination(destination)
+  // Resolve a bare list before changing the saved filters. Otherwise Back reads the new
+  // preference into the previous entry, making the first filter appear impossible to undo
+  if (mode === 'push' && current.page.page === destination && current.page.view === 'list' && !Object.keys(current.query).length) {
+    const prior = destination === 'reference' ? referenceQuery(readReferenceRouteState()) : inventoryQuery(readInventoryRouteState())
+    const previous = { ...current, ...searchRouteFields(prior) }
+    replaceCanonicalHref(previous, formatAppRoute(previous))
+  }
+  if (preference) {
+    try {
+      writeSelectionPreference(destination === 'reference' ? REFERENCE_ROUTE_STORAGE_KEY : INVENTORY_ROUTE_STORAGE_KEY, JSON.stringify(preference))
+    } catch {
+      // Route state remains in browser history when session storage is unavailable
+    }
+  }
+  writeNavigationRoute({ ...base, ...searchRouteFields(query) }, mode)
+}
+
 export function referenceQuery(state: ReferenceRouteState): RouteQuery {
-  const params = new URLSearchParams({ v: ROUTE_VERSION })
+  const params = new URLSearchParams()
   if (state.query) params.set('q', state.query)
   if (state.libraryMod) params.set('library-mod', state.libraryMod)
   for (const kind of state.kinds) params.append('kind', kind)
@@ -171,7 +206,7 @@ export function parseReferenceRoute(hash: string, stored?: string | null): Refer
   const route = parseAppRoute(hash)
   if (route.page.page !== 'reference') return DEFAULT_REFERENCE_ROUTE_STATE
   const params = paramsFromRouteQuery(route.query)
-  if (params.size === 0 && route.page.view === 'list') return parseStoredState(stored) ?? DEFAULT_REFERENCE_ROUTE_STATE
+  if (params.size === 0 && route.page.view === 'list' && !route.emptySearch) return parseStoredState(stored) ?? DEFAULT_REFERENCE_ROUTE_STATE
   const routeSelected = route.page.view === 'detail' && route.page.ref.kind === 'catalog'
     ? encodeReferenceEntityKey({ catalogId: route.page.ref.catalogId, catalogRevisionId: route.page.ref.catalogRevisionId, entityId: route.page.ref.entityId })
     : undefined
@@ -204,33 +239,18 @@ export function formatReferenceRoute(value: ReferenceRouteState): string {
 
 export function readReferenceRouteState(): ReferenceRouteState {
   if (typeof window === 'undefined') return DEFAULT_REFERENCE_ROUTE_STATE
-  let stored: string | null = null
-  try {
-    stored = readSelectionPreference(REFERENCE_ROUTE_STORAGE_KEY)
-  } catch {
-    // Browsers can disable session storage while history navigation remains usable
-  }
-  return parseReferenceRoute(window.location.hash, stored)
+  return parseReferenceRoute(window.location.hash, storedSearch(REFERENCE_ROUTE_STORAGE_KEY))
 }
 
 export function commitReferenceRouteState(value: ReferenceRouteState, mode: 'push' | 'replace' = 'replace'): ReferenceRouteState {
   const state = normalizeReferenceRouteState(value)
-  if (typeof window === 'undefined') return state
-  try {
-    if (!state.libraryMod) writeSelectionPreference(REFERENCE_ROUTE_STORAGE_KEY, JSON.stringify(state))
-  } catch {
-    // Route state remains in browser history when session storage is unavailable
-  }
-  const current = parseAppRoute(window.location.hash)
-  const base: AppRoute = current.page.page === 'reference' ? current : { page: { page: 'reference', view: 'list' }, overlays: [], query: {} }
-  writeNavigationRoute({ ...base, query: referenceQuery(state) }, mode)
+  commitSearch('reference', referenceQuery(state), mode, state.libraryMod ? undefined : state)
   return state
 }
 
 export const INVENTORY_ROUTE_STORAGE_KEY = 'crykit:inventory-route:v1'
 export const INVENTORY_PAGE_SIZE = 100
 
-const INVENTORY_ROUTE = '#/inventory'
 const INVENTORY_FILTERS = new Set(['All', 'Owned', 'Unknown', 'Wishlist', 'Protected'])
 
 export type InventoryRouteFilter = 'All' | 'Owned' | 'Unknown' | 'Wishlist' | 'Protected'
@@ -267,7 +287,7 @@ export function parseInventoryRoute(hash: string, stored?: string | null): Inven
   const route = parseAppRoute(hash)
   if (route.page.page !== 'inventory') return DEFAULT_INVENTORY_ROUTE_STATE
   const params = paramsFromRouteQuery(route.query)
-  if (params.size === 0) return parseStoredInventoryState(stored) ?? DEFAULT_INVENTORY_ROUTE_STATE
+  if (params.size === 0 && !route.emptySearch) return parseStoredInventoryState(stored) ?? DEFAULT_INVENTORY_ROUTE_STATE
   return normalizeInventoryRouteState({
     query: params.get('q') ?? '',
     filter: params.get('filter') ?? 'All',
@@ -286,44 +306,31 @@ function parseStoredInventoryState(stored: string | null | undefined): Inventory
   }
 }
 
-export function formatInventoryRoute(value: InventoryRouteState): string {
-  const state = normalizeInventoryRouteState(value)
-  const params = new URLSearchParams({ v: ROUTE_VERSION })
+function inventoryQuery(state: InventoryRouteState): RouteQuery {
+  const params = new URLSearchParams()
   if (state.query) params.set('q', state.query)
   if (state.filter !== 'All') params.set('filter', state.filter)
   for (const category of state.categories) params.append('category', category)
   for (const source of state.sources) params.append('source', source)
   if (state.resultLimit !== INVENTORY_PAGE_SIZE) params.set('limit', String(state.resultLimit))
-  return `${INVENTORY_ROUTE}?${params.toString()}`
+  return routeQueryFromParams(params)
+}
+
+export function formatInventoryRoute(value: InventoryRouteState): string {
+  return formatAppRoute({
+    page: { page: 'inventory', view: 'list' },
+    overlays: [],
+    query: inventoryQuery(normalizeInventoryRouteState(value)),
+  })
 }
 
 export function readInventoryRouteState(): InventoryRouteState {
   if (typeof window === 'undefined') return DEFAULT_INVENTORY_ROUTE_STATE
-  let stored: string | null = null
-  try {
-    stored = readSelectionPreference(INVENTORY_ROUTE_STORAGE_KEY)
-  } catch {
-    // Browser history still carries inventory filters when session storage is unavailable
-  }
-  return parseInventoryRoute(window.location.hash, stored)
+  return parseInventoryRoute(window.location.hash, storedSearch(INVENTORY_ROUTE_STORAGE_KEY))
 }
 
 export function commitInventoryRouteState(value: InventoryRouteState, mode: 'push' | 'replace' = 'replace'): InventoryRouteState {
   const state = normalizeInventoryRouteState(value)
-  if (typeof window === 'undefined') return state
-  try {
-    writeSelectionPreference(INVENTORY_ROUTE_STORAGE_KEY, JSON.stringify(state))
-  } catch {
-    // Route state remains in browser history when session storage is unavailable
-  }
-  const params = new URLSearchParams({ v: ROUTE_VERSION })
-  if (state.query) params.set('q', state.query)
-  if (state.filter !== 'All') params.set('filter', state.filter)
-  for (const category of state.categories) params.append('category', category)
-  for (const source of state.sources) params.append('source', source)
-  if (state.resultLimit !== INVENTORY_PAGE_SIZE) params.set('limit', String(state.resultLimit))
-  const current = parseAppRoute(window.location.hash)
-  const base: AppRoute = current.page.page === 'inventory' ? current : { page: { page: 'inventory', view: 'list' }, overlays: [], query: {} }
-  writeNavigationRoute({ ...base, query: routeQueryFromParams(params) }, mode)
+  commitSearch('inventory', inventoryQuery(state), mode, state)
   return state
 }

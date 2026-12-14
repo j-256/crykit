@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { type AppRoute, type Destination, BUILDS_ROUTE } from './types.ts'
 import { parseAppRoute, formatAppRoute, browserRouteHref, readBrowserRoute, isCurrentRouteHref } from './routes.ts'
 import { routeTitle, isRouteWithin, parentRoute, routeDestination } from './hierarchy.ts'
-import { navigationState, withNavigationState, NAVIGATION_EVENT, writeRouteHistory } from './history.ts'
+import { navigationState, withNavigationState, NAVIGATION_EVENT, replaceCanonicalHref, writeRouteHistory } from './history.ts'
 import { useDestinationScroll } from './destination-scroll.ts'
 
 export interface NavigationBlocker {
@@ -71,7 +71,7 @@ export function useNavigationController(options: { readonly resolvePersonalName?
     setRoute(canonical)
     const canonicalHash = browserRouteHref(canonical, optionsRef.current.resolveEntityName)
     // Canonical slugs replace the current URL without adding a history entry or discarding state
-    if (canonical.page.page !== 'unresolved' && canCanonicalize(canonical) && !isCurrentRouteHref(canonicalHash)) window.history.replaceState(window.history.state, '', canonicalHash)
+    if (canonical.page.page !== 'unresolved' && canCanonicalize(canonical) && !isCurrentRouteHref(canonicalHash)) replaceCanonicalHref(canonical, canonicalHash)
   }, [href, canCanonicalize])
 
   useEffect(() => {
@@ -79,7 +79,7 @@ export function useNavigationController(options: { readonly resolvePersonalName?
     const sourceRef = page.page === 'reference' && page.view === 'detail' && page.ref.kind === 'catalog' ? optionsRef.current.resolveEntityName?.sourceRef?.(page.ref) : undefined
     if (sourceRef && 'ref' in page && entityDefinitionKey(sourceRef) !== entityDefinitionKey(page.ref)) { accept(acceptedRef.current); return }
     const canonicalHash = browserRouteHref(acceptedRef.current, optionsRef.current.resolveEntityName)
-    if (acceptedRef.current.page.page !== 'unresolved' && canCanonicalize(acceptedRef.current) && !isCurrentRouteHref(canonicalHash)) window.history.replaceState(window.history.state, '', canonicalHash)
+    if (acceptedRef.current.page.page !== 'unresolved' && canCanonicalize(acceptedRef.current) && !isCurrentRouteHref(canonicalHash)) replaceCanonicalHref(acceptedRef.current, canonicalHash)
   }, [accept, href, canCanonicalize, options.resolveEntityName])
 
   useEffect(() => {
@@ -106,7 +106,9 @@ export function useNavigationController(options: { readonly resolvePersonalName?
       const traversal = event.type === 'popstate' && state !== undefined
       if (!next.legacy && nextHash === href(acceptedRef.current)) {
         if (state && state.index !== previousIndex) trackDestinationScroll(acceptedRef.current, next, previousIndex, state.index, traversal)
-        if (!isCurrentRouteHref(browserRouteHref(next, optionsRef.current.resolveEntityName))) accept(next)
+        // The same bare address can represent a restored search and an explicit reset in adjacent history entries
+        const revisitList = traversal && state.index !== previousIndex && (next.page.page === 'reference' || next.page.page === 'inventory') && next.page.view === 'list' && !Object.keys(next.query).length
+        if (revisitList || !isCurrentRouteHref(browserRouteHref(next, optionsRef.current.resolveEntityName))) accept(next)
         if (state) acceptedIndexRef.current = state.index
         return
       }
