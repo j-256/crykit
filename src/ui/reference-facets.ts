@@ -1,6 +1,8 @@
+import { EQUIPMENT_TYPES } from '../domain/crystal-edit'
+import { equipmentFitsRole, EQUIPMENT_ROLE_LABELS } from '../domain/mechanics-facts'
 import { NATIVE_GAME_DATA } from '../catalog/native-game'
 import { CURRENT_CATALOG } from '../catalog/bundled'
-import type { CatalogClaim, CatalogEntity, CatalogEntityKind, JsonValue, Knowledge, QueryValue } from '../domain/types'
+import type { CatalogClaim, CatalogEntity, CatalogEntityKind, EquipmentRole, JsonValue, Knowledge, QueryValue } from '../domain/types'
 import { normalizeImportedFieldName } from '../interchange/field-names'
 import { nativeIdentity, nativeSourceRecord } from '../domain/native-game'
 import { bundledModRecord } from '../domain/bundled-mods'
@@ -75,12 +77,30 @@ export function referenceCategoryKnowledge(entity: FacetRecord, claims: readonly
   return fieldEntries(entity, claims).filter(([field]) => CATEGORY_FIELDS.has(field)).map(([, value]) => referenceCategoryKeys(value))
 }
 
+const EQUIPMENT_ROLES = Object.keys(EQUIPMENT_ROLE_LABELS) as EquipmentRole[]
+
+export function referenceSlotLabel(value: string) {
+  return Object.hasOwn(EQUIPMENT_ROLE_LABELS, value) ? EQUIPMENT_ROLE_LABELS[value as EquipmentRole] : value
+}
+
+function equipmentSlots(entity: FacetRecord): Knowledge<JsonValue> | undefined {
+  const code = (nativeSourceRecord(entity) ?? bundledModRecord(entity))?.EquipmentType
+  const type = typeof code === 'number' && Number.isSafeInteger(code) ? EQUIPMENT_TYPES[code] : undefined
+  // Slot families describe where gear fits. Actual permissions, dual wield and occupied hands depend on a Build
+  if (type) return { state: 'known', value: EQUIPMENT_ROLES.filter(role => equipmentFitsRole(type, role)) }
+  return nativeIdentity(entity)?.database === 'item' ? { state: 'notApplicable' } : undefined
+}
+
 export function referenceFieldFacets(entity: FacetRecord, claims: readonly CatalogClaim[] = [], requiredMod?: string): Record<ReferenceFacetKey, QueryValue> {
   const entries = fieldEntries(entity, claims)
   return Object.fromEntries(REFERENCE_FACETS.map(facet => {
     const values = entries.filter(([field]) => (facet.fields as readonly string[]).includes(field)).map(([, value]) => value)
     if (facet.key === 'classes' && entity.kind === 'class' && entity.name) values.push({ state: 'known', value: entity.name })
-    if (facet.key === 'slots' && entity.kind === 'item' && entity.slotKinds) values.push(entity.slotKinds)
+    if (facet.key === 'slots' && entity.kind === 'item') {
+      // An explicit source value, including a conflict or unknown, takes precedence over the type lookup
+      const slots = entity.slotKinds ?? (values.length ? undefined : equipmentSlots(entity))
+      if (slots) values.push(slots)
+    }
     if (facet.key === 'mods' && requiredMod) values.push({ state: 'known', value: requiredMod })
     else if (facet.key === 'mods' && !values.length && nativeIdentity(entity)) values.push({ state: 'known', value: 'Base game' })
     const applicable = !facet.kinds.length || (facet.kinds as readonly CatalogEntityKind[]).includes(entity.kind)

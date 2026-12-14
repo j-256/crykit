@@ -890,7 +890,7 @@ select[multiple] option { padding: 6px 8px; border-radius: 3px; }
 .reference-category-group .bounded-facet-options { padding-block: 4px 10px; }
 .reference-category-group .filter-chips { max-height: min(280px, 40dvh); }
 .reference-category-filters + small { margin-top: 12px; }
-.reference-active-filters { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-bottom: 16px; }
+.reference-active-filters { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .reference-active-filters .filter-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); background: rgba(78, 166, 207, .1); }
 .reference-active-filters .filter-chip span { min-width: 0; }
 .reference-active-filters svg { flex: none; width: 13px; height: 13px; }

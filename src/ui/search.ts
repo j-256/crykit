@@ -1,15 +1,15 @@
 import { referenceGuidance } from '../catalog/reference-guidance'
 import { skillAcceptsWeapon, skillWeaponRule, type SkillWeaponRule, type WeaponType } from '../domain/skill-weapons'
 import type { ModState } from '../domain/mods'
-import { nativeCatalogTarget, nativeDefinitionLabel, nativeIdentity, nativeSourceRecord } from '../domain/native-game'
+import { nativeCatalogTarget, nativeDefinitionLabel, nativeIdentity, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
 import { referenceDescription } from '../catalog/native-description'
 import { nativeFieldFacts } from '../catalog/native-field-facts'
 import { nativeEquipmentFacts } from '../catalog/native-equipment-facts'
-import { partitionQuery } from '../domain/query'
+import { evaluateQuery, partitionQuery } from '../domain/query'
 import { normalizeImportedFieldName } from '../interchange/field-names'
 import { isImmutableCatalogRecord, isImmutableCatalogSnapshot } from '../interchange/native'
 import { referenceCategoryKeys, referenceCategoryLabel, referenceCategorySearchText } from './reference-categories'
-import { combineFacetKnowledge, DEFINITION_KIND_LABELS, facetStringValues, referenceAudience, referenceCategoryKnowledge, referenceFieldFacets, REFERENCE_FACETS, type FacetRecord, type ReferenceAudience, type ReferenceFacetFilters, type ReferenceFacetKey } from './reference-facets'
+import { combineFacetKnowledge, DEFINITION_KIND_LABELS, facetStringValues, referenceAudience, referenceCategoryGroup, referenceCategoryKnowledge, referenceFieldFacets, referenceSlotLabel, REFERENCE_FACETS, type FacetRecord, type ReferenceAudience, type ReferenceFacetFilters, type ReferenceFacetKey } from './reference-facets'
 import { searchTerms, searchText } from './search-text'
 import type {
   CatalogClaim,
@@ -42,7 +42,7 @@ export interface ReferenceSearchItem {
   readonly entity: CatalogEntity
   readonly catalog: CatalogSnapshot
   readonly claims: readonly CatalogClaim[]
-  readonly projection: QueryRecord
+  readonly projection: QueryRecord & Readonly<Record<ReferenceFacetKey, QueryValue>>
   readonly categories: readonly string[]
   readonly sources: readonly string[]
   readonly ppCost: Knowledge<number>
@@ -111,7 +111,10 @@ export function definitionSearchLabels(record: FacetRecord, categories: readonly
   return [
     record.kind, DEFINITION_KIND_LABELS[record.kind],
     ...categories.map(referenceCategorySearchText),
-    ...REFERENCE_FACETS.flatMap(({ key }) => fields[key].state === 'known' ? facetStringValues(fields[key]) : []),
+    ...REFERENCE_FACETS.flatMap(({ key }) => {
+      const values = fields[key].state === 'known' ? facetStringValues(fields[key]) : []
+      return key === 'slots' ? values.map(referenceSlotLabel) : values
+    }),
     ...(identity ? [nativeDefinitionLabel(record), `Record #${identity.databaseId}`] : []),
   ]
 }
@@ -195,6 +198,19 @@ export function decodeReferenceEntityKey(value: string): ReferenceEntityKey | un
   }
 }
 
+function catalogSearchText(entity: CatalogEntity, categories: readonly string[], fields: Record<ReferenceFacetKey, QueryValue>, context: string, guidance: ReturnType<typeof referenceGuidance>) {
+  return searchText([entity.name, ...entity.aliases, referenceDescription(entity), ...guidance.map(record => record.text), entity.rawDescription, context, ...definitionSearchLabels(entity, categories, fields)].filter(Boolean).join('\n'))
+}
+
+// Game Setup associations can replace the native "Base game" fallback. Rebuild the search terms
+// with the effective association without changing the immutable source projection shared by other profiles
+export function withRequiredMod(item: ReferenceSearchItem, requiredMod: string): ReferenceSearchItem {
+  const { mods } = referenceFieldFacets(item.entity, item.claims, requiredMod)
+  const projection = { ...item.projection, mods }
+  const text = catalogSearchText(item.entity, item.categories, projection, item.context, referenceGuidance(item.catalog, item.entity))
+  return { ...item, projection: { ...projection, text: { state: 'known', value: text } } }
+}
+
 export function projectReferenceEntity(
   catalog: CatalogSnapshot,
   entity: CatalogEntity,
@@ -234,7 +250,7 @@ export function projectReferenceEntity(
     knowledgeCounts: countKnowledge(entityKnowledge(factEntity, claims)),
     audience: referenceAudience(projectedEntity, catalog.id),
     projection: {
-      text: { state: 'known', value: searchText([projectedEntity.name, ...projectedEntity.aliases, referenceDescription(projectedEntity), ...guidance.map(record => record.text), projectedEntity.rawDescription, context, ...definitionSearchLabels(projectedEntity, categories, facets)].filter(Boolean).join('\n')) },
+      text: { state: 'known', value: catalogSearchText(projectedEntity, categories, facets, context, guidance) },
       kind: { state: 'known', value: projectedEntity.kind },
       category: combineFacetKnowledge(categoryKnowledge),
       ...facets,
@@ -315,24 +331,35 @@ export function buildNumericBoundNodes(field: string, bound: NumericBound, expec
   return nodes
 }
 
-export function buildReferenceQuery(filters: ReferenceFilters): QueryNode {
+const FILTER_FIELDS = ['kind', 'category', 'source', ...REFERENCE_FACETS.map(facet => facet.key)] as const
+type FilterField = typeof FILTER_FIELDS[number]
+
+function selectedFacets(filters: ReferenceFilters) {
+  const selection = { ...filters, kind: filters.kinds, category: filters.categories, source: filters.sources }
+  return FILTER_FIELDS.flatMap(field => {
+    const node = facetNode(field, selection[field] ?? [])
+    return node ? [{ field, node }] : []
+  })
+}
+
+function sharedPredicates(filters: ReferenceFilters) {
   const children: QueryNode[] = []
   for (const token of searchTerms(filters.query).tokens) {
     children.push({ kind: 'predicate', field: 'text', operator: 'contains', value: token })
-  }
-  for (const node of [
-    facetNode('kind', filters.kinds),
-    facetNode('category', filters.categories),
-    facetNode('source', filters.sources),
-    ...REFERENCE_FACETS.map(facet => facetNode(facet.key, filters[facet.key] ?? [])),
-  ]) {
-    if (node) children.push(node)
   }
   if (filters.pp && (filters.pp.min !== undefined || filters.pp.max !== undefined)) {
     children.push(...buildNumericBoundNodes('ppCost', filters.pp, 'PP'))
   }
   if (filters.weapon) children.push({ kind: 'predicate', field: 'weaponCompatible', operator: 'eq', value: true })
-  return { kind: 'and', children }
+  return children
+}
+
+export function buildReferenceQuery(filters: ReferenceFilters): QueryNode {
+  return { kind: 'and', children: [...sharedPredicates(filters), ...selectedFacets(filters).map(facet => facet.node)] }
+}
+
+function catalogProjection(item: ReferenceSearchItem, filters: ReferenceFilters): QueryRecord {
+  return filters.weapon ? { ...item.projection, weaponCompatible: skillAcceptsWeapon(item.weaponRule, filters.weapon, filters.unrestrictedWeaponSkills) } : item.projection
 }
 
 export function partitionReferenceItems(
@@ -340,7 +367,7 @@ export function partitionReferenceItems(
   filters: ReferenceFilters,
 ): ReferenceSearchPartition {
   const query = buildReferenceQuery(filters)
-  return { ...partitionQuery(items, query, (item) => filters.weapon ? { ...item.projection, weaponCompatible: skillAcceptsWeapon(item.weaponRule, filters.weapon, filters.unrestrictedWeaponSkills) } : item.projection), query }
+  return { ...partitionQuery(items, query, item => catalogProjection(item, filters)), query }
 }
 
 export function personalDefinitionCategoryValues(option: PersonalDefinitionSearchOption): readonly string[] {
@@ -355,29 +382,69 @@ export function personalDefinitionFacetValues(option: PersonalDefinitionSearchOp
   return [...new Set(facetStringValues(referenceFieldFacets(option.record ?? { kind: option.kind, name: option.name, fields: {} }, [], option.modAvailability?.requiredMod)[field]))]
 }
 
+function personalProjection(option: PersonalDefinitionSearchOption, filters: ReferenceFilters): QueryRecord {
+  const ppCost = personalPpCost(option)
+  const record = option.record ?? { kind: option.kind, name: option.name, fields: {} }
+  const facets = referenceFieldFacets(record, [], option.modAvailability?.requiredMod)
+  const category = combineFacetKnowledge(personalDefinitionCategoryKnowledge(option))
+  return {
+    text: { state: 'known', value: searchText([option.name, ...option.aliases, option.description, option.sourceLabel, ...definitionSearchLabels(record, facetStringValues(category), facets)].filter(Boolean).join('\n')) },
+    kind: { state: 'known', value: option.kind },
+    category,
+    ...facets,
+    source: { state: 'known', value: ['Personal definitions'] },
+    ppCost,
+    ppCostUnit: ppUnitKnowledge(ppCost),
+    ...(filters.weapon ? { weaponCompatible: skillAcceptsWeapon(skillWeaponRule(record), filters.weapon, filters.unrestrictedWeaponSkills) } : {}),
+  }
+}
+
 export function partitionPersonalDefinitionOptions<Option extends PersonalDefinitionSearchOption>(
   options: readonly Option[],
   filters: ReferenceFilters,
 ) {
   const query = buildReferenceQuery(filters)
-  return {
-    ...partitionQuery(options, query, (option): QueryRecord => {
-      const ppCost = personalPpCost(option)
-      const record = option.record ?? { kind: option.kind, name: option.name, fields: {} }
-      const facets = referenceFieldFacets(record, [], option.modAvailability?.requiredMod)
-      const category = combineFacetKnowledge(personalDefinitionCategoryKnowledge(option))
-      return {
-        text: { state: 'known', value: searchText([option.name, ...option.aliases, option.description, option.sourceLabel, ...definitionSearchLabels(record, facetStringValues(category), facets)].filter(Boolean).join('\n')) },
-        kind: { state: 'known', value: option.kind },
-        category,
-        ...facets,
-        source: { state: 'known', value: ['Personal definitions'] },
-        ppCost,
-        ppCostUnit: ppUnitKnowledge(ppCost),
-        ...(filters.weapon ? { weaponCompatible: skillAcceptsWeapon(skillWeaponRule(option.record ?? { kind: option.kind, fields: {} }), filters.weapon, filters.unrestrictedWeaponSkills) } : {}),
+  return { ...partitionQuery(options, query, option => personalProjection(option, filters)), query }
+}
+
+export function referenceFilterOptions(items: readonly ReferenceSearchItem[], personal: readonly PersonalDefinitionSearchOption[], filters: ReferenceFilters) {
+  const selected = selectedFacets(filters)
+  const shared = sharedPredicates(filters)
+  const counts = new Map(FILTER_FIELDS.map(field => [field, new Map<string, number>()]))
+  const kindsByCategory = new Map<string, Set<CatalogEntityKind>>()
+
+  function add(record: QueryRecord, kind: CatalogEntityKind) {
+    // Count a choice against the other filters only. A failed class must not erase other classes
+    // Unknown and conflicting facts remain searchable, but never inflate a confirmed count
+    const eligible = shared.every(node => evaluateQuery(node, record) === 'true')
+    const failed = eligible ? selected.filter(facet => evaluateQuery(facet.node, record) !== 'true') : []
+    const inType = !filters.kinds.length || filters.kinds.includes(kind)
+    for (const [field, options] of counts) {
+      if (!inType && field !== 'kind' && field !== 'source') continue
+      const fact = record[field]
+      if (!fact) continue
+      const confirmed = eligible && fact.state === 'known' && (failed.length === 0 || (failed.length === 1 && failed[0]!.field === field))
+      for (const value of new Set(facetStringValues(fact))) {
+        options.set(value, (options.get(value) ?? 0) + Number(confirmed))
+        if (field === 'category') {
+          const kinds = kindsByCategory.get(value) ?? new Set()
+          kinds.add(kind)
+          kindsByCategory.set(value, kinds)
+        }
       }
-    }),
-    query,
+    }
+  }
+  for (const item of items) add(catalogProjection(item, filters), item.entity.kind)
+  for (const option of personal) add(personalProjection(option, filters), option.kind)
+
+  const options = (field: FilterField) => [...counts.get(field)!].map(([value, count]) => ({ value, count }))
+    .sort((a, b) => Number(!a.count) - Number(!b.count) || compareText(field === 'category' ? referenceCategoryLabel(a.value) : a.value, field === 'category' ? referenceCategoryLabel(b.value) : b.value))
+  return {
+    kindOptions: options('kind'),
+    categoryOptions: options('category'),
+    categoryGroups: new Map([...kindsByCategory].map(([value, kinds]) => [value, referenceCategoryGroup(value, [...kinds])])),
+    sourceOptions: options('source').sort((a, b) => Number(b.value.startsWith(NATIVE_SOURCE_PREFIX)) - Number(a.value.startsWith(NATIVE_SOURCE_PREFIX))),
+    fieldFacetOptions: Object.fromEntries(REFERENCE_FACETS.map(({ key }) => [key, options(key)])) as Record<ReferenceFacetKey, FacetOption[]>,
   }
 }
 
