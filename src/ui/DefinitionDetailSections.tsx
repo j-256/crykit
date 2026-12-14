@@ -1,5 +1,5 @@
 import { statColorStyle } from './stat-colors'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { CatalogClaim, CatalogEntity, Knowledge, NumericContribution, PersonalDefinition, SourceRef } from '../domain/types'
 import { Badge, InlineNotice } from './components'
 import { KnowledgeValue, SourceReferences, SourceSummary, type MoneyFormat } from './KnowledgeValue'
@@ -25,7 +25,7 @@ function nativePlanningContribution(field: string, contribution: Knowledge<Numer
   return contribution
 }
 
-export function DefinitionFactsPanel({ facts, corroboration, verifiedNativeFacts = [], renderValue, children, moneyFormat = 'coins', label = 'Definition facts', embedded = false, readableBooleans = false, fieldHelp, fieldLabels, formatKnownValue }: { fieldLabels?: Readonly<Record<string, string>>; fieldHelp?: (field: string) => ReactNode; formatKnownValue?: (field: string, value: unknown) => ReactNode; facts: readonly (readonly [string, Knowledge<unknown>])[]; corroboration?: CorroborationTarget; verifiedNativeFacts?: readonly Pick<NativeFieldFact, 'field' | 'value'>[]; renderValue?: (field: string, value: Knowledge<unknown>, content: ReactNode) => ReactNode; children?: ReactNode; moneyFormat?: MoneyFormat; label?: string; embedded?: boolean; readableBooleans?: boolean }) {
+export function DefinitionFactsPanel({ facts, insertAfter, corroboration, verifiedNativeFacts = [], renderValue, children, moneyFormat = 'coins', label = 'Definition facts', embedded = false, readableBooleans = false, fieldHelp, fieldLabels, formatKnownValue }: { insertAfter?: { field: string; rows: ReactNode }; fieldLabels?: Readonly<Record<string, string>>; fieldHelp?: (field: string) => ReactNode; formatKnownValue?: (field: string, value: unknown) => ReactNode; facts: readonly (readonly [string, Knowledge<unknown>])[]; corroboration?: CorroborationTarget; verifiedNativeFacts?: readonly Pick<NativeFieldFact, 'field' | 'value'>[]; renderValue?: (field: string, value: Knowledge<unknown>, content: ReactNode) => ReactNode; children?: ReactNode; moneyFormat?: MoneyFormat; label?: string; embedded?: boolean; readableBooleans?: boolean }) {
   const fields = facts.map(([field]) => field)
   const equipment = corroboration && nativeIdentity(corroboration.entity)?.database === 'equipment'
   const displayLabel = (field: string, value: Knowledge<unknown>) => {
@@ -42,7 +42,7 @@ export function DefinitionFactsPanel({ facts, corroboration, verifiedNativeFacts
     const formatted = value.state === 'known' ? formatKnownValue?.(field, value.value) : undefined
     const valueContent = <>{formatted ?? (readableBooleans && value.state === 'known' && typeof value.value === 'boolean' ? <span>{value.value ? 'Yes' : 'No'}</span> : <KnowledgeValue field={field} moneyFormat={moneyFormat} value={value}/>)} {(value.state === 'unknown' || value.state === 'conflicting') && <Badge tone={knowledgeTone(value)}>{value.state === 'conflicting' ? 'Sources differ' : value.state}</Badge>}</>
     const content = sources.length > 0 ? <Sources anchor={valueContent} label={`Sources for ${field}`}><SourceReferences includeGameExports sources={sources}/></Sources> : valueContent
-    return <div className={`definition-row${definitionFactIsWide(field, value) ? ' definition-row--wide' : ''}${value.state === 'conflicting' ? ' definition-row--conflicting' : ''}`} key={field}><dt><StatLabel label={fieldLabels?.[field] ?? displayLabel(field, value)}/>{fieldHelp?.(fieldLabels?.[field] ?? field)}</dt><dd>{renderValue ? renderValue(field, value, content) : content}</dd></div>
+    return <Fragment key={field}><div className={`definition-row${definitionFactIsWide(field, value) ? ' definition-row--wide' : ''}${value.state === 'conflicting' ? ' definition-row--conflicting' : ''}`}><dt><StatLabel label={fieldLabels?.[field] ?? displayLabel(field, value)}/>{fieldHelp?.(fieldLabels?.[field] ?? field)}</dt><dd>{renderValue ? renderValue(field, value, content) : content}</dd></div>{insertAfter?.field === field && insertAfter.rows}</Fragment>
   })}</dl> : <p className="field__hint">No facts recorded.</p>}{children}</div></section>
 }
 

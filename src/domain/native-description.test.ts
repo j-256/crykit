@@ -13,6 +13,16 @@ const stat = (name: string, value1: number, value2 = 0, value3 = 0) => ({ Tag: t
 const describeAbility = (changes: NativeRecord) => describeNativeRecord(snapshot, 'ability', { ...record('ability', 362), ...changes })
 
 describe('native description templates', () => {
+  it('expands the reviewed AP Focus multiplier using native wording and leaves unsupported versions unresolved', () => {
+    const passive = record('passive', 23)
+    expect(describeNativeRecord(snapshot, 'passive', passive)).toEqual({
+      lines: ["Abilities deal X% more damage/healing where X is equal to 1.5x the ability's AP Cost."],
+      complete: true, unresolved: [],
+    })
+    const unknown = { ...snapshot, source: { ...snapshot.source, gameVersion: 'unreviewed' } }
+    expect(describeNativeRecord(unknown, 'passive', passive).complete).toBe(false)
+  })
+
   it('describes level requirements and honors hidden ability modifiers', () => {
     const AbilityMods = [{ Tag: 33, Value1: 20 }]
     expect(describeAbility({ AbilityMods }).lines).toContain('Requires level 20.')

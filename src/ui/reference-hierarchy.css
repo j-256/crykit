@@ -133,6 +133,11 @@
 .ability-users ul { display: flex; flex-wrap: wrap; gap: .25rem .75rem; padding: 0; margin: 0; list-style: none; }
 .ability-users li a { display: inline-flex; align-items: center; gap: .4rem; }
 .reference-detail .definition-row dd { text-align: start; }
+.reference-detail .button.class-fact-link { color: var(--cyan-300); min-height: 32px; padding: 0; border: 0; font-size: inherit; text-align: start; white-space: normal; }
+.reference-detail .class-fact-link > span { display: inline-flex; }
+@media (pointer: coarse) {
+  .reference-detail .button.class-fact-link { min-height: 44px; }
+}
 .reference-detail .definition-row:not(.definition-row--wide, .definition-row--conflicting, :has(.stat-ratings)) { grid-template-columns: minmax(0, min(43%, 8.5rem)) minmax(0, 1fr); align-items: baseline; gap: .75rem; }
 /* Share the first text baseline across adjacent fact pairs, including rows with tall help buttons */
 .reference-detail .definition-facts > .definition-row:not(.definition-row--wide, .definition-row--conflicting, :has(.stat-ratings)) { grid-template-rows: subgrid; }

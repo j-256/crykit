@@ -69,7 +69,7 @@ function classPermissions(definition: Props['definition'], field: string, value:
   </>
 }
 
-export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedNativeFacts = [], planningFacts = [], requirementsInSummary, children, ...props }: Props) {
+export function ReferenceDefinitionFacts({ definition, insertAfter, facts, ability, verifiedNativeFacts = [], planningFacts = [], requirementsInSummary, children, ...props }: Props) {
   const equipmentType = definition.kind === 'item' && equipmentFacts(definition).type
   const technicalField = ([field, value]: typeof facts[number]) => {
     // An unknown or disputed primary field must take precedence over the imported fallback
@@ -100,7 +100,7 @@ export function ReferenceDefinitionFacts({ definition, facts, ability, verifiedN
   }
   const gameplayValue = (field: string, value: unknown) => field === powerLabel && typeof value === 'string' ? <StatText>{value}</StatText> : classPermissions(definition, field, value)
   return <div className="stack definition-detail-sections">
-    {gameplay.length > 0 && <DefinitionFactsPanel {...props} fieldHelp={gameplayFieldHelp} formatKnownValue={gameplayValue} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts}/>}
+    {gameplay.length > 0 && <DefinitionFactsPanel {...props} fieldHelp={gameplayFieldHelp} formatKnownValue={gameplayValue} facts={gameplay} label={ability ? 'Ability details' : undefined} readableBooleans verifiedNativeFacts={verifiedNativeFacts} insertAfter={insertAfter}/>}
     {/* Selection costs and restrictions are gameplay information even when their values are unknown */}
     <DefinitionPlanningPanel shownGrants={shownGrants} requirementsInSummary={requirementsInSummary} definition={definition} verifiedNativeFacts={planningFacts}/>
     {children}

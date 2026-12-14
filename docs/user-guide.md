@@ -196,6 +196,8 @@ Verified native game facts appear as ordinary content without citation markers. 
 
 A searchable, revisioned reference combines native Crystal Project 1.7.1.3 game records, mod exports, and attributed community evidence for items, classes, abilities, passives, innates, Monster Magic, monsters, commands, statuses, NPC trades, and locations. Catalog presence never establishes ownership or learning. Documented facts, source conflicts, and missing details remain distinct, and Nintendo Switch or official mod-pack parity is not assumed; see [catalog sources](catalog-sources.md). Sample equipment follows the bundled class pages' initial equipment lists, while unverified rules and displayed stats remain unresolved. Additional reference files and personal records can be imported locally.
 
+Open a class to see its innate effects, LP needed for mastery, and starting equipment. A class unavailable at a standard start shows a **Level 3 gear preview** instead. Select a passive or item to open its record in the same catalog revision. Crystal locations and class master directions describe different destinations.
+
 ### Search and filter
 
 Start with a name, effect, or area. Exact names come first among equally available matches. Try **clerics hood** for **Cleric's Hood**, **Taunt Warrior** to combine a skill with its class, or **Woke Quintar Overpass** to pick the enemy in that area. Press Enter after typing to open the first result, or use the arrow keys to choose another. **Reference results** takes you back to the list.
