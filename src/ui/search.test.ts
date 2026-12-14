@@ -88,6 +88,43 @@ describe('reference search projection', () => {
   }])
   const items = buildReferenceSearchItems([snapshot])
 
+  it('finds a trade by output, input, shop, location, and original name without renaming the source', () => {
+    const records = ['base:recipe:61', 'base:equipment:564', 'base:equipment:533', 'base:recipe:44', 'base:equipment:177', 'base:equipment:178']
+      .map(id => projectReferenceEntity(CURRENT_CATALOG, CURRENT_CATALOG.entities[id]!))
+    const filters = { query: '', kinds: [], categories: [], sources: [] }
+    const search = (query: string) => partitionReferenceItems(records, { ...filters, query }).confirmed.map(row => row.title)
+    expect(search('npc trade warrior mail')).toEqual(['Warrior Mail'])
+    expect(search('Warrior Seal Quizard')).toEqual(['Warrior Mail'])
+    expect(search('trade Jade Cavern')).toEqual(['Warrior Mail'])
+    expect(search('Warrior Seal mastery reward')).toEqual(['Warrior Seal'])
+    expect(search('silver robe')).toEqual(['Silver Cape'])
+    expect(search('silver dust armorsmith')).toEqual(['Silver Cape'])
+    expect(search('borrow boomer treasury')).toEqual(['Boomer Sword', 'Boomer Shield'])
+    expect(search('boomer trade')).toEqual([])
+    expect(records[0]!.entity.name).toBe('Warrior Seal')
+    expect(records[0]!.trade?.result.id).toBe('base:equipment:533')
+    expect(partitionReferenceItems(records, { ...filters, kinds: ['recipe'], categories: [referenceCategoryKey('Recipes')] }).confirmed.map(row => row.title)).toEqual(['Warrior Mail', 'Silver Cape'])
+  })
+
+  it('keeps unverified recipe labels distinct in imported and mixed libraries', () => {
+    const record = entity('local', { kind: 'recipe', name: 'Warrior Seal', fields: { Category: { state: 'known', value: 'Recipes' } } })
+    const imported = projectReferenceEntity(catalog([record]), record)
+    const native = projectReferenceEntity(CURRENT_CATALOG, CURRENT_CATALOG.entities['base:recipe:61']!)
+    const filters = { query: '', kinds: [], categories: [], sources: [] }
+    expect(imported.title).toBe(record.name)
+    expect(imported.trade).toBeUndefined()
+    expect(partitionReferenceItems([imported], { ...filters, query: 'npc trade' }).confirmed).toEqual([])
+    expect(referenceFilterOptions([imported], [], filters).recipeLabel).toBe('Recipes')
+    expect(referenceFilterOptions([native], [], filters).recipeLabel).toBe('NPC trades')
+    const mixed = referenceFilterOptions([native, imported], [], filters)
+    expect(mixed.recipeLabel).toBe('NPC trades & recipes')
+    expect(mixed.categoryLabel(referenceCategoryKey('Recipes'))).toBe('NPC trades & recipes')
+    const other = entity('other', { kind: 'recipe', name: 'Soup', fields: { Category: { state: 'known', value: 'Cooking' } } })
+    const separate = referenceFilterOptions([native, projectReferenceEntity(catalog([other]), other)], [], filters)
+    expect(separate.recipeLabel).toBe('NPC trades & recipes')
+    expect(separate.categoryLabel(referenceCategoryKey('Recipes'))).toBe('NPC trades')
+  })
+
   it('finds definitions by a combination of name, type and recorded labels', () => {
     const search = (query: string) => partitionReferenceItems(items, { query, kinds: [], categories: [], sources: [] }).confirmed.map(item => item.entity.id)
     expect(search('item field lance')).toEqual(['spear'])

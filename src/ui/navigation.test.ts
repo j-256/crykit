@@ -87,6 +87,8 @@ describe('semantic navigation routes', () => {
 
   it('keeps the exact numeric identity independent of the readable slug', () => {
     const root = '#/reference/crystal-project/vanilla/v4/'
+    expect(formatAppRoute(parseAppRoute(`${root}recipe/61/warrior-seal`))).toBe(`${root}recipe/61/warrior-mail`)
+    expect(formatAppRoute(parseAppRoute(`${root}recipe/44/silver-robe`))).toBe(`${root}recipe/44/silver-cape`)
     const desert = route({ page: 'reference', view: 'detail', ref: { kind: 'catalog', catalogId: DEFAULT_CATALOG.id, catalogRevisionId: DEFAULT_CATALOG.revisionId, entityId: 'base:monster:316' as CatalogRef['entityId'] } })
     expect(formatAppRoute(desert)).toBe(`${root}monster/316/brutish-quintar-desert`)
     expect(parseAppRoute(`${root}monster/316/completely-wrong-name`)).toEqual(desert)

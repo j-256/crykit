@@ -18,7 +18,8 @@ import { DEFAULT_REFERENCE_ROUTE_STATE, referenceQuery } from './route-state'
 import { SearchField, moveResultFocus } from './SearchField'
 import { ModBadge } from './DefinitionModLabel'
 import { preferredDefinitionChoices } from './definition-preferences'
-import { definitionSearchLabels, monsterSearchContext, personalDefinitionCategoryValues } from './search'
+import { NPC_TRADE_LABEL } from '../catalog/acquisition-guidance'
+import { catalogSearchDisplay, definitionSearchLabels, personalDefinitionCategoryValues, tradeCostText } from './search'
 import { referenceFieldFacets } from './reference-facets'
 import { duplicateSearchLabels, nameMatchRank, searchTerms, searchText } from './search-text'
 import { referenceGuidance } from '../catalog/reference-guidance'
@@ -123,15 +124,19 @@ export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalo
     const definitions: UniversalSearchItem[] = definitionChoices.map((option) => {
       const identity = nativeIdentity(option.record)
       const catalog = option.ref.kind === 'catalog' ? snapshots.get(JSON.stringify([option.ref.catalogId, option.ref.catalogRevisionId])) : undefined
-      const details = identity ? [monsterSearchContext(option.record, catalog), 'Game data'] : [starterEntitySourceLabel(option.record) ?? option.sourceLabel]
+      const entity = catalog && option.ref.kind === 'catalog' && catalog.entities[option.ref.entityId]
+      const display = catalog && entity ? catalogSearchDisplay(catalog, entity) : undefined
+      const trade = display?.trade
+      const details = trade ? [display.context, tradeCostText(trade)] : identity ? [display?.context, 'Game data'] : [starterEntitySourceLabel(option.record) ?? option.sourceLabel]
       const fields = referenceFieldFacets(option.record, [], option.modAvailability?.requiredMod)
       const labels = definitionSearchLabels(option.record, personalDefinitionCategoryValues(option), fields)
       const guidance = catalog ? referenceGuidance(catalog, option.record).map(note => note.text) : []
       return {
-        key: `definition:${option.key}`, title: nativeDisplayName(option.record), aliases: option.aliases,
-        subtitle: [definitionKindLabel(option.kind), ...details].filter(Boolean).join(' · '),
-        keywords: [option.description, option.record.rawDescription, ...guidance, option.sourceLabel, ...labels, option.modAvailability?.requiredMod].join(' '),
-        target: { kind: 'definition', ref: option.ref }, artworkRef: option.ref,
+        key: `definition:${option.key}`, title: display?.title ?? nativeDisplayName(option.record), aliases: display?.aliases ?? option.aliases,
+        subtitle: [trade ? NPC_TRADE_LABEL : definitionKindLabel(option.kind), ...details].filter(Boolean).join(' · '),
+        keywords: [display?.keywords, option.description, option.record.rawDescription, ...guidance, option.sourceLabel, ...labels, option.modAvailability?.requiredMod].join(' '),
+        target: { kind: 'definition', ref: option.ref },
+        artworkRef: trade && option.ref.kind === 'catalog' ? { ...option.ref, entityId: trade.result.id } : option.ref,
         nativeContext: identity ? [nativeDefinitionLabel(option.record), `Record #${identity.databaseId}`].filter(Boolean).join(' · ') : undefined,
         preferred: option.preferred, modAvailability: option.modAvailability,
       }

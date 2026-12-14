@@ -2,6 +2,7 @@ import { definitionOrigins } from '../domain/definition-origins'
 import { fulfillSource } from '../domain/source-fulfillment'
 import { catalogEntity } from '../domain/entity-identities'
 import { BUNDLED_CATALOGS } from '../catalog/bundled'
+import { nativeNpcTrade } from '../catalog/acquisition-guidance'
 import { nativeDisplayName, nativeIdentity, nativeSourceRecord } from '../domain/native-game'
 import type { CatalogRef, CatalogSnapshot } from '../domain/types'
 
@@ -37,7 +38,7 @@ export function createEntityRouteNameResolver(catalogs: readonly CatalogSnapshot
     const record = reviewed && nativeSourceRecord(entity)
     const bundled = BUNDLED_CATALOGS.some(snapshot => snapshot.id === ref.catalogId && snapshot.revisionId === ref.catalogRevisionId)
     if (bundled && reviewed && entity.name === 'Brutish Quintar' && record?.Level === reviewed.level && record.TexturePath === reviewed.texture) return reviewed.name
-    return nativeDisplayName(entity)
+    return (catalog && nativeNpcTrade(catalog, entity)?.result.name) ?? nativeDisplayName(entity)
   }
   return Object.assign(resolve, { sourceRef: (ref: CatalogRef) => {
     const catalog = snapshots.get(JSON.stringify([ref.catalogId, ref.catalogRevisionId])) ?? fulfillSource(ref, catalogs)?.catalog

@@ -30,9 +30,28 @@ export function nativeItemAcquisition(catalog: CatalogSnapshot, entity: CatalogE
   return { ...acquisition, routes }
 }
 
+export const NPC_TRADE_LABEL = 'NPC trade'
+
 export interface NpcTrade {
   readonly result: CatalogEntity
   readonly offers: readonly [AcquisitionRoute, ...AcquisitionRoute[]]
+}
+
+export function tradeForMode(catalog: CatalogSnapshot, trade: NpcTrade, mode: string, routes?: readonly AcquisitionRoute[]): NpcTrade | undefined {
+  if (mode === 'base') return trade
+  const original = nativeIdentity(trade.result)
+  const ref = trade.offers[0].ref
+  if (!original || (original.database !== 'equipment' && original.database !== 'item') || !ref) return undefined
+  const result = nativeCatalogTarget(catalog, original.database, original.databaseId, mode)
+  if (!result || !matchesBundledRecord(catalog, result)) return undefined
+  // Equipment can have a mode override even when the shop record and its quantities are unchanged
+  const [first, ...rest] = (routes ?? nativeItemAcquisition(catalog, result, mode).routes).filter(route =>
+    route.kind === 'craft' && route.station && route.ref?.entityId === ref.entityId)
+  if (!first || first.ingredients.length !== trade.offers[0].ingredients.length || first.ingredients.some(input => {
+    const target = input.ref && catalog.entities[input.ref.entityId]
+    return !target || !matchesBundledRecord(catalog, target)
+  })) return undefined
+  return { result, offers: [first, ...rest] }
 }
 
 function indexNpcTrades() {
