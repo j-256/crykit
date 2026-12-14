@@ -6,22 +6,26 @@ import { updateGameSetupRevision } from '../domain/local-data'
 import { createTestLocalData, known, TEST_GAME_SETUP_REVISION_ID } from '../domain/test-helpers'
 import { MOD_CATALOG_SCHEMA } from '../domain/mod-layers'
 import { previewCrystalEdit } from '../interchange/crystal-edit'
-import { buildDefinitionOptions } from './definitions'
+import { buildDefinitionOptions, definitionOptionsForSetup } from './definitions'
 import { standingReferenceOptions } from './reference-library'
 import { buildModLibraryCards } from './mod-library-data'
 import { setModInReference } from '../domain/reference-library'
 
-it('shows only the pinned original base revision while keeping historical catalogs available', () => {
-  const catalogs = [HISTORICAL_VANILLA, CURRENT_CATALOG]
+it('searches current vanilla regardless of catalog order or planning pin and keeps setup choices exact', () => {
   const original = createTestLocalData()
-  const options = buildDefinitionOptions(original, catalogs)
-  for (const catalog of catalogs) {
-    const data = updateGameSetupRevision(original, { sourceRevisionId: TEST_GAME_SETUP_REVISION_ID, catalogLock: { [catalog.id]: catalog.revisionId } })
-    const selected = standingReferenceOptions(options, catalogs, data)
-    const warrior = selected.filter(option => option.name === 'Warrior')
-    expect(warrior).toHaveLength(1)
-    expect(warrior[0]!.ref).toMatchObject({ catalogRevisionId: catalog.revisionId })
-    expect(data.gameSetups[TEST_GAME_SETUP_REVISION_ID]).toBe(original.gameSetups[TEST_GAME_SETUP_REVISION_ID])
+  for (const catalogs of [[HISTORICAL_VANILLA, CURRENT_CATALOG], [CURRENT_CATALOG, HISTORICAL_VANILLA]]) {
+    for (const pin of [...catalogs, undefined]) {
+      const data = updateGameSetupRevision(original, { sourceRevisionId: TEST_GAME_SETUP_REVISION_ID, catalogLock: pin ? { [pin.id]: pin.revisionId } : {} })
+      const options = buildDefinitionOptions(data, catalogs)
+      const selected = standingReferenceOptions(options, catalogs, data)
+      for (const name of ['Warrior', 'Rogue']) {
+        expect(selected.filter(option => option.name === name).map(option => option.ref)).toMatchObject([{ catalogRevisionId: CURRENT_CATALOG.revisionId }])
+        const setup = data.gameSetups[data.planningGameSetupRevisionId!]!
+        const picker = definitionOptionsForSetup(options, catalogs, setup).filter(option => option.name === name)
+        if (pin) expect(picker.map(option => option.ref)).toMatchObject([{ catalogRevisionId: pin.revisionId }])
+      }
+      expect(data.gameSetups[TEST_GAME_SETUP_REVISION_ID]).toBe(original.gameSetups[TEST_GAME_SETUP_REVISION_ID])
+    }
   }
 })
 

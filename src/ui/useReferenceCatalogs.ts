@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BUNDLED_CATALOGS } from '../catalog/bundled'
+import { BUNDLED_CATALOGS, CURRENT_CATALOG, preferredStarterCatalog } from '../catalog/bundled'
 import { STARTER_CATALOG_ID } from '../catalog/catalog-ids'
 import { SHARED_VANILLA_ARCHIVE_START } from '../catalog/shared-vanilla-archive'
 import { SOURCE_REVISION_RECEIPTS, type BundledSourceRevisionReceipt } from '../catalog/source-revisions'
@@ -13,7 +13,11 @@ type ArchiveResult = { receipt: BundledSourceRevisionReceipt; catalog?: CatalogS
 export function useReferenceCatalogs(route: AppRoute, workspace: readonly CatalogSnapshot[] | undefined, onRouteCatalogsChange: (catalogs: readonly CatalogSnapshot[]) => void) {
   const { page } = route
   const ref = !route.query['library-mod']?.[0] && page.page === 'reference' && page.view === 'detail' && page.ref.kind === 'catalog' ? page.ref : undefined
-  const local = workspace ?? EMPTY
+  // Older account workspaces can contain only retired sources. Offer the packaged vanilla
+  // catalog while browsing or searching without adding it to a stored setup or its checkpoints
+  const searching = page.page === 'reference' && page.view === 'list' || route.overlays.some(overlay => overlay.kind === 'search')
+  const local = useMemo(() => workspace && searching && !preferredStarterCatalog(workspace)
+    ? [...workspace, CURRENT_CATALOG] : workspace ?? EMPTY, [workspace, searching])
   const missing = workspace && ref && !local.some(catalog => catalog.id === ref.catalogId && catalog.revisionId === ref.catalogRevisionId) ? ref : undefined
   const packaged = missing && BUNDLED_CATALOGS.find(catalog => catalog.id === missing.catalogId && catalog.revisionId === missing.catalogRevisionId)
   // A public URL can select a released vanilla revision, never supply an asset path or checksum
