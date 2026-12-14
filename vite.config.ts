@@ -97,7 +97,15 @@ export default defineConfig({
       transformIndexHtml: html => html.replace(/\s*<meta http-equiv="Content-Security-Policy"[^>]+>/, ''),
     },
   ],
-  build: { target: ['es2022'], sourcemap: false },
+  build: {
+    target: ['es2022'], sourcemap: false,
+    // Coalesce only code already required at startup so deferred tools cannot expand the first download
+    rolldownOptions: { output: { codeSplitting: { groups: [
+      // Preserve independent cache keys for the large immutable catalog inputs across UI changes
+      { name: 'startup-data', tags: ['$initial'], test: /\/src\/catalog\/.*\.json$/, priority: 1 },
+      { name: 'startup-shared', tags: ['$initial'], minShareCount: 2 },
+    ] } } },
+  },
   server: {
     host: '127.0.0.1',
     fs: { deny: ['**/.account-tests/**', '.dev.vars', '.dev.vars.*', '.env', '.env.*', '**/.git/**', '**/*.{pem,key,crt}', '**/*.xlsx', '**/crystal_project_*', '**/private/**'] },

@@ -1,3 +1,4 @@
+import { waitForPlannerReady } from './local-data-helpers'
 import { PC_CALCULATION_SCOPE } from '../src/domain/calculation-rules'
 import { CURRENT_NATIVE_LABEL, CURRENT_GAME_VERSION } from './reference-helpers'
 import { importSyntheticLibrary } from './mod-library-fixtures'
@@ -302,6 +303,7 @@ test('class choices show medium armor icons and identify Synthetic Class as Synt
   await mod.getByRole('button', { name: 'Add to Reference', exact: true }).click()
   await expect(mod.getByRole('button', { name: 'Remove from Reference', exact: true })).toBeVisible()
   await page.goto('/#/reference')
+  await waitForPlannerReady(page)
   const referenceSearch = page.getByRole('searchbox', { name: 'Search reference', exact: true })
   if (!await referenceSearch.isVisible()) await page.getByRole('button', { name: /Refine|Filters/ }).click()
   await referenceSearch.fill('Synthetic Class')

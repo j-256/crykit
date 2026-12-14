@@ -1,3 +1,4 @@
+import { ReferenceView } from './deferred-screens'
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { BUNDLED_CATALOGS } from '../catalog/bundled'
 import { createBlankLocalData } from '../domain/local-data'
@@ -5,7 +6,6 @@ import { Button, InlineNotice } from './components'
 import { DefinitionProvider } from './definitions'
 import { NavigationLink } from './NavigationLink'
 import { routeForDestination, useNavigation } from './navigation'
-import { ReferenceView } from './ReferenceView'
 
 const WorldMapView = lazy(() => import('./WorldMapView'))
 

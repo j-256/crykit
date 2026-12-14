@@ -144,6 +144,7 @@ test('Reference and pickers retain non-enabled mods at the bottom while recorded
   await expect(page.getByText('Mod: Doge Shield', { exact: true })).toBeVisible()
   await expect(page.locator('[data-mod-badge="Doge Shield"][data-mod-state="disabled"]')).toContainText('Disabled')
   await page.goto('/#/reference')
+  await waitForPlannerReady(page)
   const referenceSearch = page.getByRole('searchbox', { name: 'Search reference', exact: true })
   if (!await referenceSearch.isVisible()) await page.getByRole('button', { name: /Refine|Filters/ }).click()
   await referenceSearch.fill('Doge Shield')

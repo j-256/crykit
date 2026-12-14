@@ -33,6 +33,14 @@ Offline selection metadata is versioned separately from personal data and is pub
 
 The synthetic account browser uses the production core-installation plugin with its isolated scope and HTML entry mapping. Guest journeys explicitly select artwork, maps or screenshot recognition when verifying those offline features; a separate real-browser journey checks every selected built asset together. Core preparation, explicit extras and full selection retain the existing bounded readiness assertions. Status-request expiry does not cancel a real download or report it ready: progress and the worker's final receipt continue to update the page. These fixture changes do not remove account encryption, history, original-byte, recovery or save-performance assertions.
 
+## First-load performance
+
+Run `npm run build` and `npm run test:e2e -- e2e/cold-start.spec.ts --workers=1` for an isolated comparison. The desktop and mobile Chromium journeys start with fresh browser contexts at Travel & unlocks. The `cold-unlocks` attachment records navigation-relative load and usable times, completed JavaScript resource timings and body sizes from the page timeline. The benchmark waits for the Ibek Bell checkbox to pass a trial click and then allows a paint opportunity. It includes sample workspace preparation and the initial retained-data check. It makes no changes to the sample and sends no measurements to a service.
+
+The budget in `e2e/cold-start.spec.ts` allows eight seconds to usability with Chromium emulating a 10 Mbps download, 5 Mbps upload and 60 ms latency against the local preview. Separate request and byte ceilings limit script fragmentation, compressed transfer and decoded JavaScript. This is a controlled regression check. A real delivery path, browser, cache state or busy test host can change elapsed time. Compare repeated runs of the same project on the same host.
+
+The production build groups shared static imports and gives bundled catalog data its own cache key. Keep tool screens behind their own loading boundaries so failures leave the shell and retained drafts available. All deferred scripts remain in the offline core. The HTML entry hint starts the download early while the executable module follows the recovery listener. Run `e2e/startup-recovery.spec.ts` when changing that ordering, including the failed dependency, offline and draft cases.
+
 ## Keep a local review open across builds
 
 Use the snapshot review server for a long-lived production-style browser review:

@@ -164,6 +164,7 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
   }, [])
   useEffect(() => {
     if (pendingDestinationFocus.current === undefined) return
+    let observer: MutationObserver | undefined
     // More must release native dialog focus before the destination can take it
     const frame = window.requestAnimationFrame(() => {
       const previousFocus = pendingDestinationFocus.current
@@ -172,8 +173,19 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
       // A destination control can receive focus before the scheduled handoff
       if (active !== previousFocus && mainRef.current?.contains(active)) return
       focusPage(true)
+      const content = contentRef.current
+      // A deferred destination can have only a loading message at the first frame
+      // Transfer focus once its heading mounts, unless the user already moved elsewhere
+      if (content && document.activeElement === content && content.querySelector('[data-screen-loading]')) {
+        observer = new MutationObserver(() => {
+          if (content.querySelector('[data-screen-loading]')) return
+          observer?.disconnect()
+          if (document.activeElement === content) focusPage(true)
+        })
+        observer.observe(content, { childList: true, subtree: true })
+      }
     })
-    return () => window.cancelAnimationFrame(frame)
+    return () => { window.cancelAnimationFrame(frame); observer?.disconnect() }
   }, [focusPage, navigation.route])
   const chooseDestination = (next: AppRoute) => {
     const changesDestination = page.page !== next.page.page ||

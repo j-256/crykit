@@ -148,6 +148,7 @@ test('desktop character and build summaries share a compact card width', async (
 
   await page.getByRole('link', { name: 'Characters', exact: true }).filter({ visible: true }).click()
   const characterCards = page.getByRole('region', { name: 'Character overview', exact: true }).getByRole('article')
+  await expect(characterCards).toHaveCount(libraryBoxes.length)
   const characterBoxes = await characterCards.evaluateAll(cards => cards.map(card => ({ y: card.getBoundingClientRect().y, width: card.getBoundingClientRect().width })))
   expect(new Set(characterBoxes.map(box => box.y)).size).toBe(1)
   expect(Math.abs(characterBoxes[0]!.width - libraryBoxes[0]!.width)).toBeLessThan(1)
