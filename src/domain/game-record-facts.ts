@@ -6,7 +6,7 @@ import type { CatalogEntityKind, JsonValue, Knowledge, SourceRef } from './types
 export const GAME_RECORD_FIELD = 'Crystal Edit source record'
 export type GameEnums = Readonly<Record<string, Readonly<Record<string, string>>>>
 const RESOURCE_COSTS = ['HP', 'MP', 'AP', 'CT', 'CD'] as const
-const JP_PER_LP = 100
+export const JP_PER_LP = 100
 const INTERNAL_KEYS = new Set(['ID', 'Name', 'Description', 'Comments', 'Flavor', 'LearnTree', 'AbilityIDs', 'PassiveIDs', 'StatMods', 'AbilityMods', ...RESOURCE_COSTS.map(resource => `${resource}Cost`)])
 const ENUM_FIELDS: Readonly<Record<string, string>> = Object.freeze({ Element: 'ElementType', Scope: 'SangAbilityScope', Target: 'SangAbilityTarget', Attribute: 'SangAbilityAttribute', EquipmentType: 'EquipmentType', SpecialBonus: 'ItemSpecialBonus' })
 

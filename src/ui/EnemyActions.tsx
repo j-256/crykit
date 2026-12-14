@@ -3,7 +3,7 @@ import type { EnemyActionGroup } from '../catalog/native-enemy-actions'
 import type { EnemyRule } from '../domain/enemy-conditions'
 
 function ActionRule({ rule, root = false, shared = false }: { rule: EnemyRule; root?: boolean; shared?: boolean }) {
-  if (rule.kind === 'unknown') return <span className="enemy-unresolved">Conditions unverified. See action data.</span>
+  if (rule.kind === 'unknown') return <span className="enemy-unresolved">Conditions unverified. Open Sources for action data.</span>
   if (rule.kind === 'test') return <span>{rule.text}</span>
   if (rule.kind === 'wait') {
     const wait = `${rule.turns} regular turn${rule.turns === 1 ? '' : 's'}`
