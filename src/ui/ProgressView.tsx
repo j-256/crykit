@@ -2,7 +2,7 @@ import { Select } from './Select'
 import { STARTER_CATALOG_ID } from '../catalog/catalog-ids'
 import { memo, useCallback, useMemo, useState, type FormEvent } from 'react'
 import { nativeUiArtwork } from '../catalog/sprites'
-import { preferredStarterCatalog } from '../catalog/bundled'
+import { progressCatalog } from './progress-catalog'
 import { VANILLA_CLASS_SEAL_PAIRS } from '../catalog/class-seals'
 import { classSealStage, classSealStageFacts, CLASS_SEAL_STAGES, entityDefinitionKey, logicalEntityKey, nextClassSealStage, preferredDefinitionRef, requirePlaythrough, type ClassSealProgressSelection } from '../domain'
 import type { CatalogEntity, CatalogSnapshot, EntityRef, Knowledge, LocalData, PartyProgressRecord, ProgressRecordId, ProgressStage } from '../domain/types'
@@ -113,12 +113,8 @@ function ProgressForm({ initial, onCancel, onSubmit }: {
   </form>
 }
 
-function findTrackerCatalog(catalogs: readonly CatalogSnapshot[]): CatalogSnapshot | undefined {
-  return preferredStarterCatalog(catalogs)
-}
-
 function boardEntries(localData: LocalData, catalogs: readonly CatalogSnapshot[]): readonly ClassSealEntry[] {
-  const catalog = findTrackerCatalog(catalogs)
+  const catalog = progressCatalog(localData, catalogs)
   if (!catalog) return []
   const recordsBySubject = new Map(Object.values(requirePlaythrough(localData).progress).map(record => [logicalEntityKey(localData, record.subject), record]))
   return VANILLA_CLASS_SEAL_PAIRS.flatMap(pair => {
