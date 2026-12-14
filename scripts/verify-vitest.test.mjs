@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { verifyVitest } from './vitest-verification.mjs'
+import { createCheckpointSession } from './verification-checkpoints.mjs'
+import { runLocalVitest } from './verification-plan.mjs'
 import { nativeFixtureHost } from '../worker/testing/native-loopback.ts'
 
 const PROJECTS = ['unit', 'dom', 'persistence', 'worker', 'persistence-service']
@@ -227,6 +229,32 @@ test('real pinned Vitest lanes merge every executed case without running them ag
   assert.equal(report.numPassedTests, 4)
   assert.equal(report.numFailedTests, 0)
   assert.deepEqual(readFileSync(join(f.cwd, 'executed.txt'), 'utf8').trim().split('\n').sort(), ['native', 'native-later', 'native-peer', 'node'])
+})
+
+test('local verification reuses intact Vitest lanes and merges all cases after one blob is damaged', async t => {
+  const bodies = {}
+  for (const name of ['node', 'native-a', 'native-b', 'native-c', 'native-d']) {
+    bodies[name] = `import { appendFileSync } from 'node:fs'; test('${name}', () => { appendFileSync('executed.txt', '${name}\\n'); expect(1).toBe(1) })`
+  }
+  const f = realFixture(t, bodies)
+  const directory = join(f.cwd, 'cache')
+  const run = async () => {
+    const session = createCheckpointSession({ directory, identity: 'fixture', resume: true })
+    try {
+      await runLocalVitest({ ...f, session, report: () => {} })
+      const merged = JSON.parse(readFileSync(join(f.cwd, '.account-tests/vitest-results.json'), 'utf8'))
+      assert.equal(merged.numPassedTests, Object.keys(bodies).length)
+      return session.summary()
+    } finally { session.close() }
+  }
+  const first = await run()
+  const record = JSON.parse(readFileSync(join(directory, readdirSync(directory).find(file => file.endsWith('.json'))), 'utf8'))
+  const damaged = record.steps.find(step => step.id === 'vitest:native-2')
+  writeFileSync(join(damaged.directory, 'blob.json'), 'truncated')
+  const second = await run()
+  assert.deepEqual(second.executed, [damaged.id])
+  assert.deepEqual(second.reused.sort(), first.executed.filter(id => id !== damaged.id).sort())
+  assert.equal(readFileSync(join(f.cwd, 'executed.txt'), 'utf8').trim().split('\n').length, Object.keys(bodies).length + 1)
 })
 
 test('real serial native children retain every case and reject overlapping backend lifetimes', async t => {

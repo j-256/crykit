@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { digest, fingerprintPaths, writeJson } from './verification-checkpoints.mjs'
 import { discoverPlaywrightPhase, runPlaywrightPhase } from './verification-playwright.mjs'
+import { verifyVitest } from './vitest-verification.mjs'
 
 export const VERIFICATION_STEPS = Object.freeze({ prepare: 'prepare:verification', checks: 'check:deterministic:base', saves: 'test:e2e:saves:prepared', tests: 'test:vitest:prepared', browser: 'test:e2e', accounts: 'test:e2e:accounts:remaining' })
 export const VERIFICATION_COMMANDS = Object.freeze(Object.values(VERIFICATION_STEPS))
@@ -86,6 +87,26 @@ export function validateVitestReceipt(artifacts) {
   validateVitestReport(JSON.parse(bytes))
 }
 
+export async function runLocalVitest({ cwd, env, session, report }) {
+  const checkpointLane = async (name, path, execute) => {
+    // Blobs belong to a particular checkout. Always merge a complete set in a new attempt
+    // so a partial or failed merge cannot qualify a candidate, even on an all-cache run
+    const id = `vitest:${name}`
+    const directory = await session.run(id, async artifacts => {
+      await execute(join(artifacts, 'run.log'))
+      const file = join(artifacts, 'blob.json')
+      copyFileSync(path, file)
+      writeJson(join(artifacts, 'lane.json'), { cwd, id, digest: digest(readFileSync(file)) })
+    }, artifacts => {
+      const receipt = JSON.parse(readFileSync(join(artifacts, 'lane.json'), 'utf8'))
+      if (receipt.cwd !== cwd || receipt.id !== id || receipt.digest !== digest(readFileSync(join(artifacts, 'blob.json')))) throw new Error('Vitest lane report changed after completion')
+    })
+    copyFileSync(join(directory, 'blob.json'), path)
+  }
+  await verifyVitest({ cwd, env, checkpointLane, report })
+  validateVitestReport(JSON.parse(readFileSync(join(cwd, '.account-tests/vitest-results.json'), 'utf8')))
+}
+
 export async function createVerificationPlan({ cwd, env, run }) {
   const commandPhase = command => ({
     execute: async artifacts => {
@@ -106,7 +127,7 @@ export async function createVerificationPlan({ cwd, env, run }) {
   return {
     [VERIFICATION_STEPS.checks]: commandPhase(VERIFICATION_STEPS.checks),
     [VERIFICATION_STEPS.saves]: await browserPhase('saves', 'playwright.saves.config.ts', '.account-tests/save-performance-results.json', 1),
-    [VERIFICATION_STEPS.tests]: {
+    [VERIFICATION_STEPS.tests]: !env.CI ? { partitioned: true, execute: session => runLocalVitest({ cwd, env, session }) } : {
       execute: async artifacts => {
         await vitest.execute(artifacts)
         copyFileSync(join(cwd, '.account-tests/vitest-results.json'), join(artifacts, 'results.json'))

@@ -73,19 +73,24 @@ export function acquireVerificationOwnership(directory) {
   }
 }
 
-export function createCheckpointSession({ directory, identity, resume = false, assertCurrent = () => {}, report = () => {} }) {
+function readCampaign(directory, identity) {
+  const previous = readJson(join(directory, `${digest(identity)}.json`))
+  if (previous?.version === CHECKPOINT_VERSION && previous.identity === identity &&
+    typeof previous.campaign === 'string' && /^[a-f0-9-]{36}$/.test(previous.campaign) &&
+    Array.isArray(previous.steps) && previous.steps.every(step => step && typeof step.id === 'string' &&
+      ['running', 'passed', 'failed', 'invalidated'].includes(step.status) && typeof step.directory === 'string' && typeof step.attempt === 'string')) return previous
+}
+
+export function createCheckpointSession({ directory, identity, resume = false, donor, assertCurrent = () => {}, report = () => {} }) {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const owner = { pid: process.pid, attempt: randomUUID() }
   const lock = join(directory, 'active.json')
   acquireLock(lock, owner)
   const path = join(directory, `${digest(identity)}.json`)
-  const previous = resume ? readJson(path) : undefined
-  const valid = previous?.version === CHECKPOINT_VERSION && previous.identity === identity &&
-    typeof previous.campaign === 'string' && /^[a-f0-9-]{36}$/.test(previous.campaign) &&
-    Array.isArray(previous.steps) && previous.steps.every(step => step && typeof step.id === 'string' &&
-      ['running', 'passed', 'failed', 'invalidated'].includes(step.status) && typeof step.directory === 'string' && typeof step.attempt === 'string')
-  const record = valid
-    ? previous : { version: CHECKPOINT_VERSION, identity, campaign: randomUUID(), steps: [] }
+  const previous = resume ? readCampaign(directory, identity) : undefined
+  const record = previous ?? { version: CHECKPOINT_VERSION, identity, campaign: randomUUID(), steps: [] }
+  // A test repair gets its own history. Never mask a failure or interruption on this tree with another tree's pass
+  const source = resume && donor && !previous ? readCampaign(directory, donor.identity) : undefined
   const persist = () => {
     // Source/input drift must not prevent invalidation, but a replaced owner cannot write shared state
     if (readJson(lock)?.attempt !== owner.attempt) throw new Error('Another verification replaced this checkpoint owner')
@@ -106,19 +111,25 @@ export function createCheckpointSession({ directory, identity, resume = false, a
       for (const step of record.steps) if (step.status === 'passed') { step.status = 'invalidated'; step.reason = reason }
       persist()
     },
-    async run(id, execute, validate = () => {}) {
+    async run(id, execute, validate, files) {
       assertOwner()
       if (active.has(id)) throw new Error(`Checkpoint already running: ${id}`)
       active.add(id)
       try {
         const history = record.steps.filter(step => step.id === id)
-        const saved = history.at(-1)
+        const candidate = !history.length && source && validate && donor.allows(id, files)
+          ? source.steps.findLast(step => step.id === id) : undefined
+        const saved = history.at(-1) ?? candidate
         if (saved?.status === 'passed') {
           try {
-            await validate(saved.directory)
+            await validate?.(saved.directory)
             assertOwner()
+            if (candidate) {
+              record.steps.push({ ...candidate, reusedFrom: source.campaign })
+              persist()
+            }
             reused.push(id)
-            report(`[verify] Reusing ${id}`)
+            report(`[verify] Reusing ${id}${candidate ? ' from tree ' + donor.tree : ''}`)
             return saved.directory
           } catch (error) {
             assertOwner()
@@ -133,7 +144,7 @@ export function createCheckpointSession({ directory, identity, resume = false, a
         executed.push(id)
         try {
           await execute(artifacts)
-          await validate(artifacts)
+          await validate?.(artifacts)
           assertOwner()
           step.status = 'passed'
           step.completedAt = new Date().toISOString()

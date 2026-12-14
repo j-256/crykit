@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { digest, writeJson } from './verification-checkpoints.mjs'
 
@@ -107,6 +107,8 @@ export async function runPlaywrightPhase({ cwd, env, config, phase, session, id,
   for (const part of phase.partitions) {
     if (!part.manifest.length) continue
     const manifestDigest = digest(JSON.stringify(part.manifest))
+    // Reports are relative to the config root, including specs outside the account test directory
+    const files = [...new Set(part.manifest.map(item => relative(cwd, resolve(part.config.rootDir, item.file))))]
     const directory = await session.run(`${id}:${part.shard}:${manifestDigest}`, async artifacts => {
       writeJson(join(artifacts, 'manifest.json'), part.manifest)
       await runLogged(process.execPath, [cli, 'test', '--config', config, '--shard', part.shard, '--reporter', env.CI ? 'list,github,json' : 'list,json', '--output', join(artifacts, 'artifacts')], {
@@ -116,7 +118,7 @@ export async function runPlaywrightPhase({ cwd, env, config, phase, session, id,
       const saved = JSON.parse(readFileSync(join(artifacts, 'manifest.json'), 'utf8'))
       assertPartitionCoverage(part.manifest, [saved])
       validatePlaywrightReport(JSON.parse(readFileSync(join(artifacts, 'results.json'), 'utf8')), part.manifest)
-    })
+    }, files)
     reports.push(JSON.parse(readFileSync(join(directory, 'results.json'), 'utf8')))
   }
   const aggregate = {
