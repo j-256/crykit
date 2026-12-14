@@ -3,10 +3,11 @@ import { fulfillSource } from '../domain/source-fulfillment'
 import { catalogEntity } from '../domain/entity-identities'
 import { BUNDLED_CATALOGS } from '../catalog/bundled'
 import { nativeNpcTrade } from '../catalog/acquisition-guidance'
+import { enemyEncounter } from '../catalog/native-enemies'
 import { nativeDisplayName, nativeIdentity, nativeSourceRecord } from '../domain/native-game'
 import type { CatalogRef, CatalogSnapshot } from '../domain/types'
 
-export type EntityRouteNameResolver = ((ref: CatalogRef) => string | undefined) & { readonly sourceRef?: (ref: CatalogRef) => CatalogRef | undefined }
+export type EntityRouteNameResolver = ((ref: CatalogRef, purpose?: 'slug' | 'title') => string | undefined) & { readonly sourceRef?: (ref: CatalogRef) => CatalogRef | undefined }
 
 export const MAX_ENTITY_SLUG_LENGTH = 160
 const UNNAMED_ENTITY_SLUG = 'definition'
@@ -29,10 +30,15 @@ export function isEntityRouteSlug(value: string): boolean {
 
 export function createEntityRouteNameResolver(catalogs: readonly CatalogSnapshot[]): EntityRouteNameResolver {
   const snapshots = new Map(catalogs.map(catalog => [JSON.stringify([catalog.id, catalog.revisionId]), catalog]))
-  const resolve: EntityRouteNameResolver = ref => {
+  const resolve: EntityRouteNameResolver = (ref, purpose = 'slug') => {
     const catalog = snapshots.get(JSON.stringify([ref.catalogId, ref.catalogRevisionId])) ?? fulfillSource(ref, catalogs)?.catalog
     const entity = catalog && Object.hasOwn(catalog.entities, ref.entityId) ? catalog.entities[ref.entityId] : undefined
     if (!entity) return undefined
+    // Show the fight in browser tabs and history while preserving existing monster URLs
+    if (purpose === 'title' && catalog && entity.kind === 'monster') {
+      const encounter = enemyEncounter(catalog, entity)
+      if (encounter) return encounter.title
+    }
     const identity = nativeIdentity(entity)
     const reviewed = identity?.database === 'monster' && identity.mode === 'base' ? REVIEWED_MONSTER_NAMES.get(identity.databaseId) : undefined
     const record = reviewed && nativeSourceRecord(entity)

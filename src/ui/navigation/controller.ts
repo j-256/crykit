@@ -38,7 +38,7 @@ export function useNavigationController(options: { readonly resolvePersonalName?
   optionsRef.current = options
 
   const detailRef = route.page.page === 'reference' && route.page.view === 'detail' ? route.page.ref : undefined
-  const detailName = detailRef?.kind === 'catalog' ? (options.resolveEntityName ?? bundledEntityRouteName)(detailRef) : detailRef && options.resolvePersonalName?.(detailRef.definitionId)
+  const detailName = detailRef?.kind === 'catalog' ? (options.resolveEntityName ?? bundledEntityRouteName)(detailRef, 'title') : detailRef && options.resolvePersonalName?.(detailRef.definitionId)
   useEffect(() => {
     document.title = routeTitle(route, detailName)
   }, [route, detailName])
