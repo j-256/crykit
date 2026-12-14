@@ -166,6 +166,42 @@ function requirementsFor(catalog: CatalogSnapshot, records: ReadonlyMap<string, 
   return [...requirements.values()]
 }
 
+export function matchesAcquisitionWorld(catalog: CatalogSnapshot, world: WorldAcquisitionSnapshot): boolean {
+  const metadata = nativeRecord(catalog.legacy) ? catalog.legacy : {}
+  const nativeSource = nativeRecord(metadata.nativeSource) ? metadata.nativeSource : {}
+  const executable = nativeRecord(nativeSource.executable) ? nativeSource.executable : {}
+  // Numeric IDs alone cannot join world routes to a catalog; the source fingerprints must match too
+  return metadata.sourceContentDigest === world.source.nativeContentDigest && executable.sha256 === world.source.gameExecutableSha256 && nativeSource.platform === world.source.platform && nativeSource.gameVersion === world.source.gameVersion
+}
+
+type WorldEntry = WorldAcquisitionSnapshot['entries'][number]
+
+function worldRoutes(catalog: CatalogSnapshot, records: ReadonlyMap<string, CatalogEntity>, world: WorldAcquisitionSnapshot, conditionFacts: AcquisitionConditionFacts | undefined, include: (entry: WorldEntry, recipe?: CatalogEntity) => boolean): AcquisitionRoute[] {
+  const routes: AcquisitionRoute[] = []
+  const reviewed = conditionFacts?.worldContentDigest === world.contentDigest && conditionFacts.gameExecutableSha256 === world.source.gameExecutableSha256 && conditionFacts.nativeContentDigest === world.source.nativeContentDigest ? conditionFacts.conditions : []
+  for (const entry of world.entries) {
+    const recipe = entry.family === 'recipe' ? records.get(`recipe:${entry.targetID}`) : undefined
+    if (!include(entry, recipe)) continue
+    const conditionEvidence = reviewed.filter(fact => fact.entityID === entry.entityID)
+    const conditions = [...new Set(entry.conditions.flatMap(condition => conditionDescription(condition, records, conditionEvidence)))].filter(Boolean)
+    if (conditions.includes(DISABLED_INTERACTION)) continue
+    const target = entry.kind === 'shop' ? records.get(`${entry.family}:${entry.targetID}`) : undefined
+    const cost = target && nativeSourceRecord(target)?.Cost
+    const route: Partial<AcquisitionRoute> = recipe ? recipeRoute(catalog, records, recipe) : EMPTY_ROUTE
+    const price = entry.kind === 'shop' && typeof cost === 'number' && entry.costRate !== undefined ? shopPrice(cost, entry.costRate) : recipe && route.price !== undefined && entry.costRate !== undefined ? Math.trunc(route.price * entry.costRate / PERCENT) : undefined
+    routes.push({ ...EMPTY_ROUTE, ...route, kind: entry.kind, ...(entry.kind === 'shop' && entry.entityID !== undefined ? { shopEntityId: entry.entityID } : {}), ...(entry.kind === 'chest' && entry.entityID !== undefined ? { chestEntityId: entry.entityID } : {}), label: recipe ? recipe.name : entry.label, ...(recipe ? { station: entry.label } : {}), location: entry.biomeID === undefined ? undefined : records.get(`biome:${entry.biomeID}`)?.name, coord: entry.coord, quantity: entry.count, ...(price === undefined ? {} : { price }), costs: (entry.costs ?? []).map(cost => material(catalog, records, cost.family, cost.id, cost.count)), requirements: requirementsFor(catalog, records, entry.conditions), conditions, evidence: `${entry.entityID === undefined ? 'System' : `World entity ${entry.entityID}`} ${entry.path}` })
+  }
+  return routes
+}
+
+// Search needs all offers at once. Reuse the item view's price and condition rules without
+// rebuilding the catalog index and scanning every monster drop for each result
+export function npcTradeOffers(catalog: CatalogSnapshot, world: WorldAcquisitionSnapshot, conditions: AcquisitionConditionFacts): readonly AcquisitionRoute[] {
+  if (!matchesAcquisitionWorld(catalog, world)) return []
+  return worldRoutes(catalog, selectedRecords(catalog, 'base'), world, conditions, (entry, recipe) =>
+    Boolean(recipe && entry.kind === 'craft' && entry.entityID !== undefined && entry.label.trim()))
+}
+
 export function itemAcquisition(catalog: CatalogSnapshot, entity: CatalogEntity, world: WorldAcquisitionSnapshot | undefined, mode = nativeIdentity(entity)?.mode ?? 'base', conditionFacts?: AcquisitionConditionFacts): ItemAcquisition {
   const identity = nativeIdentity(entity)
   const guides = Object.entries(entity.fields).filter(([field, value]) => /^(Acquisition|Location|Obtain|Source|How to obtain)$/i.test(field) && value.state === 'known').flatMap(([field, value]) => value.state === 'known' ? [{ field, value: value.value }] : [])
@@ -193,27 +229,14 @@ export function itemAcquisition(catalog: CatalogSnapshot, entity: CatalogEntity,
     }
     if (sourceIdentity.database === 'recipe' && record.LootType === (identity.database === 'item' ? LOOT_ITEM : LOOT_EQUIPMENT) && record.LootID === identity.databaseId) routes.push(recipeRoute(catalog, records, source))
   }
-  const metadata = nativeRecord(catalog.legacy) ? catalog.legacy : {}
-  const nativeSource = nativeRecord(metadata.nativeSource) ? metadata.nativeSource : {}
-  const executable = nativeRecord(nativeSource.executable) ? nativeSource.executable : {}
-  // Numeric IDs alone cannot join world routes to a catalog; the source fingerprints must match too
-  const worldMatched = Boolean(world && metadata.sourceContentDigest === world.source.nativeContentDigest && executable.sha256 === world.source.gameExecutableSha256 && nativeSource.platform === world.source.platform && nativeSource.gameVersion === world.source.gameVersion)
+  const worldMatched = Boolean(world && matchesAcquisitionWorld(catalog, world))
   if (worldMatched && world) {
-    const reviewed = conditionFacts?.worldContentDigest === world.contentDigest && conditionFacts.gameExecutableSha256 === world.source.gameExecutableSha256 && conditionFacts.nativeContentDigest === world.source.nativeContentDigest ? conditionFacts.conditions : []
-    for (const entry of world.entries) {
-      const recipe = entry.family === 'recipe' ? records.get(`recipe:${entry.targetID}`) : undefined
-      const recipeRecord = recipe && nativeSourceRecord(recipe)
-      const matches = entry.family === identity.database && entry.targetID === identity.databaseId || recipeRecord && recipeRecord.LootType === (identity.database === 'item' ? LOOT_ITEM : LOOT_EQUIPMENT) && recipeRecord.LootID === identity.databaseId
-      if (!matches) continue
-      const conditionEvidence = reviewed.filter(fact => fact.entityID === entry.entityID)
-      const conditions = [...new Set(entry.conditions.flatMap(condition => conditionDescription(condition, records, conditionEvidence)))].filter(Boolean)
-      if (conditions.includes(DISABLED_INTERACTION)) continue
-      const target = records.get(`${identity.database}:${identity.databaseId}`)
-      const cost = target && nativeSourceRecord(target)?.Cost
-      const route: Partial<AcquisitionRoute> = recipe ? recipeRoute(catalog, records, recipe) : EMPTY_ROUTE
-      const price = entry.kind === 'shop' && typeof cost === 'number' && entry.costRate !== undefined ? shopPrice(cost, entry.costRate) : recipe && route.price !== undefined && entry.costRate !== undefined ? Math.trunc(route.price * entry.costRate / PERCENT) : undefined
-      routes.push({ ...EMPTY_ROUTE, ...route, kind: entry.kind, ...(entry.kind === 'shop' && entry.entityID !== undefined ? { shopEntityId: entry.entityID } : {}), ...(entry.kind === 'chest' && entry.entityID !== undefined ? { chestEntityId: entry.entityID } : {}), label: recipe ? recipe.name : entry.label, ...(recipe ? { station: entry.label } : {}), location: entry.biomeID === undefined ? undefined : records.get(`biome:${entry.biomeID}`)?.name, coord: entry.coord, quantity: entry.count, ...(price === undefined ? {} : { price }), costs: (entry.costs ?? []).map(cost => material(catalog, records, cost.family, cost.id, cost.count)), requirements: requirementsFor(catalog, records, entry.conditions), conditions, evidence: `${entry.entityID === undefined ? 'System' : `World entity ${entry.entityID}`} ${entry.path}` })
-    }
+    const matched = worldRoutes(catalog, records, world, conditionFacts, (entry, recipe) => {
+      if (entry.family === identity.database && entry.targetID === identity.databaseId) return true
+      const record = recipe && nativeSourceRecord(recipe)
+      return record?.LootType === (identity.database === 'item' ? LOOT_ITEM : LOOT_EQUIPMENT) && record.LootID === identity.databaseId
+    })
+    for (const route of matched) routes.push(route)
   } else unresolved.push('World acquisition routes are not verified for this source revision')
   const withStations = new Set(routes.filter(route => route.kind === 'craft' && route.station).map(route => route.ref?.entityId))
   const filtered = routes.filter(route => route.kind !== 'craft' || route.station || !withStations.has(route.ref?.entityId))

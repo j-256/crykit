@@ -11,6 +11,22 @@
     "Sang/Window/Dialogue/MenuItemDialogChoice.cs": "8e33de8c4160083aeea8d4a31cfbdc115578e809c3ebbef292a95d64f449e9f2",
     "Sang/Window/Dialogue/WindowDialog.cs": "d561c0c4ff4be012ca075859e6f98addc4f1ed1caf3cade5d621683647acea16"
   },
+  "loans": [
+    {
+      "npcID": 547,
+      "equipmentID": 177,
+      "alternativeID": 178,
+      "returnPath": "/NpcData/Pages/0/Actions/1/Data/ConditionActionsTrue/1/Data/ConditionActionsTrue/1/Data/ConditionActionsTrue/1",
+      "evidence": "The choice grants equipment 177 only when SwordLent and ShieldLent are clear. The return branch clears SwordLent and removes one copy of equipment 177"
+    },
+    {
+      "npcID": 547,
+      "equipmentID": 178,
+      "alternativeID": 177,
+      "returnPath": "/NpcData/Pages/0/Actions/1/Data/ConditionActionsFalse/0/Data/ConditionActionsTrue/1/Data/ConditionActionsTrue/1/Data/ConditionActionsTrue/1",
+      "evidence": "The choice grants equipment 178 only when SwordLent and ShieldLent are clear. The return branch clears ShieldLent and removes one copy of equipment 178"
+    }
+  ],
   "prices": [
     {
       "entityId": "base:item:11",

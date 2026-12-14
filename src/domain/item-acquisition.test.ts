@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { itemAcquisition, validateWorldAcquisition, type AcquisitionConditionFacts, type WorldAcquisitionSnapshot } from './item-acquisition'
+import { itemAcquisition, npcTradeOffers, validateWorldAcquisition, type AcquisitionConditionFacts, type WorldAcquisitionSnapshot } from './item-acquisition'
 import { nativeEntityId } from './native-game'
 import type { CatalogEntity, CatalogSnapshot, JsonValue } from './types'
 
@@ -14,6 +14,17 @@ function fixture() {
 }
 
 describe('item acquisition', () => {
+  it('indexes only active offers with a matching world and a named NPC', () => {
+    const { catalog, world, item } = fixture()
+    const facts = { worldContentDigest: HASH, gameExecutableSha256: HASH, nativeContentDigest: HASH, conditions: [] }
+    const offer = world.entries[1]!
+    expect(npcTradeOffers(catalog, world, facts)).toEqual(itemAcquisition(catalog, item, world).routes.filter(route => route.kind === 'craft'))
+    expect(npcTradeOffers(catalog, { ...world, source: { ...world.source, gameVersion: 'other' } }, facts)).toEqual([])
+    for (const invalid of [{ label: '' }, { targetID: 100 }, { conditions: [{ type: 'Never', negated: false, data: {} }] }]) {
+      expect(npcTradeOffers(catalog, { ...world, entries: [{ ...offer, ...invalid }] }, facts)).toEqual([])
+    }
+  })
+
   it('uses reviewed condition meanings only for the exact world, entity and condition', () => {
     const { catalog, world, item } = fixture()
     const condition = { type: 'CheckNumber', negated: false, data: { Scope: 'Global', VariableKey: 'SyntheticCounter', Eval: 'GreaterEqual', Number: 3 } }
