@@ -41,7 +41,7 @@ import { routeWithOverlay, useNavigation, type ReferencePageRoute } from './navi
 import { Sheet } from './Sheet'
 import { KnowledgeValue } from './KnowledgeValue'
 import { ArtworkPlaceholder, CatalogArtwork, CatalogArtworkSource, hasExternalCatalogArtwork } from './WikiSprite'
-import { GameIcon } from './GameIcon'
+import { DefinitionArtwork, GameIcon } from './GameIcon'
 import { sourceDisplay, visibleDefinitionFacts } from './source-display'
 import { ClassResearch } from './ClassResearch'
 import { nativeDefinitionLabel, nativeDisplayName, nativeIdentity, nativeRecord, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
@@ -55,7 +55,7 @@ import { routeForSearchTarget } from './search-navigation'
 import { SearchField, moveResultFocus } from './SearchField'
 import { ReferenceCategoryFilters, ReferenceFacetSection } from './ReferenceFacets'
 import { referenceCategoryLabel } from './reference-categories'
-import { nameMatchRank, searchTerms } from './search-text'
+import { duplicateSearchLabels, nameMatchRank, searchTerms } from './search-text'
 import { DEFINITION_KIND_GROUPS, DEFINITION_KIND_LABELS, OPTIONAL_REFERENCE_AUDIENCES, referenceSlotLabel, REFERENCE_FACETS, type OptionalReferenceAudience } from './reference-facets'
 import {
   aggregateKnowledgeCounts,
@@ -307,6 +307,9 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
       ...results.map(item => ({ kind: 'catalog' as const, item, ...score(item, optionsByKey.get(referenceDefinitionKey(item))?.modAvailability) })),
     ].sort((a, b) => modListPriority(a.availability) - modListPriority(b.availability) || Number(a.possible) - Number(b.possible) || a.rank - b.rank).slice(0, route.resultLimit)
   }, [partition.possible, personalPartition.possible, personalResults, results, optionsByKey, route.query, route.resultLimit])
+  const duplicate = useMemo(() => duplicateSearchLabels(results, item =>
+    JSON.stringify([nativeDisplayName(item.entity), item.entity.kind, item.context])
+  ), [results])
   const totalResults = personalResults.length + results.length
   const confirmedCount = partition.confirmed.length + personalPartition.confirmed.length
   const possibleCount = totalResults - confirmedCount
@@ -406,7 +409,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
       <BoundedFacetOptions alwaysSearch={!slot} groupLabel={`Reference ${facet.key} filters`} onClear={() => updateFilter({ [facet.key]: [] }, 'push')}
         onToggle={value => updateFilter({ [facet.key]: toggleValue(selected, value) }, 'push')}
         options={slot ? options.map(option => ({ ...option, label: referenceSlotLabel(option.value) })) : options}
-        searchLabel={`Search reference ${facet.key}`} selected={selected}/>
+        searchLabel={`Search reference ${facet.key}`} searchPlaceholder={`Find ${facet.key}`} selected={selected}/>
       {slot && <small>Class permissions and hand requirements still apply.</small>}
     </ReferenceFacetSection>
   }
@@ -426,7 +429,7 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
     {missingDetail && <MissingSourceNotice reference={page.view === 'detail' ? page.ref : undefined} catalogs={catalogs} onImport={onOpenData}/>}
     {catalogs.length === 0 && personalOptions.length === 0 ? <EmptyState aside={<>Your saved plans and records are still available.</>} description="Import a reference pack to browse definitions." icon="book" title="Reference library is empty"><Button icon="upload" onClick={onOpenData}>Import a reference pack</Button></EmptyState> : <div className={`reference-layout${selectedRef ? ' reference-layout--detail' : ' reference-layout--list'}`} ref={layoutRef}>
       {!selectedRef && <div className="reference-query panel" ref={queryBarRef}>
-        <SearchField inputRef={searchRef} label="Search reference" onChange={changeQuery} placeholder="Search reference" resultsRef={resultsRef} value={route.query}/>
+        <SearchField inputRef={searchRef} label="Search reference" onChange={changeQuery} placeholder="Name, effect or area" resultsRef={resultsRef} value={route.query}/>
         <span className="reference-result-count" role="status">{resultCount}</span>
       </div>}
       {!selectedRef && <aside aria-label="Reference filters" className="panel facet-panel">
@@ -441,10 +444,13 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
           <ReferenceFacetSection active={route.kinds.length} selection={route.kinds.map(kind => DEFINITION_KIND_LABELS[kind])} title="Definition type">
             <div aria-label="Reference definition type filters" className="reference-kind-groups" role="group">
               <button aria-pressed={route.kinds.length === 0} className="filter-chip" onClick={() => updateFilter({ kinds: [] }, 'push')} type="button">All types</button>
-              {DEFINITION_KIND_GROUPS.map(group => <div key={group.label}><h4>{group.label}</h4><div className="reference-kind-options">{group.kinds.flatMap(kind => {
-                const option = kindOptions.find(entry => entry.value === kind)
-                return option ? [<button aria-pressed={route.kinds.includes(kind)} className="filter-chip" key={kind} onClick={() => updateFilter({ kinds: toggleValue(route.kinds, kind) as typeof route.kinds }, 'push')} type="button">{DEFINITION_KIND_LABELS[kind]} <span className="filter-chip__count">{option.count}</span></button>] : []
-              })}</div></div>)}
+              {DEFINITION_KIND_GROUPS.map(group => {
+                const choices = group.kinds.flatMap(kind => {
+                  const option = kindOptions.find(entry => entry.value === kind)
+                  return option ? [<button aria-pressed={route.kinds.includes(kind)} className="filter-chip" key={kind} onClick={() => updateFilter({ kinds: toggleValue(route.kinds, kind) as typeof route.kinds }, 'push')} type="button">{DEFINITION_KIND_LABELS[kind]} <span className="filter-chip__count">{option.count}</span></button>] : []
+                })
+                return choices.length > 0 && <div key={group.label}><h4>{group.label}</h4><div className="reference-kind-options">{choices}</div></div>
+              })}
             </div>
           </ReferenceFacetSection>
           {(categoryOptions.length > 0 || route.categories.length > 0) && <ReferenceFacetSection title="Category" active={route.categories.length} selection={route.categories.map(referenceCategoryLabel)}><ReferenceCategoryFilters groups={categoryGroups} onClear={() => updateFilter({ categories: [] }, 'push')} onToggle={value => updateFilter({ categories: toggleValue(route.categories, value) }, 'push')} options={categoryOptions} selected={route.categories}/></ReferenceFacetSection>}
@@ -460,10 +466,10 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
           <ReferenceFacetSection active={(route.ppMin === undefined ? 0 : 1) + (route.ppMax === undefined ? 0 : 1)} title="PP cost"><div className="grid-2"><label className="field"><span className="field__label">Minimum</span><input inputMode="numeric" onChange={(event) => updateFilter({ ppMin: numericInput(event.target.value) })} type="number" value={route.ppMin ?? ''}/></label><label className="field"><span className="field__label">Maximum</span><input inputMode="numeric" onChange={(event) => updateFilter({ ppMax: numericInput(event.target.value) })} type="number" value={route.ppMax ?? ''}/></label></div>{invertedRange ? <small role="alert">Minimum PP exceeds maximum.</small> : <small>Unknown or conflicting PP costs may still match.</small>}</ReferenceFacetSection>
           <h3 className="facet-group-label">Sources &amp; library</h3>
           {REFERENCE_FACETS.filter(facet => facet.key === 'mods').map(renderFieldFacet)}
-          <ReferenceFacetSection active={route.sources.length} selection={route.sources.map(source => sourceDisplay(source).label)} title="Source"><BoundedFacetOptions formatOption={sourceDisplay} groupLabel="Reference source filters" onClear={() => updateFilter({ sources: [] }, 'push')} onToggle={(value) => updateFilter({ sources: toggleValue(route.sources, value) }, 'push')} options={sourceOptions} searchLabel="Search reference sources" selected={route.sources}/></ReferenceFacetSection>
-          <ReferenceFacetSection active={route.audiences.length} selection={audienceOptions.filter(option => route.audiences.includes(option.value)).map(option => option.label)} title="Additional reference">
+          <ReferenceFacetSection active={route.sources.length} selection={route.sources.map(source => sourceDisplay(source).label)} title="Source"><BoundedFacetOptions formatOption={sourceDisplay} groupLabel="Reference source filters" onClear={() => updateFilter({ sources: [] }, 'push')} onToggle={(value) => updateFilter({ sources: toggleValue(route.sources, value) }, 'push')} options={sourceOptions} searchLabel="Search reference sources" searchPlaceholder="Find sources" selected={route.sources}/></ReferenceFacetSection>
+          {audienceOptions.length > 0 && <ReferenceFacetSection active={route.audiences.length} selection={audienceOptions.filter(option => route.audiences.includes(option.value)).map(option => option.label)} title="Additional reference">
             <div aria-label="Additional reference filters" className="reference-kind-options" role="group">{audienceOptions.map(audience => <button aria-pressed={route.audiences.includes(audience.value)} className="filter-chip" key={audience.value} onClick={() => updateFilter({ audiences: toggleValue(route.audiences, audience.value) as readonly OptionalReferenceAudience[] }, 'push')} title={audience.description} type="button">{audience.label} <span className="filter-chip__count">{audience.count}</span></button>)}</div>
-          </ReferenceFacetSection>
+          </ReferenceFacetSection>}
           <ReferenceFacetSection title="Library details">
             <h4>Catalog knowledge in matches</h4><div className="reference-knowledge"><Badge tone="positive">{knowledgeCounts.known} known</Badge><Badge tone="warning">{knowledgeCounts.unknown} unknown</Badge><Badge tone="danger">{knowledgeCounts.conflicting} source differences</Badge></div>
             <h4>Reference packs</h4>{catalogs.map(catalog => <div className="source-claim" key={JSON.stringify([catalog.id, catalog.revisionId])}><span className="source-claim__line"/><div><strong>{catalog.id}</strong><p>Revision {catalog.revisionId}</p><small>{catalog.schemaVersion} · {Object.keys(catalog.entities).length} definitions</small></div></div>)}
@@ -511,15 +517,16 @@ export function ReferenceView({ localData, catalogs, onOpenData, onPromoteDefini
             }
             const { item, possible, availability } = result
             const nativeLabel = nativeDefinitionLabel(item.entity) ?? bundledModLabel(item.entity) ?? nativeMechanic(item.entity)?.scope
+            const identity = duplicate(item) ? nativeIdentity(item.entity) : undefined
             const ref: EntityRef = { kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id }
             return <NavigationLink className="reference-card" data-search-result data-mod-state={availability?.requiredMod ? availability.state : undefined} key={item.key} route={{ ...routeForSearchTarget({ kind: 'definition', ref }), query: detailQuery }} onNavigate={navigation.navigate}>
-              <div className="reference-card__art"><CatalogArtwork catalogId={item.catalog.id} entity={item.entity}/></div>
+              <div className="reference-card__art"><DefinitionArtwork catalogs={catalogs} compact={false} localData={localData} value={ref}/></div>
               <div className="reference-card__content">
                 <div className="reference-title">
                   <h3>{nativeDisplayName(item.entity)}</h3>
                   <Badge>{definitionKindLabel(item.entity.kind)}</Badge>
                   {(item.entity.kind === 'passive' || item.entity.kind === 'innate') && <Badge tone={item.ppCost.state === 'known' ? 'info' : item.ppCost.state === 'conflicting' ? 'danger' : 'warning'}>{ppLabel(item)}</Badge>}
-                  <span className="reference-source-label">{nativeLabel ?? starterEntitySourceLabel(item.entity) ?? modCatalogTitle(item.catalog)}</span>
+                  <span className="reference-source-label">{nativeLabel ?? starterEntitySourceLabel(item.entity) ?? modCatalogTitle(item.catalog)}{identity && ` · Record #${identity.databaseId}`}</span>
                 </div>
                 <div className="reference-card__meta">
                   {item.context && <span>{item.context}</span>}

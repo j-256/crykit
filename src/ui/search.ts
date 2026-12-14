@@ -1,7 +1,7 @@
 import { referenceGuidance } from '../catalog/reference-guidance'
 import { skillAcceptsWeapon, skillWeaponRule, type SkillWeaponRule, type WeaponType } from '../domain/skill-weapons'
 import type { ModState } from '../domain/mods'
-import { nativeCatalogTarget, nativeDefinitionLabel, nativeIdentity, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
+import { nativeCatalogTarget, nativeDefinitionLabel, nativeDisplayName, nativeIdentity, nativeSourceRecord, NATIVE_SOURCE_PREFIX } from '../domain/native-game'
 import { referenceDescription } from '../catalog/native-description'
 import { nativeFieldFacts } from '../catalog/native-field-facts'
 import { nativeEquipmentFacts } from '../catalog/native-equipment-facts'
@@ -199,7 +199,8 @@ export function decodeReferenceEntityKey(value: string): ReferenceEntityKey | un
 }
 
 function catalogSearchText(entity: CatalogEntity, categories: readonly string[], fields: Record<ReferenceFacetKey, QueryValue>, context: string, guidance: ReturnType<typeof referenceGuidance>) {
-  return searchText([entity.name, ...entity.aliases, referenceDescription(entity), ...guidance.map(record => record.text), entity.rawDescription, context, ...definitionSearchLabels(entity, categories, fields)].filter(Boolean).join('\n'))
+  // Include the displayed mode suffix so a name copied from quick search still matches in Reference
+  return searchText([nativeDisplayName(entity), ...entity.aliases, referenceDescription(entity), ...guidance.map(record => record.text), entity.rawDescription, context, ...definitionSearchLabels(entity, categories, fields)].filter(Boolean).join('\n'))
 }
 
 // Game Setup associations can replace the native "Base game" fallback. Rebuild the search terms

@@ -7,6 +7,7 @@
 .reference-layout a.reference-card { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; gap: .85rem; padding: 1rem; scroll-margin-top: calc(var(--desktop-header-height) + 6rem); }
 .reference-layout a.reference-card:is(:hover, :focus-visible) { background-color: rgba(78, 166, 207, .09); }
 .reference-card__art { display: grid; justify-items: center; }
+.reference-card__art > .game-icon { margin-top: .12rem; }
 .reference-card__content { display: grid; gap: .4rem; min-width: 0; }
 .reference-card__content .reference-title { flex-wrap: wrap; gap: .32rem .55rem; }
 .reference-card__content .reference-source-label { margin-left: auto; }
@@ -66,25 +67,25 @@
 .reference-facet-section__toggle:has(small) { color: var(--cyan-300); }
 @media (max-width: 1000px) {
   .reference-card__content .reference-source-label { width: 100%; margin: 0; }
+  .reference-layout--list .reference-query { padding: 10px; border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .reference-layout--list .facet-panel { border-top-left-radius: 0; border-top-right-radius: 0; margin-bottom: .65rem; }
+  .reference-result-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .facet-panel .reference-filter-heading { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .reference-show-results { display: block; position: sticky; bottom: 0; padding: .5rem; background-color: var(--ink-900); border-top: 1px solid var(--line); }
+  .reference-show-results .button { width: 100%; }
+  .reference-filter-options :is(button, input, select) { scroll-margin-block: calc(var(--desktop-header-height) + 6rem) 5rem; }
 }
 @media (max-width: 820px) {
   .context-bar .workspace-header.reference-list-header .workspace-header__identity { flex: 1 1 7rem; }
   .context-bar .workspace-header.reference-list-header .screen-header__actions { width: auto; max-width: 100%; }
   .reference-layout.reference-layout--list { scroll-margin-top: 10px; }
-  .reference-layout--list .reference-query { top: calc(var(--mobile-header-height) + var(--mobile-context-region-height)); padding: 10px; border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: var(--window-edge); }
-  .reference-layout--list .facet-panel { border-top-left-radius: 0; border-top-right-radius: 0; margin-bottom: .65rem; }
-  .reference-result-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .facet-panel .reference-filter-heading { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .facet-panel .mobile-filter-toggle { gap: .4rem; flex-wrap: wrap; justify-content: flex-start; }
-  .reference-show-results { display: block; position: sticky; bottom: 0; padding: .5rem; background-color: var(--ink-900); border-top: 1px solid var(--line); }
-  .reference-show-results .button { width: 100%; }
-  .reference-filter-options :is(button, input, select) { scroll-margin-block: 5rem; }
-  .reference-layout a.reference-card { scroll-margin-top: 5rem; }
+  .reference-layout--list .reference-query { top: calc(var(--mobile-header-height) + var(--mobile-context-region-height)); box-shadow: var(--window-edge); }
+  .reference-filter-options :is(button, input, select), .reference-layout a.reference-card { scroll-margin-top: 5rem; }
 }
 @media (max-width: 540px) {
   .reference-layout a.reference-card { gap: .5rem; padding: .8rem .65rem; grid-template-columns: 40px minmax(0, 1fr); }
   .reference-card__art .wiki-sprite { width: 40px; min-height: 40px; }
-  .reference-card__art img { max-width: 40px; height: auto; }
+  .reference-card__art .wiki-sprite img { max-width: 40px; height: auto; }
   .reference-additional { padding: .25rem .65rem; }
 }
 @media (max-height: 480px) {

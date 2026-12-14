@@ -8,6 +8,18 @@ export function searchTerms(value: string) {
   return { phrase, tokens: phrase ? [...new Set(phrase.split(' '))] : [] }
 }
 
+// Avoid repeating record identifiers unless different search targets would share the same label
+export function duplicateSearchLabels<T>(items: readonly T[], label: (item: T) => string) {
+  const seen = new Set<string>()
+  const repeated = new Set<string>()
+  for (const item of items) {
+    const text = label(item)
+    if (seen.has(text)) repeated.add(text)
+    seen.add(text)
+  }
+  return (item: T) => repeated.has(label(item))
+}
+
 const RANK = { exact: 0, alias: 1, prefix: 2, contains: 3, words: 4, qualified: 5, partial: 6, details: 7 } as const
 
 // Score once per match before sorting. Empty searches retain the existing browse order
