@@ -9,9 +9,22 @@ import { nativeSourceRecord } from '../domain/native-game'
 import type { CatalogEntity, Knowledge } from '../domain/types'
 import { ReferenceDefinitionFacts, isTechnicalReferenceFact } from './ReferenceDefinitionFacts'
 import { ReferenceDescription } from './ReferenceDescription'
+import { EnemyActions } from './EnemyActions'
 import { EnemyTechnicalDetails } from './EnemyTechnicalDetails'
 
 describe('Reference gameplay hierarchy', () => {
+  it('uses the same choice for tied moves even when source priorities have gaps', () => {
+    const groups = [8, 5, 5, 0].map((priority, index) => ({
+      priority, indices: [index], weight: index === 1 ? 50 : 100, rule: { kind: 'all' as const, rules: [] },
+    }))
+    const html = renderToStaticMarkup(<EnemyActions groups={groups} actionLink={index => `Move ${index}`}/>)
+    expect(html).toContain('First choice')
+    expect(html).toContain('Second choice · Weight 50')
+    expect(html).toContain('Second choice · Weight 100')
+    expect(html).toContain('Fallback')
+    expect(html).not.toMatch(/Priority [0-9]|Third choice/)
+  })
+
   it('omits an empty monster disclosure when all recorded facts are already visible', () => {
     const entity = DEFAULT_CATALOG.entities['base:monster:2']!
     const facts = ['Level', 'HP', 'MP', 'Raw attributes', 'Raw combat inputs', 'Experience', 'JP reward', 'Money (copper)'].map(field => [field, entity.fields[field]!] as const)
