@@ -200,7 +200,7 @@ A searchable, revisioned reference combines native Crystal Project 1.7.1.3 game 
 
 Start with a name, effect, or area. Exact names come first among equally available matches. Try **clerics hood** for **Cleric's Hood**, **Taunt Warrior** to combine a skill with its class, or **Woke Quintar Overpass** to pick the enemy in that area. Press Enter after typing to open the first result, or use the arrow keys to choose another. **Reference results** takes you back to the list.
 
-Open **Filters** on a phone, then tap **View results** when ready. Choose **Definition type** to narrow the categories, or search inside **Category** for an equipment family, skill, combat effect, or imported tag. **Axes** includes base and mod axes. **Additional reference** includes technical mechanics and other game modes.
+Open **Filters** on a phone, then tap **View results** when ready. Choose **Definition type** to narrow the categories, or search inside **Category** for an equipment family, skill, combat effect, or imported tag. **Axes** includes base and mod axes. Under **Additional reference**, turn on **Technical data** for enemy groups, overworld enemy behavior, game configuration and engine mechanics. You can include other game modes separately.
 
 When mods are in your Reference library, use **Mod** to choose **Base game** or a particular mod. **Custom definitions & imports** appears when you have custom definitions or imported reference data such as a workbook. Open a definition to see citations for individual facts.
 
@@ -256,7 +256,7 @@ Press **Cmd+K** on macOS or **Ctrl+K** elsewhere, or tap **Search**. Look up a d
 
 Type a query and press **Enter** to open the first match. Use **Down** and **Up** to browse, or press the shortcut again to replace the query. **Escape** returns to the previous control. If an open form blocks navigation, choose **Return to editor** to resume it.
 
-Choose **Filter in Reference** to search definitions with the same text and **Include other sources and mode variants** setting. This starts a fresh list so earlier filters stay out of the way. For same-name entries, check the type, location, or record number before opening one.
+Choose **Filter in Reference** to search definitions with the same text and **Include mode variants and technical data** setting. This starts a fresh list so earlier filters stay out of the way. For same-name entries, check the type, location, or record number before opening one.
 
 Build drafts can remain open while browsing Reference or World Map in the same tab; use **Return to build draft** or the Builds navigation button to resume selections, title, and notes. Save before reloading or closing the tab. Other navigation, context changes, and failed saves retain their draft guards. When open edits block navigation, the app brings the relevant warning and resolution actions into view while preserving your draft.
 

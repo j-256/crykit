@@ -305,17 +305,10 @@ export function projectReferenceEntity(
   }
 }
 
-function catalogReferenceSearchItem(catalog: CatalogSnapshot, entity: CatalogEntity, claims?: readonly CatalogClaim[]): ReferenceSearchItem {
-  const item = projectReferenceEntity(catalog, entity, claims)
-  const native = nativeIdentity(entity)
-  const alternative = native ? native.mode !== 'base' : false
-  return alternative && item.audience === 'default' ? { ...item, audience: 'alternatives' } : item
-}
-
 export function findReferenceSearchItem(catalogs: readonly CatalogSnapshot[], ref: ReferenceEntityKey): ReferenceSearchItem | undefined {
   const catalog = catalogs.find(snapshot => snapshot.id === ref.catalogId && snapshot.revisionId === ref.catalogRevisionId)
   const entity = catalog && Object.hasOwn(catalog.entities, ref.entityId) ? catalog.entities[ref.entityId] : undefined
-  return catalog && entity ? catalogReferenceSearchItem(catalog, entity) : undefined
+  return catalog && entity ? projectReferenceEntity(catalog, entity) : undefined
 }
 
 const immutableCatalogSearchItems = new WeakMap<CatalogSnapshot, readonly ReferenceSearchItem[]>()
@@ -330,7 +323,7 @@ function catalogSearchItems(catalog: CatalogSnapshot): readonly ReferenceSearchI
     claims.push(claim)
     claimsByEntity.set(claim.entityId, claims)
   }
-  const items = Object.values(catalog.entities).map(entity => catalogReferenceSearchItem(catalog, entity, claimsByEntity.get(entity.id) ?? []))
+  const items = Object.values(catalog.entities).map(entity => projectReferenceEntity(catalog, entity, claimsByEntity.get(entity.id) ?? []))
   if (immutable) {
     // These projections depend only on this exact admitted catalog, not personal records or Game Setup
     // Freeze new projection records, but reuse deep immutability established by catalog admission
