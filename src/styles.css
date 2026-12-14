@@ -1399,16 +1399,30 @@ h1::before { position: absolute; right: 0; bottom: -2px; width: 6px; height: 6px
 .enemy-definition-link > span:not(.wiki-sprite) { overflow-wrap: anywhere; text-align: left; }
 .enemy-loot-note { margin: -8px 0 0; color: var(--text-faint); font-size: .75rem; }
 .enemy-unresolved { color: var(--amber); font-size: .8rem; }
-.enemy-action { padding: 10px 0; border-top: 1px solid var(--line); }
-.enemy-action:last-child { padding-bottom: 0; }
-.enemy-action__header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-.enemy-action__header > .enemy-definition-link { margin-left: -8px; font-size: 1rem; }
-.enemy-action__priority { display: flex; gap: 22px; margin: 0; }
-.enemy-action__priority > div { display: flex; align-items: baseline; gap: 8px; }
-.enemy-action__priority dt { color: var(--text-faint); font-size: .72rem; }
-.enemy-action__priority dd { margin: 0; font-variant-numeric: tabular-nums; font-size: .86rem; }
-.enemy-action__conditions { margin: 8px 0 0; color: var(--text-faint); font-size: .78rem; }
-.enemy-action__conditions > .structured-value__table { margin-top: 12px; }
+.enemy-actions .enemy-section__note { margin: 6px 0; }
+.enemy-action-group { padding: 11px 0; border-top: 1px solid var(--line); }
+.enemy-action-group:last-child { padding-bottom: 0; }
+.enemy-action__header, .enemy-action__header h4 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; margin: 0; }
+.enemy-action__header { column-gap: 18px; }
+.enemy-action, .enemy-action__header h4 { min-width: 0; }
+.enemy-action .enemy-definition-link { margin: -4px 0; min-height: 0; padding: 6px 0; font-size: 1rem; text-decoration: underline; text-underline-offset: 2px; }
+.enemy-action__target { color: var(--text-dim); font-weight: 400; font-size: .9rem; margin-left: -6px; }
+.enemy-action__rank { color: var(--text-faint); font-size: .8rem; font-weight: 600; }
+.enemy-action__rank[data-blocked] { color: var(--amber); }
+.enemy-action__conditions { margin-top: 6px; color: var(--text-dim); font-size: .88rem; line-height: 1.48; overflow-wrap: anywhere; }
+.enemy-condition-group ul { margin: 0; padding-left: 1.2em; }
+.enemy-condition-group li + li { margin-top: 2px; }
+.enemy-condition-group li::marker { color: var(--cyan-300); }
+.enemy-use-steps { display: grid; gap: 5px; list-style: none; padding-left: 10px; margin: 9px 0 2px; border-left: 2px solid var(--cyan-300); font-variant-numeric: tabular-nums; }
+.enemy-use-steps li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; color: var(--text); }
+.enemy-use-steps strong { color: var(--text-dim); }
+.enemy-use-steps small { margin-right: 5px; color: var(--text-faint); font-size: .8rem; }
+@media (max-width: 380px) {
+  .enemy-use-steps li { column-gap: 7px; font-size: .81rem; }
+  .enemy-use-steps small { margin-right: 2px; }
+  .enemy-action__header h4 { column-gap: 10px; }
+  .enemy-action .enemy-definition-link { font-size: .92rem; }
+}
 .enemy-technical { min-width: 0; padding: 14px 18px; border: 1px solid var(--line); background: rgba(32, 39, 44, .5); }
 .enemy-technical > summary { color: var(--text-dim); font-size: .83rem; cursor: pointer; }
 .enemy-technical > summary > span { margin-left: 12px; color: var(--text-faint); font-size: .73rem; }
@@ -1441,8 +1455,6 @@ h1::before { position: absolute; right: 0; bottom: -2px; width: 6px; height: 6px
   .enemy-stat-grid dt { font-size: .75rem; }
   .enemy-stat-grid dd { font-size: 1rem; }
   .enemy-loot-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .enemy-action__header { align-items: flex-start; }
-  .enemy-action__priority { gap: 16px; }
   .enemy-technical { padding: 16px; }
   .enemy-technical > summary > span { display: block; margin: 6px 0 0 18px; }
 }

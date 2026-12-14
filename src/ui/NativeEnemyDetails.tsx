@@ -1,6 +1,8 @@
 import { Select } from './Select'
 import { statColorStyle } from './stat-colors'
 import { enemyEncounter } from '../catalog/native-enemies'
+import { enemyActionGroups } from '../catalog/native-enemy-actions'
+import { EnemyActions } from './EnemyActions'
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { previewEnemyDifficulty, referenceEnemyDifficulties, referenceEnemyGameMode, referenceEnemyModes, type EnemyDifficultyPreview } from '../domain/enemy-difficulty'
 import { nativeDefinitionLabel, nativeIdentity, nativeRecord, nativeRelationships, nativeSourceRecord, type NativeRelationship } from '../domain/native-game'
@@ -108,17 +110,14 @@ function EnemyLoot({ catalog, entity, field, relationships, onOpenDefinition }: 
   </EnemySection>
 }
 
-export function NativeEnemyBehavior({ catalog, entity, nativeMode, onOpenDefinition, describeConditions }: { catalog: CatalogSnapshot; entity: CatalogEntity; nativeMode?: string; onOpenDefinition: (ref: EntityRef) => void; describeConditions: (value: JsonValue) => JsonValue }) {
-  const record = nativeSourceRecord(entity)!
+export function NativeEnemyBehavior({ catalog, entity, nativeMode, onOpenDefinition }: { catalog: CatalogSnapshot; entity: CatalogEntity; nativeMode?: string; onOpenDefinition: (ref: EntityRef) => void }) {
   const relationships = nativeRelationships(catalog, entity, nativeMode)
-  const actions = record.Actions
+  const groups = enemyActionGroups(catalog, entity, nativeMode)
+  const steals = nativeSourceRecord(entity)?.ItemSteals
   return <div className="enemy-behavior"><div className="enemy-loot-grid"><EnemyLoot catalog={catalog} entity={entity} field="ItemDrops" relationships={relationships} onOpenDefinition={onOpenDefinition}/><EnemyLoot catalog={catalog} entity={entity} field="ItemSteals" relationships={relationships} onOpenDefinition={onOpenDefinition}/></div>
-    <p className="enemy-loot-note">Availability is the loot entry's chance. Steal success is a separate per-attempt value.</p>
-    <EnemySection icon="sword" title="Actions"><p className="enemy-section__note">Database priorities and weights are shown as recorded. Weights are not percentages.</p><div className="enemy-actions">{!Array.isArray(actions) ? <p>Action data is unresolved.</p> : actions.length === 0 ? <p>None listed in this record.</p> : actions.map((entry, index) => {
-      const action = nativeRecord(entry) ? entry : undefined
-      const link = relationships.find(link => link.label === `/Actions/${index}/AbilityID`)
-      const conditions = action?.Conds
-      return <article className="enemy-action" key={index}><div className="enemy-action__header"><NativeLink catalog={catalog} link={link} onOpenDefinition={onOpenDefinition}/><dl className="enemy-action__priority"><div><dt>Priority</dt><dd><KnowledgeValue value={typeof action?.Priority === 'number' ? { state: 'known', value: action.Priority } : UNKNOWN}/></dd></div><div><dt>Weight</dt><dd><KnowledgeValue value={typeof action?.Weight === 'number' ? { state: 'known', value: action.Weight } : UNKNOWN}/></dd></div></dl></div>{Array.isArray(conditions) && conditions.length === 0 ? <p className="enemy-action__conditions">No additional conditions</p> : <details className="enemy-action__conditions"><summary>Action conditions</summary><KnowledgeValue value={conditions === undefined ? UNKNOWN : { state: 'known', value: describeConditions(conditions) }}/></details>}</article>
-    })}</div></EnemySection>
+    {Array.isArray(steals) && steals.length > 0 && <p className="enemy-loot-note">Availability is the loot entry's chance. Steal success is a separate per-attempt value.</p>}
+    <EnemySection icon="sword" title="Actions">
+      <EnemyActions groups={groups} actionLink={index => <NativeLink catalog={catalog} link={relationships.find(link => link.label === `/Actions/${index}/AbilityID`)} onOpenDefinition={onOpenDefinition}/>}/>
+    </EnemySection>
   </div>
 }

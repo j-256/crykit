@@ -23,5 +23,5 @@ export function enemyEncounter(catalog: CatalogSnapshot, entity: CatalogEntity) 
   const other = battle === FINAL_BATTLE ? PROOF_BATTLE : FINAL_BATTLE
   const target = nativeCatalogTarget(catalog, 'monster', other.members[battle.members.indexOf(identity.databaseId)], identity.mode)
   const counterpart = target && reviewedEnemy(catalog, target) ? { link: other.link, id: target.id } : undefined
-  return { label: battle.label, location: 'The New World (Castle)', instruction: battle.instruction, counterpart }
+  return { label: battle.label, members: battle.members, location: 'The New World (Castle)', instruction: battle.instruction, counterpart }
 }
