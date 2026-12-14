@@ -48,6 +48,13 @@ test('browse shortcuts use the same type filters and share the base version acro
     await expect(browse).toHaveCount(0)
     expect(parseReferenceRoute(new URL(page.url()).hash).kinds).toEqual([kind])
     if (!isMobile) await expect(page.getByRole('searchbox', { name: 'Search reference' })).toBeFocused()
+    if (kind === 'item') {
+      await page.goBack()
+      await expect(browse).toBeVisible()
+      await expect(active).toHaveCount(0)
+      await page.goForward()
+      await expect(remove).toBeVisible()
+    }
     await remove.click()
     await expect(browse).toBeVisible()
   }
@@ -450,7 +457,10 @@ test('reference facets retain filtering, direct routes and offline navigation', 
     if (isMobile) await expect(page.getByRole('button', { name: /^Filters/ })).toContainText('11 active')
     await active.getByRole('button', { name: 'Clear all filters and search', exact: true }).click()
     await expect(active).toHaveCount(0)
-    await expect(page).toHaveURL(/#\/reference\?v=1$/)
+    expect(new URL(page.url()).hash).toBe(formatReferenceRoute(DEFAULT_REFERENCE_ROUTE_STATE))
+    await page.reload()
+    await expect(page.getByRole('searchbox', { name: 'Search reference', exact: true })).toHaveValue('')
+    await expect(active).toHaveCount(0)
     await expect(page.locator('.reference-card').first()).toBeVisible()
   })
   await test.step('class facets combine with definition types and survive details and offline reloads', async () => {

@@ -9,6 +9,7 @@ import {
   commitReferenceRouteState,
   DEFAULT_INVENTORY_ROUTE_STATE,
   DEFAULT_REFERENCE_ROUTE_STATE,
+  formatInventoryRoute,
   formatReferenceRoute,
   parseReferenceRoute,
   parseInventoryRoute,
@@ -23,9 +24,33 @@ describe('reference route state', () => {
     window.sessionStorage.clear()
   })
 
+  it('formats only active search terms and filters and keeps old bookmarks readable', () => {
+    const reference = { ...DEFAULT_REFERENCE_ROUTE_STATE, query: 'Astley' }
+    const inventory = { ...DEFAULT_INVENTORY_ROUTE_STATE, query: 'Silver Cape', filter: 'Owned' as const }
+    expect(formatReferenceRoute(DEFAULT_REFERENCE_ROUTE_STATE)).toBe('#/reference')
+    expect(formatInventoryRoute(DEFAULT_INVENTORY_ROUTE_STATE)).toBe('#/inventory')
+    expect(formatReferenceRoute(reference)).toBe('#/reference?q=Astley')
+    expect(formatInventoryRoute(inventory)).toBe('#/inventory?q=Silver+Cape&filter=Owned')
+    expect(parseReferenceRoute('#/reference?v=1&q=Astley')).toEqual(reference)
+    expect(parseInventoryRoute('#/inventory?v=1&q=Silver+Cape&filter=Owned')).toEqual(inventory)
+    expect(parseReferenceRoute('#/reference?v=1', JSON.stringify(reference))).toEqual(DEFAULT_REFERENCE_ROUTE_STATE)
+    expect(parseInventoryRoute('#/inventory?v=1', JSON.stringify(inventory))).toEqual(DEFAULT_INVENTORY_ROUTE_STATE)
+    expect(parseInventoryRoute('#/inventory', JSON.stringify(inventory))).toEqual(inventory)
+    expect(formatAppRoute(parseAppRoute('#/inventory?v=1'))).toBe('#/inventory')
+    expect(formatAppRoute(parseAppRoute('#/reference?v=2&q=Astley'))).toBe('#/reference?v=2&q=Astley')
+    expect(formatAppRoute(parseAppRoute('#/builds?v=1'))).toBe('#/builds?v=1')
+  })
+
+  it('keeps the page search separate from Cmd-K in legacy overlay links', () => {
+    const overlay = parseAppRoute('#/reference/search?page.v=1&page.q=Astley&page.kind=monster&q=Proof')
+    expect(overlay.overlays).toEqual([{ kind: 'search', query: 'Proof' }])
+    expect(formatAppRoute(overlay)).toBe('#/reference/search?page.q=Astley&page.kind=monster&q=Proof')
+    expect(formatAppRoute(parseAppRoute('#/inventory?v=1&filter=Owned'))).toBe('#/inventory?filter=Owned')
+  })
+
   it('serializes equipment category identities independently of their display labels', () => {
     const state = { ...DEFAULT_REFERENCE_ROUTE_STATE, categories: ['equipment:axe', 'equipment:heavy-body'] }
-    expect(formatReferenceRoute(state)).toBe('#/reference?v=1&category=equipment%3Aaxe&category=equipment%3Aheavy-body')
+    expect(formatReferenceRoute(state)).toBe('#/reference?category=equipment%3Aaxe&category=equipment%3Aheavy-body')
     expect(parseReferenceRoute(formatReferenceRoute(state)).categories).toEqual(state.categories)
   })
 
@@ -50,7 +75,8 @@ describe('reference route state', () => {
       resultLimit: 300,
     }
     const hash = formatReferenceRoute(state)
-    expect(hash).toMatch(/^#\/reference\/local\/catalog\/pack%3Aalpha\/r%2F1\/entries\/item%3F2\/definition\?v=1/)
+    expect(hash).toMatch(/^#\/reference\/local\/catalog\/pack%3Aalpha\/r%2F1\/entries\/item%3F2\/definition\?q=spear\+%26\+shield&library-mod=crystal-edit%3Aproject\+%26\+identity&/)
+    expect(hash).not.toMatch(/[?&]v=/)
     expect(hash).not.toContain('selected=')
     expect(parseReferenceRoute(hash)).toEqual(state)
   })
@@ -104,6 +130,7 @@ describe('reference route state', () => {
     commitReferenceRouteState(first, 'replace')
     commitReferenceRouteState(second, 'push')
     expect(readReferenceRouteState()).toEqual(second)
+    expect(window.location.hash).toBe(formatReferenceRoute(second))
     expect(JSON.parse(readSelectionPreference(REFERENCE_ROUTE_STORAGE_KEY) ?? '{}')).toMatchObject({ query: 'second' })
     expect(parseReferenceRoute(formatReferenceRoute(first))).toEqual(first)
   })
@@ -155,6 +182,7 @@ describe('reference route state', () => {
 
     const route = parseAppRoute(window.location.hash)
     expect(route.page).toEqual({ page: 'inventory', view: 'edit', positionId: 'position-1' })
+    expect(route.query).toEqual({ filter: ['Owned'], source: ['starter'] })
     expect(route.overlays).toEqual([{ kind: 'definition-picker', fieldKey: 'item-definition', query: 'blade', resultLimit: 100 }])
     expect(parseInventoryRoute(window.location.hash)).toMatchObject({ filter: 'Owned', sources: ['starter'] })
   })

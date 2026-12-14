@@ -2,6 +2,7 @@ import { importSyntheticLibrary, syntheticReferencePath } from './mod-library-fi
 import { expect, test } from '@playwright/test'
 import { referencePath } from './reference-helpers'
 import { waitForPlannerReady } from './local-data-helpers'
+import { MOBILE_TEST_TAG } from './test-tags'
 
 const DESERT_PATH = referencePath('base:monster:316')
 const PUN_STORM_PATH = syntheticReferencePath(1, 'Abilities', 9002, 'Synthetic Technique')
@@ -41,6 +42,49 @@ test('native monster links carry reviewed variant names and survive new tabs and
   await desert.click()
   await expect(page).toHaveURL(/\/316\/brutish-quintar-desert(?:\?|$)/)
   await expect(page).toHaveURL(/q=Brutish\+Quintar/)
+})
+
+test('old Reference search links shed the version marker and keep explicit resets', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.goto('/#/reference?v=1&q=Astley&kind=monster')
+  const field = page.getByRole('searchbox', { name: 'Search reference' })
+  await expect(field).toHaveValue('Astley')
+  await expect(page).toHaveURL(/#\/reference\?q=Astley&kind=monster$/)
+  const proof = page.getByRole('link', { name: /Astley .*Proof of Merit/ })
+  await expect(proof).toHaveAttribute('href', referencePath('base:monster:305').slice(1) + '?q=Astley&kind=monster')
+  await field.fill('Slime')
+  const prior = page.url()
+  const length = await page.evaluate(() => history.length)
+  await page.goto('/#/reference?v=1')
+  await expect(page).toHaveURL(/#\/reference$/)
+  await expect(field).toHaveValue('')
+  await expect(page.getByRole('group', { name: 'Browse by type' })).toBeVisible()
+  expect(await page.evaluate(() => history.length)).toBe(length + 1)
+  await page.reload()
+  await expect(field).toHaveValue('')
+  await page.goBack()
+  await expect(page).toHaveURL(prior)
+  await expect(field).toHaveValue('Slime')
+  await page.goForward()
+  await expect(field).toHaveValue('')
+
+  // The restored list and the empty bookmark have identical addresses after normalization
+  await page.goto('/#/inventory')
+  await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
+  await page.goto('/#/reference')
+  await expect(field).toHaveValue('Slime')
+  await page.goto('/#/reference?v=1')
+  await expect(field).toHaveValue('')
+  await page.goBack()
+  await expect(field).toHaveValue('Slime')
+  await page.goForward()
+  await expect(field).toHaveValue('')
+  await page.goBack()
+  const remove = page.getByRole('button', { name: 'Remove Monsters filter', exact: true })
+  await remove.click()
+  await expect(page).toHaveURL(/#\/reference\?q=Slime$/)
+  await page.goBack()
+  await expect(page).toHaveURL(prior)
+  await expect(remove).toBeVisible()
 })
 
 test('a wrong slug resolves by ID and normalizes without an extra history entry', async ({ page }) => {

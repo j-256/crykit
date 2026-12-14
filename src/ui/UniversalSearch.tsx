@@ -14,7 +14,7 @@ import { DefinitionArtwork } from './GameIcon'
 import { routeForSearchTarget, type UniversalSearchTarget } from './search-navigation'
 import { Sheet } from './Sheet'
 import { routeWithOverlay, useNavigation, type AppRoute } from './navigation'
-import { DEFAULT_REFERENCE_ROUTE_STATE, referenceQuery } from './route-state'
+import { DEFAULT_REFERENCE_ROUTE_STATE, referenceQuery, searchRouteFields } from './route-state'
 import { SearchField, moveResultFocus } from './SearchField'
 import { ModBadge } from './DefinitionModLabel'
 import { catalogSearchDisplay, definitionSearchLabels, personalDefinitionCategoryValues, tradeCostText } from './search'
@@ -224,10 +224,10 @@ export function UniversalSearch({ open, catalogs, ref }: { open: boolean; catalo
     setError(undefined)
   }
   const hasQuery = Boolean(query.trim())
-  // Explicit Reference query state keeps a prior session's filters from narrowing a new global search
+  // Browse Reference opens a fresh list even when this profile has saved filters
   const referenceRoute: AppRoute = {
     page: { page: 'reference', view: 'list' }, overlays: [],
-    query: referenceQuery({ ...DEFAULT_REFERENCE_ROUTE_STATE, query, audiences }),
+    ...searchRouteFields(referenceQuery({ ...DEFAULT_REFERENCE_ROUTE_STATE, query, audiences })),
   }
   const create = () => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'new' }))
   const referenceLink = <NavigationLink className="button button--quiet universal-search__reference" route={referenceRoute} onNavigate={choose}>

@@ -69,11 +69,16 @@ export function parseAppRoute(hash: string): AppRoute {
   if (parsed.page.page === 'unresolved') return { page: parsed.page, overlays: [], query: {} }
   const overlays = parseOverlays(segments, parsed.consumed, params)
   if (!overlays || !overlaysSupported(parsed.page, overlays)) return { page: unresolved(path, recoveryFor(segments)), overlays: [], query: {} }
-  // Reject truncation before checking for duplicate coordinates or conflicting destinations
   const raw = queryFromParams(params, overlays.length > 0)
+  // Reject truncation before checking for duplicate coordinates or conflicting destinations
   if (parsed.page.page === 'map') {
     const expected = overlays.length ? [...params.keys()].filter(key => key.startsWith('page.')).length : params.size
     if (Object.values(raw).flat().length !== expected) return { page: unresolved('/map', 'map'), overlays: [], query: {} }
+  }
+  // An old version-only bookmark opens an unfiltered list even with saved preferences
+  if ((parsed.page.page === 'reference' || parsed.page.page === 'inventory') && raw.v?.length === 1 && raw.v[0] === '1') {
+    const { v: _version, ...query } = raw
+    return { page: parsed.page, overlays, query, legacy: true, ...(!Object.keys(query).length ? { emptySearch: true } : {}) }
   }
   const decoded = readPageQuery(parsed.page, raw)
   const query = decoded && parsed.page.page === 'map' ? readMapQuery(decoded, location?.marker) : decoded
