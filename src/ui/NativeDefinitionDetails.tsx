@@ -44,8 +44,8 @@ export function NativeDefinitionDetails({ catalog, entity, enemyMode, onOpenDefi
   const related = <NativeRelatedDefinitions catalog={catalog} relationships={relationships} onOpenDefinition={onOpenDefinition}/>
   if (identity.database === 'monster') return <section aria-label="Game details" className="enemy-details">
     {identity.mode !== 'base' && <p className="enemy-scope-note">Values for this game mode. Viewing them does not enable the mode or a mod.</p>}
-    <NativeEnemyBehavior catalog={catalog} entity={entity} nativeMode={enemyMode} onOpenDefinition={onOpenDefinition} describeConditions={value => describeCodes(value, enums)}/>
-    <details className="enemy-technical"><summary>Technical details <span>Engine fields and related definitions</span></summary><div className="stack">{entity.aliases.length > 0 && <p>Aliases: {entity.aliases.join(', ')}</p>}{technicalDetails}{related}</div></details>
+    <NativeEnemyBehavior catalog={catalog} entity={entity} nativeMode={enemyMode} onOpenDefinition={onOpenDefinition}/>
+    <details className="enemy-technical"><summary>Technical details <span>Engine fields and related definitions</span></summary><div className="stack">{entity.aliases.length > 0 && <p>Aliases: {entity.aliases.join(', ')}</p>}{technicalDetails}{Array.isArray(record.Actions) && record.Actions.length > 0 && <details><summary>Action data</summary><pre className="native-source-record">{JSON.stringify(describeCodes(record.Actions, enums), null, 2)}</pre></details>}{related}</div></details>
   </section>
   const details = Object.entries(DETAILS).filter(([key]) => {
     const value = record[key]

@@ -228,7 +228,9 @@ Routes retain their costs, quantities, conditions, and source limits. Steal avai
 
 ### Inspect enemy modes and difficulty
 
-Native monster pages offer separate **Game mode** and **Difficulty** controls. Mode chooses the source record or its native override; difficulty previews supported changes to HP, MP, attributes, and combat inputs. These choices stay in the address and leave saved Game Setups unchanged. Stat modifiers and battle effects can change final values. Action weights are source values, not action probabilities, and missing source facts stay unresolved.
+Native monster pages offer separate **Game mode** and **Difficulty** controls. Mode chooses the source record or its native override. Difficulty previews supported changes to HP, MP, attributes, and combat inputs. These choices stay in the address and leave saved Game Setups unchanged. Stat modifiers and battle effects can change final values. In The New World (Castle), the comparison link switches between the final battle and the team you face by revealing the Proof of Merit.
+
+**Actions** lists the highest priorities first. The monster chooses among usable moves at the highest available priority. Equal weights give each eligible move the same chance. A move with twice the weight of another at that priority is twice as likely to be chosen when both qualify. Each move keeps its own use count and waiting period, even when several share a description. All listed requirements apply together unless a group says **Any of these**. A threat target is the party member the monster checks when choosing its action. Missing or unverified conditions stay explicit.
 
 ### Find weapon skills
 
