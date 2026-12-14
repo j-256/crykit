@@ -3,6 +3,22 @@ import { readLocalData, waitForPlannerReady } from './local-data-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 
+test('the entry downloads once while its recovery listener is still in flight', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  let entries = 0
+  await page.route('**/assets/startup-recovery-*.js', async route => { await held; await route.continue() })
+  page.on('request', request => { if (/\/assets\/index-[^/]+\.js$/.test(request.url())) entries++ })
+  const entry = page.waitForResponse('**/assets/index-*.js')
+  try {
+    await page.goto('/', { waitUntil: 'commit' })
+    expect(await (await entry).finished()).toBeNull()
+    await expect(page.getByRole('status')).toHaveText('Loading application files...')
+  } finally { release() }
+  await waitForPlannerReady(page)
+  expect(entries).toBe(1)
+})
+
 test('a transient dependency-module failure reopens the saved planner once', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto('/#/builds')
   await waitForPlannerReady(page)
