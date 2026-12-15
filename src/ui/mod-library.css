@@ -28,7 +28,9 @@
 .mod-library__revision strong { display: block; margin-top: .35rem; }
 .mod-library__revision p { margin: .35rem 0; }
 @media (max-width: 820px) {
-  .mod-library__feedback { scroll-margin-block-start: calc(var(--reference-feedback-alert-height, 0px) + var(--reference-feedback-clearance)); }
+  /* The mobile scroller already reserves the pinned bars and clearance at both ends
+     Adding that space twice pushes the retry action under the bottom navigation */
+  .mod-library__feedback { scroll-margin-block: var(--reference-feedback-alert-height, 0px) 0; }
 }
 @media (max-width: 600px) {
   .mod-library__toolbar > .mod-library__tools { padding-top: 0; }

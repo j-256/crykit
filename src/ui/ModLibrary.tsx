@@ -52,6 +52,9 @@ function ModCard({ card, busy, referenceFeedback, onBrowse, onToggleReference, o
     if (!saveAlert) return
     const observer = new ResizeObserver(reveal)
     observer.observe(saveAlert)
+    // A shorter phone viewport can cover Retry without reflowing the sticky alert
+    const scroller = feedback.closest('main')
+    if (scroller) observer.observe(scroller)
     return () => observer.disconnect()
   }, [referenceFeedback])
   const mod = card.project
