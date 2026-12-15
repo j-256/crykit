@@ -446,7 +446,7 @@ export default function App() {
       next = created.localData
       ref = created.ref
     }
-    return observeInventory(next, { ref, observedName: draft.name, possession: draft.possession, quantity: draft.quantity, favorite: draft.favorite, protectedQuantity: draft.protectedQuantity, wishlist: draft.wishlist, note: draft.note, observedAt: nullableTimestamp(draft.observedAt), expectedRevision: next.revision })
+    return observeInventory(next, { createOnly: true, ref, observedName: draft.name, possession: draft.possession, quantity: draft.quantity, favorite: draft.favorite, protectedQuantity: draft.protectedQuantity, wishlist: draft.wishlist, note: draft.note, observedAt: nullableTimestamp(draft.observedAt), expectedRevision: next.revision })
   }, { onRetainedFailure }), [commitLocalData])
 
   const updateInventory = useCallback(async (positionId: string, draft: InventoryDraft, onRetainedFailure: () => void) => commitLocalData((localData) => {

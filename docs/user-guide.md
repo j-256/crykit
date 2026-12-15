@@ -156,6 +156,8 @@ Count all copies, including equipped ones. Choose **At least** for a known minim
 
 The **Add item** form in Inventory starts with focus on the item picker and uses the selected item's name. Choose "Enter an unlisted item" to record something outside the list, or "Customize display name" to give a selected item a different inventory label. Clearing the optional display name or choosing "Use item name" restores the selected item's name without changing its definition.
 
+If you select an item already in Inventory, choose another item to keep the draft or use **Discard draft and edit saved item** to open the existing observation. A different display name or another saved version of the same item still uses the same stock.
+
 If you try to close an edited stock observation or historical event, the form keeps your entries and shows the save and discard actions. Back from the item picker returns to the draft. If a storage failure interrupts a save, use **Retry save** in the form or **Close form** to reach the planner's recovery options.
 
 Inventory records what you have observed about your current stock. A historical acquisition is kept separately from current stock. Party-wide progress and character learning have separate editors; neither is inferred from the other.
