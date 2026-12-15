@@ -72,7 +72,7 @@ The archived link `#/reference/crystal-project/vanilla/v3/job/2/rogue` opens Rog
 
 Bundled mod links use `#/reference/crystal-project/mod/<project>/<revision>/<family>/<id>/<name>`. Imported mod links start with `#/reference/crystal-project/imported/<source-key>/<revision>/` and require the matching source in the recipient's workspace. Vanilla mode variants add `mode/<mode>/` before the record family. Records with opaque IDs use `entries/<escaped-id>/<name>`. Definitions specific to a composed Game Setup use `#/reference/local/catalog/<escaped-catalog>/<escaped-revision>/entries/<escaped-id>/<name>` when they have no exact source record to link to. See [publication verification](development.md#publication-verification) for the route contract checks.
 
-An item detail can append `/stock` to open its current observation. A stock sheet on a saved plan carries `/stock/<entity-reference>` because the plan alone does not identify an item. The form checks the selected Playthrough and exact item when it opens. Its URL contains no quantities, inventory notes, or draft values. Closing the form returns to the parent with its filters.
+An item detail can append `/stock` to open its current observation. A stock sheet on a saved plan or the Inventory list carries `/stock/<entity-reference>` because the parent page alone does not identify an item. The form checks the selected Playthrough and exact item when it opens. Its URL contains no quantities, inventory notes, or draft values. Closing the form returns to the parent with its filters.
 
 ## Editing and browser history
 

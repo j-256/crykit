@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { testCatalogRef } from '../domain/catalog.test-helpers'
+import { addTestScenario, createTestLocalData, TEST_NOW } from '../domain/test-helpers'
+import { activateScenario } from '../domain/scenarios'
+import { validateScenario } from '../domain/validation'
+import { requirePlaythrough } from '../domain/core'
 import type { GearItem, GearStock, InventoryPositionId, SlotId } from '../domain/types'
-import { copyLabel, gearSupply, gearUsage, needsAttention } from './gear-presentation'
+import { activePartyGear, copyLabel, gearMembers, gearSupply, gearUsage, needsAttention, usesOtherVersion } from './gear-presentation'
 
 const ref = testCatalogRef('mail')
 const positionId = 'inventory-mail' as InventoryPositionId
@@ -11,6 +15,20 @@ function item(stock: GearStock): GearItem {
 }
 
 describe('gear list presentation', () => {
+  it('uses only the active party check for this Playthrough revision', () => {
+    const data = addTestScenario(addTestScenario(createTestLocalData(), {}, 'first'), {}, 'second')
+    const playthrough = requirePlaythrough(data)
+    const first = validateScenario(data, playthrough.scenarios.first!.id)
+    const second = validateScenario(data, playthrough.scenarios.second!.id)
+    expect(activePartyGear(data, { first, second })?.scenario.id).toBe('first')
+    expect(activePartyGear(data, { second })).toBeUndefined()
+    expect(activePartyGear(data, { first: second })).toBeUndefined()
+    const changed = activateScenario(data, { scenarioId: second.scenarioId, now: TEST_NOW })
+    expect(activePartyGear(changed, { first, second })).toBeUndefined()
+    expect(activePartyGear(changed, { second: validateScenario(changed, second.scenarioId) })?.scenario.id).toBe('second')
+    expect(activePartyGear(activateScenario(changed, { scenarioId: null, now: TEST_NOW }), { first, second })).toBeUndefined()
+  })
+
   it('keeps unchecked and unobserved gear separate from a confirmed shortage', () => {
     const unchecked = item({ kind: 'unchecked' })
     expect(gearSupply(unchecked)).toBeUndefined()
@@ -49,5 +67,8 @@ describe('gear list presentation', () => {
       { ref, uses: ['Member 1 · Left hand + Right hand (shared copy)'] },
       { ref: newer, uses: ['Member 2 · Left hand'] },
     ])
+    expect(gearMembers({ ...gear, copies: [...gear.copies, gear.copies[0]!] }, id => 'Member ' + id)).toBe('Member 1, Member 2')
+    expect(usesOtherVersion(gear, ref)).toBe(true)
+    expect(usesOtherVersion({ ...gear, copies: [gear.copies[0]!] }, ref)).toBe(false)
   })
 })

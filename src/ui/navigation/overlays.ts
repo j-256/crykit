@@ -111,7 +111,8 @@ export function overlaysSupported(page: PageRoute, overlays: readonly RouteOverl
   let cursor = 0
   const first = overlays[cursor]
   if (first?.kind === 'stock') {
-    const plan = page.page === 'teams' && (page.view === 'team' || page.view === 'adopt') ||
+    const plan = page.page === 'inventory' && page.view === 'list' ||
+      page.page === 'teams' && (page.view === 'team' || page.view === 'adopt') ||
       page.page === 'builds' && ['build', 'revision', 'revision-edit', 'scenario', 'teams'].includes(page.view)
     if ('ref' in first ? !plan : page.page !== 'reference' || page.view !== 'detail') return false
     cursor += 1

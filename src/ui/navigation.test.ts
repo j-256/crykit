@@ -46,12 +46,17 @@ describe('semantic navigation routes', () => {
     expectRoundTrip(team)
     expectRoundTrip({ ...parseAppRoute('#/party-plans'), overlays: [{ kind: 'stock', ref: personalRef }, { kind: 'search', query: 'tonic' }] })
     expectRoundTrip({ ...parseAppRoute('#/builds/revision/~checkpoint'), overlays: [{ kind: 'stock', ref: catalogRef }] })
+    const inventory = parseAppRoute('#/inventory/stock/personal/blade?page.q=short&page.filter=Owned')
+    expect(inventory.page).toEqual({ page: 'inventory', view: 'list' })
+    expect(inventory.overlays).toEqual([{ kind: 'stock', ref: { kind: 'personal', definitionId: 'blade' } }])
+    expect(parentRoute(inventory)).toEqual(parseAppRoute('#/inventory?q=short&filter=Owned'))
+    expectRoundTrip(inventory)
     expect(isRouteWithin(parent, stock)).toBe(false)
     expect(isRouteWithin(parseAppRoute(detail + '/stock/search'), stock)).toBe(true)
     for (const hash of [
       '#/reference/stock', detail + '/stock/personal/other', detail + '/stock/stock',
       '#/teams/id/~sample/stock', '#/party-plans/stock', '#/teams/stock/personal/blade',
-      '#/inventory/stock/personal/blade', '#/builds/new/stock/personal/blade', '#/share/v1/ABCD/stock/personal/blade',
+      '#/inventory/stock', '#/inventory/new/stock/personal/blade', '#/builds/new/stock/personal/blade', '#/share/v1/ABCD/stock/personal/blade',
     ]) expect(parseAppRoute(hash).page.page, hash).toBe('unresolved')
   })
 
