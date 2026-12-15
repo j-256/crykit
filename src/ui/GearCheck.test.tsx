@@ -31,14 +31,14 @@ function fixture() {
   return addTestBuild(data, 'new', '', { [HAND_SLOT]: { ref: newer } }, { catalogLock: { [newer.catalogId]: newer.catalogRevisionId } })
 }
 
-function Harness({ data, catalogs, warning = false }: { data: LocalData; catalogs: CatalogSnapshot[]; warning?: boolean }) {
+function Harness({ data, catalogs, warning = false, showSlot }: { data: LocalData; catalogs: CatalogSnapshot[]; warning?: boolean; showSlot?: (member: string, slot: string) => void }) {
   const navigation = useNavigationController()
   controller = navigation
   if (warning) {
     const scenario = requirePlaythrough(data).scenarios.scenario!
     return <NavigationProvider controller={navigation}><ValidationPanel localData={data} catalogs={catalogs} scenario={scenario} report={validateScenario(data, scenario.id)}/></NavigationProvider>
   }
-  return <NavigationProvider controller={navigation}><GearCheck source={{ kind: 'team', id: 'test', slots, label: 'Test Team' }} localData={data} catalogs={catalogs}/></NavigationProvider>
+  return <NavigationProvider controller={navigation}><GearCheck source={{ kind: 'team', id: 'test', slots, label: 'Test Team' }} localData={data} catalogs={catalogs} draft={showSlot && { filter: 'all', select: vi.fn(), showSlot }}/></NavigationProvider>
 }
 
 async function open(data: LocalData, catalogs = [catalog(older), catalog(newer)]) {
@@ -69,6 +69,27 @@ afterEach(async () => {
 })
 
 describe('gear source selection', () => {
+  it('keeps unsaved Team review inside the editor when multiple pins would require a stock choice', async () => {
+    const showSlot = vi.fn()
+    const render = (data: LocalData) => act(async () => root.render(<Harness catalogs={[catalog(older), catalog(newer)]} data={data} showSlot={showSlot}/>))
+    const data = fixture()
+    await render(data)
+    const controls = container.querySelectorAll<HTMLButtonElement>('.gear-row button')
+    expect(controls).toHaveLength(2)
+    expect(container.querySelector('.gear-row a')).toBeNull()
+    await act(async () => controls[1]!.click())
+    expect(showSlot).toHaveBeenCalledWith('1', HAND_SLOT)
+    expect(controller.route.overlays).toEqual([])
+    await render(observeInventory(data, { ref: older, observedName: 'Knife', possession: 'owned', quantity: { kind: 'exact', value: 1 }, protectedQuantity: 1 }))
+    expect(container.textContent).toContain('1 protected')
+    expect(container.textContent).toContain('1 missing')
+    expect(container.querySelector('input, button[aria-label*="stock"]')).toBeNull()
+    expect(container.textContent).not.toContain('Find gear')
+    await render({ ...data, selectedPlaythroughId: undefined })
+    expect(container.querySelector('.gear-totals')).toBeNull()
+    expect(container.querySelectorAll('.gear-row button')).toHaveLength(2)
+  })
+
   it('connects the stock warning to every assigned character, the selected source and the saved inventory label', async () => {
     const data = addTestScenario(fixture(), { Ash: slots[0]!, Ren: slots[1]! })
     const render = async (value: LocalData) => act(async () => root.render(<Harness data={value} catalogs={[catalog(older), catalog(newer)]} warning/>))

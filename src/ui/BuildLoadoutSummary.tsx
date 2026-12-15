@@ -37,7 +37,7 @@ function equipmentIcon(role: SlotDefinition['equipmentRole']): IconName {
   return 'box'
 }
 
-function SummarySelection({ label, value, localData, catalogs, gameSetup, empty, compact = false, hideLabel = false, showModLabels = true, emptyIcon, role, occupiedBy, occupiedValue, onActivate, displayName }: { label: string; value?: EntityRef | null; localData: LocalData; catalogs: readonly CatalogSnapshot[]; gameSetup?: GameSetupRevision; empty: string; compact?: boolean; hideLabel?: boolean; showModLabels?: boolean; emptyIcon?: IconName; role?: SlotDefinition['equipmentRole']; occupiedBy?: string; occupiedValue?: EntityRef; onActivate?: () => void; displayName?: string }) {
+function SummarySelection({ label, slotId, value, localData, catalogs, gameSetup, empty, compact = false, hideLabel = false, showModLabels = true, emptyIcon, role, occupiedBy, occupiedValue, onActivate, displayName }: { label: string; slotId?: SlotDefinition['id']; value?: EntityRef | null; localData: LocalData; catalogs: readonly CatalogSnapshot[]; gameSetup?: GameSetupRevision; empty: string; compact?: boolean; hideLabel?: boolean; showModLabels?: boolean; emptyIcon?: IconName; role?: SlotDefinition['equipmentRole']; occupiedBy?: string; occupiedValue?: EntityRef; onActivate?: () => void; displayName?: string }) {
   const name = value ? displayName ?? entityName(localData, catalogs, value) : occupiedBy ? `Occupied by ${occupiedBy}` : empty
   const definition = value ? resolveEntity(localData, catalogs, value) : undefined
   const subCommand = label === 'Sub-command'
@@ -53,7 +53,7 @@ function SummarySelection({ label, value, localData, catalogs, gameSetup, empty,
   </>
   const shared = { className: 'build-card__selection', 'data-compact': compact || undefined, 'data-empty': !value && !occupiedBy || undefined, 'data-occupied-by-two-handed': occupiedBy || undefined, 'data-tooltip': tooltip, title: compact ? undefined : tooltip }
   return onActivate
-    ? <button {...shared} aria-label={`Open ${label}: ${name}`} onClick={event => { event.stopPropagation(); onActivate() }} type="button">{content}</button>
+    ? <button {...shared} data-equipment-slot={slotId} aria-label={`Open ${label}: ${name}`} onClick={event => { event.stopPropagation(); onActivate() }} type="button">{content}</button>
     : <span {...shared} aria-label={`${label}: ${name}`} role="group">{content}</span>
 }
 
@@ -109,7 +109,7 @@ export function BuildLoadoutSummary({ content = EMPTY_BUILD_CONTENT, localData, 
         const selection = content.equipment[slot.id]
         const occupiedBy = role === 'offHand' ? twoHandedMain : undefined
         const sharedMainHandCopy = Boolean(occupiedBy && selection?.allocationId && selection.allocationId === mainHandSelection?.allocationId)
-        return <SummarySelection catalogs={catalogs} compact={!equipmentNames} empty="Empty" emptyIcon={equipmentIcon(role)} key={slot.id} label={slot.label} occupiedBy={occupiedBy?.name} occupiedValue={!selection || sharedMainHandCopy ? occupiedBy?.value : undefined} onActivate={onEquipmentSelect ? () => onEquipmentSelect(slot.id) : () => setInspectedSlotId(slot.id)} localData={localData} role={role} gameSetup={gameSetup} showModLabels={showModLabels} value={sharedMainHandCopy ? null : selection?.ref} displayName={selection && !resolveEntity(localData, catalogs, selection.ref) ? buildReferenceName(content, selection.ref) ?? selection.observedName : undefined}/>
+        return <SummarySelection catalogs={catalogs} compact={!equipmentNames} empty="Empty" emptyIcon={equipmentIcon(role)} key={slot.id} slotId={slot.id} label={slot.label} occupiedBy={occupiedBy?.name} occupiedValue={!selection || sharedMainHandCopy ? occupiedBy?.value : undefined} onActivate={onEquipmentSelect ? () => onEquipmentSelect(slot.id) : () => setInspectedSlotId(slot.id)} localData={localData} role={role} gameSetup={gameSetup} showModLabels={showModLabels} value={sharedMainHandCopy ? null : selection?.ref} displayName={selection && !resolveEntity(localData, catalogs, selection.ref) ? buildReferenceName(content, selection.ref) ?? selection.observedName : undefined}/>
       })}</span>
     </span>
     <span className="build-card__summary-group">

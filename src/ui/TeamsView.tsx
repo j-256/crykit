@@ -7,7 +7,7 @@ import { createId, selectedPlaythrough } from '../domain'
 import { TEAM_SIZE } from '../domain/scenarios'
 import { buildBehavior, saveBuildBehavior, sameBuildBehavior, type BuildBehavior } from '../domain/build-behavior'
 import type { DraftActions, DraftChangeHandler } from './drafts'
-import { GearCheck } from './GearCheck'
+import { GearCheck, type DraftGearFilter } from './GearCheck'
 import { readRouteViewState, writeRouteViewState } from './navigation/history'
 import { TeamAdoption, type AdoptionProps } from './TeamAdoption'
 import type { SaveTeamInput } from '../domain/teams'
@@ -60,12 +60,18 @@ function TeamEditor({ team, localData, catalogs, onSave, onSaveMember, onDraftCh
   const [error, setError] = useState<string>()
   const { noticeRef, revealNotice } = useNavigationNotice()
   const [member, setMember] = useBuildInputState<{ readonly index: number; readonly revisionId?: BuildRevisionId; readonly initialFieldKey?: string } | undefined>('teamMember', undefined)
-  const returnPositionRef = useRef<{ readonly main: number; readonly window: number; readonly index: number } | undefined>(undefined)
-  const openMember = (next: NonNullable<typeof member>) => {
+  // The member form replaces the grid. Keep its filter and target here so
+  // returning to a repeated checkpoint reaches the same member and equipment
+  const [gearFilter, selectGearFilter] = useState<DraftGearFilter>()
+  const equipmentControl = (index: string, slotId: string) =>
+    Array.from(formRef.current?.querySelectorAll<HTMLButtonElement>('[data-equipment-slot]') ?? [])
+      .find(button => button.dataset.equipmentSlot === slotId && button.closest<HTMLElement>('[data-team-slot]')?.dataset.teamSlot === index)
+  const returnPositionRef = useRef<{ readonly main: number; readonly window: number; readonly index: number; readonly slotId?: string } | undefined>(undefined)
+  const openMember = (next: Omit<NonNullable<typeof member>, 'initialFieldKey'>, slotId?: string) => {
     // A fresh slot editor owns new fields; the enclosing Team capsule survives only an exact library import
     if (input) input.controller.clearFields(input.view, ['behavior', 'draftIdentity', 'draft', 'assumptions', 'newTeamMember', 'teamMemberName'])
-    returnPositionRef.current = { main: document.querySelector('.main-shell')?.scrollTop ?? 0, window: window.scrollY, index: next.index }
-    setMember(next)
+    returnPositionRef.current = { main: document.querySelector('.main-shell')?.scrollTop ?? 0, window: window.scrollY, index: next.index, slotId }
+    setMember(slotId ? { ...next, initialFieldKey: `slot:${slotId}` } : next)
   }
   useLayoutEffect(() => {
     const main = document.querySelector('.main-shell')
@@ -77,7 +83,11 @@ function TeamEditor({ team, localData, catalogs, onSave, onSaveMember, onDraftCh
       const position = returnPositionRef.current
       if (main) main.scrollTop = position.main
       window.scrollTo({ top: position.window, behavior: 'instant' })
-      document.querySelector<HTMLElement>(`[data-team-slot="${position.index}"] .team-slot-actions [data-member-action]`)?.focus({ preventScroll: true })
+      const equipment = position.slotId ? equipmentControl(String(position.index), position.slotId) : undefined
+      const target = equipment ?? formRef.current?.querySelector<HTMLElement>(`[data-team-slot="${position.index}"] .team-slot-actions [data-member-action]`)
+      target?.focus({ preventScroll: true })
+      // A saved edit can change the height of the filtered list above the grid
+      target?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
       returnPositionRef.current = undefined
     }
   }, [member])
@@ -196,6 +206,13 @@ function TeamEditor({ team, localData, catalogs, onSave, onSaveMember, onDraftCh
     <Field label="Team name" required><input disabled={busy} required value={title} onChange={event => setTitle(event.target.value)}/></Field>
     <section aria-label="Shared Team setup" className="panel"><div className="panel__body stack"><Field label="Choose shared setup" hint="One Game Setup applies to every occupied slot. Source Builds and Playthroughs keep their settings."><Select value={setupId ?? ''} disabled={busy} onChange={event => { const next = event.target.value as GameSetupRevisionId; onDraftChange(true, registeredActions.current); setSetupId(next || undefined); setSetupBehavior(next ? buildBehavior(localData.gameSetups[next]!) : undefined) }}><option value="">Choose a shared Game Setup</option>{Object.values(localData.gameSetups).map(setup => <option key={setup.id} value={setup.id}>{setup.label} · r{setup.revision}</option>)}</Select></Field>{!setupId && <p>{team?.kind === 'legacy-mixed' ? 'Historical member setups are preserved. Choose a shared setup before editing.' : 'Choose a shared setup before adding members or saving an empty Team.'}</p>}{setupBehavior && <BuildBehaviorEditor localData={localData} value={setupBehavior} onChange={value => { setSetupBehavior(value); onDraftChange(true, registeredActions.current) }} content={{ primaryClass: null, secondaryClass: null, equipment: {}, passives: [], contextAssumptions: [] }} onModBusyChange={setSetupBusy}/>}</div></section>
     <TeamReview catalogs={catalogs} localData={contextData} saved={!!team && !dirty} slots={slots}/>
+    {setupId && <GearCheck localData={contextData} catalogs={catalogs} disabled={busy || setupBusy}
+      source={{ kind: 'team', id, slots, label: 'Team editor' }}
+      draft={{ filter: gearFilter, select: selectGearFilter, showSlot: (index, slotId) => {
+        const target = equipmentControl(index, slotId)
+        target?.focus({ preventScroll: true })
+        target?.scrollIntoView({ block: 'center', inline: 'nearest' })
+      } }}/>}
     <div className="share-team-grid">{slots.map((slotId, index) => {
       const revision = slotId ? contextData.buildRevisions[slotId] : undefined
       const setup = revision ? contextData.gameSetups[revision.gameSetupRevisionId] : undefined
@@ -207,7 +224,7 @@ function TeamEditor({ team, localData, catalogs, onSave, onSaveMember, onDraftCh
           {revision && <p className="team-slot-checkpoint">Selected checkpoint: {memberName} · r{revision.revision}{revision.note ? ` · ${revision.note}` : ''}</p>}
           <TeamCheckpointPicker catalogs={catalogs} disabled={busy || !setupId} localData={localData} onChange={id => setSlots(values => values.map((value, slotIndex) => slotIndex === index ? id : value))} slotNumber={index + 1} value={slotId}/>
           {revision && newer && <InlineNotice title={`Newer checkpoint available: r${newer.revision}`} tone="warning"><p>This slot keeps r{revision.revision} until you update it.</p><details><summary>Compare checkpoints</summary><TeamCheckpointComparison catalogs={catalogs} current={revision} next={newer} localData={localData}/></details><Button disabled={busy || !setupId} onClick={() => setSlots(values => values.map((value, slotIndex) => slotIndex === index ? newer.id : value))} tone="secondary" type="button">Update this slot to r{newer.revision}</Button><p>Save Team to retain the update.</p></InlineNotice>}
-          {revision && <BuildLoadoutSummary content={revision.content} catalogs={catalogs} equipmentNames localData={contextData} gameSetup={setup} onEquipmentEdit={busy || !setupId ? undefined : slotId => openMember({ index, revisionId: revision.id, initialFieldKey: `slot:${slotId}` })}/>}
+          {revision && <BuildLoadoutSummary content={revision.content} catalogs={catalogs} equipmentNames localData={contextData} gameSetup={setup} onEquipmentEdit={busy || !setupId ? undefined : slotId => openMember({ index, revisionId: revision.id }, slotId)}/>}
           <div className="team-slot-actions">{index > 0 && <Button disabled={busy || !setupId} type="button" tone="quiet" onClick={() => setSlots(values => { const next = [...values]; [next[index - 1], next[index]] = [next[index]!, next[index - 1]!]; return next })}>Move slot {index + 1} left</Button>}{revision && <Button data-member-action tone="secondary" type="button" disabled={busy || !setupId} onClick={() => openMember({ index, revisionId: revision.id })}>Edit member</Button>}<Button data-member-action disabled={busy || !setupId} icon="plus" onClick={() => openMember({ index })} tone={revision ? 'quiet' : 'secondary'} type="button">{revision ? 'Create replacement' : 'Create member'}</Button></div>
         </div>
       </section>

@@ -1,5 +1,5 @@
 import { withoutRetainedMechanics } from '../domain/retained-selections'
-import { teamSlotForViewId } from '../domain/team-checkpoints'
+import { teamMemberName, teamSlotForViewId } from '../domain/team-checkpoints'
 import { logicalEntityKey, validateBuildContent } from '../domain'
 import { SUGGESTED_BUILD_SLOTS } from '../domain/build-planning'
 import { equipmentFacts, equipmentRole } from '../domain/mechanics-facts'
@@ -31,7 +31,7 @@ export function reviewTeam(slots: readonly (BuildRevisionId | null)[], localData
     const mainHandDefinition = mainHand ? resolve(mainHand.ref) : undefined
     const occupiesBothHands = mainHandDefinition && equipmentFacts(mainHandDefinition).twoHanded === true
     const emptyEquipment = equipmentSlots.filter(slot => !revision.content.equipment[slot.id] && !(equipmentRole(slot) === 'offHand' && occupiesBothHands)).map(slot => slot.label)
-    return [{ index, revision, report, classSelected: Boolean(revision.content.primaryClass), emptyEquipment, label: `Slot ${index + 1}: ${localData.builds[revision.buildId]?.title ?? 'Build'}`, newer: newerTeamCheckpoint(localData, revision) }]
+    return [{ index, revision, report, classSelected: Boolean(revision.content.primaryClass), emptyEquipment, label: `Slot ${index + 1}: ${teamMemberName(localData, revision.id, 'Build')}`, newer: newerTeamCheckpoint(localData, revision) }]
   })
   return {
     members,

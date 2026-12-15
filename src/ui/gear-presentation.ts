@@ -1,7 +1,7 @@
 import { entityDefinitionKey, selectedPlaythrough } from '../domain/core'
 import { gearChoiceStock, summarizeGear, type GearDemand } from '../domain/gear'
 import { teamMemberName } from '../domain/team-checkpoints'
-import type { BuildRevisionContent, BuildRevisionId, CatalogSnapshot, EntityRef, GearItem, LocalData, SlotDefinition, TeamScenario, ValidationReport } from '../domain/types'
+import type { BuildRevisionContent, BuildRevisionId, CatalogSnapshot, EntityRef, GearItem, LocalData, SlotDefinition, SlotId, TeamScenario, ValidationReport } from '../domain/types'
 import { ownRecordValue, resolveEntity } from './model'
 
 export interface PartyGear {
@@ -102,16 +102,19 @@ export function gearSupply(item: GearDemand) {
   return { label: missing ? `${missing} missing` : `${reserved} protected`, available }
 }
 
+interface GearLocation { memberId: string; slotId: SlotId; label: string }
+
 export function gearUsage(item: GearItem, memberName: (memberId: string) => string | undefined) {
-  const groups = new Map<string, { ref: EntityRef; uses: string[] }>()
+  const groups = new Map<string, { ref: EntityRef; uses: GearLocation[] }>()
   for (const { memberId, slots } of item.copies) {
     // A shared copy may join slots from different pins. Each exact source needs its own Reference link
     const sources = new Map(slots.map(slot => [entityDefinitionKey(slot.ref), slot.ref]))
     for (const [key, ref] of sources) {
       const group = groups.get(key) ?? { ref, uses: [] }
-      const positions = slots.filter(slot => entityDefinitionKey(slot.ref) === key).map(slot => slot.label)
-      const use = [memberName(memberId), positions.join(' + ')].filter(Boolean).join(' · ')
-      group.uses.push(slots.length > 1 ? use + ' (shared copy)' : use)
+      const positions = slots.filter(slot => entityDefinitionKey(slot.ref) === key)
+      const use = [memberName(memberId), positions.map(slot => slot.label).join(' + ')].filter(Boolean).join(' · ')
+      // Shared slots have a single row per pin. Target its first matching slot even if another pin came first
+      group.uses.push({ memberId, slotId: positions[0]!.id, label: slots.length > 1 ? use + ' (shared copy)' : use })
       groups.set(key, group)
     }
   }
