@@ -49,11 +49,15 @@ function gearCopies(localData: LocalData, uses: readonly GearUse[]) {
 export function gearRequirements(localData: LocalData, uses: readonly GearUse[], policy: InventoryPolicy): readonly GearItem[] {
   if (!uses.length) return []
   const positions = policy.enforceStock ? stockIndex(localData) : undefined
+  return assessUses(localData, uses, positions, policy.includeProtected)
+}
+
+function assessUses(localData: LocalData, uses: readonly GearUse[], positions: ReturnType<typeof stockIndex>, includeProtected: boolean): readonly GearItem[] {
   return [...gearCopies(localData, uses)].map(([key, { ref, copies }]) => ({
     ref,
     copies: [...copies.values()],
     required: copies.size,
-    stock: positions ? assessStock(copies.size, positions.get(key), policy.includeProtected) : { kind: 'unchecked' },
+    stock: positions ? assessStock(copies.size, positions.get(key), includeProtected) : { kind: 'unchecked' },
   }))
 }
 
@@ -89,6 +93,19 @@ export function checkpointGear(localData: LocalData, revisions: readonly (BuildR
 }
 
 export type GearDemand = Pick<GearItem, 'required' | 'stock'>
+export type CheckpointStock = ReturnType<typeof summarizeGear> & { readonly skipped: number }
+
+export function checkpointChoiceStock(localData: LocalData, equipment: readonly (Loadout['equipment'] | null)[], slots: readonly SlotDefinition[], member: number) {
+  const positions = stockIndex(localData)
+  if (!positions || equipment[member] === undefined) return undefined
+  // A Team applies its own shared slots to every checkpoint, even if the
+  // source Build uses another setup. Only this occurrence is being replaced
+  const peers = equipment.map(content => content && { equipment: content, slots })
+  return (candidate: Loadout['equipment']): CheckpointStock => {
+    const { uses, skipped } = gearUses(peers.map((peer, index) => index === member ? { equipment: candidate, slots } : peer))
+    return { ...summarizeGear(assessUses(localData, uses, positions, false)), skipped }
+  }
+}
 
 // Index this draft once per loadout change. Search and sorting can check every
 // candidate without rebuilding the party or walking inventory for each result

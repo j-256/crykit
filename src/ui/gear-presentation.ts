@@ -1,7 +1,7 @@
 import { entityDefinitionKey, selectedPlaythrough } from '../domain/core'
-import { gearChoiceStock, summarizeGear, type GearDemand } from '../domain/gear'
+import { checkpointChoiceStock, gearChoiceStock, summarizeGear, type GearDemand } from '../domain/gear'
 import { teamMemberName } from '../domain/team-checkpoints'
-import type { BuildRevisionContent, BuildRevisionId, CatalogSnapshot, EntityRef, GearItem, LocalData, SlotDefinition, SlotId, TeamScenario, ValidationReport } from '../domain/types'
+import type { BuildRevision, BuildRevisionContent, BuildRevisionId, CatalogSnapshot, EntityRef, GearItem, LocalData, SlotDefinition, SlotId, TeamScenario, ValidationReport } from '../domain/types'
 import { ownRecordValue, resolveEntity } from './model'
 
 export interface PartyGear {
@@ -19,9 +19,7 @@ export interface TeamGearEdit {
   readonly member: number
 }
 
-export function draftGearChoices(localData: LocalData, equipment: BuildRevisionContent['equipment'], slots: readonly SlotDefinition[], team?: TeamGearEdit) {
-  const playthrough = selectedPlaythrough(localData)
-  if (!playthrough) return undefined
+function draftMembers(localData: LocalData, equipment: BuildRevisionContent['equipment'] | null, team?: TeamGearEdit) {
   // The member being edited replaces only its own slot. Other occurrences of
   // the same Build retain their pins and use the Team's shared slot layout
   const members = team ? team.slots.map((id, index) => {
@@ -30,8 +28,25 @@ export function draftGearChoices(localData: LocalData, equipment: BuildRevisionC
     const revision = ownRecordValue(localData.buildRevisions, id)
     return revision?.publicSourceContext ? undefined : revision?.content.equipment
   }) : [equipment]
-  if (members.some(value => value === undefined)) return undefined
-  const assess = gearChoiceStock(localData, members.map(value => value ?? null), slots, team?.member ?? 0)
+  // Omitting an unavailable member would make the remaining stock look sufficient
+  return members.every(value => value !== undefined) ? members : undefined
+}
+
+export function draftCheckpointChoices(localData: LocalData, slots: readonly SlotDefinition[], team: TeamGearEdit) {
+  const playthrough = selectedPlaythrough(localData)
+  const members = playthrough && draftMembers(localData, null, team)
+  if (!members) return undefined
+  const check = checkpointChoiceStock(localData, members, slots, team.member)
+  if (!check) return undefined
+  const assess = (revision: BuildRevision) => revision.publicSourceContext ? undefined : check(revision.content.equipment)
+  return { assess, playthrough: playthrough.label }
+}
+
+export function draftGearChoices(localData: LocalData, equipment: BuildRevisionContent['equipment'], slots: readonly SlotDefinition[], team?: TeamGearEdit) {
+  const playthrough = selectedPlaythrough(localData)
+  const members = playthrough && draftMembers(localData, equipment, team)
+  if (!members) return undefined
+  const assess = gearChoiceStock(localData, members, slots, team?.member ?? 0)
   if (!assess) return undefined
   return { assess, scope: team ? 'Team' : 'Build', playthrough: playthrough.label }
 }

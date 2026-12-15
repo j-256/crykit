@@ -100,6 +100,8 @@ Choose **Share build** on a build card or an open saved checkpoint, or **Share t
 
 Open **Teams > New Team**, name the Team and choose a shared Game Setup. Choose a saved checkpoint or **Create member** in each slot. Search checkpoints by name, class, command, equipment, setup or note. You can hide samples or use the same Build more than once.
 
+When you select a Playthrough, the checkpoint picker previews the whole Team after each possible choice. It uses your pending slot choices and the Team's shared setup. **All Team gear in stock** shows only results with selected gear, every copy confirmed and no selections outside the setup. Leave it unchecked to plan with missing or uncertain gear.
+
 Choose **Edit member** to change the member name and equipment for this Team. **Save member and return to Team** saves that member and all pending Team changes together. The source Build and other Teams keep their names and selections. If saving fails, the draft stays open. Canceling a member edit keeps your pending Team name and slot choices.
 
 Open **Team gear** in the editor to check the selected loadout before saving. Choose **Needs attention** to see shortages and unknown counts. Use **Go to** beside a member to focus that equipment slot, then open it and choose **Edit this slot** to try a replacement. The editor keeps protected copies in reserve. Open a saved Team to change your inventory or look up missing items.

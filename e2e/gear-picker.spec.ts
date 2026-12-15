@@ -1,10 +1,77 @@
 import { expect, test, type Page } from '@playwright/test'
 import { BUILDS_ROUTE, formatAppRoute } from '../src/ui/navigation'
 import { openBuildPickerFilters } from './build-picker-helpers'
-import { readLocalData, selectedPlaythrough } from './local-data-helpers'
+import { createBlankPlaythrough, readLocalData, selectedPlaythrough } from './local-data-helpers'
 import { referenceUrlPattern } from './reference-helpers'
-import { chooseTeamCheckpoint, openStarterTeam } from './team-helpers'
+import { chooseTeamCheckpoint, openStarterTeam, teamCheckpointControl } from './team-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
+
+test('a blank Playthrough can still choose a checkpoint without treating unknown stock as missing', async ({ page }) => {
+  await openStarterTeam(page)
+  await createBlankPlaythrough(page)
+  const before = await readLocalData(page)
+  await page.getByRole('button', { name: 'Edit Team', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: 'Choose checkpoint for Team slot 3' })
+  await teamCheckpointControl(page, 3).click()
+  await expect(picker).toContainText('Blank test playthrough')
+  await expect(picker.getByRole('button', { name: /^Rowan/ })).toContainText('0 of 10 confirmed · 10 to check')
+  await expect(picker).not.toContainText('missing')
+  const filter = picker.getByRole('checkbox', { name: 'All Team gear in stock' })
+  await filter.check()
+  await expect(picker).toContainText('No checkpoints match.')
+  await expect(picker).toContainText('Uncheck All Team gear in stock')
+  await filter.uncheck()
+  const search = picker.getByRole('searchbox')
+  await search.fill('Short Sword')
+  await search.press('Enter')
+  await expect(picker).not.toBeVisible()
+  await page.getByRole('button', { name: /^Team gear/ }).click()
+  await expect(page.getByRole('region', { name: 'Team gear' })).toContainText('10 to check')
+  expect(await readLocalData(page)).toEqual(before)
+})
+
+test('a checkpoint previews only the proposed Team and stays searchable at double text size', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 })
+  await openStarterTeam(page)
+  const before = await readLocalData(page)
+  await page.getByRole('button', { name: 'Edit Team', exact: true }).click()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  await teamCheckpointControl(page, 3).click()
+  const picker = page.getByRole('dialog', { name: 'Choose checkpoint for Team slot 3' })
+  const search = picker.getByRole('searchbox')
+  const enough = picker.getByRole('checkbox', { name: 'All Team gear in stock' })
+  const results = picker.getByRole('list', { name: 'Build checkpoints' })
+  const rowan = results.getByRole('button', { name: /^Rowan/ })
+  await expect(search).toBeFocused()
+  await expect(search).toBeInViewport()
+  await expect(picker).toContainText(selectedPlaythrough(before).label)
+  await expect(rowan).toContainText('Team gear · 7 of 10 confirmed · 3 missing')
+  await expect(results.getByRole('button', { name: /^Tavi/ })).toContainText('Team gear · 9 of 9 confirmed')
+  await enough.check()
+  await expect(rowan).toHaveCount(0)
+  await expect(results.getByRole('button', { name: /^Tavi/ })).toBeVisible()
+  await expect(picker.getByRole('button', { name: 'Clear this Team slot' })).toBeEnabled()
+  await search.fill('Short Sword')
+  await expect(results.getByRole('button')).toHaveCount(0)
+  await search.press('Enter')
+  await expect(picker).toBeVisible()
+  await enough.uncheck()
+  await expect(results.getByRole('button')).toHaveCount(1)
+  await expect.poll(() => picker.evaluate(dialog =>
+    [dialog, ...dialog.querySelectorAll('.sheet, .sheet__header, .sheet__body, .sheet__footer')].every(element =>
+      element.scrollWidth <= element.clientWidth + 1
+    )
+  )).toBe(true)
+  await rowan.click()
+  await expect(picker).not.toBeVisible()
+  await teamCheckpointControl(page, 1).click()
+  const other = page.getByRole('dialog', { name: 'Choose checkpoint for Team slot 1' })
+  await expect(other.getByRole('button', { name: /^Rowan/ })).toContainText('3 missing')
+  await expect(other.getByRole('button', { name: /^Tavi/ })).toContainText('9 of 9 confirmed')
+  await other.getByRole('button', { name: 'Close dialog' }).click()
+  await expect(page.getByRole('region', { name: 'Team slot 3 loadout' })).toContainText('Rowan')
+  expect(await readLocalData(page)).toEqual(before)
+})
 
 test('draft gear locates a shared shortage in the exact slot without saving the Team', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await openStarterTeam(page)
