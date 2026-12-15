@@ -1,6 +1,6 @@
 import { CURRENT_NATIVE_LABEL, CURRENT_GAME_VERSION } from './reference-helpers'
 import { checkpointBuildView } from '../src/domain/team-checkpoints'
-import { openBuildPickerFilters } from './build-picker-helpers'
+import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { skipInitialModSetup, openCurrentGameSetup, saveAndApplyGameSetup, selectedPlaythrough, chooseFourTeamMembers, createBlankPlaythrough, openGameSetupSection, readLocalData } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
@@ -72,7 +72,7 @@ test('a fresh guest can explore and edit the sample team, then reopen it offline
   await page.getByRole('combobox', { name: 'Main hand', exact: true }).fill('Rapier')
   const picker = page.getByRole('listbox', { name: 'Choose Main hand', exact: true })
   await openBuildPickerFilters(page)
-  await picker.getByRole('checkbox', { name: 'Hide known equipment conflicts', exact: true }).uncheck()
+  await buildPickerPanel(page, 'Main hand').getByRole('checkbox', { name: 'Hide known equipment conflicts', exact: true }).uncheck()
   await picker.getByRole('option').filter({ hasText: CURRENT_NATIVE_LABEL }).filter({ has: page.locator('strong', { hasText: /^Rapier$/ }) }).click()
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
   await expect(page.getByText('Saved locally', { exact: true })).toBeAttached()

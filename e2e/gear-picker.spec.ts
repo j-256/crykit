@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { BUILDS_ROUTE, formatAppRoute } from '../src/ui/navigation'
-import { openBuildPickerFilters } from './build-picker-helpers'
+import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
 import { createBlankPlaythrough, readLocalData, selectedPlaythrough } from './local-data-helpers'
 import { referenceUrlPattern } from './reference-helpers'
 import { chooseTeamCheckpoint, openStarterTeam, teamCheckpointControl } from './team-helpers'
@@ -141,14 +141,17 @@ test('a member picker accounts for unsaved Team changes without reserving stock'
   const hand = page.getByRole('combobox', { name: 'Main hand', exact: true })
   await expect(hand).toHaveValue('Short Sword')
   await hand.fill('Short Sword')
-  const list = page.getByRole('listbox', { name: 'Choose Main hand' })
+  const picker = buildPickerPanel(page, 'Main hand')
+  const list = picker.getByRole('listbox', { name: 'Choose Main hand', exact: true })
+  await expect(hand).toHaveAttribute('aria-controls', (await list.getAttribute('id'))!)
+  await expect(list.locator('button:not([role=option]), input, select')).toHaveCount(0)
   const choice = list.getByRole('option').filter({ has: page.getByText('Short Sword', { exact: true }) })
   await expect(choice).toContainText('Team needs 2 · 1 missing')
-  const enough = list.getByRole('checkbox', { name: 'Enough in stock' })
+  const enough = picker.getByRole('checkbox', { name: 'Enough in stock' })
   await enough.check()
   await expect(choice).toHaveCount(0)
-  await expect(list).toContainText(selectedPlaythrough(before).label)
-  await expect(list).toContainText('No matching item has enough confirmed copies.')
+  await expect(picker).toContainText(selectedPlaythrough(before).label)
+  await expect(picker.locator('[aria-live=polite]')).toContainText('No matching item has enough confirmed copies.')
   await enough.focus()
   await enough.press('Space')
   await expect(choice).toBeVisible()
@@ -168,23 +171,24 @@ async function openMira(page: Page) {
   const before = await readLocalData(page)
   const body = page.getByRole('combobox', { name: 'Body', exact: true })
   await body.fill('Hemp Robe')
-  const list = page.getByRole('listbox', { name: 'Choose Body' })
+  const picker = buildPickerPanel(page, 'Body')
+  const list = picker.getByRole('listbox', { name: 'Choose Body', exact: true })
   await expect(list).toBeVisible()
-  return { before, body, list }
+  return { before, body, list, picker }
 }
 
 test('equipment filters leave usable results on a short screen with enlarged text', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 480 })
-  const { body, list } = await openMira(page)
+  const { body, list, picker } = await openMira(page)
   await openBuildPickerFilters(page)
-  const enough = list.getByRole('checkbox', { name: 'Enough in stock' })
-  const sort = list.getByRole('combobox', { name: 'Sort results' })
+  const enough = picker.getByRole('checkbox', { name: 'Enough in stock' })
+  const sort = picker.getByRole('combobox', { name: 'Sort results' })
   for (const size of ['100%', '200%']) {
     await body.evaluate((input, fontSize) => {
       document.documentElement.style.fontSize = fontSize
       input.scrollIntoView({ block: 'center' })
     }, size)
-    await expect.poll(() => list.evaluate(menu => {
+    await expect.poll(() => picker.evaluate(menu => {
       const panels = Array.from(menu.querySelectorAll('.build-picker-toolbar, .picker-results'))
       return panels.length === 2 && panels.every(panel =>
         panel.clientHeight >= 44 && panel.scrollWidth <= panel.clientWidth + 1
@@ -194,7 +198,21 @@ test('equipment filters leave usable results on a short screen with enlarged tex
     await page.getByRole('listbox', { name: 'Sort results', exact: true }).getByRole('option', { name: 'Highest listed Defense', exact: true }).click()
     await enough.check()
     await expect(list).toContainText('Listed Defense: 10')
-    const compare = list.getByRole('button', { name: 'Compare Hemp Robe' })
+    const compare = picker.getByRole('button', { name: 'Compare Hemp Robe' })
+    await expect(list.getByRole('button', { name: 'Compare Hemp Robe' })).toHaveCount(0)
+    await expect(list.getByRole('option').filter({ has: page.getByText('Hemp Robe', { exact: true }) })).toBeVisible()
+    await expect(picker.getByRole('button', { name: /^Compare / })).toHaveCount(1)
+    // Firefox reports slightly different fractions for the same grid line
+    // Compare the painted pixels along both edges and the shared boundary
+    await expect.poll(() => picker.evaluate((panel, stacked) => {
+      const choice = panel.querySelector('.picker-choice > .picker-result')?.getBoundingClientRect()
+      const action = panel.querySelector('.picker-choice__compare')?.getBoundingClientRect()
+      if (!choice || !action) return false
+      const pixel = (edge: number) => Math.round(edge * window.devicePixelRatio)
+      return stacked
+        ? pixel(choice.bottom) === pixel(action.top) && pixel(choice.left) === pixel(action.left) && pixel(choice.right) === pixel(action.right)
+        : pixel(choice.right) === pixel(action.left) && pixel(choice.top) === pixel(action.top) && pixel(choice.bottom) === pixel(action.bottom)
+    }, size === '200%')).toBe(true)
     await compare.click()
     const comparison = page.getByRole('region', { name: 'Compare Hemp Robe' })
     await expect(comparison).toContainText('Build needs 1 · 2 available')
@@ -215,12 +233,12 @@ test('equipment filters leave usable results on a short screen with enlarged tex
 
 test('a Build picker counts just the edited Build and restores a filter when stock changes in Reference', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const { before, list } = await openMira(page)
-  const enough = list.getByRole('checkbox', { name: 'Enough in stock' })
+  const { before, list, picker } = await openMira(page)
+  const enough = picker.getByRole('checkbox', { name: 'Enough in stock' })
   await enough.check()
   const choice = list.getByRole('option').filter({ has: page.getByText('Hemp Robe', { exact: true }) })
   await expect(choice).toContainText('2 available')
-  await list.getByRole('button', { name: 'Compare Hemp Robe' }).click()
+  await picker.getByRole('button', { name: 'Compare Hemp Robe' }).click()
   const comparison = page.getByRole('region', { name: 'Compare Hemp Robe' })
   await expect(comparison).toContainText('Build needs 1 · 2 available')
   const reference = comparison.getByRole('link', { name: 'View in Reference' })

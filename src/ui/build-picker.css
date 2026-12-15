@@ -92,7 +92,7 @@
   color: var(--text);
   cursor: pointer;
 }
-.picker-stock-toggle input { margin: 0; flex: 0 0 18px }
+.picker-stock-toggle input { margin: 0; flex: 0 0 24px; width: 24px; height: 24px }
 @media (pointer: coarse) {
   .picker-stock-toggle.check-row { min-height: 44px }
 }
@@ -173,11 +173,22 @@
 .picker-comparison { padding: 8px; }
 .picker-comparison > .cluster { margin-bottom: 8px; }
 @media (max-width: 820px), (any-pointer: coarse) {
-  .picker-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--line); }
-  .build-definition-dropdown .picker-choice .picker-result { border-bottom: 0; padding-block: 4px; }
-  .picker-choice__compare { display: block; min-height: 44px; padding-inline: 6px; border: 0; background: transparent; color: var(--cyan-300); font-size: .75rem; }
+  /* Leave room for the focus outline. The text-relative inset also resizes
+     the query container when Chromium changes text size at a fixed width */
+  .build-definition-dropdown .picker-results { container-type: inline-size; padding-inline: .125rem }
+  .picker-entries { display: grid; grid-template-columns: minmax(0, 1fr) auto }
+  .picker-options, .picker-options__group, .picker-choice { display: grid; grid-column: 1 / -1; grid-template: subgrid / subgrid }
+  .picker-options { grid-row: 1 / -1 }
+  .picker-options > .picker-result--empty { grid-row: 1 }
+  .picker-options > .picker-result--more { grid-row: -2 }
+  .picker-options > button, .picker-choice > .build-picker-group-heading { grid-column: 1 / -1 }
+  /* Match RESULT_TRACKS in BuildDefinitionField. Empty headings use no space
+     On narrow screens Compare gets its own row below the choice */
+  .picker-choice { grid-row: span 3 }
+  .build-definition-dropdown .picker-choice .picker-result { grid-column: 1; grid-row: 2 / -1; padding-block: 4px }
+  .picker-choice__compare { display: block; grid-column: 2; grid-row-start: span 2; min-height: 44px; padding-inline: 6px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--cyan-300); font-size: .75rem }
   @container (width < 16rem) {
-    .picker-choice { grid-template-columns: minmax(0, 1fr); }
-    .picker-choice__compare { text-align: end; padding-inline: 12px; }
+    .build-definition-dropdown .picker-choice .picker-result { grid-row-end: 3; border-bottom: 0 }
+    .picker-choice__compare { grid-column: 1; grid-row-start: span 1; text-align: end; padding-inline: 12px }
   }
 }
