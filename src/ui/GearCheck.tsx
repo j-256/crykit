@@ -1,17 +1,20 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { entityDefinitionKey, selectedPlaythrough } from '../domain/core'
 import { checkpointGear, summarizeGear } from '../domain/gear'
 import type { CatalogSnapshot, GearItem, LocalData } from '../domain/types'
 import type { ShopChoices } from '../domain/gear-shopping'
+import { Button } from './components'
 import { GearFinder } from './deferred-screens'
 import { GearChecklist } from './GearChecklist'
 import { GearIdentity, type GearActions } from './GearIdentity'
 import { StockButton } from './ItemStock'
 import { packingList } from './gear-checklist'
+import { GearCountContext } from './gear-count-context'
+import { gearCountList } from './gear-counts'
 import { copyLabel, gearItemDetails, gearMemberLabel, gearObservation, missingGearReferences, needsAttention, type GearSource } from './gear-presentation'
 import { Icon } from './icons'
 import { ownRecordValue } from './model'
-import { useNavigation, type AppRoute } from './navigation'
+import { routeWithOverlay, useNavigation, type AppRoute } from './navigation'
 import { readRouteViewState, writeRouteViewState } from './navigation/history'
 import { useStockReturnFocus } from './useStockReturnFocus'
 import './gear-check.css'
@@ -71,10 +74,13 @@ export function GearCheck(props: Context & { source: GearSource }) {
 
 function GearDisclosure({ localData, catalogs, source, disabled, draft, visitKey }: Context & { source: GearSource; visitKey: string }) {
   const navigation = useNavigation()
+  const openCountList = useContext(GearCountContext)
   const playthrough = selectedPlaythrough(localData)
   const panelId = useId()
   const panel = useRef<HTMLDivElement>(null)
   const filter = useRef<HTMLButtonElement>(null)
+  const countButton = useRef<HTMLButtonElement>(null)
+  const returnToCount = useStockReturnFocus(countButton, true)
   const onStock = useStockReturnFocus(filter)
   // The editor only moves within its unsaved loadout. A saved checkpoint's
   // return link or stock override must not carry into this preview
@@ -123,6 +129,18 @@ function GearDisclosure({ localData, catalogs, source, disabled, draft, visitKey
     writeRouteViewState(visitKey, { view, shops, includeProtected, link } satisfies GearVisit)
     if (!navigation.navigate(route)) writeRouteViewState(visitKey, undefined)
   }
+  const countItems = find ? items.filter(item => item.stock.kind === 'short') : visible
+  const countGear = () => {
+    if (!openCountList || disabled || draft || !checked || navigation.route.overlays.length) return
+    const parent = navigation.href({ ...navigation.route, query: {} })
+    const list = gearCountList(localData, catalogs, countItems, memberName, parent, label, partial)
+    countButton.current?.focus({ preventScroll: true })
+    if (navigation.navigate(routeWithOverlay(navigation.route, { kind: 'stock', counts: true }))) {
+      openCountList(list)
+      returnToCount()
+      onStock()
+    }
+  }
   return <div className="gear-check">
     <button type="button" className="gear-toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
       <Icon name="chest"/><strong>{title}</strong>
@@ -141,6 +159,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, draft, visitKey
               {summary.uncertain > 0 && <span>{summary.uncertain} to check</span>}
             </div> : <p>{playthrough ? 'Stock checks are off for this party plan.' : 'Select a Playthrough to check stock.'}</p>)}
           </div>
+          {openCountList && !draft && checked && countItems.length > 0 && <Button ref={countButton} icon="edit" disabled={disabled} type="button" tone="secondary" onClick={countGear}>Count gear</Button>}
           {items.length > 0 && checked && <div aria-label="Filter gear" className="segmented gear-filters" role="group">
             <button aria-pressed={view === 'all'} onClick={() => select('all')} type="button">All items</button>
             <button aria-pressed={view === 'needs'} onClick={() => select('needs')} ref={find ? undefined : filter} type="button">Needs attention ({needs.length})</button>

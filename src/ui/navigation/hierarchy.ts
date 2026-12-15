@@ -11,7 +11,7 @@ export function routeDestination(route: AppRoute): Destination {
 export function routeTitle(route: AppRoute, definitionName?: string): string {
   const top = route.overlays.at(-1)
   if (top?.kind === 'search') return 'Search | CryKit'
-  if (top?.kind === 'stock') return 'Inventory observation | CryKit'
+  if (top?.kind === 'stock') return 'counts' in top ? 'Count gear | CryKit' : 'Inventory observation | CryKit'
   if (top?.kind === 'definition-picker') return 'Choose definition | CryKit'
   if (top?.kind === 'definition-editor') return `${top.mode === 'new' ? 'Create' : 'Edit'} definition | CryKit`
   const page = route.page

@@ -60,6 +60,21 @@ describe('semantic navigation routes', () => {
     ]) expect(parseAppRoute(hash).page.page, hash).toBe('unresolved')
   })
 
+  it('opens a gear count sheet only on planning pages without putting the list or counts in the address', () => {
+    for (const parent of ['#/teams/id/~sample', '#/party-plans', '#/inventory', '#/builds/revision/~checkpoint']) {
+      const sheet = parseAppRoute(parent + '/stock/counts?page.q=blade')
+      expect(sheet.overlays).toEqual([{ kind: 'stock', counts: true }])
+      expect(routeTitle(sheet)).toBe('Count gear | CryKit')
+      expect(parentRoute(sheet)).toEqual(parseAppRoute(parent + '?q=blade'))
+      expectRoundTrip(sheet)
+      expectRoundTrip({ ...sheet, overlays: [...sheet.overlays, { kind: 'search', query: 'sword' }] })
+    }
+    for (const hash of ['#/inventory/new', '#/teams', '#/builds/new', '#/reference/personal/blade', '#/share/v1/ABCD', '#/inventory/stock/counts']) {
+      expect(parseAppRoute(hash + '/stock/counts').page.page, hash).toBe('unresolved')
+    }
+    expect(parseAppRoute('#/inventory/stock/personal/counts').overlays).toEqual([{ kind: 'stock', ref: { kind: 'personal', definitionId: 'counts' } }])
+  })
+
   it('rejects historical aliases and keeps unknown supported source revisions exact', () => {
     for (const hash of ['#/reference/catalog/v1/mod/project/equipment/3/definition', '#/reference/catalog/crystal-project-public-starter/catalog-v3/base/item/203/name']) expect(parseAppRoute(hash).page.page).toBe('unresolved')
     const detail = route({ page: 'reference', view: 'detail', ref: { kind: 'catalog', catalogId: DEFAULT_CATALOG.id, catalogRevisionId: 'v99', entityId: 'base:item:203' } as CatalogRef })

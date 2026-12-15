@@ -74,6 +74,8 @@ Bundled mod links use `#/reference/crystal-project/mod/<project>/<revision>/<fam
 
 An item detail can append `/stock` to open its current observation. A stock sheet on a saved plan or the Inventory list carries `/stock/<entity-reference>` because the parent page alone does not identify an item. The form checks the selected Playthrough and exact item when it opens. Its URL contains no quantities, inventory notes, or draft values. Closing the form returns to the parent with its filters.
 
+**Count gear** adds `/stock/counts` to the same planning pages. The filtered items and entered totals belong to the open sheet in that workspace. Back from search keeps the draft. Reloading or reopening the address requires choosing the list again.
+
 ## Editing and browser history
 
 **Use with Tracking** is optional on saved Builds and Teams. Recording a Build or adopting a Team requires explicit confirmation that it was applied in game. Saving a plan alone never changes tracked state.

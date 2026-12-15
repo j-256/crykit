@@ -42,6 +42,8 @@ The bundled reference combines Crystal Project PC 1.7.1.3 game definitions and c
 
 Choose **Data & settings > Import & backup > New blank Playthrough**, enter a name, and choose **Create**. You can also start from **Playthrough > New Playthrough**. Your new Playthrough starts without sample characters, inventory, or progress. Builds and Teams remain available independently; turn off **Show sample builds** in the Build library to hide examples.
 
+Try [checking a Team](docs/user-guide.md#count-and-find-gear) before assigning any characters. Open **Teams > Sample starter Team > Team gear**. Mira and Sol each need a Hemp Robe. In **Count gear**, enter how many you own, including equipped copies. Leave anything you have yet to check blank. If you save a total of one robe, **Find gear** shows where to look for the second.
+
 Create or edit game version, difficulty, and mods under **Data & settings > Saved setups**. To use a saved revision for tracking, return to **Playthrough**, choose **Game Setup to apply**, and select **Apply to** followed by your Playthrough's name. Saving a setup alone does not apply it to a tracked game.
 
 These terms describe different parts of your planning:

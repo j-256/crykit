@@ -1,8 +1,8 @@
 import { entityDefinitionKey, selectedPlaythrough } from '../domain/core'
 import { checkpointChoiceStock, gearChoiceStock, summarizeGear, type GearDemand } from '../domain/gear'
 import { teamMemberName } from '../domain/team-checkpoints'
-import type { BuildRevision, BuildRevisionContent, BuildRevisionId, CatalogSnapshot, EntityRef, GearItem, LocalData, SlotDefinition, SlotId, TeamScenario, ValidationReport } from '../domain/types'
-import { ownRecordValue, resolveEntity } from './model'
+import type { BuildRevision, BuildRevisionContent, BuildRevisionId, CatalogSnapshot, EntityRef, GearItem, InventoryPosition, LocalData, SlotDefinition, SlotId, TeamScenario, ValidationReport } from '../domain/types'
+import { ownRecordValue, quantityLabel, resolveEntity } from './model'
 
 export interface PartyGear {
   readonly kind: 'party'
@@ -86,6 +86,13 @@ export function gearMembers(item: GearItem, memberName: (memberId: string) => st
 export function usesOtherVersion(item: GearItem, ref: EntityRef) {
   const key = entityDefinitionKey(ref)
   return item.copies.some(copy => copy.slots.some(slot => entityDefinitionKey(slot.ref) !== key))
+}
+
+export function currentStock(position: InventoryPosition | undefined) {
+  if (!position) return 'No stock recorded'
+  if (position.possession === 'notOwned') return 'Not owned'
+  if (position.possession === 'unknown') return 'Ownership unknown'
+  return position.quantity.kind === 'unknown' ? 'Owned · Count unknown' : `${quantityLabel(position.quantity)} owned`
 }
 
 export function copyLabel(count: number) {

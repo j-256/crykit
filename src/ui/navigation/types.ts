@@ -95,8 +95,8 @@ export type DefinitionEditorOverlay =
   | { readonly kind: 'definition-editor'; readonly mode: 'new' }
   | { readonly kind: 'definition-editor'; readonly mode: 'override'; readonly ref: EntityRef }
 
-// Reference already identifies the exact item. Planning pages need the item as well as the parent record
-export type StockOverlay = { readonly kind: 'stock' } | { readonly kind: 'stock'; readonly ref: EntityRef }
+// Reference identifies one item. A plan supplies its exact item or opens a private list held by the workspace
+export type StockOverlay = { readonly kind: 'stock' } | { readonly kind: 'stock'; readonly ref: EntityRef } | { readonly kind: 'stock'; readonly counts: true }
 
 export type RouteOverlay = SearchOverlay | DefinitionPickerOverlay | DefinitionEditorOverlay | StockOverlay
 

@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testCatalogRef } from '../domain/catalog.test-helpers'
 import { addTestBuild, addTestScenario, createTestLocalData, HAND_SLOT } from '../domain/test-helpers'
 import { requirePlaythrough } from '../domain/core'
+import { checkpointGear } from '../domain/gear'
 import { observeInventory } from '../domain/inventory'
 import { validateScenario } from '../domain/validation'
 import type { BuildRevisionId, CatalogRef, CatalogSnapshot, LocalData, TeamId } from '../domain/types'
 import { GearCheck } from './GearCheck'
+import { gearCountList, reviewGearCount } from './gear-counts'
 import { ValidationPanel } from './BuildReadiness'
 import { formatAppRoute, NavigationProvider, useNavigationController, type NavigationController } from './navigation'
 
@@ -69,6 +71,28 @@ afterEach(async () => {
 })
 
 describe('gear source selection', () => {
+  it('keeps a mixed-pin count read-only until a source is chosen and guards incomplete entries', () => {
+    const counts = (data: LocalData) => {
+      const { items } = checkpointGear(data, slots.map(id => data.buildRevisions[id]!), false)
+      return gearCountList(data, [catalog(older), catalog(newer)], items, id => id, 'parent', 'Sample', false).rows
+    }
+    const data = fixture()
+    const unavailable = counts(data)
+    expect(unavailable).toHaveLength(1)
+    expect(unavailable[0]?.target).toBeUndefined()
+    expect(unavailable[0]?.hint).toContain('choose a version')
+    expect(reviewGearCount(undefined, '0')).toEqual({})
+    const [row] = counts(observeInventory(data, { ref: newer, possession: 'owned', quantity: { kind: 'atLeast', value: 1 } }))
+    expect(row?.target?.position?.ref).toEqual(newer)
+    expect(row?.hint).toContain('Keeps the version')
+    expect(reviewGearCount(row?.target, '')).toEqual({})
+    for (const input of [' ', '-1', '+2', '1.0', '1e2', '0x10', '9007199254740992']) {
+      expect(reviewGearCount(row?.target, input)).toEqual({ error: expect.any(String) })
+    }
+    expect(reviewGearCount(row?.target, '0')).toEqual({ change: { target: row?.target, count: 0 } })
+    expect(reviewGearCount(row?.target, '01')).toEqual({ change: { target: row?.target, count: 1 } })
+  })
+
   it('keeps unsaved Team review inside the editor when multiple pins would require a stock choice', async () => {
     const showSlot = vi.fn()
     const render = (data: LocalData) => act(async () => root.render(<Harness catalogs={[catalog(older), catalog(newer)]} data={data} showSlot={showSlot}/>))
