@@ -4,6 +4,24 @@
 .calculated-stats > details { min-width: 0; }
 .calculated-stats h3 { margin: 0; }
 .calculated-stats__table { overflow-x: auto; }
+.calculated-stats__table:has(> table:focus-visible) { outline: 3px solid var(--cyan-300); outline-offset: 3px; }
+.calculated-stats__table > table:focus-visible { outline: none; }
+.calculated-stats .stat-scroll-hint { margin-block: .25rem .5rem; }
+/* Only growth uses compact stat codes. Pin those row labels while a full
+   stat name in the other tables can occupy most of the viewport */
+.calculated-stats__table--growth { container-type: inline-size; scroll-snap-type: x proximity; --stat-label-width: 3.25rem; }
+.calculated-stats__table--growth thead th:not(:first-child) { white-space: normal; text-wrap: balance; scroll-snap-align: end; }
+@container (width >= 8rem) {
+  .calculated-stats__table--growth th:first-child { position: sticky; left: 0; min-inline-size: var(--stat-label-width); background: var(--ink-900); box-shadow: inset -1px 0 var(--line-strong); }
+}
+/* Show whole value columns beside the label. Minimum widths let large
+   numbers expand instead of losing leading digits or a sign */
+@container (width < 27rem) {
+  .calculated-stats__table--growth thead th:not(:first-child) { min-inline-size: calc((100cqi - var(--stat-label-width)) / 2); }
+}
+@container (width < 17rem) {
+  .calculated-stats__table--growth thead th:not(:first-child) { min-inline-size: calc(100cqi - var(--stat-label-width)); }
+}
 /* Keep a short totals table close enough for label-to-value scanning */
 .calculated-stats__table--totals { max-inline-size: 40rem; }
 .calculated-stats table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -20,6 +38,9 @@
 .growth-control input[type="range"] { display: block; width: 100%; margin: 12px 0; }
 @media (max-width: 500px) {
   .calculated-stats__table--totals th { white-space: normal; }
+  .build-column__body .calculated-stats__table { margin-inline: -10px; }
+  .calculated-stats__table:has(> table:focus-visible) { outline-offset: 1px; }
+  .calculated-stats :is(th, td) { padding-inline: 4px; }
   .growth-control { padding: 8px; }
   .growth-control__amount { gap: 2px; }
   .growth-control__amount input[type="number"] { width: 62px; }

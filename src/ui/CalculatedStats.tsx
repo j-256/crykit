@@ -2,7 +2,7 @@ import { CONSOLE_GAME_VERSION } from '../domain/gameplay-compatibility'
 import { statColorStyle } from './stat-colors'
 import { buildModRequirements } from '../domain/build-mods'
 import { resolveGameRules } from '../domain/game-rules'
-import { useMemo, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PropsWithChildren } from 'react'
 import { benchmarkDamage, calculatePCStats, selectedPCStats } from '../domain/pc-stats'
 import { PC_CALCULATION_SCOPE, PC_LEVEL_CAP, PC_RULES } from '../domain/calculation-rules'
 import { changeCalculationLevel, changeGrowthLevels, defaultCalculation, growthAllowance } from '../domain/calculation-plan'
@@ -24,6 +24,53 @@ const NO_GENDER_BONUS_LABEL = 'No gender bonus'
 const format = (value: number | null | undefined) => value == null ? 'Unknown' : value.toLocaleString()
 const delta = (value: number | null | undefined, baseline: number | null | undefined) => value == null || baseline == null ? '' : `${value - baseline >= 0 ? '+' : ''}${value - baseline}`
 const STAT_NAMES = { ...STAT_LABELS, AP: 'Max AP' }
+
+function StatTable({ label, variant, children }: PropsWithChildren<{ label: string; variant?: 'totals' | 'growth' }>) {
+  const ref = useRef<HTMLTableElement>(null)
+  const hint = useId()
+  const [wide, setWide] = useState(false)
+
+  // Watch both the table and its viewport so zoom, changed gear and opening
+  // a collapsed section update the tab order without adding stops when it fits
+  useLayoutEffect(() => {
+    const table = ref.current
+    const viewport = table?.parentElement
+    if (!table || !viewport) return
+    const update = () => setWide(viewport.clientWidth > 0 && viewport.scrollWidth > viewport.clientWidth)
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(table)
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [])
+
+  // Focus alone leaves the horizontal offset unchanged in WebKit. Keep
+  // half the visible width for context and leave modified keys to the browser
+  const scroll = (event: KeyboardEvent<HTMLTableElement>) => {
+    if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+    event.preventDefault()
+    const viewport = event.currentTarget.parentElement!
+    const step = Math.ceil(viewport.clientWidth / 2)
+    viewport.scrollLeft += event.key === 'ArrowRight' ? step : -step
+  }
+
+  // Firefox puts a scrollable wrapper in the tab order even when the named
+  // table is focusable. Keep the table as the single keyboard target
+  return <div>
+    {wide && <p className="field__hint stat-scroll-hint" id={hint}>Scroll sideways or use the left and right arrow keys for more columns.</p>}
+    <div className={`calculated-stats__table${variant ? ` calculated-stats__table--${variant}` : ''}`} tabIndex={-1}>
+      <table aria-describedby={wide ? hint : undefined} aria-label={label} onKeyDown={wide ? scroll : undefined} ref={ref} tabIndex={wide ? 0 : undefined} onFocus={event => {
+        // Centering a tall table on Tab can leave the column headings behind
+        // the sticky header. Align its viewport without resetting horizontal scroll
+        if (event.target === event.currentTarget && event.currentTarget.matches(':focus-visible')) {
+          event.currentTarget.parentElement!.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' })
+        }
+      }}>{children}</table>
+    </div>
+  </div>
+}
 
 export function CalculatedStats({ showHeading = true, content, slots, localData, catalogs, gameSetup, onChange, onReviewGameSetup, onUploadMod, unknownInputs = NO_UNKNOWN_INPUTS, unknownSecondaryClass = false, recorded }: { showHeading?: boolean; content: BuildRevisionContent; slots: readonly SlotDefinition[]; localData: LocalData; catalogs: readonly CatalogSnapshot[]; gameSetup?: GameSetupRevision; onChange?: (plan: BuildCalculationPlan | undefined) => void; onReviewGameSetup?: () => void; onUploadMod?: () => void; unknownInputs?: readonly string[]; unknownSecondaryClass?: boolean; recorded?: Readonly<Record<string, ObservedStat>> }) {
   const plan = content.calculation
@@ -86,13 +133,13 @@ export function CalculatedStats({ showHeading = true, content, slots, localData,
     {!hasResults && (!content.primaryClass ? <p>Choose a primary class to calculate stats.</p> : <CalculationStatus onUploadMod={onUploadMod} issues={estimate.issues} requiredMod={modSelection ? requiredMod : undefined} onReviewGameSetup={requiredMod && modSelection ? () => modSelection.enable(requiredMod) : rules.issues.length || requiredMod ? onReviewGameSetup : undefined}/>)}
     {hasResults && Object.values(total).some(value => value === null) && onUploadMod && <CalculationStatus onUploadMod={onUploadMod} issues={estimate.issues} partial/>}
     {hasResults && (!onUploadMod || Object.values(total).every(value => value !== null)) && estimate.issues.length > 0 && <InlineNotice title="Some calculation values unavailable" tone="warning"><ul>{estimate.issues.map(issue => <li key={issue}>{issue}</li>)}</ul></InlineNotice>}
-    {!hasResults && availableRecorded.length > 0 && <div className="calculated-stats__table"><table aria-label="Recorded character stats"><thead><tr><th>Stat</th><th>Recorded</th></tr></thead><tbody>{availableRecorded.map(stat => <tr key={stat}><th scope="row" style={statColorStyle(stat)}>{STAT_NAMES[stat as CalculatedStat] ?? stat}</th><td>{knowledgeLabel(recordedStat(stat)!.value)} {recordedStat(stat)!.unit ?? ''}</td></tr>)}</tbody></table></div>}
+    {!hasResults && availableRecorded.length > 0 && <StatTable label="Recorded character stats"><thead><tr><th>Stat</th><th>Recorded</th></tr></thead><tbody>{availableRecorded.map(stat => <tr key={stat}><th scope="row" style={statColorStyle(stat)}>{STAT_NAMES[stat as CalculatedStat] ?? stat}</th><td>{knowledgeLabel(recordedStat(stat)!.value)} {recordedStat(stat)!.unit ?? ''}</td></tr>)}</tbody></StatTable>}
     {hasResults && <>
     {/* Keep one selected total visible; alternative gender totals are comparisons, not additional results */}
-    <div className="calculated-stats__table calculated-stats__table--totals"><table aria-label="Calculated character stats"><thead><tr><th>Stat</th><th className="stat-breakdown__total">Total <small>{genderLabel}</small></th>{recorded && <th>Recorded</th>}</tr></thead><tbody>{Object.keys(PC_RULES.stats).map(stat => <tr key={stat}><th scope="row" style={statColorStyle(stat)}>{STAT_NAMES[stat as keyof typeof STAT_NAMES] ?? stat}</th><td className="stat-breakdown__total"><strong>{format(total[stat])}</strong></td>{recorded && <td>{recordedStat(stat) ? knowledgeLabel(recordedStat(stat)!.value) : 'Not recorded'}</td>}</tr>)}</tbody></table></div>
-    <details className="calculation-gender-comparison"><summary>Compare gender bonuses</summary><div className="calculated-stats__table"><table aria-label="Gender stat comparison"><thead><tr><th>Stat</th><th>{NO_GENDER_BONUS_LABEL}</th><th>{maleLabel} total <small>(difference)</small></th><th>{femaleLabel} total <small>(difference)</small></th></tr></thead><tbody>{Object.keys(PC_RULES.stats).map(stat => <tr key={stat}><th scope="row" style={statColorStyle(stat)}>{STAT_NAMES[stat as keyof typeof STAT_NAMES] ?? stat}</th><td>{format(estimate.neutral[stat])}</td>{[estimate.male, estimate.female].map((values, index) => <td key={index}>{format(values[stat])}{values[stat] != null && <small>({delta(values[stat], estimate.neutral[stat])})</small>}</td>)}</tr>)}</tbody></table></div></details>
-    <details><summary>Growth and loadout breakdown</summary><p>Compares your growth with leveling only in the primary class, using the same gender. Base before gear excludes gender bonuses.</p><div className="calculated-stats__table"><table aria-label="Growth stat differences"><thead><tr><th>Stat</th><th>Base before gear</th><th>All-primary total</th><th>Growth difference</th></tr></thead><tbody>{PC_RULES.coreStats.map(stat => <tr key={stat}><th scope="row" style={statColorStyle(stat)}>{stat}</th><td>{format(estimate.base[stat])}</td><td>{format(allPrimary?.[stat])}</td><td>{delta(total[stat], allPrimary?.[stat]) || 'Unknown'}</td></tr>)}</tbody></table></div></details>
-    <details><summary>Sample damage calculations</summary><p>Synthetic benchmarks with {PC_RULES.benchmarks[0]!.targetMain} target VIT/SPI and {PC_RULES.benchmarks[0]!.defense} DEF/RES. Physical uses ATK + ATK × STR / 100; magic uses 100 + MND. Game integer steps and defense reduction apply. Uses the selected stats, including active scenario modifiers. Excludes further damage modifiers, crits, variance, elements, and reactions.</p><div className="calculated-stats__table"><table aria-label="Damage benchmarks"><thead><tr><th>Benchmark</th><th className="stat-breakdown__total">Total <small>{genderLabel}</small></th><th>{NO_GENDER_BONUS_LABEL}</th><th>{maleLabel}</th><th>{femaleLabel}</th></tr></thead><tbody>{PC_RULES.benchmarks.map(benchmark => <tr key={benchmark.id}><th scope="row">{benchmark.label}</th><td className="stat-breakdown__total"><strong>{format(benchmarkDamage(total, benchmark.id))}</strong></td>{[estimate.neutral, estimate.male, estimate.female].map((stats, index) => <td key={index}>{format(benchmarkDamage(stats, benchmark.id))}</td>)}</tr>)}</tbody></table></div></details>
+    <StatTable label="Calculated character stats" variant="totals"><thead><tr><th>Stat</th><th className="stat-breakdown__total">Total <small>{genderLabel}</small></th>{recorded && <th>Recorded</th>}</tr></thead><tbody>{Object.keys(PC_RULES.stats).map(stat => <tr key={stat}><th scope="row" style={statColorStyle(stat)}>{STAT_NAMES[stat as keyof typeof STAT_NAMES] ?? stat}</th><td className="stat-breakdown__total"><strong>{format(total[stat])}</strong></td>{recorded && <td>{recordedStat(stat) ? knowledgeLabel(recordedStat(stat)!.value) : 'Not recorded'}</td>}</tr>)}</tbody></StatTable>
+    <details className="calculation-gender-comparison"><summary>Compare gender bonuses</summary><StatTable label="Gender stat comparison"><thead><tr><th>Stat</th><th>{NO_GENDER_BONUS_LABEL}</th><th>{maleLabel} total <small>(difference)</small></th><th>{femaleLabel} total <small>(difference)</small></th></tr></thead><tbody>{Object.keys(PC_RULES.stats).map(stat => <tr key={stat}><th scope="row" style={statColorStyle(stat)}>{STAT_NAMES[stat as keyof typeof STAT_NAMES] ?? stat}</th><td>{format(estimate.neutral[stat])}</td>{[estimate.male, estimate.female].map((values, index) => <td key={index}>{format(values[stat])}{values[stat] != null && <small>({delta(values[stat], estimate.neutral[stat])})</small>}</td>)}</tr>)}</tbody></StatTable></details>
+    <details><summary>Growth and loadout breakdown</summary><p>Compares your growth with leveling only in the primary class, using the same gender. Base before gear excludes gender bonuses.</p><StatTable label="Growth stat differences" variant="growth"><thead><tr><th>Stat</th><th>Base before gear</th><th>All-primary total</th><th>Growth difference</th></tr></thead><tbody>{PC_RULES.coreStats.map(stat => <tr key={stat}><th scope="row" style={statColorStyle(stat)}>{stat}</th><td>{format(estimate.base[stat])}</td><td>{format(allPrimary?.[stat])}</td><td>{delta(total[stat], allPrimary?.[stat]) || 'Unknown'}</td></tr>)}</tbody></StatTable></details>
+    <details><summary>Sample damage calculations</summary><p>Synthetic benchmarks with {PC_RULES.benchmarks[0]!.targetMain} target VIT/SPI and {PC_RULES.benchmarks[0]!.defense} DEF/RES. Physical uses ATK + ATK × STR / 100; magic uses 100 + MND. Game integer steps and defense reduction apply. Uses the selected stats, including active scenario modifiers. Excludes further damage modifiers, crits, variance, elements, and reactions.</p><StatTable label="Damage benchmarks"><thead><tr><th>Benchmark</th><th className="stat-breakdown__total">Total <small>{genderLabel}</small></th><th>{NO_GENDER_BONUS_LABEL}</th><th>{maleLabel}</th><th>{femaleLabel}</th></tr></thead><tbody>{PC_RULES.benchmarks.map(benchmark => <tr key={benchmark.id}><th scope="row">{benchmark.label}</th><td className="stat-breakdown__total"><strong>{format(benchmarkDamage(total, benchmark.id))}</strong></td>{[estimate.neutral, estimate.male, estimate.female].map((stats, index) => <td key={index}>{format(benchmarkDamage(stats, benchmark.id))}</td>)}</tr>)}</tbody></StatTable></details>
     </>}
     <details className="calculation-coverage"><summary>Calculation sources and coverage</summary><p className="field__hint">{rules.issues.length ? `Rules package: ${calculationScope}. Some Game Setup rules could not be applied.` : `Uses ${calculationScope} rules and supported mods from this Game Setup.`}</p>{rules.userResourceTiming === 'current' && <p>Base stat formulas come from the {PC_CALCULATION_SCOPE} package. {rules.pairedWeaponBonuses === false ? `The ${CONSOLE_GAME_VERSION} rules omit paired-weapon bonuses and use current resources for damage.` : 'The 1.6.9 rules use current resources for damage.'}</p>}
       <Button disabled={exporting} icon="download" onClick={exportRules} tone="quiet" type="button">{exporting ? 'Preparing calculation package...' : 'Export calculation package'}</Button></details>

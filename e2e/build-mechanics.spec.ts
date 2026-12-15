@@ -1,3 +1,4 @@
+import { BUILDS_ROUTE, formatAppRoute } from '../src/ui/navigation'
 import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { openCalculationSources, openStatBreakdown } from './calculation-presentation-helpers'
 import { openBuildPickerFilters } from './build-picker-helpers'
@@ -135,4 +136,52 @@ test('build mechanics survive checkpoints and offline reload without observed ch
   const offlinePath = await (await offlineDownload).path()
   if (!offlinePath) throw new Error('Offline calculation download failed')
   expect(JSON.parse(await readFile(offlinePath, 'utf8'))).toEqual(exported)
+})
+
+test('wide stat tables take one keyboard stop only while their columns overflow', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 620 })
+  await page.goto(`/${formatAppRoute(BUILDS_ROUTE)}`)
+  await page.getByRole('button', { name: 'Rowan', exact: true }).click()
+  const totals = page.getByRole('table', { name: 'Calculated character stats', exact: true })
+  await expect(totals).toBeVisible()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  const growth = page.getByText('Growth and loadout breakdown', { exact: true })
+  await growth.click()
+  const table = page.getByRole('table', { name: 'Growth stat differences', exact: true })
+  await expect(table).toHaveAttribute('tabindex', '0')
+  const offset = () => table.evaluate(element => element.parentElement!.scrollLeft)
+  await growth.press('Tab')
+  await expect(table).toBeFocused()
+  await expect(table.locator('..')).toHaveCSS('outline-style', 'solid')
+  await expect(table).toHaveAccessibleDescription(/Scroll sideways/)
+  const visibleColumn = (index: number) => table.evaluate((node, column) => {
+    const element = node as HTMLTableElement
+    const viewport = element.parentElement!.getBoundingClientRect()
+    const heading = element.rows[0]!.cells[column]!.getBoundingClientRect()
+    const row = element.rows[1]!
+    const label = row.cells[0]!.getBoundingClientRect()
+    const value = row.cells[column]!.getBoundingClientRect()
+    const target = document.elementFromPoint(heading.left + heading.width / 2, heading.top + heading.height / 2)
+    return target?.closest('th') === element.rows[0]!.cells[column]
+      && Math.round(label.left) === Math.round(viewport.left)
+      && Math.round(value.left) >= Math.round(label.right) && Math.round(value.right) <= Math.round(viewport.right)
+  }, index)
+  await expect.poll(() => visibleColumn(1)).toBe(true)
+  await table.press('ArrowRight')
+  await expect.poll(offset).toBeGreaterThan(0)
+  await expect.poll(() => visibleColumn(2)).toBe(true)
+  await table.press('ArrowRight')
+  await expect.poll(() => visibleColumn(3)).toBe(true)
+  await table.press('ArrowLeft')
+  await expect.poll(() => visibleColumn(2)).toBe(true)
+  await table.press('ArrowLeft')
+  await expect.poll(offset).toBe(0)
+  await table.press('Shift+Tab')
+  await expect(growth).toBeFocused()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect.poll(() => totals.evaluate(element => element.parentElement!.clientWidth >= element.scrollWidth)).toBe(true)
+  await expect(totals).not.toHaveAttribute('tabindex', '0')
+  await expect(table).not.toHaveAttribute('tabindex', '0')
+  await expect(table).not.toHaveAttribute('aria-describedby')
 })
