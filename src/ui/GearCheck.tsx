@@ -4,8 +4,10 @@ import { checkpointGear, summarizeGear } from '../domain/gear'
 import type { CatalogSnapshot, GearItem, LocalData } from '../domain/types'
 import type { ShopChoices } from '../domain/gear-shopping'
 import { GearFinder } from './deferred-screens'
+import { GearChecklist } from './GearChecklist'
 import { GearIdentity, type GearActions } from './GearIdentity'
 import { StockButton } from './ItemStock'
+import { packingList } from './gear-checklist'
 import { copyLabel, gearItemDetails, gearMemberLabel, gearObservation, missingGearReferences, needsAttention, type GearSource } from './gear-presentation'
 import { Icon } from './icons'
 import { ownRecordValue } from './model'
@@ -81,6 +83,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
     : revisions.includes(undefined)
   const { items, skipped } = source.kind === 'party' ? source.report.gear
     : checkpointGear(localData, revisions.map(revision => revision ?? null), includeProtected)
+  const partial = incomplete || skipped > 0
   const summary = summarizeGear(items)
   const needs = items.filter(needsAttention)
   const visible = checked && view === 'needs' ? needs : items
@@ -111,7 +114,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
   return <div className="gear-check">
     <button type="button" className="gear-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
       <Icon name="chest"/><strong>{title}</strong>
-      <span>{copyLabel(summary.required)} · {items.length} {items.length === 1 ? 'item' : 'items'}{incomplete || skipped > 0 ? ' · Partial list' : hint && ` · ${hint}`}</span>
+      <span>{copyLabel(summary.required)} · {items.length} {items.length === 1 ? 'item' : 'items'}{partial ? ' · Partial list' : hint && ` · ${hint}`}</span>
       <Icon name="chevron-down"/>
     </button>
     <div hidden={!open} id={panelId} role="region" aria-label={title} ref={panel}>
@@ -138,13 +141,15 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
         {skipped > 0 && <p className="gear-warning">{skipped} {skipped === 1 ? 'selection is' : 'selections are'} outside the Game Setup and excluded from totals.</p>}
         {disabled && <p className="gear-warning">Finish editing to update inventory. Counts use the saved checkpoint.</p>}
         {find ? summary.missing > 0
-          ? <GearFinder localData={localData} catalogs={catalogs} source={source} items={items} disabled={disabled}
+          ? <GearFinder localData={localData} catalogs={catalogs} source={source} items={items} disabled={disabled} partial={partial}
             choices={shops} onChoose={setShops} onStock={onStock} onReference={onReference} returnTo={visit?.link}/>
           : <p className="gear-empty">No confirmed shortages.{needs.length > 0 && ' See Needs attention for the remaining checks.'}</p>
           : visible.length > 0 ? <ul className="gear-rows">{visible.map(item =>
           <GearRow key={entityDefinitionKey(item.ref)} item={item} localData={localData} catalogs={catalogs} disabled={disabled}
             memberName={memberName} returnTo={visit?.link} onReference={onReference} onStock={onStock}/>
         )}</ul> : <p className="gear-empty">{items.length ? 'All listed gear is covered.' : 'No gear could be counted.'}</p>}
+        {!find && visible.length > 0 && <GearChecklist key={view} localData={localData} catalogs={catalogs} partial={partial}
+          format={name => packingList(visible, name, checked && view === 'needs')}/>}
       </>}
     </div>
   </div>

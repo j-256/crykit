@@ -1,6 +1,6 @@
 import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testCatalogRef } from '../domain/catalog.test-helpers'
 import { addTestBuild, addTestScenario, createTestLocalData, HAND_SLOT } from '../domain/test-helpers'
 import { requirePlaythrough } from '../domain/core'
@@ -46,6 +46,14 @@ async function open(data: LocalData, catalogs = [catalog(older), catalog(newer)]
   await act(async () => container.querySelector<HTMLButtonElement>('.gear-toggle')!.click())
 }
 
+async function toggleChecklist() {
+  const checklist = container.querySelector<HTMLDetailsElement>('.gear-checklist')!
+  await act(async () => {
+    checklist.open = !checklist.open
+    checklist.dispatchEvent(new Event('toggle'))
+  })
+}
+
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   window.history.replaceState(null, '', formatAppRoute({ page: { page: 'teams', view: 'team', teamId: 'test' as TeamId }, overlays: [], query: {} }))
@@ -57,6 +65,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   container.remove()
+  vi.unstubAllGlobals()
 })
 
 describe('gear source selection', () => {
@@ -99,6 +108,27 @@ describe('gear source selection', () => {
     expect(container.textContent).toContain('Partial list')
     expect(container.textContent).toContain('Item unavailable')
     expect(container.querySelector('.gear-row button, .gear-row a')).toBeNull()
+    await toggleChecklist()
+    expect(container.querySelector('textarea')?.value).toBe('Partial list · Some selections could not be counted.\nPacking list · All required copies\n- [ ] 1 × Item unavailable')
+  })
+
+  it('keeps a previous clipboard response out of a reopened checklist and excludes observation labels', async () => {
+    let resolve!: () => void
+    const writeText = vi.fn(() => new Promise<void>(done => { resolve = done }))
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    await open(observeInventory(fixture(), { ref: newer, observedName: 'Travel knife', possession: 'owned', quantity: { kind: 'exact', value: 1 } }))
+    const checklist = container.querySelector<HTMLDetailsElement>('.gear-checklist')!
+    await toggleChecklist()
+    expect(writeText).not.toHaveBeenCalled()
+    const copy = checklist.querySelector('button')!
+    await act(async () => copy.click())
+    expect(copy.disabled).toBe(true)
+    expect(writeText).toHaveBeenCalledWith('Packing list · All required copies\n- [ ] 2 × Blade (multiple versions)')
+    await toggleChecklist()
+    await toggleChecklist()
+    await act(async () => resolve())
+    expect(checklist.textContent).not.toContain('Checklist copied')
+    expect(checklist.querySelector('button')?.disabled).toBe(false)
   })
 
   it('lists gear and source links without assuming a Playthrough exists', async () => {

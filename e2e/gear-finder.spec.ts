@@ -97,6 +97,42 @@ test('the shopping list counts missing copies once and keeps the chosen seller t
   expect(selectedPlaythrough(after).inventoryEvents).toEqual(selectedPlaythrough(before).inventoryEvents)
 })
 
+test('copies only the reviewed shopping list and updates the preview when the seller changes', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  const { list, before } = await missingTeamGear(page)
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async (text: string) => { document.body.dataset.copied = text } },
+  }))
+  await list.getByText('Preview checklist', { exact: true }).click()
+  const preview = list.getByRole('textbox', { name: 'Checklist text' })
+  const copy = list.getByRole('button', { name: 'Copy checklist' })
+  const saved = page.locator('body')
+  const original = await preview.inputValue()
+  expect(original).toBe([
+    'Missing gear', `Base game · PC ${CURRENT_GAME_VERSION} · Standard. Platform or mods unconfirmed. Check access in game.`,
+    'Shop estimate · 88 copper', '', 'Nan in Spawning Meadows · 28 copper',
+    '- [ ] 1 × Short Sword · 8 copper', '- [ ] 2 × Hemp Robe · 20 copper', '',
+    'Weapons Merchant in Proving Meadows · 60 copper', '- [ ] 1 × Oak Wand · 60 copper',
+  ].join('\n'))
+  expect(await saved.getAttribute('data-copied')).toBeNull()
+  await copy.click()
+  await expect(list).toContainText('Checklist copied.')
+  await expect(saved).toHaveAttribute('data-copied', original)
+  const seller = list.getByRole('combobox', { name: 'Source for Oak Wand' })
+  await seller.selectOption('499')
+  await expect(preview).toHaveValue(/Weapon Merchant in Capital Sequoia · 60 copper/)
+  await expect(list).not.toContainText('Checklist copied.')
+  await seller.selectOption('elsewhere')
+  await expect(preview).toHaveValue(/Shop estimate · 28 copper/)
+  await expect(preview).toHaveValue(/Outside the shop estimate\n- \[ \] 1 × Oak Wand$/)
+  await expect(saved).toHaveAttribute('data-copied', original)
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
+  await copy.click()
+  await expect(list).toContainText('Clipboard unavailable. Copy the selected text.')
+  await expect(preview).toBeFocused()
+  expect(await preview.evaluate((field: HTMLTextAreaElement) => field.value.slice(field.selectionStart, field.selectionEnd))).toBe(await preview.inputValue())
+  expect(await readLocalData(page)).toEqual(before)
+})
+
 test('conditional shops, alternate chests, crafting and drops remain distinct on a saved Team', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await page.goto('/#/teams')
   await waitForPlannerReady(page)
@@ -125,6 +161,12 @@ test('conditional shops, alternate chests, crafting and drops remain distinct on
   await expect(list.getByRole('status').getByRole('img', { name: '25 silver, 30 copper' })).toBeVisible()
   const merchant = list.getByRole('region', { name: 'Artisan Merchant in Capital Sequoia' })
   await expect(merchant).toContainText('Have at least 1 Luxury Pass')
+  await list.getByText('Preview checklist', { exact: true }).click()
+  const checklist = list.getByRole('textbox', { name: 'Checklist text' })
+  await expect(checklist).toHaveValue(/Shop estimate · 25 silver, 30 copper/)
+  await expect(checklist).toHaveValue(/Artisan Merchant in Capital Sequoia · 25 silver\n- \[ \] 1 × Artisan Sword · 25 silver · Have at least 1 Luxury Pass/)
+  await expect(checklist).toHaveValue(/Weapon Merchant in Delende · 30 copper\n- \[ \] 1 × Cleaver · 30 copper/)
+  await expect(checklist).toHaveValue(/Outside the shop estimate\n- \[ \] 1 × Bone Trophy\n  - Drop · Iguanadin \(level 40\) · Beaurior Rock\n- \[ \] 1 × Silver Axe\n  - Craft · Weaponsmith · Capital Sequoia$/)
   const other = list.getByRole('region', { name: 'Outside the shop estimate' })
   await expect(other).toContainText('Drop · Iguanadin (level 40) · Beaurior Rock')
   await expect(other).toContainText('Craft · Weaponsmith · Capital Sequoia')
