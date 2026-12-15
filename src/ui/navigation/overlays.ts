@@ -40,6 +40,12 @@ export function parseOverlays(segments: readonly string[], offset: number, param
       cursor += 1
       continue
     }
+    if (segments[cursor] === 'stock') {
+      const parsed = parseEntityRefPath(segments, cursor + 1)
+      overlays.push(parsed ? { kind: 'stock', ref: parsed.ref } : { kind: 'stock' })
+      cursor += 1 + (parsed?.consumed ?? 0)
+      continue
+    }
     if (segments[cursor] === 'pick') {
       let fieldKey: string | undefined
       if (segments[cursor + 1] === 'slot') {
@@ -104,7 +110,12 @@ function supportsDefinitionPicker(page: PageRoute, fieldKey: string): boolean {
 export function overlaysSupported(page: PageRoute, overlays: readonly RouteOverlay[]): boolean {
   let cursor = 0
   const first = overlays[cursor]
-  if (first?.kind === 'definition-picker') {
+  if (first?.kind === 'stock') {
+    const plan = page.page === 'teams' && (page.view === 'team' || page.view === 'adopt') ||
+      page.page === 'builds' && ['build', 'revision', 'revision-edit', 'scenario', 'teams'].includes(page.view)
+    if ('ref' in first ? !plan : page.page !== 'reference' || page.view !== 'detail') return false
+    cursor += 1
+  } else if (first?.kind === 'definition-picker') {
     if (!supportsDefinitionPicker(page, first.fieldKey)) return false
     cursor += 1
     if (overlays[cursor]?.kind === 'definition-editor') {
@@ -130,6 +141,7 @@ export function queryFromParams(params: URLSearchParams, overlayPresent: boolean
 export function formatOverlayPath(overlays: readonly RouteOverlay[], resolveName: EntityRouteNameResolver): string {
   return overlays.map((overlay) => {
     if (overlay.kind === 'search') return '/search'
+    if (overlay.kind === 'stock') return 'ref' in overlay ? `/stock/${formatEntityRefPath(overlay.ref, resolveName)}` : '/stock'
     if (overlay.kind === 'definition-picker') return overlay.fieldKey.startsWith('slot:') ? `/pick/slot/${encodeSegment(overlay.fieldKey.slice(5))}` : `/pick/${encodeSegment(overlay.fieldKey)}`
     return overlay.mode === 'new' ? '/definitions/new' : `/definitions/override/${formatEntityRefPath(overlay.ref, resolveName)}`
   }).join('')

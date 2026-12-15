@@ -16,3 +16,9 @@
   .inventory-row .list-row__primary { grid-column: 1 / -1 }
   .inventory-row .inventory-quantity { min-width: 0 }
 }
+
+.stock-item { display: grid; gap: .25rem; overflow-wrap: anywhere }
+.stock-item .icon-label { display: flex; gap: .625rem; align-items: center }
+.stock-item > span { color: var(--text-dim); font-size: .875rem }
+.stock-footer { grid-column: 1 / -1; width: 100%; min-width: 0; max-height: 36dvh; overflow-y: auto }
+.stock-footer .form-actions { padding-top: 0 }

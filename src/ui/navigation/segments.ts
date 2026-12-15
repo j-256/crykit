@@ -1,6 +1,6 @@
 import { MAX_ID_LENGTH } from '../../domain'
 
-export const COLLECTION_ID_RESERVED_SEGMENTS = new Set(['new', 'search', 'pick', 'definitions', 'corrections', 'correct'])
+export const COLLECTION_ID_RESERVED_SEGMENTS = new Set(['new', 'search', 'stock', 'pick', 'definitions', 'corrections', 'correct'])
 
 export const ENTITY_ID_RESERVED_SEGMENTS = new Set([...COLLECTION_ID_RESERVED_SEGMENTS, 'edit', 'field'])
 
@@ -38,7 +38,7 @@ export function encodeIdentitySegment(value: string, reserved: ReadonlySet<strin
 
 export function overlayStartsAt(segments: readonly string[], index: number): boolean {
   const segment = segments[index]
-  return segment === undefined || segment === 'search' || segment === 'pick' || segment === 'definitions' || segment === 'corrections' || segment === 'correct'
+  return segment === undefined || segment === 'search' || segment === 'stock' || segment === 'pick' || segment === 'definitions' || segment === 'corrections' || segment === 'correct'
 }
 
 // Only canonical lowercase UUIDs can be reconstructed byte-for-byte from a compact key

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type SelectHTMLAttributes } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject, type SelectHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
 import { Dropdown } from './Dropdown'
 import { Icon } from './icons'
@@ -8,8 +8,9 @@ const TYPEAHEAD_DELAY_MS = 650
 
 // Keep the select in the form so native labels, validation, editor focus and change events
 // all refer to the same field, including when its options change while the popup is open
-export function Select({ children, className, disabled, ...props }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'size' | 'multiple'>) {
-  const anchor = useRef<HTMLSelectElement>(null)
+export function Select({ children, className, disabled, selectRef, ...props }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'size' | 'multiple'> & { selectRef?: RefObject<HTMLSelectElement | null> }) {
+  const internalAnchor = useRef<HTMLSelectElement>(null)
+  const anchor = selectRef ?? internalAnchor
   const id = useId()
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState<HTMLOptionElement[]>([])

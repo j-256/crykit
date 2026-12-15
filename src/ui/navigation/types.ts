@@ -95,7 +95,10 @@ export type DefinitionEditorOverlay =
   | { readonly kind: 'definition-editor'; readonly mode: 'new' }
   | { readonly kind: 'definition-editor'; readonly mode: 'override'; readonly ref: EntityRef }
 
-export type RouteOverlay = SearchOverlay | DefinitionPickerOverlay | DefinitionEditorOverlay
+// Reference already identifies the exact item. Planning pages need the item as well as the parent record
+export type StockOverlay = { readonly kind: 'stock' } | { readonly kind: 'stock'; readonly ref: EntityRef }
+
+export type RouteOverlay = SearchOverlay | DefinitionPickerOverlay | DefinitionEditorOverlay | StockOverlay
 
 export type RouteQuery = Readonly<Record<string, readonly string[]>>
 

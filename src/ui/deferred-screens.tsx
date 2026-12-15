@@ -19,6 +19,7 @@ function deferredScreen<Props extends object>(label: string, load: () => Promise
 export const BuildsView = deferredScreen('Builds', () => import('./BuildsView').then(module => module.BuildsView))
 export const TeamsView = deferredScreen('Teams', () => import('./TeamsView').then(module => module.TeamsView))
 export const CharactersView = deferredScreen('Characters', () => import('./CharactersView').then(module => module.CharactersView))
+export const StockObservationSheet = deferredScreen('inventory observation', () => import('./InventoryView').then(module => module.StockObservationSheet))
 export const InventoryView = deferredScreen('Inventory', () => import('./InventoryView').then(module => module.InventoryView))
 export const ReferenceView = deferredScreen('Reference', () => import('./ReferenceView').then(module => module.ReferenceView))
 export const DataPanel = deferredScreen('Data & Settings', () => import('./DataPanel').then(module => module.DataPanel))
