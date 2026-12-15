@@ -2,8 +2,9 @@ import { MOBILE_TEST_TAG } from './test-tags'
 import { modContentFingerprint } from '../src/interchange/mod-content'
 import { previewResearchJson } from '../src/interchange/research'
 import { DEFAULT_REFERENCE_ROUTE_STATE, formatReferenceRoute, parseReferenceRoute } from '../src/ui/route-state'
-import { saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, createBlankPlaythrough, openGameSetupSection, replacePlannerData, waitForPlannerReady, choosePlaythrough } from './local-data-helpers'
+import { saveAndApplyGameSetup, openCurrentGameSetup, readLocalData, selectedPlaythrough, createBlankPlaythrough, openGameSetupSection, replacePlannerData, waitForPlannerReady, choosePlaythrough } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
+import { openStarterTeam } from './team-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -223,6 +224,51 @@ test('import previews before writing and native restore keeps original source by
   expect(restored.payload.localData.id).toBe(payload.localData.id)
   expect(restored.payload.catalogs).toEqual(payload.catalogs)
   expect(selectedPlaythrough(restored.payload.localData).inventory).toEqual({})
+})
+
+test('an exported gear count restores exact, absent and unchecked stock in a fresh browser', { tag: MOBILE_TEST_TAG }, async ({ page, browser, baseURL }) => {
+  await openStarterTeam(page)
+  await createBlankPlaythrough(page)
+  await page.getByRole('button', { name: /^Team gear/ }).click()
+  await page.getByRole('button', { name: 'Count gear' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Count gear', exact: true })
+  await sheet.getByRole('textbox', { name: 'Total owned for Short Sword' }).fill('0')
+  await sheet.getByRole('textbox', { name: 'Total owned for Hemp Robe' }).fill('1')
+  await sheet.getByRole('button', { name: 'Save counts (2)' }).click()
+  await expect(sheet).not.toBeVisible()
+  const saved = await readLocalData(page)
+  const counted = selectedPlaythrough(saved)
+  const { bytes } = await exportPayload(page)
+
+  // A second page in the original context could satisfy the check from
+  // IndexedDB even if the exported archive lost the observations
+  const destination = await browser.newContext({ baseURL })
+  try {
+    const fresh = await destination.newPage()
+    await fresh.goto('/#/inventory')
+    await waitForPlannerReady(fresh)
+    const original = await readLocalData(fresh)
+    expect(original.playthroughs[counted.id]).toBeUndefined()
+    const restore = await openData(fresh)
+    await restore.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-gear.zip', mimeType: 'application/zip', buffer: bytes })
+    await expect(restore.getByText('Import preview', { exact: true })).toBeVisible()
+    expect(await readLocalData(fresh)).toEqual(original)
+    await replacePlannerData(restore)
+    await expect(restore).not.toBeVisible()
+    await choosePlaythrough(fresh, counted.label)
+    await openStarterTeam(fresh)
+    await fresh.getByRole('button', { name: /^Team gear/ }).click()
+    const gear = fresh.getByRole('region', { name: 'Team gear', exact: true })
+    await expect(gear).toContainText('1 of 9 copies confirmed')
+    await expect(gear).toContainText('2 missing')
+    await expect(gear).toContainText('6 to check')
+    const restored = await readLocalData(fresh)
+    expect(selectedPlaythrough(restored).inventory).toEqual(counted.inventory)
+    expect(selectedPlaythrough(restored).inventoryEvents).toEqual(counted.inventoryEvents)
+    expect(restored.teamRevisions).toEqual(saved.teamRevisions)
+  } finally {
+    await destination.close()
+  }
 })
 
 test('an imported Game Setup preserves unknown rules while difficulty remains editable', async ({ page }) => {
