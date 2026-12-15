@@ -27,7 +27,7 @@
     "src/domain/definition-values.ts": "8a0d01afb3484602741bfc8d88b282f0402bbb3664c3d55f4b01eabd02a654c9",
     "src/domain/definitions.ts": "d1d1944e82796133920568f555aec7205503b4a08f606963dc7598840649b1cc",
     "src/domain/entity-identities.ts": "f4443fb252d1ddda72d361378df3f204cce92df7f243d08e7a0dee282394e68b",
-    "src/domain/game-record-facts.ts": "380d2eddd9ddc2e08c17682c7c787269f4a8cf6da8c817034feeb712bfc2af06",
+    "src/domain/game-record-facts.ts": "7089f4e70fb39b15cf5dfc52d9ae96fcdb258235367d16401ea890d20e8c6411",
     "src/domain/game-rules.ts": "3c020cfb459c168b3536f7f804cfbc57c13afaae43f05c5ab45e7218fbf346c7",
     "src/domain/gameplay-compatibility.ts": "fc7303ef3c50f42397d2b49a31dd0bc257685ac4742914b603d6d0bc6a6eaf87",
     "src/domain/immutable-value.ts": "1368bca5664979a89f368cfcb98af73668ba6486652ec608d5bd12e9f79f8668",
