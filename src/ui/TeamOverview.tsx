@@ -21,6 +21,7 @@ interface Props {
   readonly localData: LocalData
   readonly catalogs: readonly CatalogSnapshot[]
   readonly compact?: boolean
+  readonly gear?: ReactNode
   readonly memberActions?: (index: number) => ReactNode
 }
 
@@ -106,7 +107,7 @@ function TeamMemberCard({ id, index, localData, catalogs, compact = false, showS
   </li>
 }
 
-export function TeamOverview({ slots, localData, catalogs, compact = false, memberActions }: Props) {
+export function TeamOverview({ slots, localData, catalogs, compact = false, memberActions, gear }: Props) {
   const [layout, setLayout] = useState<TeamLayout>(initialTeamLayout)
   const [pageIndex, setPageIndex] = useState(0)
   const review = reviewTeam(slots, localData, catalogs)
@@ -132,15 +133,18 @@ export function TeamOverview({ slots, localData, catalogs, compact = false, memb
     <button disabled={page === slots.length - 1} onClick={() => setPageIndex(page + 1)} title="Next member" type="button"><Icon name="arrow-right"/><span className="sr-only">Next member</span></button>
   </nav>
   return <div className={`team-overview${compact ? ' team-overview--compact' : ''}`} data-layout={compact ? undefined : layout}>
-    <div aria-label="Team overview" className="team-overview__status">
-      <strong>{review.filled}/{TEAM_SIZE} members</strong>
-      {setupStatus === 'different' || setupStatus === 'missing' || setupStatus === 'unavailable' ? <Badge tone="warning">{setupLabel}</Badge> : <span>{setupLabel}</span>}
-      {review.filled > 0 && review.valid === review.filled && <span>No known build issues</span>}
-      {review.invalid > 0 && <Badge tone="danger">{review.invalid} need changes</Badge>}
-      {review.unresolved > 0 && <Badge tone="warning">{review.unresolved} unresolved</Badge>}
-      {review.newer > 0 && <Badge tone="info">{review.newer} newer {review.newer === 1 ? 'checkpoint' : 'checkpoints'}</Badge>}
+    <div className="team-overview__toolbar">
+      <div aria-label="Team overview" className="team-overview__status">
+        <strong>{review.filled}/{TEAM_SIZE} members</strong>
+        {setupStatus === 'different' || setupStatus === 'missing' || setupStatus === 'unavailable' ? <Badge tone="warning">{setupLabel}</Badge> : <span>{setupLabel}</span>}
+        {review.filled > 0 && review.valid === review.filled && <span>No known build issues</span>}
+        {review.invalid > 0 && <Badge tone="danger">{review.invalid} need changes</Badge>}
+        {review.unresolved > 0 && <Badge tone="warning">{review.unresolved} unresolved</Badge>}
+        {review.newer > 0 && <Badge tone="info">{review.newer} newer {review.newer === 1 ? 'checkpoint' : 'checkpoints'}</Badge>}
+      </div>
+      {!compact && <div aria-label="Team layout" className="segmented team-overview__layout" role="group">{TEAM_LAYOUT_OPTIONS.map(option => <button aria-pressed={layout === option.value} key={option.value} onClick={() => setLayout(option.value)} title={option.label} type="button"><Icon name={option.icon}/><span className="sr-only">{option.label}</span></button>)}</div>}
     </div>
-    {!compact && <div aria-label="Team layout" className="segmented team-overview__layout" role="group">{TEAM_LAYOUT_OPTIONS.map(option => <button aria-pressed={layout === option.value} key={option.value} onClick={() => setLayout(option.value)} title={option.label} type="button"><Icon name={option.icon}/><span className="sr-only">{option.label}</span></button>)}</div>}
+    {gear}
     {!compact && layout === 'page' && pager('top')}
     <div className="team-overview__viewport"><ol className="team-overview__members">{slots.map((id, index) => compact || layout !== 'page' || index === page ? <TeamMemberCard catalogs={catalogs} check={review.members.find(member => member.index === index)} compact={compact} id={id} index={index} key={index} layout={layout} localData={localData} showSetup={showSetup} memberActions={memberActions}/> : null)}</ol></div>
     {!compact && layout === 'page' && pager('bottom')}

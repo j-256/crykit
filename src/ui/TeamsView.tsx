@@ -7,6 +7,8 @@ import { createId, entityDefinitionKey, requirePlaythrough, selectedPlaythrough,
 import { createScenario, TEAM_SIZE } from '../domain/scenarios'
 import { buildBehavior, saveBuildBehavior, sameBuildBehavior, type BuildBehavior } from '../domain/build-behavior'
 import type { DraftActions, DraftChangeHandler } from './drafts'
+import { GearCheck } from './GearCheck'
+import { readRouteViewState, writeRouteViewState } from './navigation/history'
 import { ValidationPanel } from './BuildReadiness'
 import type { SaveTeamInput } from '../domain/teams'
 import type { BuildId, BuildRevisionId, CatalogSnapshot, CharacterId, GameSetupRevisionId, LocalData, ScenarioId, Team, TeamId, TeamRevisionId } from '../domain/types'
@@ -220,22 +222,32 @@ function TeamEditor({ team, localData, catalogs, onSave, onSaveMember, onDraftCh
 
 function SavedTeam({ team, localData, catalogs, onRequestDelete, onSaveAsBuild }: Props & { readonly team: Team; readonly onRequestDelete: (team: Team) => void }) {
   const navigation = useNavigation()
-  const [checkpointId, setCheckpointId] = useState(team.kind === 'shared' ? team.latestRevisionId : undefined)
+  const historyKey = JSON.stringify(['team-checkpoint', localData.id, team.id])
+  const [checkpointId, setCheckpointId] = useState(() => {
+    if (team.kind !== 'shared') return undefined
+    const saved = typeof window !== 'undefined' && readRouteViewState<TeamRevisionId>(historyKey)
+    // Back from an item must not silently change the Team revision being reviewed
+    return saved && localData.teamRevisions[saved]?.teamId === team.id ? saved : team.latestRevisionId
+  })
   const checkpoint = checkpointId ? localData.teamRevisions[checkpointId] : undefined
   const [copyError, setCopyError] = useState<string>()
   const history = Object.values(localData.teamRevisions).filter(revision => revision.teamId === team.id).sort((left, right) => right.revision - left.revision)
   const displayed = checkpoint && team.kind === 'shared' ? { ...team, latestRevisionId: checkpoint.id } : team
+  const slots = teamSlots(localData, displayed)
+  const gear = !checkpoint?.publicSourceContext && <GearCheck localData={localData} catalogs={catalogs} source={{
+    kind: 'team', id: checkpoint?.id ?? team.id, slots, label: checkpoint ? `Team checkpoint r${checkpoint.revision}` : team.title,
+  }}/>
   return <div className="stack team-detail">
     <ScreenHeader eyebrow="Buildcrafting" title={team.title} description="Plan and share up to four pinned Build checkpoints." breadcrumb={<Button icon="arrow-left" onClick={() => navigation.navigate({ page: { page: 'teams', view: 'list' }, overlays: [], query: {} })} tone="quiet" type="button">All Teams</Button>} actions={<><Button onClick={() => navigation.navigate({ page: { page: 'teams', view: 'edit', teamId: team.id }, overlays: [], query: {} })} tone="secondary" type="button">Edit Team</Button><ShareButton disabled={team.kind !== 'shared'} localData={localData} target={{ kind: 'team', teamId: team.id, ...(checkpointId ? { teamRevisionId: checkpointId } : {}) }}/><Button icon="trash" onClick={() => onRequestDelete(team)} tone="quiet" type="button">Delete Team</Button></>}/>
-    <TeamOverview catalogs={catalogs} localData={localData} slots={teamSlots(localData, displayed)} memberActions={checkpoint ? index => {
+    <TeamOverview catalogs={catalogs} localData={localData} slots={slots} gear={gear} memberActions={checkpoint ? index => {
       const slot = checkpoint.slots[index]
       if (!slot) return null
       const source = slot.sourceBuildRevisionId ? localData.buildRevisions[slot.sourceBuildRevisionId] : undefined
       return <div className="team-member-actions"><p>{source ? `Copied from ${localData.builds[source.buildId]?.title ?? 'Build'} r${source.revision}` : slot.sourceBuildRevisionId ? 'Source checkpoint unavailable' : 'Created in this Team'}</p><Button aria-label={`Save slot ${index + 1} as Build`} type="button" tone="secondary" onClick={() => { setCopyError(undefined); void onSaveAsBuild(checkpoint.id, index as 0 | 1 | 2 | 3, slot.name ?? `${team.title} - member ${index + 1}`).catch(reason => setCopyError(formatAppError(reason, 'Build could not be saved'))) }}>Save as Build</Button></div>
     } : undefined}/>
     {copyError && <InlineNotice title="Build not saved" tone="danger">{copyError}</InlineNotice>}
-    {checkpoint && <details className="team-checkpoint-history"><summary>Checkpoint history</summary><section aria-label="Team checkpoint history" className="stack"><p>Shared Game Setup: {localData.gameSetups[checkpoint.gameSetupRevisionId]?.label} · Team checkpoint r{checkpoint.revision}</p><Field label="Team checkpoint"><Select value={checkpoint.id} onChange={event => setCheckpointId(event.target.value as TeamRevisionId)}>{history.map(revision => <option key={revision.id} value={revision.id}>r{revision.revision} · {localData.gameSetups[revision.gameSetupRevisionId]?.label}</option>)}</Select></Field>{checkpoint.parentRevisionId && <details><summary>Compare all four slots with previous checkpoint</summary>{checkpoint.slots.map((slot, index) => { const previous = checkpointBuildView(localData, { kind: 'team-slot', teamRevisionId: checkpoint.parentRevisionId!, slot: index as 0 | 1 | 2 | 3 }); const current = slot ? checkpointBuildView(localData, { kind: 'team-slot', teamRevisionId: checkpoint.id, slot: index as 0 | 1 | 2 | 3 }) : undefined; return <section key={index}><h3>Slot {index + 1}</h3>{previous && current ? <TeamCheckpointComparison current={previous} next={current} localData={localData} catalogs={catalogs}/> : <p>{previous ? 'Member cleared' : current ? 'Member added' : 'Empty in both checkpoints'}</p>}</section> })}</details>}</section></details>}
-    <section className="team-detail__tracking"><div><h2>Use with Tracking</h2><p>Adopt this Team into a Playthrough to check whether your characters can use these Builds and you have enough gear for the whole party.</p></div><Button disabled={team.kind !== 'shared' || teamSlots(localData, team).some(id => !id)} onClick={() => navigation.navigate({ page: { page: 'teams', view: 'adopt', teamId: team.id }, overlays: [], query: {} })} tone="secondary" type="button">{team.kind === 'shared' && checkpointId !== team.latestRevisionId ? 'Adopt latest Team' : 'Adopt Team'}</Button></section>
+    {checkpoint && <details className="team-checkpoint-history"><summary>Checkpoint history</summary><section aria-label="Team checkpoint history" className="stack"><p>Shared Game Setup: {localData.gameSetups[checkpoint.gameSetupRevisionId]?.label} · Team checkpoint r{checkpoint.revision}</p><Field label="Team checkpoint"><Select value={checkpoint.id} onChange={event => { setCheckpointId(event.target.value as TeamRevisionId); writeRouteViewState(historyKey, event.target.value) }}>{history.map(revision => <option key={revision.id} value={revision.id}>r{revision.revision} · {localData.gameSetups[revision.gameSetupRevisionId]?.label}</option>)}</Select></Field>{checkpoint.parentRevisionId && <details><summary>Compare all four slots with previous checkpoint</summary>{checkpoint.slots.map((slot, index) => { const previous = checkpointBuildView(localData, { kind: 'team-slot', teamRevisionId: checkpoint.parentRevisionId!, slot: index as 0 | 1 | 2 | 3 }); const current = slot ? checkpointBuildView(localData, { kind: 'team-slot', teamRevisionId: checkpoint.id, slot: index as 0 | 1 | 2 | 3 }) : undefined; return <section key={index}><h3>Slot {index + 1}</h3>{previous && current ? <TeamCheckpointComparison current={previous} next={current} localData={localData} catalogs={catalogs}/> : <p>{previous ? 'Member cleared' : current ? 'Member added' : 'Empty in both checkpoints'}</p>}</section> })}</details>}</section></details>}
+    <section className="team-detail__tracking"><div><h2>Use with Tracking</h2><p>Match these Builds to your characters to check readiness and record the Team in a Playthrough.</p></div><Button disabled={team.kind !== 'shared' || teamSlots(localData, team).some(id => !id)} onClick={() => navigation.navigate({ page: { page: 'teams', view: 'adopt', teamId: team.id }, overlays: [], query: {} })} tone="secondary" type="button">{team.kind === 'shared' && checkpointId !== team.latestRevisionId ? 'Adopt latest Team' : 'Adopt Team'}</Button></section>
   </div>
 }
 
