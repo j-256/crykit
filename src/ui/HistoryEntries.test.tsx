@@ -16,9 +16,12 @@ describe('readable change history', () => {
     expect(markup).toContain('revision 2')
   })
 
-  it('gives a known command a readable title while retaining its original identifier', () => {
-    const markup = renderToStaticMarkup(<HistoryEntries changes={[entry('inventory.observe.create')]}/>)
-    expect(markup).toContain('<strong>Inventory item recorded</strong>')
-    expect(markup).toContain('<code>inventory.observe.create</code>')
+  it.each([
+    ['inventory.observe.create', 'Inventory item recorded'],
+    ['inventory.count', 'Gear counts saved'],
+  ])('gives %s a readable title while retaining its original identifier', (command, title) => {
+    const markup = renderToStaticMarkup(<HistoryEntries changes={[entry(command)]}/>)
+    expect(markup).toContain(`<strong>${title}</strong>`)
+    expect(markup).toContain(`<code>${command}</code>`)
   })
 })
