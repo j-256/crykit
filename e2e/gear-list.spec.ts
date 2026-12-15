@@ -405,6 +405,15 @@ test('the Team review stays operable at double text size on a narrow phone', asy
   await expect(page.getByRole('region', { name: 'Character matches' })).toContainText('4 of 4 matched')
   await page.getByText('Compare with current loadout', { exact: true }).first().press('Enter')
   await expect(page.getByRole('columnheader', { name: 'Recorded now' })).toBeVisible()
+  const table = page.getByRole('table', { name: 'Loadout selections' })
+  await expect(table.getByRole('columnheader', { name: 'Proposed build' })).toBeVisible()
+  expect(await table.evaluate(element => {
+    const bounds = element.parentElement!.getBoundingClientRect()
+    return [...element.querySelectorAll('td')].every(cell => {
+      const { left, right } = cell.getBoundingClientRect()
+      return left >= bounds.left && right <= bounds.right && cell.scrollWidth <= cell.clientWidth
+    })
+  })).toBe(true)
   await page.getByText('Check party readiness and shared equipment', { exact: true }).press('Enter')
   await page.getByRole('button', { name: /^Party gear/ }).press('Enter')
   await expect(page.getByRole('region', { name: 'Party gear' })).toContainText('9 of 9 copies confirmed')

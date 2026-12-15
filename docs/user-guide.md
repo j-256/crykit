@@ -118,6 +118,10 @@ Compare each character's recorded equipment, classes and passives with the propo
 
 For one character, open a saved Build's **Use with Tracking > Compare / record on a character**, or choose **Compare or apply a Build** on the character page. The comparison opens on the selected tracked character. The record button names the recipient, and switching characters requires fresh confirmation. Recording creates a new current snapshot and preserves history, learning, levels, and inventory. Displayed stats require recapture. No four-character party is required for a single build.
 
+In either comparison, **Hide unchanged** keeps differences and rows marked **Check** in view. Check rows include missing observations, conflicting claims and selections outside the Game Setup. Two items can share a name or inventory count but use different saved definitions. The comparison uses the exact definitions and passive order that go into the character snapshot.
+
+**Unrecorded** means there is no observation for that slot. **No selection** means the slot is explicitly empty in the snapshot. **Omitted from snapshot** means the old slot has no entry in the new loadout. A Build without a primary class records that class as unknown.
+
 Tracking also provides **Characters > Party plans & readiness** for draft and hypothetical assignments. Alternative plans do not reserve stock. Validation distinguishes known conflicts from facts that still need confirmation. Recording a whole Team uses one transaction, so a failed save leaves every character unchanged. Each new character snapshot names the Team checkpoint, slot and saved member when available. Renaming a source Build leaves those records alone.
 
 ## Record characters

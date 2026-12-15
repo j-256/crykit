@@ -1,26 +1,56 @@
+import { useState } from 'react'
 import { sameBuildBehavior } from '../domain/build-behavior'
 import { teamSlotForViewId } from '../domain/team-checkpoints'
-import type { BuildRevision, CatalogSnapshot, Character, EntityRef, Knowledge, LocalData } from '../domain/types'
-import { entityName, knowledgeLabel } from './model'
+import type { BuildRevision, CatalogSnapshot, Character, LocalData } from '../domain/types'
+import { recordingComparison } from './recording-comparison'
+import './recording-comparison.css'
 
-export function BuildCharacterComparison({ localData, catalogs, revision, character }: { localData: LocalData; catalogs: readonly CatalogSnapshot[]; revision: BuildRevision; character: Character }) {
+interface Props {
+  readonly localData: LocalData
+  readonly catalogs: readonly CatalogSnapshot[]
+  readonly revision: BuildRevision
+  readonly character: Character
+}
+
+const STATUS = Object.freeze({ changed: 'Different', check: 'Check', same: 'Same' })
+
+export function BuildCharacterComparison(props: Props) {
+  const { revision, character } = props
+  return <Comparison {...props} key={JSON.stringify([revision.id, character.id, character.currentSnapshotId])}/>
+}
+
+function Comparison({ localData, catalogs, revision, character }: Props) {
+  const [reviewOnly, setReviewOnly] = useState(false)
   const snapshot = character.currentSnapshotId ? character.snapshots[character.currentSnapshotId] : undefined
   const slot = teamSlotForViewId(localData, revision.id)
   const label = slot ? `${slot.name ?? 'Member'} at Team checkpoint` : localData.builds[revision.buildId]?.title ?? 'Build'
   const setup = localData.gameSetups[revision.gameSetupRevisionId]
   const recordedSetup = snapshot?.gameSetupRevisionId ? localData.gameSetups[snapshot.gameSetupRevisionId] : undefined
-  const name = (ref: EntityRef | null | undefined) => ref ? entityName(localData, catalogs, ref) : 'Empty'
-  const observed = (value: Knowledge<EntityRef> | undefined) => value ? value.state === 'known' ? name(value.value) : value.state === 'notApplicable' ? 'Empty' : knowledgeLabel(value) : 'Unrecorded'
-  const ids = [...new Set([...(setup?.slots.map(slot => slot.id) ?? []), ...Object.keys(snapshot?.equipment ?? {}), ...Object.keys(revision.content.equipment)])]
-  const rows = [
-    { label: 'Class', before: observed(snapshot?.primaryClass), after: name(revision.content.primaryClass) },
-    { label: 'Sub-command', before: observed(snapshot?.secondaryClass), after: name(revision.content.secondaryClass) },
-    ...ids.map(id => ({ label: setup?.slots.find(slot => slot.id === id)?.label ?? recordedSetup?.slots.find(slot => slot.id === id)?.label ?? id, before: snapshot && Object.hasOwn(snapshot.equipment, id) ? name(snapshot.equipment[id]) : 'Unrecorded', after: name(revision.content.equipment[id]?.ref) })),
-    { label: 'Passives', before: snapshot?.passives.state === 'known' ? snapshot.passives.value.map(name).join(', ') || 'None' : snapshot ? knowledgeLabel(snapshot.passives) : 'Unrecorded', after: revision.content.passives.map(selection => name(selection.ref)).join(', ') || 'None' },
-  ]
-  return <section aria-label={`Compare ${character.name} with build`} className="stack">
+  const rows = recordingComparison(localData, catalogs, revision, snapshot)
+  const changed = rows.filter(row => row.status === 'changed').length
+  const check = rows.filter(row => row.status === 'check').length
+  const canFilter = changed + check > 0 && changed + check < rows.length
+  const visible = canFilter && reviewOnly ? rows.filter(row => row.status !== 'same') : rows
+  return <section aria-label={`Compare ${character.name} with build`} className="loadout-comparison">
     <p>Compare {character.name}'s recorded loadout with {label} r{revision.revision}.</p>
-    {snapshot && !sameBuildBehavior(recordedSetup, setup) && <p className="field__hint">These Game Setups differ. Equipment is compared by slot ID.</p>}
-    <div className="structured-value__table"><table><thead><tr><th>Selection</th><th>Recorded now</th><th>Proposed build</th></tr></thead><tbody>{rows.map((row, index) => <tr key={index}><th scope="row">{row.label}</th><td>{row.before}</td><td>{row.after}</td></tr>)}</tbody></table></div>
+    {snapshot && !sameBuildBehavior(recordedSetup, setup) && <p className="field__hint">{recordedSetup ? 'These Game Setups differ.' : 'The recorded Game Setup is unknown.'} Equipment is compared by slot ID.</p>}
+    <div className="loadout-comparison__summary">
+      <strong>{changed + check ? `${changed} ${changed === 1 ? 'change' : 'changes'} · ${check} to check` : 'All recorded selections match'}</strong>
+      {canFilter && <label className="check-row"><input checked={reviewOnly} onChange={event => setReviewOnly(event.target.checked)} type="checkbox"/>Hide unchanged</label>}
+    </div>
+    <table aria-label="Loadout selections" role="table">
+      <thead role="rowgroup"><tr role="row">
+        <th role="columnheader" scope="col">Selection</th>
+        <th role="columnheader" scope="col">Recorded now</th>
+        <th role="columnheader" scope="col">Proposed build</th>
+      </tr></thead>
+      <tbody role="rowgroup">{visible.map(({ id, label, before, after, status }) =>
+        <tr data-comparison={status} key={id} role="row">
+          <th role="rowheader" scope="row"><span>{label}</span><small>{STATUS[status]}</small></th>
+          <td role="cell">{before.label}{before.warning && <small>{before.warning}</small>}</td>
+          <td role="cell">{after.label}{after.warning && <small>{after.warning}</small>}</td>
+        </tr>
+      )}</tbody>
+    </table>
   </section>
 }
