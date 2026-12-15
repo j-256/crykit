@@ -624,9 +624,9 @@ export default function App() {
 
   const assignScenario = useCallback(async (scenarioId: string, characterId: string, revisionId: string) => commitLocalData((localData) => replaceScenarioBuild(localData, { scenarioId: asId<ScenarioId>(scenarioId), characterId: asId<CharacterId>(characterId), buildRevisionId: revisionId ? asId<BuildRevisionId>(revisionId) : null, expectedRevision: localData.revision })), [commitLocalData])
 
-  const recordBuildCurrent = useCallback(async (buildId: string, revisionId: string, characterId: string) => commitLocalData(localData => {
+  const recordBuildCurrent = useCallback(async (buildId: string, revisionId: string, characterId: string, reviewedRevision: number) => commitLocalData(localData => {
     if (localData.buildRevisions[revisionId]?.buildId !== buildId) throw new Error('The requested build checkpoint is unavailable.')
-    return recordBuildForCharacter(localData, { buildRevisionId: asId<BuildRevisionId>(revisionId), characterId: asId<CharacterId>(characterId), expectedRevision: localData.revision })
+    return recordBuildForCharacter(localData, { buildRevisionId: asId<BuildRevisionId>(revisionId), characterId: asId<CharacterId>(characterId), expectedRevision: reviewedRevision })
   }, { rollbackOnFailure: true }), [commitLocalData])
 
   const savePlanningTeam = useCallback(async (input: SaveTeamInput) => {

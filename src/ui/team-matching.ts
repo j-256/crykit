@@ -12,8 +12,7 @@ type RosterEntry = Pick<Character, 'id' | 'name' | 'appearanceLabel'>
 
 const exactName = (name?: string) => name?.trim().normalize('NFC') ?? ''
 
-export function teamMatchOptions(names: readonly (string | undefined)[], characters: readonly RosterEntry[], assigned: readonly string[]) {
-  const slots = names.map(exactName)
+export function rosterChoices(characters: readonly RosterEntry[]) {
   const roster = new Map<string, RosterEntry[]>()
   for (const character of characters) {
     const name = exactName(character.name)
@@ -32,6 +31,12 @@ export function teamMatchOptions(names: readonly (string | undefined)[], charact
     return { id: character.id, label: [character.name, `${number} of ${total}`, character.appearanceLabel?.trim()].filter(Boolean).join(' · ') }
   })
 
+  return { roster, options }
+}
+
+export function teamMatchOptions(names: readonly (string | undefined)[], characters: readonly RosterEntry[], assigned: readonly string[]) {
+  const slots = names.map(exactName)
+  const { roster, options } = rosterChoices(characters)
   // A manual choice never resolves an ambiguous name for another slot. Check both complete lists
   const next = assigned.map((chosen, index) => {
     const name = slots[index]

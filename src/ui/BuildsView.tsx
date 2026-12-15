@@ -8,7 +8,7 @@ import { withoutRetainedMechanics } from '../domain/retained-selections'
 import { checkpointBuildView, teamMemberName } from '../domain/team-checkpoints'
 import { useBuildInput, useBuildInputState } from './build-input-session'
 import { buildContentForModSetup, buildModRequirements } from '../domain/build-mods'
-import { BuildCharacterComparison } from './BuildCharacterComparison'
+import { BuildRecordingSheet, type RecordCurrent } from './BuildRecordingSheet'
 import { resolveGameRules } from '../domain/game-rules'
 import { composeModCatalog, composeModLayers, expandModCatalogs, modCatalogRevision, modCatalogTitle } from '../domain/mod-layers'
 import { sameValue } from '../domain/definition-values'
@@ -524,7 +524,7 @@ function ScenarioCard({ scenario, localData, catalogs, validation, onAssign, sha
   </div></article>
 }
 
-export function BuildsView({ localData, catalogs, validations, shareBlocked = false, onCreateBuild, onCloneBuild, onSaveDetails, onSaveRevision, onCreateScenario, onAssign, onRecordCurrent, onDraftChange, onEditCopiedCheckpoint }: { localData: LocalData; catalogs: readonly CatalogSnapshot[]; validations: Readonly<Record<string, ValidationReport | undefined>>; shareBlocked?: boolean; onEditCopiedCheckpoint?: SaveCopiedCheckpoint; onCreateBuild: (draft: BuildDraft, revision: RevisionDraft) => Promise<{ buildId: BuildId; revisionId: BuildRevisionId }>; onCloneBuild: (buildId: string) => Promise<string>; onSaveDetails: (buildId: string, patch: BuildDetailsPatch) => Promise<void>; onSaveRevision: (buildId: string, draft: RevisionDraft, parentRevisionId?: string) => Promise<BuildRevisionId>; onCreateScenario: (draft: ScenarioDraft) => Promise<void>; onAssign: (scenarioId: string, characterId: string, revisionId: string) => Promise<void>; onRecordCurrent: (buildId: string, revisionId: string, characterId: string) => Promise<void>; onDraftChange: DraftChangeHandler }) {
+export function BuildsView({ localData, catalogs, validations, shareBlocked = false, onCreateBuild, onCloneBuild, onSaveDetails, onSaveRevision, onCreateScenario, onAssign, onRecordCurrent, onDraftChange, onEditCopiedCheckpoint }: { localData: LocalData; catalogs: readonly CatalogSnapshot[]; validations: Readonly<Record<string, ValidationReport | undefined>>; shareBlocked?: boolean; onEditCopiedCheckpoint?: SaveCopiedCheckpoint; onCreateBuild: (draft: BuildDraft, revision: RevisionDraft) => Promise<{ buildId: BuildId; revisionId: BuildRevisionId }>; onCloneBuild: (buildId: string) => Promise<string>; onSaveDetails: (buildId: string, patch: BuildDetailsPatch) => Promise<void>; onSaveRevision: (buildId: string, draft: RevisionDraft, parentRevisionId?: string) => Promise<BuildRevisionId>; onCreateScenario: (draft: ScenarioDraft) => Promise<void>; onAssign: (scenarioId: string, characterId: string, revisionId: string) => Promise<void>; onRecordCurrent: RecordCurrent; onDraftChange: DraftChangeHandler }) {
   const navigation = useNavigation()
   const compactHeader = useCompactBuildLayout()
   const actionsTriggerRef = useRef<HTMLButtonElement>(null)
@@ -552,10 +552,6 @@ export function BuildsView({ localData, catalogs, validations, shareBlocked = fa
   const leftRevision = page.view === 'compare-pair' ? page.leftRevisionId : compareDraft.left
   const rightRevision = page.view === 'compare-pair' ? page.rightRevisionId : compareDraft.right
   const recordingCurrent = page.view === 'record-current'
-  const [currentConfirmed, setCurrentConfirmed] = useState(false)
-  const [recordingBusy, setRecordingBusy] = useState(false)
-  const [recordingError, setRecordingError] = useState<string>()
-  const [recordingCharacterId, setRecordingCharacterId] = useState<string>()
   const [editorDirty, setEditorDirty] = useState(false)
   const scenarioElements = useRef(new Map<string, HTMLElement>())
   const editorActionsRef = useRef<DraftActions | undefined>(undefined)
@@ -645,17 +641,9 @@ export function BuildsView({ localData, catalogs, validations, shareBlocked = fa
   const requestedEditorBase = editorBaseId ? ownRecordValue(localData.buildRevisions, editorBaseId) : undefined
   const editorBaseRevision = requestedEditorBase?.buildId === selected?.id ? requestedEditorBase : undefined
   const selectedRevision = page.view === 'revision-edit' && pinnedRevision ? editorBaseRevision : pinnedRevision
-  useEffect(() => {
-    setCurrentConfirmed(false)
-    setRecordingError(undefined)
-    setRecordingCharacterId(undefined)
-  }, [recordingCurrent, requestedRevisionId, selectedId, navigation.route.query.character?.[0]])
   useEffect(() => { setReadinessScenarioId(undefined) }, [playthrough?.activeScenarioId, selectedRevision?.id])
   const matchingScenarios = selectedRevision ? scenarios.filter((scenario) => Object.values(effectiveScenarioAssignments(scenario)).some(ref => ref.kind === 'build' && ref.revisionId === selectedRevision.id)) : []
   const selectedScenario = readinessScenarioId ? matchingScenarios.find((scenario) => scenario.id === readinessScenarioId) : matchingScenarios.find((scenario) => scenario.id === playthrough?.activeScenarioId) ?? matchingScenarios[0]
-  const recordingCharacters = Object.values((playthrough?.characters ?? {}))
-  const targetCharacterId = recordingCharacterId ?? navigation.route.query.character?.[0]
-  const selectedCharacter = targetCharacterId ? recordingCharacters.find(character => character.id === targetCharacterId) : recordingCharacters[0]
   const selectedBuildRevisions = selected ? revisions.filter((revision) => revision.buildId === selected.id) : []
   const missingBuild = Boolean(selectedId && !selected)
   const missingRevision = Boolean(requestedRevisionId && !pinnedRevision)
@@ -814,13 +802,10 @@ export function BuildsView({ localData, catalogs, validations, shareBlocked = fa
     </> : <EmptyState description="Choose two saved checkpoints to compare their selections." icon="compare" title="Select revisions to compare"/>}</div>}
     <Sheet onClose={() => navigation.close()} open={addingScenario} title="Create party plan"><>{scenarioRevisionId && !scenarioRevision ? <InlineNotice title="Build revision unavailable" tone="warning">This Build checkpoint is missing.</InlineNotice> : <><p className="field__hint">{scenarioRevision ? `Uses saved r${scenarioRevision.revision}: ${ownRecordValue(localData.gameSetups, scenarioRevision.gameSetupRevisionId)?.label ?? 'Unresolved Game Setup'}` : 'Uses the current Game Setup'}</p><>{!playthrough ? <InlineNotice title="Choose a Playthrough">Create or select a Playthrough before creating a party plan.<Button onClick={() => navigation.navigate({ page: { page: 'settings', section: 'playthrough' }, overlays: [], query: { create: ['true'] } })}>Create or select Playthrough</Button></InlineNotice> : <AddScenarioForm onCancel={() => navigation.close()} onSubmit={createScenario} localData={localData} revision={scenarioRevision}/>}</></>}</></Sheet>
 
-    <Sheet description="Compare a saved build with a tracked character. Recording creates a new snapshot after you confirm the in-game change." onClose={() => { setCurrentConfirmed(false); navigation.close() }} open={recordingCurrent && !missingRevision} title="Compare and record Build"><div className="stack">
-      {recordingCharacters.length ? <Field label="Character"><Select onChange={event => { setRecordingCharacterId(event.target.value); setCurrentConfirmed(false) }} value={selectedCharacter?.id ?? ''}>{!selectedCharacter && <option value="">Choose a tracked character</option>}{recordingCharacters.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}</Select></Field> : <InlineNotice title="No tracked characters">Add a character under Tracking when you want to record an in-game loadout.<Button onClick={() => navigation.navigate({ page: { page: 'characters', view: 'new' }, overlays: [], query: {} })}>Add a tracked character</Button></InlineNotice>}
-      {selectedCharacter && selectedRevision && <BuildCharacterComparison revision={selectedRevision} character={selectedCharacter} localData={localData} catalogs={catalogs}/>}
-      <p>Recording keeps the character's history and level. Recapture in-game stats afterward. Inventory and learning stay unchanged.</p>
-      {recordingError && <InlineNotice title="Current Build not recorded" tone="danger">{recordingError} Your previous snapshot was preserved.</InlineNotice>}
-      <label className="check-row"><input checked={currentConfirmed} disabled={!selectedCharacter} onChange={event => setCurrentConfirmed(event.target.checked)} type="checkbox"/><span>I made these changes in game</span></label>
-      <div className="form-actions"><Button onClick={() => navigation.close()} tone="quiet">Close comparison</Button><Button disabled={!currentConfirmed || recordingBusy || !selectedCharacter} icon="check" onClick={() => { if (!selected || !selectedRevision || !selectedCharacter) return; setRecordingBusy(true); void onRecordCurrent(selected.id, selectedRevision.id, selectedCharacter.id).then(() => { setCurrentConfirmed(false); navigation.close() }).catch((reason: unknown) => setRecordingError(formatAppError(reason, 'The current Build could not be recorded.'))).finally(() => setRecordingBusy(false)) }}>{recordingBusy ? 'Recording...' : selectedCharacter ? `Record on ${selectedCharacter.name}` : 'Record Build'}</Button></div>
-    </div></Sheet>
+    {recordingCurrent && selectedRevision && <BuildRecordingSheet
+      key={JSON.stringify([localData.id, playthrough?.id, selectedRevision.id, navigation.route.query.character?.[0]])}
+      localData={localData} catalogs={catalogs} revision={selectedRevision} onRecord={onRecordCurrent}
+      requestedCharacter={navigation.route.query.character?.[0]}/>
+    }
   </div>
 }

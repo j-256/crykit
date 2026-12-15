@@ -980,6 +980,17 @@ select[multiple] option { padding: 6px 8px; border-radius: 3px; }
 .sheet__header p:not(.eyebrow) { max-width: 570px; margin-bottom: 0; color: var(--text-dim); font-size: .76rem; }
 .sheet__body { flex: 1 1 auto; min-height: 0; padding: 20px; overflow-y: auto; }
 .sheet__footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 14px 20px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(23, 29, 34, .92); }
+.sheet:has(.stock-footer, .build-recording) .sheet__header { overflow-wrap: anywhere; min-height: 0; max-height: 32dvh; overflow-y: auto }
+.sheet:has(.stock-footer, .build-recording) .sheet__header > div { min-width: 0 }
+.sheet:has(.stock-footer, .build-recording) .sheet__header > button { flex-shrink: 0 }
+@media (max-height: 36rem) {
+  /* At high text zoom a fixed header and footer can leave no accessible space for the fields */
+  .sheet:has(.stock-footer, .build-recording) { display: block; overflow-y: auto }
+  .sheet:has(.stock-footer, .build-recording) .sheet__header { padding: 10px 15px; max-height: none; overflow: visible }
+  .sheet:has(.stock-footer, .build-recording) .sheet__header h2 { font-size: 1.25rem }
+  .sheet:has(.stock-footer, .build-recording) .eyebrow { display: none }
+  .sheet:has(.stock-footer, .build-recording) .sheet__body { overflow: visible }
+}
 @keyframes modal-in { from { opacity: .5; transform: scale(.99); } }
 .definition-collection { min-width: 0; max-height: 320px; margin: 0; padding: 14px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 .definition-collection legend { padding: 0 6px; color: var(--text); font-size: .76rem; font-weight: 700; }
