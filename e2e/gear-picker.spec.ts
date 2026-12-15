@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { BUILDS_ROUTE, formatAppRoute } from '../src/ui/navigation'
+import { openBuildPickerFilters } from './build-picker-helpers'
 import { readLocalData, selectedPlaythrough } from './local-data-helpers'
 import { referenceUrlPattern } from './reference-helpers'
 import { chooseTeamCheckpoint, openStarterTeam } from './team-helpers'
@@ -37,14 +39,60 @@ test('a member picker accounts for unsaved Team changes without reserving stock'
   expect(await readLocalData(page)).toEqual(before)
 })
 
-test('a Build picker counts just the edited Build and restores a filter when stock changes in Reference', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/#/builds/library')
+async function openMira(page: Page) {
+  await page.goto(`/${formatAppRoute(BUILDS_ROUTE)}`)
   await page.getByRole('button', { name: 'Mira', exact: true }).click()
   const before = await readLocalData(page)
   const body = page.getByRole('combobox', { name: 'Body', exact: true })
   await body.fill('Hemp Robe')
   const list = page.getByRole('listbox', { name: 'Choose Body' })
+  await expect(list).toBeVisible()
+  return { before, body, list }
+}
+
+test('equipment filters leave usable results on a short screen with enlarged text', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 })
+  const { body, list } = await openMira(page)
+  await openBuildPickerFilters(page)
+  const enough = list.getByRole('checkbox', { name: 'Enough in stock' })
+  const sort = list.getByRole('combobox', { name: 'Sort results' })
+  for (const size of ['100%', '200%']) {
+    await body.evaluate((input, fontSize) => {
+      document.documentElement.style.fontSize = fontSize
+      input.scrollIntoView({ block: 'center' })
+    }, size)
+    await expect.poll(() => list.evaluate(menu => {
+      const panels = Array.from(menu.querySelectorAll('.build-picker-toolbar, .picker-results'))
+      return panels.length === 2 && panels.every(panel =>
+        panel.clientHeight >= 44 && panel.scrollWidth <= panel.clientWidth + 1
+      ) && menu.scrollHeight <= menu.clientHeight + 1
+    })).toBe(true)
+    await sort.click()
+    await page.getByRole('listbox', { name: 'Sort results', exact: true }).getByRole('option', { name: 'Highest listed Defense', exact: true }).click()
+    await enough.check()
+    await expect(list).toContainText('Listed Defense: 10')
+    const compare = list.getByRole('button', { name: 'Compare Hemp Robe' })
+    await compare.click()
+    const comparison = page.getByRole('region', { name: 'Compare Hemp Robe' })
+    await expect(comparison).toContainText('Build needs 1 · 2 available')
+    await comparison.getByRole('button', { name: 'Back to results' }).click()
+    await expect(compare).toBeFocused()
+    await expect(compare).toBeInViewport()
+    await enough.uncheck()
+  }
+  await body.focus()
+  await body.press('ArrowDown')
+  const choice = list.getByRole('option').filter({ has: page.getByText('Hemp Robe', { exact: true }) })
+  await expect(choice).toBeInViewport()
+  await expect(body).toHaveAttribute('aria-activedescendant', (await choice.getAttribute('id'))!)
+  await body.press('Enter')
+  await expect(body).toHaveValue('Hemp Robe')
+  await expect(list).toBeHidden()
+})
+
+test('a Build picker counts just the edited Build and restores a filter when stock changes in Reference', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { before, list } = await openMira(page)
   const enough = list.getByRole('checkbox', { name: 'Enough in stock' })
   await enough.check()
   const choice = list.getByRole('option').filter({ has: page.getByText('Hemp Robe', { exact: true }) })
