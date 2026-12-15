@@ -20,6 +20,7 @@ export const BuildsView = deferredScreen('Builds', () => import('./BuildsView').
 export const TeamsView = deferredScreen('Teams', () => import('./TeamsView').then(module => module.TeamsView))
 export const GearFinder = deferredScreen('gear sources', () => import('./GearFinder').then(module => module.GearFinder))
 export const CharactersView = deferredScreen('Characters', () => import('./CharactersView').then(module => module.CharactersView))
+export const GearCountSheet = deferredScreen('gear counts', () => import('./InventoryView').then(module => module.GearCountSheet))
 export const StockObservationSheet = deferredScreen('inventory observation', () => import('./InventoryView').then(module => module.StockObservationSheet))
 export const InventoryView = deferredScreen('Inventory', () => import('./InventoryView').then(module => module.InventoryView))
 export const ReferenceView = deferredScreen('Reference', () => import('./ReferenceView').then(module => module.ReferenceView))

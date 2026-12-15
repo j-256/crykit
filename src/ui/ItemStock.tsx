@@ -2,12 +2,11 @@ import { useRef } from 'react'
 import { selectedPlaythrough } from '../domain/core'
 import { sameLogicalEntity } from '../domain/definitions'
 import { stockTarget } from '../domain/item-stock'
-import type { CatalogSnapshot, EntityRef, InventoryPosition, LocalData } from '../domain/types'
+import type { CatalogSnapshot, EntityRef, LocalData } from '../domain/types'
 import { Button } from './components'
-import { copyLabel, gearMemberLabel, gearMembers, gearSupply, usesOtherVersion, type PartyGear } from './gear-presentation'
+import { copyLabel, currentStock, gearMemberLabel, gearMembers, gearSupply, usesOtherVersion, type PartyGear } from './gear-presentation'
 import { NavigationLink } from './NavigationLink'
 import { Icon } from './icons'
-import { quantityLabel } from './model'
 import { routeWithOverlay, useNavigation } from './navigation'
 import { routeForSearchTarget } from './search-navigation'
 import { useStockReturnFocus } from './useStockReturnFocus'
@@ -33,13 +32,6 @@ export function StockButton({ item, name, editing, disabled, onOpen }: {
         onOpen?.()
       }
     }}>{label}</Button>
-}
-
-function currentStock(position: InventoryPosition | undefined) {
-  if (!position) return 'No stock recorded'
-  if (position.possession === 'notOwned') return 'Not owned'
-  if (position.possession === 'unknown') return 'Ownership unknown'
-  return position.quantity.kind === 'unknown' ? 'Owned · Count unknown' : `${quantityLabel(position.quantity)} owned`
 }
 
 export function ItemStock({ localData, catalogs, item, name, activeParty }: {

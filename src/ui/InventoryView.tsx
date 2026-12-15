@@ -1,7 +1,9 @@
-import { itemStock, stockTarget, type StockTarget } from '../domain/item-stock'
+import { itemStock, stockTarget, type ItemCount, type StockTarget } from '../domain/item-stock'
 import { logicalEntityKey } from '../domain/definitions'
 import { GearCheck } from './GearCheck'
-import { gearMemberLabel, gearMembers, usesOtherVersion, type PartyGear } from './gear-presentation'
+import { currentStock, gearMemberLabel, gearMembers, usesOtherVersion, type PartyGear } from './gear-presentation'
+import type { GearCountList } from './gear-count-context'
+import { reviewGearCount } from './gear-counts'
 import { NavigationLink } from './NavigationLink'
 import { readRouteViewState, writeRouteViewState } from './navigation/history'
 import { routeForSearchTarget } from './search-navigation'
@@ -301,6 +303,88 @@ export function StockObservationSheet({ localData, catalogs, item, onSave, onRet
   return <InventoryForm title={position ? 'Edit stock' : 'Record stock'}
     description={`${playthrough.label} · Current inventory only`} initial={initial} lockedItem={identity}
     onRetrySave={onRetrySave} onSubmit={(draft, retain) => onSave(target, draft, retain)} submitLabel="Save observation"/>
+}
+
+function advanceCount(input: HTMLInputElement) {
+  // The submit button is in the sheet footer. Form order includes that
+  // button and skips the read-only items that have no count field
+  const controls = Array.from(input.form!.elements).filter(element =>
+    element instanceof HTMLInputElement || element instanceof HTMLButtonElement && element.type === 'submit',
+  )
+  const next = controls[controls.indexOf(input) + 1]
+  if (next instanceof HTMLElement) next.focus()
+}
+
+export function GearCountSheet({ localData, catalogs, list, onSave, onRetrySave }: {
+  readonly localData: LocalData
+  readonly catalogs: readonly CatalogSnapshot[]
+  readonly list?: GearCountList
+  readonly onSave: SaveInventoryDraft<readonly ItemCount[]>
+  readonly onRetrySave: () => Promise<void>
+}) {
+  const navigation = useNavigation()
+  const id = useId()
+  const first = useRef<HTMLInputElement>(null)
+  const invalid = useRef<HTMLInputElement>(null)
+  const [values, setValues] = useState(() => list?.rows.map(() => '') ?? [])
+  const review = list?.rows.map((row, index) => reviewGearCount(row.target, values[index]!)) ?? []
+  // An exact count matching the saved value has nothing to save or discard
+  const form = useInventoryDraftForm(JSON.stringify(review.map(row => row.change?.count ?? row.error)), onRetrySave)
+  if (!list || list.workspace !== localData.id || list.playthrough !== localData.selectedPlaythroughId ||
+      list.parent !== navigation.href({ ...navigation.route, overlays: [], query: {} })) {
+    return <Sheet open title="Count gear" onClose={navigation.close}><p>Close this sheet and choose Count gear from the list you want to check.</p></Sheet>
+  }
+  const changes = review.flatMap(row => row.change ? [row.change] : [])
+  const firstError = review.findIndex(row => row.error)
+  const canSave = changes.length > 0 && firstError === -1
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (canSave) void form.save(retain => onSave(changes, retain), 'The gear counts could not be saved.')
+  }
+  const footer = <div className="stock-footer">
+    {firstError !== -1 && <Button type="button" icon="warning" tone="quiet" onClick={() => invalid.current?.focus()}>Review invalid count</Button>}
+    <InventoryDraftActions canSave={canSave} form={form} formId={id} submitLabel={`Save counts (${changes.length})`} warningTitle="Unsaved gear counts"/>
+  </div>
+  const firstEditable = list.rows.findIndex(row => row.target)
+  return <Sheet open title="Count gear" description={`${requirePlaythrough(localData).label} · ${list.label}`} scrollOnShortScreens
+    initialFocusRef={first} onClose={form.close} onRequestClose={form.requestClose} footer={footer}>
+    <form className="gear-counts" id={id} onSubmit={submit}>
+      <p>Enter exact totals including equipped copies. Enter 0 for none. Leave a field blank to keep its saved stock.</p>
+      {list.partial && <p className="gear-warning">This list covers only the gear that could be counted.</p>}
+      <fieldset className="inventory-draft-fields" disabled={form.busy || form.retainedFailure}>
+        {list.rows.map(({ name, uses, required, target, ref, hint }, index) => {
+          const position = target?.position
+          const error = review[index]?.error
+          const details = `${id}-item-${index}`
+          return <div className="gear-count" key={entityDefinitionKey(ref)}>
+            <div className="gear-count__item" id={details}>
+              <div className="icon-label"><DefinitionArtwork localData={localData} catalogs={catalogs} value={ref}/><strong><bdi>{name}</bdi></strong></div>
+              <span>Need {required}{target && ` · ${currentStock(position)}`}{position?.protectedQuantity ? ` · ${position.protectedQuantity} protected` : ''}</span>
+              <small>{uses}</small>
+              {ref.kind === 'personal' ? <small>Personal item</small> : <DefinitionModLabel localData={localData} value={ref}/>}
+              {position?.observedName && position.observedName !== name && <small>In Inventory as <bdi>{position.observedName}</bdi></small>}
+              {position?.observedAt && <small>Observed on {position.observedAt.slice(0, 10)}</small>}
+              {hint && <small>{hint}</small>}
+            </div>
+            {target && <label>Total owned
+              <input ref={index === firstError ? invalid : index === firstEditable ? first : undefined} aria-label={`Total owned for ${name}`} autoComplete="off" inputMode="numeric"
+                aria-describedby={error ? `${details} ${details}-error` : details} aria-invalid={Boolean(error)} value={values[index]}
+                onKeyDown={event => {
+                  // A phone keyboard's Next key must never commit a partial count
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                  event.preventDefault()
+                  if (!error) advanceCount(event.currentTarget)
+                }}
+                onChange={event => setValues(values.map((value, i) => i === index ? event.target.value : value))}/>
+            </label>}
+            {error && <span className="gear-count__error" id={`${details}-error`} role="alert">{error}</span>}
+          </div>
+        })}
+      </fieldset>
+      <p>Saving keeps dates, notes and protected copies. Use Edit stock to change them.</p>
+      {form.error && <div ref={form.errorRef} tabIndex={-1}><InlineNotice title="Counts not saved" tone="danger">{form.error} Your entries remain here.</InlineNotice></div>}
+    </form>
+  </Sheet>
 }
 
 function InventoryEventForm({ onRetrySave, onSubmit }: {

@@ -30,6 +30,30 @@
 .stock-item > span { color: var(--text-dim); font-size: .875rem }
 .stock-footer { grid-column: 1 / -1; width: 100%; min-width: 0; max-height: 36dvh; overflow-y: auto }
 .stock-footer .form-actions { padding-top: 0 }
+.gear-counts { container: gear-counts / inline-size; min-width: 0; overflow-wrap: anywhere }
+.gear-counts p { font-size: .9rem; margin: 0 }
+.gear-counts fieldset { margin-block: .9rem; border-block-start: 1px solid var(--line) }
+.gear-count {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 25%);
+  align-items: center;
+  gap: .5rem 1rem;
+  padding-block: .7rem;
+  border-block-end: 1px solid var(--line);
+}
+.gear-count__item { display: grid; gap: .15rem; min-width: 0 }
+.gear-count__item .icon-label { display: flex; align-items: center; gap: .5rem }
+.gear-count__item span, .gear-count__error { font-size: .875rem }
+.gear-count__item small { color: var(--text-dim) }
+.gear-count label { display: grid; gap: .3rem; font-size: .8125rem; font-weight: 600 }
+.gear-count input { width: 100%; min-width: 0; font-size: 1rem; font-weight: 400 }
+.gear-count input[aria-invalid="true"] { border-color: var(--danger-border) }
+.gear-count__error { grid-column: 1 / -1; color: var(--amber) }
+@container gear-counts (width < 22rem) {
+  .gear-count { grid-template-columns: minmax(0, 1fr) }
+  .gear-count label { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap }
+  .gear-count input { flex: 1 1 5rem; width: 0 }
+}
 @media (max-height: 36rem) {
   .stock-footer { max-height: none; overflow: visible }
   .stock-footer .button { white-space: normal }

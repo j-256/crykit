@@ -108,9 +108,19 @@ Open **Team gear** in the editor to check the selected loadout before saving. Ch
 
 After saving, the Team opens with the equipment and passive selections visible for its pinned checkpoints. Use the layout icons for **4 across**, **2 by 2**, or **1 at a time** to change the layout. Four across uses compact equipment tiles with inspection available on each tile; the other layouts show equipment names. The one-member view has direct member pages. Each layout retains the full loadout, checkpoint details, Build warnings, and any notes or calculation inputs. A common Game Setup appears once above the Team; differing Game Setups appear on their member cards. Build checks apply to individual checkpoints. Select a Playthrough to check shared stock. Match characters in **Adopt Team** to review readiness before recording. **Edit Team** opens the name, checkpoint, and member controls; the Teams list previews each member's class, command, main hand, off hand, checkpoint, and passive count. Empty or partial Teams can still be saved. Optional empty equipment does not mark an otherwise filled Team as a draft.
 
+In **Edit Team**, equipment names remain visible on member cards, with keyboard-accessible inspection and **Edit this slot** to open that member at the relevant field. **Edit member** starts at the editor introduction, and returning restores the Team position. Saving a member keeps Team editing open so the remaining slots can be filled. Saving another Build checkpoint leaves existing Team pins unchanged and displays a **Newer checkpoint available** notice. Expand **Compare checkpoints**, choose **Update this slot**, then **Save Team** to retain the change. Teams can be shared and copied independently of tracking.
+
+**Delete Team** is available on the Teams list and the saved Team detail page. Confirming removes only that saved Team. Its Builds, Build checkpoints, tracked characters, and party plans remain available.
+
+### Count and find gear
+
 Open **Team gear** to see how many copies each member needs. Choose a different **Team checkpoint** under **Checkpoint history** to check an earlier loadout. For one saved Build, open **Use with Tracking > Build gear**. For assigned characters, open **Party plans > Party gear**. Each filled equipment slot needs a copy unless it explicitly shares a copy with another slot on that member. Two members using the same Build still need separate copies.
 
 **Needs attention** shows items with a shortage, protected copies needed by the plan, or an unconfirmed count. If two members need Hemp Robe and you own at least one, check your count. Exactly one means one is missing. Two with one protected means you can cover both by allowing protected copies. **Include protected copies** changes the check on a saved Team or Build. A party plan follows its own stock settings.
+
+On a saved list, choose **Count gear** to enter exact totals for the items in view. Include equipped copies. Enter **0** for none and leave unchecked items blank. Press Enter to advance through the fields. **Save counts** updates the selected Playthrough in one change. **Data & Settings > History > Undo latest** reverses the whole change.
+
+Counts keep existing notes, dates and protected copies. Use **Edit stock** to change those details or record a minimum. If several versions of an item share a count, use **Record stock** to choose the first version to save.
 
 When an exact count or **Not currently owned** confirms a shortage, choose **Find gear**. Check the shop estimate and select a location to open its World Map marker. Use the source picker beside an item to switch shops or choose **Find elsewhere**. Back from the map or Reference keeps your choices for this visit. Use **Edit stock** after checking what you own in game.
 
@@ -124,9 +134,7 @@ On a saved loadout, open an item name for its [Reference entry](#browse-referenc
 
 Open **Shared stock** warnings to see which characters need an item. Choose **Record stock** or **Edit stock** there to correct your observation while keeping your place. If you need to check Inventory, **Review stock** searches for the saved label. When the party uses more than one version of an item, the first observation lets you choose the version to save.
 
-In **Edit Team**, equipment names remain visible on member cards, with keyboard-accessible inspection and **Edit this slot** to open that member at the relevant field. **Edit member** starts at the editor introduction, and returning restores the Team position. Saving a member keeps Team editing open so the remaining slots can be filled. Saving another Build checkpoint leaves existing Team pins unchanged and displays a **Newer checkpoint available** notice. Expand **Compare checkpoints**, choose **Update this slot**, then **Save Team** to retain the change. Teams can be shared and copied independently of tracking.
-
-**Delete Team** is available on the Teams list and the saved Team detail page. Confirming removes only that saved Team. Its Builds, Build checkpoints, tracked characters, and party plans remain available.
+### Match a Team to tracked characters
 
 To use a Team in a tracked game, choose **Adopt Team** under **Use with Tracking** on the saved overview, or **Save and adopt Team** when Team edits are pending. Match the slots to four distinct characters in the selected Playthrough. **Match by name** fills empty slots where the saved member name appears exactly once in both lists, including capitalization. It keeps your manual choices. **Undo match** reverses that step until you change a selection.
 
