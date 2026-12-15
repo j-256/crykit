@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { testCatalogRef } from '../domain/catalog.test-helpers'
-import { addTestScenario, createTestLocalData, TEST_NOW } from '../domain/test-helpers'
+import { addTestBuild, addTestScenario, createTestLocalData, HAND_SLOT, TEST_GAME_SETUP_REVISION_ID, TEST_NOW } from '../domain/test-helpers'
 import { activateScenario } from '../domain/scenarios'
 import { validateScenario } from '../domain/validation'
 import { requirePlaythrough } from '../domain/core'
 import type { GearItem, GearStock, InventoryPositionId, SlotId } from '../domain/types'
-import { activePartyGear, copyLabel, gearMembers, gearSupply, gearUsage, needsAttention, usesOtherVersion } from './gear-presentation'
+import { activePartyGear, copyLabel, draftGearChoices, gearMembers, gearSupply, gearUsage, needsAttention, usesOtherVersion } from './gear-presentation'
 
 const ref = testCatalogRef('mail')
 const positionId = 'inventory-mail' as InventoryPositionId
@@ -15,6 +15,17 @@ function item(stock: GearStock): GearItem {
 }
 
 describe('gear list presentation', () => {
+  it('does not present partial Team demand as sufficient stock when a teammate is missing', () => {
+    const data = addTestBuild(createTestLocalData(), 'draft', '', { [HAND_SLOT]: { ref } }, { catalogLock: { [ref.catalogId]: ref.catalogRevisionId } })
+    const id = data.buildRevisions['draft-revision']!.id
+    const slots = data.gameSetups[TEST_GAME_SETUP_REVISION_ID]!.slots
+    const team = { slots: [id, null, id, null], member: 2 }
+    expect(draftGearChoices(data, {}, slots, team)?.assess(HAND_SLOT, ref).required).toBe(2)
+    expect(draftGearChoices(data, {}, slots)?.assess(HAND_SLOT, ref).required).toBe(1)
+    expect(draftGearChoices({ ...data, buildRevisions: {} }, {}, slots, team)).toBeUndefined()
+    expect(draftGearChoices({ ...data, selectedPlaythroughId: undefined }, {}, slots)).toBeUndefined()
+  })
+
   it('uses only the active party check for this Playthrough revision', () => {
     const data = addTestScenario(addTestScenario(createTestLocalData(), {}, 'first'), {}, 'second')
     const playthrough = requirePlaythrough(data)

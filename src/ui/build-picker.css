@@ -69,6 +69,31 @@
   color: var(--cyan-300);
 }
 
+.picker-stock-toggle.check-row {
+  min-height: 32px;
+  padding: 0;
+  align-items: center;
+  gap: .4rem;
+  color: var(--text);
+  cursor: pointer;
+}
+.picker-stock-toggle input { margin: 0 }
+@media (pointer: coarse) {
+  .picker-stock-toggle.check-row { min-height: 44px }
+}
+.picker-stock-scope { margin: 0 .75rem .5rem; color: var(--text-dim); font-size: .8125rem; overflow-wrap: anywhere }
+.build-field .picker-stock, .build-definition-dropdown .picker-stock {
+  display: block;
+  margin: 0;
+  font-weight: 600;
+  color: var(--amber);
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+.build-definition-dropdown .picker-result__heading .picker-stock { margin-inline-start: auto }
+.picker-stock[data-stock="covered"] { color: var(--moss) }
+.picker-stock[data-stock="short"] { color: var(--danger-border) }
+
 .build-picker-group-heading {
   padding: .55rem .75rem;
   border-block: 1px solid var(--line);

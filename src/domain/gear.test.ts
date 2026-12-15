@@ -5,7 +5,7 @@ import { observeInventory, recordInventoryEvent } from './inventory'
 import { addTestBuild, addTestDefinition, addTestScenario, createTestLocalData, HAND_SLOT, personalRef, SECOND_HAND_SLOT, TEST_NOW } from './test-helpers'
 import type { BuildRevisionId, CatalogRevisionId, LocalData, ScenarioId } from './types'
 import { validateScenario } from './validation'
-import { checkpointGear, summarizeGear } from './gear'
+import { checkpointGear, gearChoiceStock, summarizeGear } from './gear'
 
 const item = personalRef('item')
 const scenarioId = asId<ScenarioId>('scenario')
@@ -21,6 +21,43 @@ function twice(data: LocalData, includeProtected = false) {
   const revision = data.buildRevisions[buildId]!
   return checkpointGear(data, [revision, null, revision, null], includeProtected)
 }
+
+describe('stock in a draft equipment picker', () => {
+  it('counts every other member including repeated checkpoints and releases only a genuinely replaced copy', () => {
+    const original = sharedGear()
+    const revision = original.buildRevisions[buildId]!
+    const slots = original.gameSetups[revision.gameSetupRevisionId]!.slots
+    const both = revision.content.equipment
+    const data = observeInventory(original, { ref: item, possession: 'owned', quantity: { kind: 'exact', value: 2 }, now: TEST_NOW })
+    const before = structuredClone(data)
+    const choice = gearChoiceStock(data, [both, null, both, {}], slots, 2)!
+    expect(choice(HAND_SLOT, item)).toMatchObject({ required: 2, stock: { kind: 'covered', available: 2 } })
+    expect(choice(HAND_SLOT, testCatalogRef('other'))).toEqual({ required: 1, stock: { kind: 'unknown', positionId: undefined } })
+    expect(gearChoiceStock(data, [both, null, both, {}], slots, 3)!(HAND_SLOT, item)).toMatchObject({ required: 3, stock: { kind: 'short' } })
+    expect(gearChoiceStock(data, [both, null], slots, 1)).toBeUndefined()
+    expect(gearChoiceStock({ ...data, selectedPlaythroughId: undefined }, [both], slots, 0)).toBeUndefined()
+    expect(data).toEqual(before)
+  })
+
+  it('treats another pin as a separate selection only when a peer retains the old copy', () => {
+    const first = testCatalogRef('blade')
+    const next = { ...first, catalogRevisionId: asId<CatalogRevisionId>('next') }
+    const data = observeInventory(sharedGear(), { ref: next, possession: 'owned', quantity: { kind: 'atLeast', value: 2 }, protectedQuantity: 1, now: TEST_NOW })
+    const base = data.buildRevisions[buildId]!
+    const slots = data.gameSetups[base.gameSetupRevisionId]!.slots
+    const left = { ref: first, allocationId: 'pair' }
+    const shared = { [HAND_SLOT]: left, [SECOND_HAND_SLOT]: left }
+    const choice = gearChoiceStock(data, [shared], slots, 0)!
+    expect(choice(HAND_SLOT, first)).toMatchObject({ required: 1, stock: { kind: 'covered', available: 1, exact: false } })
+    const replacement = { [HAND_SLOT]: { ref: next }, [SECOND_HAND_SLOT]: { ref: first } }
+    const saved = checkpointGear(data, [{ ...base, content: { ...base.content, equipment: replacement } }], false).items[0]!
+    expect(choice(HAND_SLOT, next)).toEqual({ required: saved.required, stock: saved.stock })
+    expect(choice(HAND_SLOT, next)).toMatchObject({ required: 2, stock: { kind: 'minimum' } })
+    expect(gearChoiceStock(data, [shared], slots.filter(slot => slot.id === HAND_SLOT), 0)!(HAND_SLOT, next)).toMatchObject({ required: 1 })
+    const protectedData = observeInventory(data, { ref: first, possession: 'owned', quantity: { kind: 'exact', value: 2 }, protectedQuantity: 1, now: TEST_NOW })
+    expect(gearChoiceStock(protectedData, [replacement], slots, 0)!(HAND_SLOT, first).stock.kind).toBe('protected')
+  })
+})
 
 describe('equipment for a single plan', () => {
   it('counts each member, keeps the slots for one shared copy together and skips passives', () => {

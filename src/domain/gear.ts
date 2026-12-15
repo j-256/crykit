@@ -1,8 +1,8 @@
-import { selectedPlaythrough } from './core'
+import { entityDefinitionKey, selectedPlaythrough } from './core'
 import { logicalEntityKey } from './definitions'
 import { equipmentAllocationKey } from './equipment-allocation'
 import { quantityBounds } from './inventory'
-import type { BuildRevision, EntityRef, GearItem, GearList, GearSlot, GearStock, InventoryPolicy, InventoryPosition, LocalData } from './types'
+import type { BuildRevision, BuildRevisionContent, EntityRef, GearItem, GearList, GearSlot, GearStock, InventoryPolicy, InventoryPosition, LocalData, SlotDefinition, SlotId } from './types'
 
 export interface GearUse extends GearSlot {
   readonly memberId: string
@@ -22,10 +22,12 @@ function assessStock(required: number, position: InventoryPosition | undefined, 
   return { kind, positionId: position.id, available, exact, heldBack }
 }
 
-export function gearRequirements(localData: LocalData, uses: readonly GearUse[], policy: InventoryPolicy): readonly GearItem[] {
-  if (!uses.length) return []
-  const playthrough = policy.enforceStock ? selectedPlaythrough(localData) : undefined
-  const positions = new Map(Object.values(playthrough?.inventory ?? {}).map(position => [logicalEntityKey(localData, position.ref), position]))
+function stockIndex(localData: LocalData) {
+  const playthrough = selectedPlaythrough(localData)
+  return playthrough && new Map(Object.values(playthrough.inventory).map(position => [logicalEntityKey(localData, position.ref), position]))
+}
+
+function gearCopies(localData: LocalData, uses: readonly GearUse[]) {
   const items = new Map<string, { ref: EntityRef; copies: Map<string, { memberId: string; slots: GearSlot[] }> }>()
   for (const { memberId, allocationKey, ...slot } of uses) {
     // Inventory follows the logical item across revisions. Each occupied slot still links to its exact definition
@@ -41,24 +43,34 @@ export function gearRequirements(localData: LocalData, uses: readonly GearUse[],
     copy.slots.push(slot)
     item.copies.set(copyKey, copy)
   }
-  return [...items].map(([key, { ref, copies }]) => ({
+  return items
+}
+
+export function gearRequirements(localData: LocalData, uses: readonly GearUse[], policy: InventoryPolicy): readonly GearItem[] {
+  if (!uses.length) return []
+  const positions = policy.enforceStock ? stockIndex(localData) : undefined
+  return [...gearCopies(localData, uses)].map(([key, { ref, copies }]) => ({
     ref,
     copies: [...copies.values()],
     required: copies.size,
-    stock: playthrough ? assessStock(copies.size, positions.get(key), policy.includeProtected) : { kind: 'unchecked' },
+    stock: positions ? assessStock(copies.size, positions.get(key), policy.includeProtected) : { kind: 'unchecked' },
   }))
 }
 
-// Team slots are indexed by their original position even when earlier slots are empty
-export function checkpointGear(localData: LocalData, revisions: readonly (BuildRevision | null)[], includeProtected: boolean): GearList {
+interface Loadout {
+  readonly equipment: BuildRevisionContent['equipment']
+  readonly slots: readonly SlotDefinition[]
+}
+
+function gearUses(loadouts: readonly (Loadout | null)[]) {
   const uses: GearUse[] = []
   let skipped = 0
-  revisions.forEach((revision, index) => {
-    if (!revision) return
-    const setup = localData.gameSetups[revision.gameSetupRevisionId]
-    for (const [slotId, selection] of Object.entries(revision.content.equipment)) {
+  // Preserve original member positions even when earlier Team slots are empty
+  loadouts.forEach((loadout, index) => {
+    if (!loadout) return
+    for (const [slotId, selection] of Object.entries(loadout.equipment)) {
       if (!selection) continue
-      const slot = setup?.slots.find(candidate => candidate.id === slotId)
+      const slot = loadout.slots.find(candidate => candidate.id === slotId)
       if (!slot) {
         skipped += 1
         continue
@@ -66,10 +78,44 @@ export function checkpointGear(localData: LocalData, revisions: readonly (BuildR
       uses.push({ memberId: String(index), id: slot.id, label: slot.label, ref: selection.ref, allocationKey: equipmentAllocationKey(slot.id, selection) })
     }
   })
+  return { uses, skipped }
+}
+
+export function checkpointGear(localData: LocalData, revisions: readonly (BuildRevision | null)[], includeProtected: boolean): GearList {
+  const { uses, skipped } = gearUses(revisions.map(revision => revision && {
+    equipment: revision.content.equipment, slots: localData.gameSetups[revision.gameSetupRevisionId]?.slots ?? [],
+  }))
   return { items: gearRequirements(localData, uses, { enforceStock: true, includeProtected }), skipped }
 }
 
-export function summarizeGear(items: readonly GearItem[]) {
+export type GearDemand = Pick<GearItem, 'required' | 'stock'>
+
+// Index this draft once per loadout change. Search and sorting can check every
+// candidate without rebuilding the party or walking inventory for each result
+export function gearChoiceStock(localData: LocalData, equipment: readonly (Loadout['equipment'] | null)[], slots: readonly SlotDefinition[], member: number) {
+  const positions = stockIndex(localData)
+  if (!positions || !equipment[member]) return undefined
+  const { uses } = gearUses(equipment.map(content => content && { equipment: content, slots }))
+  const items = gearCopies(localData, uses)
+  const current = new Map<SlotId, { key: string; ref: EntityRef; shared: boolean }>()
+  for (const [key, { copies }] of items) {
+    for (const copy of copies.values()) {
+      if (copy.memberId !== String(member)) continue
+      for (const slot of copy.slots) current.set(slot.id, { key, ref: slot.ref, shared: copy.slots.length > 1 })
+    }
+  }
+  return (slot: SlotId, ref: EntityRef): GearDemand => {
+    const key = logicalEntityKey(localData, ref)
+    const previous = current.get(slot)
+    // Picking the same pin is a no-op. A replacement detaches the edited slot,
+    // so a shared peer still needs its copy even for another pin of the same item
+    const keepsCopy = previous?.key === key && (!previous.shared || entityDefinitionKey(previous.ref) === entityDefinitionKey(ref))
+    const required = (items.get(key)?.copies.size ?? 0) + (keepsCopy ? 0 : 1)
+    return { required, stock: assessStock(required, positions.get(key), false) }
+  }
+}
+
+export function summarizeGear(items: readonly GearDemand[]) {
   const counts = { required: 0, confirmed: 0, uncertain: 0, missing: 0, protected: 0, unchecked: 0 }
   for (const { required, stock } of items) {
     counts.required += required

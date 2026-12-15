@@ -22,6 +22,7 @@ import { formatAppError, activeGameSetup, catalogLocksMatch, entityName, formatR
 import { Sheet } from './Sheet'
 import { DefinitionProvider, findDefinitionOption, useDefinitionLibrary, type DefinitionOption } from './definitions'
 import { GearCheck } from './GearCheck'
+import { draftGearChoices, type TeamGearEdit } from './gear-presentation'
 import { BuildReadinessAssignment, ValidationPanel } from './BuildReadiness'
 import { formatStatRange } from './BuildMechanics'
 import { defaultCalculation, followPrimary } from '../domain/calculation-plan'
@@ -89,10 +90,10 @@ function AddBuildForm({ localData, catalogs, tagSuggestions, onCancel, onSubmit,
     {markDirty => <details className="build-tags-control"><summary>Tags</summary><div className="build-tags-control__editor"><BuildTagsField draft={tags} onChange={next => { setTags(next); markDirty() }} suggestions={tagSuggestions}/></div></details>}
   </RevisionEditor></div></section>
 }
-export function TeamBuildEditor({ localData, catalogs, sourceRevision, gameSetupRevisionId, sharedBehavior, sharedCatalogLock, initialFieldKey, memberNameFallback = 'Team member', onCancel, onSubmit, onDraftChange }: { readonly localData: LocalData; readonly catalogs: readonly CatalogSnapshot[]; readonly sourceRevision?: BuildRevision; readonly memberNameFallback?: string; readonly gameSetupRevisionId?: GameSetupRevisionId; readonly sharedBehavior?: BuildBehavior; readonly sharedCatalogLock?: BuildRevision['catalogLock']; readonly initialFieldKey?: string; readonly onCancel: () => void; readonly onSubmit: (build: BuildDraft | undefined, revision: RevisionDraft, buildTitle?: string) => Promise<{ buildId: BuildId; revisionId: BuildRevisionId }>; readonly onDraftChange: DraftChangeHandler }) {
+export function TeamBuildEditor({ teamEdit, localData, catalogs, sourceRevision, gameSetupRevisionId, sharedBehavior, sharedCatalogLock, initialFieldKey, memberNameFallback = 'Team member', onCancel, onSubmit, onDraftChange }: { readonly localData: LocalData; readonly catalogs: readonly CatalogSnapshot[]; readonly teamEdit: TeamGearEdit; readonly sourceRevision?: BuildRevision; readonly memberNameFallback?: string; readonly gameSetupRevisionId?: GameSetupRevisionId; readonly sharedBehavior?: BuildBehavior; readonly sharedCatalogLock?: BuildRevision['catalogLock']; readonly initialFieldKey?: string; readonly onCancel: () => void; readonly onSubmit: (build: BuildDraft | undefined, revision: RevisionDraft, buildTitle?: string) => Promise<{ buildId: BuildId; revisionId: BuildRevisionId }>; readonly onDraftChange: DraftChangeHandler }) {
   const [newMember] = useBuildInputState('newTeamMember', () => ({ id: createId<BuildId>('member'), revisionId: createId<BuildRevisionId>('member'), title: 'Team member', tags: [] }))
   const [name, setName] = useBuildInputState('teamMemberName', () => sourceRevision ? teamMemberName(localData, sourceRevision.id, memberNameFallback) : '')
-  return <section className="build-column build-sheet-panel"><div className="build-column__body"><RevisionEditor sharedTeam sharedBehavior={sharedBehavior} sharedCatalogLock={sharedCatalogLock} embedded catalogs={catalogs} gameSetupRevisionId={gameSetupRevisionId} initialFieldKey={initialFieldKey} localData={localData} sourceRevision={sourceRevision} onCancel={onCancel} onDirtyChange={onDraftChange} onSaved={() => undefined} onSubmit={async revision => (await onSubmit(sourceRevision ? undefined : newMember, revision, name.trim() || memberNameFallback)).revisionId} titleControl={({ formId, disabled, markDirty }) => <WorkspaceTitle><BuildTitleInput label="Member name" disabled={disabled} fallback={memberNameFallback} formId={formId} onChange={value => { setName(value); markDirty() }} value={name}/></WorkspaceTitle>}/></div></section>
+  return <section className="build-column build-sheet-panel"><div className="build-column__body"><RevisionEditor teamEdit={teamEdit} sharedBehavior={sharedBehavior} sharedCatalogLock={sharedCatalogLock} embedded catalogs={catalogs} gameSetupRevisionId={gameSetupRevisionId} initialFieldKey={initialFieldKey} localData={localData} sourceRevision={sourceRevision} onCancel={onCancel} onDirtyChange={onDraftChange} onSaved={() => undefined} onSubmit={async revision => (await onSubmit(sourceRevision ? undefined : newMember, revision, name.trim() || memberNameFallback)).revisionId} titleControl={({ formId, disabled, markDirty }) => <WorkspaceTitle><BuildTitleInput label="Member name" disabled={disabled} fallback={memberNameFallback} formId={formId} onChange={value => { setName(value); markDirty() }} value={name}/></WorkspaceTitle>}/></div></section>
 }
 
 interface PickerTarget { readonly fieldKey: string; readonly key: string; readonly target: 'primaryClass' | 'secondaryClass' | 'equipment' | 'passive'; readonly label: string; readonly kinds: readonly CatalogEntityKind[] }
@@ -139,7 +140,7 @@ function detachAllocation(selections: Readonly<Record<string, BuildSelection | n
   return next
 }
 
-interface RevisionEditorProps { readonly hasNewBuildDetails?: boolean; readonly sharedTeam?: boolean; readonly sharedBehavior?: BuildBehavior; readonly sharedCatalogLock?: BuildRevision['catalogLock']; readonly build?: Build; readonly gameSetupRevisionId?: GameSetupRevisionId; readonly embedded?: boolean; readonly initialFieldKey?: string; readonly children?: ReactNode | ((markDirty: () => void) => ReactNode); readonly titleControl?: (controls: { readonly formId: string; readonly disabled: boolean; readonly markDirty: () => void }) => ReactNode; readonly locked?: boolean; readonly sourceRevision?: BuildRevision; readonly initialView?: LoadoutView; readonly localData: LocalData; readonly catalogs: readonly CatalogSnapshot[]; readonly onCancel?: () => void; readonly onSubmit: (draft: RevisionDraft) => Promise<BuildRevisionId>; readonly onSaved: (revisionId: BuildRevisionId, view?: LoadoutView) => void; readonly onDirtyChange: DraftChangeHandler }
+interface RevisionEditorProps { readonly hasNewBuildDetails?: boolean; readonly teamEdit?: TeamGearEdit; readonly sharedBehavior?: BuildBehavior; readonly sharedCatalogLock?: BuildRevision['catalogLock']; readonly build?: Build; readonly gameSetupRevisionId?: GameSetupRevisionId; readonly embedded?: boolean; readonly initialFieldKey?: string; readonly children?: ReactNode | ((markDirty: () => void) => ReactNode); readonly titleControl?: (controls: { readonly formId: string; readonly disabled: boolean; readonly markDirty: () => void }) => ReactNode; readonly locked?: boolean; readonly sourceRevision?: BuildRevision; readonly initialView?: LoadoutView; readonly localData: LocalData; readonly catalogs: readonly CatalogSnapshot[]; readonly onCancel?: () => void; readonly onSubmit: (draft: RevisionDraft) => Promise<BuildRevisionId>; readonly onSaved: (revisionId: BuildRevisionId, view?: LoadoutView) => void; readonly onDirtyChange: DraftChangeHandler }
 
 function checkpointContent({ behavior: _behavior, equipment, ...content }: RevisionDraft) {
   // A never-filled slot and a cleared slot both represent an empty hand or equipment slot
@@ -153,19 +154,19 @@ function RevisionEditor(props: RevisionEditorProps) {
   const requestedSetupId = startingSetup.id
   const requestedSetup = requestedSetupId ? ownRecordValue(props.localData.gameSetups, requestedSetupId) : undefined
   const baselineBehavior = useMemo(() => {
-    if (props.sharedTeam && props.sharedBehavior) return props.sharedBehavior
+    if (props.teamEdit && props.sharedBehavior) return props.sharedBehavior
     const revision = props.sourceRevision ?? (props.build?.latestRevisionId ? props.localData.buildRevisions[props.build.latestRevisionId] : undefined)
-    const setup = props.sharedTeam ? requestedSetup : revision ? props.localData.gameSetups[revision.gameSetupRevisionId] : requestedSetup
+    const setup = props.teamEdit ? requestedSetup : revision ? props.localData.gameSetups[revision.gameSetupRevisionId] : requestedSetup
     // An empty retained layout is an exact context, not permission to revive removed equipment slots
     if (setup) return { ...buildBehavior(setup), slots: setup.slots.length || revision?.content.retainedSelections ? setup.slots : SUGGESTED_BUILD_SLOTS }
     return { label: 'Custom Game Setup', platform: { state: 'unknown' }, gameVersion: { state: 'known', value: DEFAULT_GAME_VERSION }, mode: { state: 'known', value: DEFAULT_GAME_MODE }, difficulty: DEFAULT_GAME_DIFFICULTY, mods: { state: 'unknown' }, ppLimit: { state: 'known', value: DEFAULT_PP_LIMIT }, ppCostsNonNegative: { state: 'known', value: true }, slots: SUGGESTED_BUILD_SLOTS, catalogLock: { [CURRENT_CATALOG.id]: CURRENT_CATALOG.revisionId } } satisfies BuildBehavior
-  }, [props.sharedTeam, props.sharedBehavior, props.sourceRevision, props.build, props.localData, requestedSetup])
+  }, [props.teamEdit, props.sharedBehavior, props.sourceRevision, props.build, props.localData, requestedSetup])
   const [behavior, setBehavior] = useBuildInputState<BuildBehavior>('behavior', baselineBehavior)
   const [draftIdentity] = useBuildInputState('draftIdentity', () => ({ id: createId<GameSetupRevisionId>('draftBehavior'), gameSetupId: createId<GameSetupId>('draftPreset') }))
   const draftId = draftIdentity.id
-  const source = props.sharedTeam ? requestedSetup : props.sourceRevision ? props.localData.gameSetups[props.sourceRevision.gameSetupRevisionId] : requestedSetup
+  const source = props.teamEdit ? requestedSetup : props.sourceRevision ? props.localData.gameSetups[props.sourceRevision.gameSetupRevisionId] : requestedSetup
   // Keep effective checkpoint pins separate from editable setup behavior so a notes save cannot rewrite context
-  const effectiveLock = props.sharedTeam && props.sharedCatalogLock && sameBuildBehavior(behavior, props.sharedBehavior) ? props.sharedCatalogLock : behavior.catalogLock
+  const effectiveLock = props.teamEdit && props.sharedCatalogLock && sameBuildBehavior(behavior, props.sharedBehavior) ? props.sharedCatalogLock : behavior.catalogLock
   const gameSetup = useMemo(() => ({ id: draftId, gameSetupId: source?.gameSetupId ?? draftIdentity.gameSetupId, revision: source?.revision ?? 1, createdAt: source?.createdAt ?? props.localData.createdAt, ...behavior, catalogLock: effectiveLock }), [behavior, effectiveLock, draftId, draftIdentity.gameSetupId, source, props.localData.createdAt])
   const updateBehavior = (value: BuildBehavior) => {
     const composition = value.modComposition
@@ -185,7 +186,8 @@ function RevisionEditor(props: RevisionEditorProps) {
   return <DefinitionProvider catalogs={displayCatalogs} planningCatalogs={planningCatalogs} localData={scopedData} onSaveDefinition={library.onSaveDefinition} onLoadBundledMod={library.onLoadBundledMod} onImportMod={library.onImportMod} onRequestParentSearch={library.onRequestBundledSearch}><RevisionEditorBody {...props} catalogs={planningCatalogs} baselineBehavior={baselineBehavior} behavior={behavior} gameSetup={gameSetup} localData={scopedData} onBehaviorChange={updateBehavior} onDiscardBehavior={() => setBehavior(baselineBehavior)} presetData={props.localData} startingSetupDescription={startingSetup.description}/></DefinitionProvider>
 }
 
-function RevisionEditorBody({ hasNewBuildDetails, sharedTeam = false, build, sourceRevision, initialView, localData, catalogs, onCancel, onSubmit, onSaved, onDirtyChange, children, titleControl, locked = false, embedded = false, initialFieldKey, baselineBehavior, behavior, gameSetup, onBehaviorChange, onDiscardBehavior, presetData, startingSetupDescription }: RevisionEditorProps & { readonly baselineBehavior: BuildBehavior; readonly behavior: BuildBehavior; readonly gameSetup: GameSetupRevision; readonly onBehaviorChange: (value: BuildBehavior) => void; readonly onDiscardBehavior: () => void; readonly presetData: LocalData; readonly startingSetupDescription: string }) {
+function RevisionEditorBody({ hasNewBuildDetails, teamEdit, build, sourceRevision, initialView, localData, catalogs, onCancel, onSubmit, onSaved, onDirtyChange, children, titleControl, locked = false, embedded = false, initialFieldKey, baselineBehavior, behavior, gameSetup, onBehaviorChange, onDiscardBehavior, presetData, startingSetupDescription }: RevisionEditorProps & { readonly baselineBehavior: BuildBehavior; readonly behavior: BuildBehavior; readonly gameSetup: GameSetupRevision; readonly onBehaviorChange: (value: BuildBehavior) => void; readonly onDiscardBehavior: () => void; readonly presetData: LocalData; readonly startingSetupDescription: string }) {
+  const sharedTeam = Boolean(teamEdit)
   const input = useBuildInput()
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
@@ -226,6 +228,9 @@ function RevisionEditorBody({ hasNewBuildDetails, sharedTeam = false, build, sou
   const equipmentPermissions = useMemo(() => buildEquipmentPermissions(draft, withoutRetainedMechanics(draft, ref => definitionIndex.get(entityDefinitionKey(ref)))), [definitionIndex, draft])
   const validity = useMemo(() => validateBuildContent(draft, gameSetup, slots, ref => definitionIndex.get(entityDefinitionKey(ref)), ref => logicalEntityKey(localData, ref)), [definitionIndex, draft, localData, gameSetup, slots])
   const retainedEquipment = Object.entries(draft.equipment).filter(([id]) => !slots.some(slot => slot.id === id))
+  const gearChoices = useMemo(() => latest?.publicSourceContext || gameSetup.publicSourceContext
+    ? undefined : draftGearChoices(localData, draft.equipment, slots, teamEdit),
+  [draft.equipment, gameSetup.publicSourceContext, latest?.publicSourceContext, localData, slots, teamEdit])
   const equipmentSlots = slots
   const equipmentSlotIds = new Set(equipmentSlots.map((slot) => slot.id as string))
   const targetForFieldKey = (fieldKey: string): PickerTarget | undefined => {
@@ -397,7 +402,7 @@ function RevisionEditorBody({ hasNewBuildDetails, sharedTeam = false, build, sou
     const field = target === BUILD_REVIEW_FIELDS.passives ? 'slot:passive-1' : target === BUILD_REVIEW_FIELDS.primaryClass || target === BUILD_REVIEW_FIELDS.secondaryClass ? target : passiveReviewTargets.find(({ position }) => position.id === target)?.fieldKey ?? `slot:${target}`
     focusFieldElement(field)
   }
-  const field = (target: PickerTarget, value: EntityRef | null) => <BuildDefinitionField onConfigureMod={reviewGameSetup} allowedKinds={target.kinds} buildContent={draft} equipmentSlots={slots} passiveIndex={target.target === 'passive' ? Number(target.key) : undefined} gameSetup={gameSetup} equipmentPermissions={target.target === 'equipment' ? equipmentPermissions : undefined} equipmentSlot={target.target === 'equipment' ? slots.find(slot => slot.id === target.key) : undefined} label={target.label} onChange={(ref) => {
+  const field = (target: PickerTarget, value: EntityRef | null) => <BuildDefinitionField gearChoices={target.target === 'equipment' ? gearChoices : undefined} onConfigureMod={reviewGameSetup} allowedKinds={target.kinds} buildContent={draft} equipmentSlots={slots} passiveIndex={target.target === 'passive' ? Number(target.key) : undefined} gameSetup={gameSetup} equipmentPermissions={target.target === 'equipment' ? equipmentPermissions : undefined} equipmentSlot={target.target === 'equipment' ? slots.find(slot => slot.id === target.key) : undefined} label={target.label} onChange={(ref) => {
     if (target.target === 'primaryClass') setDraft((current) => ({ ...current, primaryClass: ref, ...(current.calculation ? { calculation: followPrimary(current.calculation, ref) } : {}) }))
     else if (target.target === 'secondaryClass') setDraft((current) => ({ ...current, secondaryClass: ref }))
     else if (target.target === 'passive') setDraft((current) => {

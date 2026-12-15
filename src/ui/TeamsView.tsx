@@ -163,8 +163,9 @@ function TeamEditor({ team, localData, catalogs, onSave, onSaveMember, onDraftCh
   const contextData = draftContext.localData
   const reusedSetup = setupId
   const sourceRevision = member?.revisionId ? contextData.buildRevisions[member.revisionId] : undefined
+  const teamEdit = useMemo(() => member && { slots, member: member.index }, [member, slots])
   const returnFromMember = () => { if (memberDirty) memberActionsRef.current?.discard(); closeMember() }
-  if (member) return <div className="stack">
+  if (member && teamEdit) return <div className="stack">
     <ScreenHeader unsavedObject={!sourceRevision} eyebrow={title.trim() || 'New Team'} title={sourceRevision ? `Edit ${teamMemberName(localData, sourceRevision.id)}` : `Create member ${member.index + 1}`} description="Saving creates a checkpoint for this Team. Other Teams keep theirs." breadcrumb={<Button disabled={busy} icon="arrow-left" onClick={returnFromMember} title={`Return to ${title.trim() || 'Team'}${memberDirty ? ' and discard this member edit' : ''}`} tone="quiet" type="button">{memberDirty ? 'Discard and return' : 'Return to Team'}</Button>}/>
     <section aria-label="Team member context" className="team-member-context" tabIndex={-1}>
       <strong>{title.trim() || 'New Team'} · Slot {member.index + 1}</strong>
@@ -173,7 +174,7 @@ function TeamEditor({ team, localData, catalogs, onSave, onSaveMember, onDraftCh
       {!sourceRevision && reusedSetup && <p>Shared Team Game Setup: {localData.gameSetups[reusedSetup]?.label ?? 'Saved setup'}. Return to the Team to change it for all members.</p>}
     </section>
     {error && <div aria-label="Team navigation warning" ref={noticeRef} role="region" tabIndex={-1}><InlineNotice title={error === TEAM_EXIT_MESSAGE ? 'Team edits are still open' : 'Team not saved'} tone={error === TEAM_EXIT_MESSAGE ? 'warning' : 'danger'}><p>{error} Your selections remain available.</p><div className="cluster"><Button disabled={busy} onClick={() => void actionsRef.current?.save()} tone="secondary" type="button">Save pending changes</Button><Button disabled={busy} onClick={() => actionsRef.current?.discard()} tone="quiet" type="button">Discard pending changes</Button></div></InlineNotice></div>}
-    <TeamBuildEditor memberNameFallback={`Team member ${member.index + 1}`} catalogs={catalogs} gameSetupRevisionId={reusedSetup} sharedBehavior={setupBehavior} sharedCatalogLock={draftContext.catalogLock} initialFieldKey={member.initialFieldKey} localData={contextData} onCancel={closeMember} onDraftChange={memberDraftChange} sourceRevision={sourceRevision} onSubmit={async (build, revision, buildTitle) => {
+    <TeamBuildEditor teamEdit={teamEdit} memberNameFallback={`Team member ${member.index + 1}`} catalogs={catalogs} gameSetupRevisionId={reusedSetup} sharedBehavior={setupBehavior} sharedCatalogLock={draftContext.catalogLock} initialFieldKey={member.initialFieldKey} localData={contextData} onCancel={closeMember} onDraftChange={memberDraftChange} sourceRevision={sourceRevision} onSubmit={async (build, revision, buildTitle) => {
       setBusy(true)
       setError(undefined)
       try {

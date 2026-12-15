@@ -1,7 +1,7 @@
 import { entityDefinitionKey, selectedPlaythrough } from '../domain/core'
-import { summarizeGear } from '../domain/gear'
+import { gearChoiceStock, summarizeGear, type GearDemand } from '../domain/gear'
 import { teamMemberName } from '../domain/team-checkpoints'
-import type { BuildRevisionId, CatalogSnapshot, EntityRef, GearItem, LocalData, TeamScenario, ValidationReport } from '../domain/types'
+import type { BuildRevisionContent, BuildRevisionId, CatalogSnapshot, EntityRef, GearItem, LocalData, SlotDefinition, TeamScenario, ValidationReport } from '../domain/types'
 import { ownRecordValue, resolveEntity } from './model'
 
 export interface PartyGear {
@@ -13,6 +13,30 @@ export interface PartyGear {
 export type GearSource =
   | { kind: 'team' | 'build'; id: string; slots: readonly (BuildRevisionId | null)[]; label: string }
   | PartyGear
+
+export interface TeamGearEdit {
+  readonly slots: readonly (BuildRevisionId | null)[]
+  readonly member: number
+}
+
+export function draftGearChoices(localData: LocalData, equipment: BuildRevisionContent['equipment'], slots: readonly SlotDefinition[], team?: TeamGearEdit) {
+  const playthrough = selectedPlaythrough(localData)
+  if (!playthrough) return undefined
+  // The member being edited replaces only its own slot. Other occurrences of
+  // the same Build retain their pins and use the Team's shared slot layout
+  const members = team ? team.slots.map((id, index) => {
+    if (index === team.member) return equipment
+    if (!id) return null
+    const revision = ownRecordValue(localData.buildRevisions, id)
+    return revision?.publicSourceContext ? undefined : revision?.content.equipment
+  }) : [equipment]
+  if (members.some(value => value === undefined)) return undefined
+  const assess = gearChoiceStock(localData, members.map(value => value ?? null), slots, team?.member ?? 0)
+  if (!assess) return undefined
+  return { assess, scope: team ? 'Team' : 'Build', playthrough: playthrough.label }
+}
+
+export type GearChoices = NonNullable<ReturnType<typeof draftGearChoices>>
 
 export function activePartyGear(localData: LocalData, reports: Readonly<Record<string, ValidationReport | undefined>>): PartyGear | undefined {
   const playthrough = selectedPlaythrough(localData)
@@ -61,7 +85,7 @@ export function needsAttention({ stock }: GearItem) {
   return stock.kind !== 'covered' && stock.kind !== 'unchecked'
 }
 
-export function gearSupply(item: GearItem) {
+export function gearSupply(item: GearDemand) {
   const { stock } = item
   if (stock.kind === 'unchecked') return undefined
   if (stock.kind === 'unknown') return {

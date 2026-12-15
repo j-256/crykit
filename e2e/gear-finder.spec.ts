@@ -7,6 +7,7 @@ import { saveTeam } from '../src/domain/teams'
 import type { BuildRevisionId, CatalogRef } from '../src/domain/types'
 import { choosePlaythrough, readLocalData, replacePlannerFixture, selectedPlaythrough, waitForPlannerReady } from './local-data-helpers'
 import { CURRENT_GAME_VERSION, referenceUrlPattern } from './reference-helpers'
+import { openStarterTeam } from './team-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 
 async function setStock(page: Page, gear: Locator, name: string, count: number) {
@@ -22,8 +23,7 @@ async function setStock(page: Page, gear: Locator, name: string, count: number) 
 }
 
 async function missingTeamGear(page: Page) {
-  await page.goto('/#/teams')
-  await page.getByRole('button', { name: 'Open Team', exact: true }).click()
+  await openStarterTeam(page)
   await page.getByRole('button', { name: /^Team gear/ }).click()
   const gear = page.getByRole('region', { name: 'Team gear', exact: true })
   for (const name of ['Hemp Robe', 'Short Sword', 'Oak Wand']) await setStock(page, gear, name, 0)
