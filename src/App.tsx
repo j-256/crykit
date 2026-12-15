@@ -30,6 +30,7 @@ import { confirmModFolder, type FolderImportPreview, type FolderSelection } from
 import { bundleImportPreview, bundledModPreview } from './catalog/mod-library'
 import { setModInReference } from './domain/reference-library'
 import { adoptTeam, deleteTeam, recordBuildForCharacter, saveTeam, type SaveTeamInput } from './domain/teams'
+import type { TeamAdoptionVisit } from './ui/team-matching'
 import type { CatalogId, TeamId } from './domain/types'
 import { SaveFailureAlert } from './ui/SaveFailureAlert'
 import { saveTeamMember, type SaveTeamMemberInput } from './domain/team-member'
@@ -74,10 +75,10 @@ import {
   upsertCharacterClassProgress,
   upsertLearnedNode,
   upsertProgress,
+  catalogIndex,
   validateScenario,
   type BuildId,
   type BuildRevisionId,
-  type CatalogIndex,
   type CatalogSnapshot,
   type CharacterId,
   type ClassSealProgressSelection,
@@ -162,12 +163,6 @@ function addPersonalRef(localData: LocalData, name: string, kind: Parameters<typ
   return { localData: next, ref: { kind: 'personal', definitionId: id } as const }
 }
 
-function catalogIndex(catalogs: readonly CatalogSnapshot[]): CatalogIndex {
-  const snapshots = Object.fromEntries(catalogs.map((catalog) => [JSON.stringify([catalog.id, catalog.revisionId]), catalog]))
-  const entitiesByRef = Object.fromEntries(catalogs.flatMap((catalog) => Object.values(catalog.entities).map((entity) => [entityDefinitionKey({ kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: entity.id }), entity])))
-  return { snapshots, entitiesByRef }
-}
-
 const ModSetupSelector = lazy(() => import('./ui/ModSetupSelector').then(module => ({ default: module.ModSetupSelector })))
 
 async function* workspaceBackupFile(file: File): AsyncIterable<Uint8Array> {
@@ -210,6 +205,7 @@ export default function App() {
   const draftActionsRef = useRef<DraftActions | undefined>(undefined)
   const pendingNavigationRef = useRef<AppRoute | undefined>(undefined)
   const { noticeRef: navigationWarningRef, revealNotice: revealNavigationWarning } = useNavigationNotice()
+  const adoptionVisit = useRef<TeamAdoptionVisit>(undefined)
   const buildDraftRouteRef = useRef<AppRoute>(undefined)
   const [loadingError, setLoadingError] = useState<string | GuestComparisonUnavailableError>()
   const [startupAttempt, setStartupAttempt] = useState(0)
@@ -1022,7 +1018,7 @@ export default function App() {
   const content = hostedPage ? <HostedSharedView shareId={hostedPage.shareId} onSave={savePublicShare} key={hostedPage.shareId}/> : sharedPage ? <PublicSharedView encoded={sharedPage.encoded} onSave={savePublicShare}/> : unresolvedPage
     ? <section className="panel"><div className="panel__body stack"><p className="eyebrow">Page unavailable</p><h1>This link could not be opened</h1><InlineNotice title="No record was selected" tone="warning">This address is invalid or unrecognized.</InlineNotice><Button onClick={() => navigation.navigate(routeForDestination(unresolvedPage.recovery), { replace: true })}>Return to {unresolvedPage.recovery}</Button></div></section>
     : !selectedPlaythrough(localData) && ['inventory', 'characters', 'progress'].includes(destination) ? <InlineNotice title="Choose a Playthrough">Create or select a Playthrough to track characters, inventory, and progress.<Button onClick={() => navigation.navigate({ page: { page: 'settings', section: 'playthrough' }, overlays: [], query: { create: ['true'] } })}>Create or select Playthrough</Button></InlineNotice>
-    : destination === 'save-editor' ? <Suspense fallback={<p role="status">Opening Save Editor...</p>}><SaveEditorView onDraftChange={setFormDraftDirty}/></Suspense> : destination === 'map' ? <Suspense fallback={<p role="status">Opening world map...</p>}><WorldMapView localData={localData} catalogs={loadedData.catalogs}/></Suspense> : destination === 'mods' ? <Suspense fallback={<p role="status">Opening Mods...</p>}><ModsView onDraftChange={setFormDraftDirty} onSaveToLibrary={saveModDraft} onConfirmFolder={saveFolderSource} onSetReference={setReferenceMembership} onChooseMods={() => setModSelectorOpen(true)}/></Suspense> : destination === 'teams' ? <BuildInputProvider scope={JSON.stringify(navigation.route.page)}><TeamsView onEditCopiedCheckpoint={saveCopiedCheckpoint} onSaveAsBuild={savePlanningTeamSlotAsBuild} onDraftChange={setFormDraftDirty} localData={localData} catalogs={loadedData.catalogs} onSave={savePlanningTeam} onSaveMember={savePlanningTeamMember} onAdopt={adoptPlanningTeam} onDelete={deletePlanningTeam}/></BuildInputProvider> : destination === 'inventory' ? <InventoryView key={localData.selectedPlaythroughId} activeParty={activeParty} catalogs={loadedData.catalogs} onAdd={addInventory} onOpenData={openData} onRecordEvent={addInventoryEvent} onRetrySave={retrySave} onUpdate={updateInventory} localData={localData}/> : destination === 'characters' ? <CharactersView hasPendingSave={dirty} onDraftChange={setFormDraftDirty} onRetrySave={retrySave} onImportScreenshots={importCharacterScreenshots} catalogs={loadedData.catalogs} onAdd={addCharacter} onCapture={captureSnapshot} onUpsertClass={upsertCharacterClass} onUpsertLearned={upsertCharacterLearning} localData={localData}/> : destination === 'builds' ? null : destination === 'progress' && navigation.route.page.page === 'progress' && navigation.route.page.view === 'quintar' ? <QuintarBreedingView catalogs={loadedData.catalogs} key={localData.selectedPlaythroughId} localData={localData} onToggle={toggleQuintarProgress}/> : destination === 'progress' ? <ProgressView catalogs={loadedData.catalogs} key={localData.selectedPlaythroughId} localData={localData} onAdd={addProgress} onAdvance={advanceProgress} onToggleSummon={toggleSummon} onSetAcquired={setAcquiredProgress} saveBlocked={dirty && saveState !== 'saved'} onSetStage={setProgressStage} onUpdate={updateProgressRecord}/> : navigation.route.query['library-mod']?.[0] ? <Suspense fallback={<p role="status">Opening mod catalog...</p>}><ModCatalogReference key={navigation.route.query['library-mod'][0]} scopeId={navigation.route.query['library-mod'][0]} catalogs={loadedData.catalogs} onOpenData={openData} onPromoteDefinitions={promoteDefinitions} localData={localData} onAddReference={saveModDraft} onSetReference={setReferenceMembership} onRouteCatalogsChange={setRouteCatalogs}/></Suspense> : <ReferenceView activeParty={activeParty} catalogs={definitionCatalogs} loadingArchive={loadingArchive} retryArchive={retryArchive} onOpenData={openData} onPromoteDefinitions={promoteDefinitions} localData={localData}/>
+    : destination === 'save-editor' ? <Suspense fallback={<p role="status">Opening Save Editor...</p>}><SaveEditorView onDraftChange={setFormDraftDirty}/></Suspense> : destination === 'map' ? <Suspense fallback={<p role="status">Opening world map...</p>}><WorldMapView localData={localData} catalogs={loadedData.catalogs}/></Suspense> : destination === 'mods' ? <Suspense fallback={<p role="status">Opening Mods...</p>}><ModsView onDraftChange={setFormDraftDirty} onSaveToLibrary={saveModDraft} onConfirmFolder={saveFolderSource} onSetReference={setReferenceMembership} onChooseMods={() => setModSelectorOpen(true)}/></Suspense> : destination === 'teams' ? <BuildInputProvider scope={JSON.stringify(navigation.route.page)}><TeamsView adoptionVisit={adoptionVisit} onEditCopiedCheckpoint={saveCopiedCheckpoint} onSaveAsBuild={savePlanningTeamSlotAsBuild} onDraftChange={setFormDraftDirty} localData={localData} catalogs={loadedData.catalogs} onSave={savePlanningTeam} onSaveMember={savePlanningTeamMember} onAdopt={adoptPlanningTeam} onDelete={deletePlanningTeam}/></BuildInputProvider> : destination === 'inventory' ? <InventoryView key={localData.selectedPlaythroughId} activeParty={activeParty} catalogs={loadedData.catalogs} onAdd={addInventory} onOpenData={openData} onRecordEvent={addInventoryEvent} onRetrySave={retrySave} onUpdate={updateInventory} localData={localData}/> : destination === 'characters' ? <CharactersView hasPendingSave={dirty} onDraftChange={setFormDraftDirty} onRetrySave={retrySave} onImportScreenshots={importCharacterScreenshots} catalogs={loadedData.catalogs} onAdd={addCharacter} onCapture={captureSnapshot} onUpsertClass={upsertCharacterClass} onUpsertLearned={upsertCharacterLearning} localData={localData}/> : destination === 'builds' ? null : destination === 'progress' && navigation.route.page.page === 'progress' && navigation.route.page.view === 'quintar' ? <QuintarBreedingView catalogs={loadedData.catalogs} key={localData.selectedPlaythroughId} localData={localData} onToggle={toggleQuintarProgress}/> : destination === 'progress' ? <ProgressView catalogs={loadedData.catalogs} key={localData.selectedPlaythroughId} localData={localData} onAdd={addProgress} onAdvance={advanceProgress} onToggleSummon={toggleSummon} onSetAcquired={setAcquiredProgress} saveBlocked={dirty && saveState !== 'saved'} onSetStage={setProgressStage} onUpdate={updateProgressRecord}/> : navigation.route.query['library-mod']?.[0] ? <Suspense fallback={<p role="status">Opening mod catalog...</p>}><ModCatalogReference key={navigation.route.query['library-mod'][0]} scopeId={navigation.route.query['library-mod'][0]} catalogs={loadedData.catalogs} onOpenData={openData} onPromoteDefinitions={promoteDefinitions} localData={localData} onAddReference={saveModDraft} onSetReference={setReferenceMembership} onRouteCatalogsChange={setRouteCatalogs}/></Suspense> : <ReferenceView activeParty={activeParty} catalogs={definitionCatalogs} loadingArchive={loadingArchive} retryArchive={retryArchive} onOpenData={openData} onPromoteDefinitions={promoteDefinitions} localData={localData}/>
 
   const firstOverlay = navigation.route.overlays[0]
   const page = navigation.route.page

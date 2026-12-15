@@ -60,6 +60,27 @@
 .team-detail__tracking { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel) }
 .team-detail__tracking h2 { margin: 0; font-size: 1rem }
 .team-detail__tracking p { margin: .25rem 0 0; color: var(--text-dim); font-size: .82rem }
+.team-adoption { container-type: inline-size; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere }
+.team-matches { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel) }
+.team-matches__tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; padding: .75rem 1rem }
+.team-matches__tools strong { color: var(--cyan-300); font-family: var(--font-menu); font-size: 1.25rem; line-height: 1.15 }
+.team-matches__tools p { flex-basis: 100%; margin: 0; color: var(--text-dim); font-size: .9rem }
+.team-matches__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(11rem, 1.25fr); align-items: center; gap: .25rem .75rem; padding: .65rem 1rem; border-top: 1px solid var(--line) }
+.team-matches__row h2 { margin: 0; font-size: 1.35rem; line-height: 1.15; overflow-wrap: anywhere }
+.team-matches__identity { display: flex; align-items: center; gap: .7rem; min-width: 0 }
+.team-matches__identity p { margin: 0; color: var(--text-dim); font-size: .9rem; overflow-wrap: anywhere }
+.team-matches__identity .team-overview__portrait { height: 50px }
+.team-matches__row select { min-width: 0 }
+.team-matches__row details { grid-column: 1 / -1; min-width: 0; font-size: .95rem }
+.team-matches__row summary, .team-readiness > summary { padding: .5rem 0; color: var(--cyan-300); cursor: pointer }
+.team-readiness > summary { font-weight: 650 }
+@container (20rem < width <= 26rem) {
+  .team-matches__identity .team-overview__portrait { display: none }
+}
+@container (max-width: 20rem) {
+  .team-matches__row { grid-template-columns: minmax(0, 1fr); gap: .45rem }
+  .team-matches__row, .team-matches__tools { padding: .75rem }
+}
 .team-list-card { min-width: 0 }
 .team-list-card .panel__header { align-items: center }
 .team-list-card .panel__header h2 { min-width: 0; overflow-wrap: anywhere }

@@ -17,6 +17,7 @@ import type {
   CatalogEntity,
   CatalogEntityKind,
   CatalogIndex,
+  CatalogSnapshot,
   Character,
   CharacterId,
   EntityRef,
@@ -36,6 +37,12 @@ import type {
   ValidationReport,
   ValidationStatus,
 } from './types'
+
+export function catalogIndex(catalogs: readonly CatalogSnapshot[]): CatalogIndex {
+  const snapshots = Object.fromEntries(catalogs.map((catalog) => [JSON.stringify([catalog.id, catalog.revisionId]), catalog]))
+  const entitiesByRef = Object.fromEntries(catalogs.flatMap((catalog) => Object.values(catalog.entities).map((entity) => [entityDefinitionKey({ kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: entity.id }), entity])))
+  return { snapshots, entitiesByRef }
+}
 
 type ResolvedDefinition = CatalogEntity | PersonalDefinition
 

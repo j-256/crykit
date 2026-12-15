@@ -1,5 +1,5 @@
 import { asTimestamp, assertExpectedRevision, DomainError, nowTimestamp, requirePlaythrough, updateLocalData } from './core'
-import { equivalentTeamSetup, saveSharedTeam, teamSlotForViewId, teamSlots, checkpointBuildView } from './team-checkpoints'
+import { equivalentTeamSetup, saveSharedTeam, teamSlotForViewId, teamSlotViewId, checkpointBuildView } from './team-checkpoints'
 import { captureCharacter } from './characters'
 import { saveBuildBehavior, sameBuildBehavior, type BuildBehavior } from './build-behavior'
 import { createScenario, replaceScenarioBuild, TEAM_SIZE, updateScenario } from './scenarios'
@@ -86,19 +86,31 @@ export function recordBuildForCharacter(localData: LocalData, input: RecordBuild
   return captureCharacter(next, { playthroughId: playthrough.id, characterId: character.id, gameSetupRevisionId: setup.id, level: snapshot?.level ?? { state: 'unknown' }, primaryClass: revision.content.primaryClass ? { state: 'known', value: revision.content.primaryClass } : { state: 'unknown' }, secondaryClass: revision.content.secondaryClass ? { state: 'known', value: revision.content.secondaryClass } : { state: 'notApplicable' }, equipment, passives: { state: 'known', value: revision.content.passives.map(selection => selection.ref) }, calculation: revision.content.calculation, note: `Recorded ${recordedCheckpointLabel(localData, revision, input.checkpoint)}. Displayed stats need recapture.`, now: input.now, expectedRevision: next.revision })
 }
 
-export function adoptTeam(localData: LocalData, input: { readonly teamId: TeamId; readonly playthroughId?: PlaythroughId; readonly characterIds: readonly CharacterId[]; readonly expectedRevision?: number; readonly now?: Timestamp | string }): LocalData {
-  assertExpectedRevision(localData, input.expectedRevision)
+// The review and the recorded party must use the same Team pins, character order and protected stock policy
+export function matchedTeamParty(localData: LocalData, input: { readonly teamId: TeamId; readonly playthroughId?: PlaythroughId; readonly characterIds: readonly CharacterId[] }) {
   const team = localData.teams[input.teamId]
   const playthrough = requirePlaythrough(localData, input.playthroughId)
   if (!team || team.kind !== 'shared') throw new DomainError('INVALID_INPUT', 'Choose a shared Game Setup before adopting this historical Team')
-  const slots = teamSlots(localData, team)
-  if (slots.some(id => !id)) throw new DomainError('INVALID_INPUT', 'Choose a saved build for every Team slot before adopting it')
-  if (input.characterIds.length !== TEAM_SIZE || new Set(input.characterIds).size !== TEAM_SIZE || input.characterIds.some(id => !playthrough.characters[id])) throw new DomainError('INVALID_INPUT', 'Match each Team slot to a different tracked character')
-  const refs: CheckpointRef[] = slots.map((_, index) => ({ kind: 'team-slot', teamRevisionId: team.latestRevisionId, slot: index as 0 | 1 | 2 | 3 }))
-  const revisions = refs.map(ref => checkpointBuildView(localData, ref)!)
-  const first = revisions[0]!
+  const revision = localData.teamRevisions[team.latestRevisionId]
+  if (!revision || revision.slots.some(slot => !slot)) throw new DomainError('INVALID_INPUT', 'Choose a saved build for every Team slot before adopting it')
+  if (input.characterIds.length !== TEAM_SIZE || new Set(input.characterIds).size !== TEAM_SIZE || input.characterIds.some(id => !Object.hasOwn(playthrough.characters, id))) throw new DomainError('INVALID_INPUT', 'Match each Team slot to a different tracked character')
+  const assignments = Object.fromEntries(input.characterIds.map((id, index) => [id, { kind: 'team-slot' as const, teamRevisionId: revision.id, slot: index as 0 | 1 | 2 | 3 }]))
+  return {
+    playthroughId: playthrough.id, label: team.title, memberIds: input.characterIds, assignments,
+    gameSetupRevisionId: revision.gameSetupRevisionId, catalogLock: revision.catalogLock,
+    inventoryPolicy: { enforceStock: true, includeProtected: true },
+  }
+}
+
+export function adoptTeam(localData: LocalData, input: { readonly teamId: TeamId; readonly playthroughId?: PlaythroughId; readonly characterIds: readonly CharacterId[]; readonly expectedRevision?: number; readonly now?: Timestamp | string }): LocalData {
+  assertExpectedRevision(localData, input.expectedRevision)
+  const party = matchedTeamParty(localData, input)
+  const playthrough = requirePlaythrough(localData, party.playthroughId)
   let next = localData
   for (const previous of Object.values(playthrough.scenarios).filter(scenario => scenario.kind === 'recordedCurrent')) next = updateScenario(next, { playthroughId: playthrough.id, scenarioId: previous.id, kind: 'draft', now: input.now, expectedRevision: next.revision })
-  for (const [index, characterId] of input.characterIds.entries()) next = recordBuildForCharacter(next, { playthroughId: playthrough.id, characterId, buildRevisionId: revisions[index]!.id, checkpoint: refs[index], now: input.now, expectedRevision: next.revision })
-  return createScenario(next, { playthroughId: playthrough.id, label: team.title, kind: 'recordedCurrent', memberIds: input.characterIds, gameSetupRevisionId: first.gameSetupRevisionId, catalogLock: first.catalogLock, assignments: Object.fromEntries(input.characterIds.map((id, index) => [id, refs[index]!])), inventoryPolicy: { enforceStock: true, includeProtected: true }, activate: true, now: input.now, expectedRevision: next.revision })
+  for (const characterId of party.memberIds) {
+    const checkpoint = party.assignments[characterId]!
+    next = recordBuildForCharacter(next, { playthroughId: playthrough.id, characterId, buildRevisionId: teamSlotViewId(checkpoint.teamRevisionId, checkpoint.slot), checkpoint, now: input.now, expectedRevision: next.revision })
+  }
+  return createScenario(next, { ...party, kind: 'recordedCurrent', activate: true, now: input.now, expectedRevision: next.revision })
 }

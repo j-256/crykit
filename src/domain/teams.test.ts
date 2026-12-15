@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { teamSlots, resolveCheckpoint } from './team-checkpoints'
-import { adoptTeam, deleteTeam, recordBuildForCharacter, saveTeam } from './teams'
+import { adoptTeam, deleteTeam, matchedTeamParty, recordBuildForCharacter, saveTeam } from './teams'
 import { addTestBuild, addTestCharacter, addTestTeam, createTestLocalData, TEST_NOW, TEST_PLAYTHROUGH_ID } from './test-helpers'
 import { asId, requirePlaythrough } from './core'
 import { captureCharacter } from './characters'
@@ -101,11 +101,16 @@ describe('independent Teams and optional tracking', () => {
       expect(after.characters[id]?.learnedNodes).toBe(before.characters[id]?.learnedNodes)
     }
     const party = Object.values(after.scenarios).find(scenario => scenario.kind === 'recordedCurrent')!
+    const review = matchedTeamParty(data, { teamId: team.id, characterIds: roster.memberIds })
+    expect(review.playthroughId).toBe(before.id)
+    expect(review.inventoryPolicy).toEqual({ enforceStock: true, includeProtected: true })
+    expect(party).toMatchObject({ assignments: review.assignments, gameSetupRevisionId: review.gameSetupRevisionId, catalogLock: review.catalogLock, inventoryPolicy: review.inventoryPolicy })
     expect(party.memberIds).toEqual(roster.memberIds)
     if (team.kind !== 'shared') throw new Error('Expected shared Team')
     expect(Object.values(party.assignments)).toEqual(roster.memberIds.map((_, slot) => ({ kind: 'team-slot', teamRevisionId: team.latestRevisionId, slot })))
     for (const ref of Object.values(party.assignments)) if (ref) expect(resolveCheckpoint(adopted, ref).content).toEqual(data.buildRevisions[revisionId]!.content)
     expect(() => adoptTeam(data, { teamId: team.id, characterIds: [...roster.memberIds.slice(1), roster.memberIds[1]!] })).toThrow('different')
+    expect(() => matchedTeamParty(data, { teamId: team.id, characterIds: [...roster.memberIds.slice(1), asId<CharacterId>('constructor')] })).toThrow('different')
     expect(data.playthroughs[TEST_PLAYTHROUGH_ID]).toBe(before)
     validateNativeLocalDataGraph(adopted, [])
   })
