@@ -27,6 +27,8 @@ export interface ServiceEnv {
   CLOUD_DAILY_WORK_BUDGET?: string
   CLOUD_MONTHLY_WORK_BUDGET?: string
   CLOUD_OBJECT_BUDGETS?: string
+  TURNSTILE_ACTIVE?: string
+  TURNSTILE_SECRET?: string
   PREVIEW_SIGNUP_AUDIENCE?: string
   ADMIN_ACCESS_CONFIG?: string
   SERVICE_BACKUP_KEY?: string

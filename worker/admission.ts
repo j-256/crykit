@@ -1,3 +1,4 @@
+import type { TurnstileProof } from './auth/turnstile'
 import type { ServiceContext, ServiceEnv } from './context'
 import { keyedHash } from './auth/identity'
 import { runGuardedBatch, type SqlGuard } from './db/guarded-batch'
@@ -85,7 +86,7 @@ async function budgetWindows(context: ServiceContext, kind: 'request' | 'work', 
   })))
 }
 
-async function claimBudget(context: ServiceContext, windows: readonly BudgetWindow[], now: number, checkPlayerAccess = false, sessionGuard?: SqlGuard): Promise<void> {
+async function claimBudget(context: ServiceContext, windows: readonly BudgetWindow[], now: number, checkPlayerAccess = false, sessionGuard?: SqlGuard, proof?: TurnstileProof): Promise<void> {
   const db = context.env.DB!
   const tooLarge = windows.filter(window => window.charge > window.maximum)
   const detail = (window: BudgetWindow, observedCount?: number): LimitDiagnostic => ({ limiter: window.limiter, scope: 'service', limit: window.maximum, windowMs: window.windowMs, counter: window.kind === 'work' ? 'work-units' : 'admitted', ...(observedCount === undefined ? {} : { observedCount }), retryAfterSeconds: Math.ceil((window.end - now) / 1000) })
@@ -108,10 +109,14 @@ async function claimBudget(context: ServiceContext, windows: readonly BudgetWind
     // RETURNING observes the committed reservation without a separate read or a racy threshold comparison
     const values = charged.map(() => '(?,?,?)').join(',')
     const upsert = db.prepare(`INSERT INTO rate_counters(id,attempts,expires_at) VALUES ${values} ON CONFLICT(id) DO UPDATE SET attempts=CASE WHEN rate_counters.expires_at<=? THEN excluded.attempts ELSE rate_counters.attempts+excluded.attempts END,expires_at=excluded.expires_at RETURNING id,attempts`).bind(...charged.flatMap(window => [window.id, window.charge, window.end]), now)
+    // The unique proof and shared allowance must commit together. Paused or exhausted
+    // services must not accumulate replay records, and races must not charge twice
+    const statements = [upsert]
+    if (proof) statements.push(db.prepare('INSERT INTO rate_counters(id,attempts,expires_at) VALUES (?,1,?)').bind(proof.id, proof.expiresAt))
     const [updated] = await runGuardedBatch(db, {
       sql: `SELECT (SELECT state='open' FROM recovery_control WHERE id=1) AND ${predicates.join(' AND ')}`,
       bindings: [...windows.flatMap(window => [window.id, now, window.end, cutoff(window)]), ...(sessionGuard?.bindings ?? [])],
-    }, [upsert])
+    }, statements)
     for (const { id, attempts } of updated.results as { id: string; attempts: number }[]) {
       const window = charged.find(window => window.id === id)!
       // Preserve a warning before the final unit even when a small override rounds 80 percent up to full
@@ -122,6 +127,7 @@ async function claimBudget(context: ServiceContext, windows: readonly BudgetWind
       }
     }
   } catch (error) {
+    if (proof && String(error).includes('UNIQUE constraint failed: rate_counters.id')) throw new ApiFailure('CHALLENGE_FAILED')
     if (!String(error).includes('CHECK constraint failed: transaction_guard_passed')) throw error
     const control = await db.prepare('SELECT state FROM recovery_control WHERE id=1').first<{ state: string }>()
     if (!control) throw new ApiFailure('INTEGRITY_FAILED')
@@ -137,13 +143,13 @@ async function claimBudget(context: ServiceContext, windows: readonly BudgetWind
   }
 }
 
-export async function admitCloudRequest(context: ServiceContext, budgetClass: BudgetClass, checkPlayerAccess = false, sessionGuard?: SqlGuard): Promise<void> {
+export async function admitCloudRequest(context: ServiceContext, budgetClass: BudgetClass, checkPlayerAccess = false, sessionGuard?: SqlGuard, proof?: TurnstileProof): Promise<void> {
   // Anonymous handlers and the bounded maintenance sweep reserve one work unit at entry
   // Customer routes reserve their variable cost after input validation, and check saturation at entry
   const workCharge = budgetClass === 'authenticated' ? 0 : 1
   const now = context.now()
   const [requests, work] = await Promise.all([budgetWindows(context, 'request', 1, budgetClass, now), budgetWindows(context, 'work', workCharge, budgetClass, now)])
-  await claimBudget(context, [...requests, ...work], now, checkPlayerAccess, sessionGuard)
+  await claimBudget(context, [...requests, ...work], now, checkPlayerAccess, sessionGuard, proof)
 }
 
 export async function admitCloudWork(principal: CustomerPrincipal, units: number, context: ServiceContext): Promise<void> {

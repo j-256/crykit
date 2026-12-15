@@ -1,3 +1,5 @@
+import { currentTurnstilePrompt } from './turnstile'
+import { turnstileAction, turnstileHeader } from './turnstile-policy'
 import { withAuthLock } from './auth-coordinator'
 import { captureProfileEpoch } from './profile'
 import type { z } from 'zod'
@@ -19,19 +21,40 @@ export async function accountRequest<T>(path: string, input: object | undefined,
   signal?.throwIfAborted()
   const notice = serviceNoticeRequest(`account:${path}`, signal)
   const init = { ...(signal ? { signal } : {}), method, credentials: 'same-origin' as const, headers: { 'content-type': 'application/json', ...(csrf ? { 'x-csrf-token': csrf } : {}) }, ...(input ? { body: JSON.stringify(input) } : {}) }
-  const response = await fetch(`/api/v1/${path}`, init)
-  // Fence late transport/body results even when a caller's fetch adapter ignores cancellation
-  signal?.throwIfAborted()
-  if (response.status === 429) {
-    // Edge rejection precedes CryKit and need not use the account JSON protocol
-    void response.body?.cancel().catch(() => {})
-    throw notice.failure(response, 'RATE_LIMITED')
+  const action = method === 'POST' ? turnstileAction(path) : undefined
+  const prompt = currentTurnstilePrompt()
+  const epoch = captureProfileEpoch()
+  async function send(token?: string): Promise<T> {
+    const response = await fetch(`/api/v1/${path}`, token ? {
+      ...init, redirect: 'error', headers: { ...init.headers, [turnstileHeader]: token },
+    } : init)
+    // Fence late transport/body results even when a caller's fetch adapter ignores cancellation
+    signal?.throwIfAborted()
+    if (response.status === 429) {
+      // Edge rejection precedes CryKit and need not use the account JSON protocol
+      void response.body?.cancel().catch(() => {})
+      throw notice.failure(response, 'RATE_LIMITED')
+    }
+    const value: unknown = await response.json()
+    signal?.throwIfAborted()
+    if (!response.ok) {
+      const error = ApiErrorSchema.parse(value).error
+      // Only this explicit precondition permits one replay of the identical command
+      // Never retry an uncertain mutation, an invalid token or a provider outage
+      if (action && !token && response.status === 403 && error.code === 'CHALLENGE_REQUIRED') {
+        if (!prompt || prompt !== currentTurnstilePrompt()) throw new Error('CHALLENGE_UNAVAILABLE')
+        const proof = await prompt(action, signal ?? epoch.signal)
+        signal?.throwIfAborted()
+        epoch.assertCurrent()
+        if (prompt !== currentTurnstilePrompt()) throw new Error('CHALLENGE_CANCELLED')
+        return send(proof)
+      }
+      throw notice.failure(response, error.code, error.requestId, error.retryAfterSeconds)
+    }
+    notice.succeeded()
+    return schema.parse(value)
   }
-  const value: unknown = await response.json()
-  signal?.throwIfAborted()
-  if (!response.ok) { const error = ApiErrorSchema.parse(value).error; throw notice.failure(response, error.code, error.requestId, error.retryAfterSeconds) }
-  notice.succeeded()
-  return schema.parse(value)
+  return send()
 }
 function post<T>(path: string, input: object, schema: z.ZodType<T>): Promise<T> { return accountRequest(`auth/${path}`, input, schema) }
 export async function registerAccount(input: { email: string; username: string; password: string; remember: boolean }): Promise<{ transactionId: string; pending: true }> {

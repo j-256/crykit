@@ -1,3 +1,4 @@
+import { TurnstileDialog } from './TurnstileDialog'
 import { Select } from '../Select'
 import { previewAccountOrigin, previewSignupAccessPath } from '../../account/preview-signup'
 import { AccountRecoveryPoints } from './SigninReconciliation'
@@ -26,6 +27,10 @@ import { readServiceNotice, subscribeServiceNotice } from '../../account/service
 import './account.css'
 
 const messages: Record<string, string> = {
+  CHALLENGE_REQUIRED: 'Complete the security check and try again.',
+  CHALLENGE_CANCELLED: 'Security check cancelled. Try again when ready.',
+  CHALLENGE_FAILED: 'The security check expired or was rejected. Try again for a fresh check.',
+  CHALLENGE_UNAVAILABLE: 'The security check could not load or finish. Allow Cloudflare Turnstile and retry, or continue on this device.',
   WORKSPACE_PENDING_CHANGES: 'Finish saving or save or discard open drafts before signing in. Your work stays on this device.',
   EMAIL_NOT_ALLOWED: emailNotAllowedMessage,
   INVALID_PASSWORD: 'Use at least 15 Unicode characters and at most 1024 UTF-8 bytes for your password.',
@@ -195,6 +200,7 @@ export function AccountView({ onOpenWorkspace, onContinueLocal, onBackup, localC
   const accountError = error || (accountsAvailable && online === 'expired' ? messages.AUTH_REQUIRED : '')
   const continueOnDevice = () => run(async () => { invalidateProfile(); clearEmailCapability(); await onContinueLocal() }, true, false)
   return <article className="account-view"><h1>Account</h1>
+    <TurnstileDialog/>
     {token ? <section aria-label={accountWorkspaceOpen ? 'Current account workspace' : 'Account access'}>
       <h2>{metadata ? `Signed in as ${metadata.username}` : 'Account unlocked on this device'}</h2>
       {accountWorkspaceOpen && <p>This account workspace is open on this device.</p>}

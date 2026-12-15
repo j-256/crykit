@@ -31,6 +31,7 @@ export interface FixtureOptions {
   readonly previewSignupAudience?: string
   readonly serviceOrigin?: string
   readonly adminConfig?: string
+  readonly turnstile?: { secret?: string; verify(request: LocalRequest): Promise<Response> }
   readonly accessKeys?: (url: string) => Promise<Response>
   readonly recoverySecrets?: Partial<Record<'OPAQUE_SERVER_SETUP'|'DUMMY_IDENTITY_SECRET'|'SESSION_SECRET'|'CURSOR_SECRET'|'CAPABILITY_SECRET'|'EMAIL_STATE_SECRET'|'SERVICE_BACKUP_KEY',string>>
   readonly recoveryPolicy?: string
@@ -68,6 +69,7 @@ export async function createServiceFixture(options: FixtureOptions = {}): Promis
   let outboundNetworkMessages = 0
   await ready
   const bindings = {
+    ...(options.turnstile ? { TURNSTILE_ACTIVE: 'true', TURNSTILE_SECRET: options.turnstile.secret ?? '' } : {}),
     ADMIN_ACCESS_CONFIG: options.adminConfig ?? '',
     ...(options.previewSignupAudience ? { PREVIEW_SIGNUP_AUDIENCE: options.previewSignupAudience } : {}),
     SERVICE_BACKUP_KEY: randomBytes(32).toString('base64url'), SERVICE_BACKUP_POLICY: options.recoveryPolicy ?? '',
@@ -87,6 +89,10 @@ export async function createServiceFixture(options: FixtureOptions = {}): Promis
     compatibilityDate: '2026-09-28', bindings, ratelimits, d1Databases: { DB: 'fixture-db' }, r2Buckets: { OBJECTS: 'fixture-objects', LEDGER_BACKUPS: 'fixture-ledger-backups', REVOCATION_LEDGER: 'fixture-revocations' },
     // Count and refuse every ordinary outbound fetch; service bindings stay local
     outboundService: async (request: LocalRequest) => {
+      if (options.turnstile && request.url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+        const response = await options.turnstile.verify(request)
+        return new LocalResponse(await response.arrayBuffer(), { status: response.status })
+      }
       if (options.accessKeys) {
         const response = await options.accessKeys(request.url)
         return new LocalResponse(await response.arrayBuffer(), {

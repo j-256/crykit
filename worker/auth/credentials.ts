@@ -126,7 +126,7 @@ async function emailStart(request: Request, principal: CustomerPrincipal, contex
   requireRecent(principal, context.now())
   assertNewAccountEmail(input.email)
   if (!serviceEmailAvailable(context)) throw new ApiFailure('SERVICE_UNAVAILABLE')
-  await limitAuth(request, principal.accountId, context, 'resend')
+  await limitAuth(request, principal.accountId, context, 'resend', 'email')
   const db = context.env.DB!, capability = randomToken(), rootJobId = randomId(), expiresAt = context.now() + verificationMs
   const tokenHash = await keyedHash(context.env.CAPABILITY_SECRET, 'email-change', capability)
   const email = await prepareServiceEmailEnqueue({ kind: 'verify-email', recipient: input.email, capability, expiresAt, correlationId: context.requestId }, rootJobId, context)

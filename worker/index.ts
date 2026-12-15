@@ -1,3 +1,4 @@
+import { challengeBeforeAdmission } from './auth/turnstile'
 import { freshnessResponse } from './freshness'
 import { signupAccessConfigured } from './auth/preview-signup'
 import { readMailBudgetSample } from './email/budget'
@@ -24,6 +25,7 @@ import { AdmissionDenied, admitCloudRequest, admitIngress, reportAdmissionDenied
 
 async function admitApiRequest(request: Request, path: string, context: ServiceContext): Promise<void> {
   await admitIngress(request, context)
+  const proof = await challengeBeforeAdmission(request, path, context)
   const readiness = path === '/api/v1/service' && request.method === 'GET'
   const signIn = request.method === 'POST' && (path === '/api/v1/auth/login/start' || path === '/api/v1/auth/login/finish')
   const privatePath = path === '/api/v1/account' || path.startsWith('/api/v1/account/') || path.startsWith('/api/v1/sync/') || path === '/api/v1/shares' || path.startsWith('/api/v1/shares/') || path === '/api/v1/auth/logout' || path === '/api/v1/auth/renew'
@@ -31,7 +33,7 @@ async function admitApiRequest(request: Request, path: string, context: ServiceC
   const sessionGuard = (privatePath || readiness) && request.headers.has('cookie') ? await sessionAdmissionGuard(request, context) : undefined
   const budgetClass = sessionGuard ? 'authenticated' : readiness ? 'readiness' : signIn ? 'sign-in' : 'public'
   const playerRequest = path.startsWith('/api/v1/') && path !== '/api/v1/auth/logout'
-  await admitCloudRequest(context, budgetClass, playerRequest, sessionGuard)
+  await admitCloudRequest(context, budgetClass, playerRequest, sessionGuard, proof)
 }
 
 export async function handleRequest(request: Request, env: ServiceEnv, _execution: ExecutionContext, runtime?: ServiceRuntime): Promise<Response> {
