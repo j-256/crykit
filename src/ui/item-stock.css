@@ -1,0 +1,13 @@
+.item-stock {
+  display: flex;
+  align-items: center;
+  gap: .5rem .75rem;
+  flex-wrap: wrap;
+  padding-block: .625rem;
+  border-block: 1px solid var(--line);
+}
+
+.item-stock > svg { width: 1.5rem; height: 1.5rem }
+.item-stock__text { display: grid; flex: 1 1 10rem; gap: .15rem; min-width: 0; overflow-wrap: anywhere }
+.item-stock__text strong { font-size: .9375rem }
+.item-stock__text span { color: var(--text-dim); font-size: .875rem }

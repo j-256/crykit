@@ -144,7 +144,11 @@ Other ability names require a reviewed position mapping for each class and Game 
 
 On phones, use **Search inventory** above the list or open **Filters** for inventory state, linked categories, and sources. The Filters button shows the number of active selections while closed. Editing an inventory observation keeps those selections.
 
-The inventory form starts with focus on the item picker and uses the selected item's name. Choose "Enter an unlisted item" to record something outside the list, or "Customize display name" to give a selected item a different inventory label. Clearing the optional display name or choosing "Use item name" restores the selected item's name without changing its definition.
+Open an item in **Reference** to see its current stock for the selected Playthrough. Choose **Record stock** or **Edit stock** to update the observation without leaving the item. The form keeps any custom inventory name and the saved version of that item. You can also mark a favorite or wishlist item while ownership is unknown.
+
+Count all copies, including equipped ones. Choose **At least** for a known minimum or **Exact count** for a confirmed total. Choose **Not currently owned** to record zero. If you protected any copies, set **Copies to keep** to zero too. A blank count is incomplete. **Current possession unknown** leaves ownership open.
+
+The **Add item** form in Inventory starts with focus on the item picker and uses the selected item's name. Choose "Enter an unlisted item" to record something outside the list, or "Customize display name" to give a selected item a different inventory label. Clearing the optional display name or choosing "Use item name" restores the selected item's name without changing its definition.
 
 If you try to close an edited stock observation or historical event, the form keeps your entries and shows the save and discard actions. Back from the item picker returns to the draft. If a storage failure interrupts a save, use **Retry save** in the form or **Close form** to reach the planner's recovery options.
 

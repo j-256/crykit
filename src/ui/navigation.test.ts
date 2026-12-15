@@ -30,6 +30,31 @@ describe('semantic navigation routes', () => {
     }
   })
 
+  it('keeps an item observation on its parent page with a single exact source', () => {
+    const detail = '#/reference/crystal-project/vanilla/v4/item/18/tonic'
+    const parent = parseAppRoute(detail + '?q=tonic')
+    const stock = parseAppRoute(detail + '/stock?page.q=tonic')
+    expect(stock).toEqual({ ...parent, overlays: [{ kind: 'stock' }] })
+    expect(routeTitle(stock)).toBe('Inventory observation | CryKit')
+    expect(parentRoute(stock)).toEqual(parent)
+    expectRoundTrip(stock)
+    const stockSlug = formatAppRoute(stock, () => 'Stock')
+    expect(stockSlug).toContain('/%73tock/stock')
+    expect(parseAppRoute(stockSlug)).toEqual(stock)
+    const team = parseAppRoute('#/teams/id/~sample/stock/crystal-project/vanilla/v4/item/18/tonic')
+    expect(team.overlays).toEqual([{ kind: 'stock', ref: (parent.page as { ref: EntityRef }).ref }])
+    expectRoundTrip(team)
+    expectRoundTrip({ ...parseAppRoute('#/party-plans'), overlays: [{ kind: 'stock', ref: personalRef }, { kind: 'search', query: 'tonic' }] })
+    expectRoundTrip({ ...parseAppRoute('#/builds/revision/~checkpoint'), overlays: [{ kind: 'stock', ref: catalogRef }] })
+    expect(isRouteWithin(parent, stock)).toBe(false)
+    expect(isRouteWithin(parseAppRoute(detail + '/stock/search'), stock)).toBe(true)
+    for (const hash of [
+      '#/reference/stock', detail + '/stock/personal/other', detail + '/stock/stock',
+      '#/teams/id/~sample/stock', '#/party-plans/stock', '#/teams/stock/personal/blade',
+      '#/inventory/stock/personal/blade', '#/builds/new/stock/personal/blade', '#/share/v1/ABCD/stock/personal/blade',
+    ]) expect(parseAppRoute(hash).page.page, hash).toBe('unresolved')
+  })
+
   it('rejects historical aliases and keeps unknown supported source revisions exact', () => {
     for (const hash of ['#/reference/catalog/v1/mod/project/equipment/3/definition', '#/reference/catalog/crystal-project-public-starter/catalog-v3/base/item/203/name']) expect(parseAppRoute(hash).page.page).toBe('unresolved')
     const detail = route({ page: 'reference', view: 'detail', ref: { kind: 'catalog', catalogId: DEFAULT_CATALOG.id, catalogRevisionId: 'v99', entityId: 'base:item:203' } as CatalogRef })
@@ -127,7 +152,7 @@ describe('semantic navigation routes', () => {
   })
 
   it('keeps action words and escaped data distinct from entity path boundaries', () => {
-    for (const entityId of ['base:class:edit', 'base:ability:search', 'base:mechanic:stat:field', 'base:passive:0:mode:correct', 'mod:pick:ability:0', 'mod:definitions:ability:search', 'mod:project%3A%2Fname:ability:0', 'mod:project / name:ability:0']) {
+    for (const entityId of ['base:class:edit', 'base:item:stock', 'base:ability:search', 'base:mechanic:stat:field', 'base:passive:0:mode:correct', 'mod:pick:ability:0', 'mod:definitions:ability:search', 'mod:project%3A%2Fname:ability:0', 'mod:project / name:ability:0']) {
       const ref = { kind: 'catalog', catalogId: 'fixture / catalog', catalogRevisionId: 'revision:1', entityId } as CatalogRef
       const detail: AppRoute = { ...route({ page: 'reference', view: 'detail', ref }), overlays: [{ kind: 'search', query: 'cost' }] }
       expectRoundTrip(detail)
@@ -262,15 +287,15 @@ describe('semantic navigation routes', () => {
 
   it('round-trips record identities that equal reserved route words', () => {
     const pages = [
-      ...['new', 'search', 'pick', 'definitions', 'corrections', 'correct'].flatMap((id) => [
+      ...['new', 'search', 'stock', 'pick', 'definitions', 'corrections', 'correct'].flatMap((id) => [
         { page: 'characters', view: 'character', characterId: id, tab: 'current' },
         { page: 'builds', view: 'build', buildId: id },
         { page: 'builds', view: 'scenario', scenarioId: id },
         { page: 'progress', view: 'edit', recordId: id },
       ]),
       { page: 'builds', view: 'revision', buildId: 'build', revisionId: 'new' },
-      ...['search', 'pick', 'definitions'].map((id) => ({ page: 'characters', view: 'snapshot-pair', characterId: 'character', leftSnapshotId: id, rightSnapshotId: 'right' })),
-      ...['search', 'pick', 'definitions'].map((id) => ({ page: 'builds', view: 'compare-pair', leftRevisionId: id, rightRevisionId: 'right' })),
+      ...['search', 'stock', 'pick', 'definitions'].map((id) => ({ page: 'characters', view: 'snapshot-pair', characterId: 'character', leftSnapshotId: id, rightSnapshotId: 'right' })),
+      ...['search', 'stock', 'pick', 'definitions'].map((id) => ({ page: 'builds', view: 'compare-pair', leftRevisionId: id, rightRevisionId: 'right' })),
     ] as unknown as PageRoute[]
 
     for (const page of pages) {

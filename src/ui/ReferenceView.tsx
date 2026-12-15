@@ -16,6 +16,7 @@ import { descriptionTextMatches, ReferenceDescription } from './ReferenceDescrip
 import { catalogSource } from '../domain/catalog-source'
 import { MoneyText } from './MoneyText'
 import { acquisitionMode, ACQUISITION_MODE_QUERY } from './acquisition-mode'
+import { ItemStock } from './ItemStock'
 import { ItemAcquisition, NpcTradeDetails } from './ItemAcquisition'
 import { DefinitionClaimsPanel, DefinitionSourcesPanel } from './DefinitionDetailSections'
 import { ReferenceDefinitionFacts } from './ReferenceDefinitionFacts'
@@ -138,7 +139,7 @@ function DataIssueLink({ item }: { item: ReferenceSearchItem }) {
   return <footer className="reference-report"><a href={url.href} rel="noreferrer" target="_blank">Report a data issue <span aria-hidden="true">↗</span></a></footer>
 }
 
-function DetailView({ item, modAvailability, onOpenDefinition }: { item: ReferenceSearchItem; modAvailability?: DefinitionOption['modAvailability']; onOpenDefinition: (ref: EntityRef) => void }) {
+function DetailView({ item, modAvailability, onOpenDefinition, stock }: { stock?: ReactNode; item: ReferenceSearchItem; modAvailability?: DefinitionOption['modAvailability']; onOpenDefinition: (ref: EntityRef) => void }) {
   const target: CatalogRef = { kind: 'catalog', catalogId: item.catalog.id, catalogRevisionId: item.catalog.revisionId, entityId: item.entity.id }
   const mechanic = nativeMechanic(item.entity)
   const nativeLabel = nativeDefinitionLabel(item.entity) ?? bundledModLabel(item.entity) ?? mechanic?.scope
@@ -195,6 +196,7 @@ function DetailView({ item, modAvailability, onOpenDefinition }: { item: Referen
     </div>}
     {status && <BattleStartEquipment catalog={item.catalog} status={item.entity} onOpenDefinition={onOpenDefinition}/>}
     {(ability || isClass) && factSections}
+    {stock}
     {item.entity.kind === 'item' && <ItemAcquisition key={`acquisition:${referenceDefinitionKey(item)}`} catalog={item.catalog} entity={item.entity} onOpenDefinition={onOpenDefinition}/>}
     {enemy && <NativeEnemyStats entity={item.entity} preview={settings.preview}/>}
     {item.trade && <NpcTradeDetails catalog={item.catalog} trade={item.trade} onOpenDefinition={onOpenDefinition}/>}
@@ -210,7 +212,7 @@ function DetailView({ item, modAvailability, onOpenDefinition }: { item: Referen
   </div>
 }
 
-function PersonalDetail({ option, onEdit, onOpenDefinition, collectionAction, readOnly = false }: { option: DefinitionOption; onEdit: () => void; onOpenDefinition: (ref: EntityRef) => void; collectionAction: ReactNode; readOnly?: boolean }) {
+function PersonalDetail({ option, onEdit, onOpenDefinition, collectionAction, stock, readOnly = false }: { stock?: ReactNode; option: DefinitionOption; onEdit: () => void; onOpenDefinition: (ref: EntityRef) => void; collectionAction: ReactNode; readOnly?: boolean }) {
   const { localData, catalogs: baseline } = useDefinitionLibrary()
   const definition = option.record
   const root = definitionLineageRootRef(localData, option.ref)
@@ -227,6 +229,7 @@ function PersonalDetail({ option, onEdit, onOpenDefinition, collectionAction, re
     {enemy && source ? <NativeEnemyHero catalog={source.catalog} settingsControl={settings.control} entity={enemy} preview={settings.preview} name={<h2>{option.name}</h2>} meta={<><Badge>Saved catalog version</Badge><Badge tone={option.preferred ? 'positive' : 'warning'}>{option.preferred ? 'Preferred revision' : 'Historical revision'}</Badge>{option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} state={option.modAvailability.state}/>}{sourcePanel}</>} description={option.description !== source.entity.rawDescription || nativeSourceRecord(enemy)?.Description || nativeRecord(enemy.legacy) && enemy.legacy.nativeDescriptionSupplemental === true ? <p><MoneyText>{option.description ?? 'No description supplied.'}</MoneyText></p> : undefined}/> : <><div className="reference-identity"><div className="reference-card__meta"><Badge>{definitionKindLabel(option.kind)}</Badge><Badge>Custom definition</Badge>{option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} state={option.modAvailability.state}/>}<Badge tone={option.preferred ? 'positive' : 'warning'}>{option.preferred ? 'Preferred revision' : 'Historical revision'}</Badge>{sourcePanel}</div><div className="reference-title">{source ? <CatalogArtwork catalogId={source.catalog.id} detailed entity={source.entity}/> : <ArtworkPlaceholder detailed entity={definition}/>}<h2>{option.name}</h2></div><p><MoneyText>{option.description ?? 'No raw description supplied.'}</MoneyText></p>{option.aliases.length > 0 && <small>Aliases: {option.aliases.join(', ')}</small>}</div></>}
     <p className="definition-scope">{root.kind === 'catalog' ? 'Read-only catalog version. Saved Builds and observations keep this version.' : 'Shared across your Playthroughs. Editing creates a new version; saved records keep the old one.'}</p>
     {history}
+    {stock}
     {source && nativeEntity && definition.kind === 'item' && <ItemAcquisition key={`acquisition:${entityDefinitionKey(option.ref)}`} catalog={source.catalog} entity={nativeEntity} onOpenDefinition={onOpenDefinition}/>}
     {enemy && <NativeEnemyStats entity={enemy} preview={settings.preview}/>}
     {source && primarySourceId && <NativeDefinitionDetails catalog={source.catalog} enemyMode={settings.nativeMode} entity={nativeEntity!} onOpenDefinition={onOpenDefinition} technicalDetails={enemy ? <EnemyTechnicalDetails catalog={source.catalog} entity={enemy} facts={facts} mode={settings.nativeMode} onOpenDefinition={onOpenDefinition} personal={definition} preview={settings.preview}/> : undefined}/>}
@@ -349,6 +352,8 @@ export function ReferenceView({ localData, catalogs, loadingArchive, retryArchiv
   const selected = selectedMode?.entityId && selectedMode.entityId !== selectedSource?.entity.id ? items.find(item => item.catalog === selectedSource?.catalog && item.entity.id === selectedMode.entityId && (!temporary || scopedKeys.has(referenceDefinitionKey(item)))) : selectedSource
   const selectedDefinitionRef: EntityRef | undefined = selected ? { kind: 'catalog', catalogId: selected.catalog.id, catalogRevisionId: selected.catalog.revisionId, entityId: selected.entity.id } : selectedRef
   const selectedPersonal = selectionInScope && selectedRef?.kind === 'personal' ? findDefinitionOption(options, selectedRef) : undefined
+  const stockName = selectedPersonal?.kind === 'item' ? selectedPersonal.name : selected?.entity.kind === 'item' && !selected.trade ? selected.entity.name : undefined
+  const stock = !temporary && selectedDefinitionRef && stockName && <ItemStock item={selectedDefinitionRef} name={stockName} catalogs={catalogs} localData={localData}/>
   const selectedAvailability = selectedDefinitionRef ? optionsByKey.get(entityDefinitionKey(selectedDefinitionRef))?.modAvailability : undefined
   useEffect(() => {
     if (selectedRef?.kind === 'catalog' && selected && selectedRef.entityId !== selected.entity.id) navigation.navigate({ ...navigation.route, page: { page: 'reference', view: 'detail', ref: { ...selectedRef, entityId: selected.entity.id } } }, { replace: true })
@@ -537,7 +542,7 @@ export function ReferenceView({ localData, catalogs, loadingArchive, retryArchiv
         </div>}
         {!selectedRef && !invertedRange && !totalResults && hiddenMatchNotice}
         {!selectedRef && route.weapon && <div className="panel__header"><div><h2>Skills usable with {route.weapon}</h2><p>Weapon skills only, including multi-weapon and any-weapon skills.</p>{partition.possible.length + personalPartition.possible.length > 0 && <label className="check-row"><input checked={route.includeUncertainSkills ?? false} onChange={event => updateFilter({ includeUncertainSkills: event.target.checked }, 'push')} type="checkbox"/><span>Include skills with unknown or conflicting requirements ({partition.possible.length + personalPartition.possible.length})</span></label>}{unrestrictedWeaponSkills === 'enabled' && <p>Unrestricted Weapon Skills is enabled. All documented weapon skills match; original requirements are shown below.</p>}</div></div>}
-        {selectedPersonal ? <PersonalDetail readOnly={temporary} collectionAction={collectionAction} key={selectedPersonal.key} onOpenDefinition={openDetail} onEdit={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'override', ref: preferredDefinitionRef(localData, selectedPersonal.ref) }))} option={selectedPersonal}/> : selected ? <DetailView key={selected.key} item={selected} modAvailability={selectedAvailability} onOpenDefinition={openDetail}/> : invertedRange ? <div className="panel__body">
+        {selectedPersonal ? <PersonalDetail stock={stock} readOnly={temporary} collectionAction={collectionAction} key={selectedPersonal.key} onOpenDefinition={openDetail} onEdit={() => navigation.navigate(routeWithOverlay(navigation.route, { kind: 'definition-editor', mode: 'override', ref: preferredDefinitionRef(localData, selectedPersonal.ref) }))} option={selectedPersonal}/> : selected ? <DetailView stock={stock} key={selected.key} item={selected} modAvailability={selectedAvailability} onOpenDefinition={openDetail}/> : invertedRange ? <div className="panel__body">
           <InlineNotice title="Minimum PP exceeds maximum" tone="warning"><Button onClick={() => updateFilter({ ppMin: route.ppMax, ppMax: route.ppMin }, 'push')} tone="secondary">Swap minimum and maximum</Button></InlineNotice>
         </div> : totalResults ? <div onKeyDown={event => moveResultFocus(event, searchRef.current)} ref={resultsRef}>
           {partition.confirmed.length + personalPartition.confirmed.length === 0 && partition.possible.length + personalPartition.possible.length > 0 && <div className="panel__body"><InlineNotice title="Only possible matches">Unknown or conflicting details may match these filters. Check the sources.</InlineNotice></div>}

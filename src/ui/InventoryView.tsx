@@ -1,6 +1,7 @@
+import { stockTarget, type StockTarget } from '../domain/item-stock'
 import { Select } from './Select'
 import { DefinitionArtwork } from './GameIcon'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { entityDefinitionKey, partitionQuery, requirePlaythrough } from '../domain'
 import type { CatalogSnapshot, EntityRef, InventoryEventKind, InventoryPosition, Knowledge, PossessionState, LocalData, Quantity, QueryNode, QueryRecord, QueryValue } from '../domain/types'
 import { Badge, Button, EmptyState, FacetDropdown, Field, IconButton, InlineNotice, ScreenHeader } from './components'
@@ -56,8 +57,10 @@ type SaveInventoryDraft<Draft> = (draft: Draft, onRetainedFailure: () => void) =
 
 function useInventoryDraftForm(signature: string, onRetrySave: () => Promise<void>) {
   const navigation = useNavigation()
-  // Scope the blocker to the form route so its nested pickers can open and close without discarding the parent
-  const scope = useRef(routeWithoutOverlays(navigation.route))
+  // Picker and search descendants can close without discarding the form. For in-place stock edits the first overlay is the form itself
+  const scope = useRef(navigation.route.overlays[0]?.kind === 'stock'
+    ? { ...navigation.route, overlays: [navigation.route.overlays[0]] }
+    : routeWithoutOverlays(navigation.route))
   const initialSignature = useRef(signature)
   const dirty = signature !== initialSignature.current
   const [busy, setBusy] = useState(false)
@@ -69,6 +72,7 @@ function useInventoryDraftForm(signature: string, onRetrySave: () => Promise<voi
   blocked.current = !exitAllowed.current && needsDecision
   const [warned, setWarned] = useState(false)
   const { noticeRef, revealNotice } = useNavigationNotice()
+  const { noticeRef: errorRef, revealNotice: revealError } = useNavigationNotice()
   const warn = () => { setWarned(true); revealNotice() }
   useNavigationBlocker(scope.current, () => blocked.current, warn)
   useEffect(() => {
@@ -102,14 +106,18 @@ function useInventoryDraftForm(signature: string, onRetrySave: () => Promise<voi
       finish()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : fallback)
+      revealError()
     } finally {
       setBusy(false)
     }
   }
-  return { busy, close, dirty, error, finish, needsDecision, noticeRef, requestClose, retainedFailure, save, warned }
+  return { busy, close, dirty, error, errorRef, finish, needsDecision, noticeRef, requestClose, retainedFailure, save, warned }
 }
 
-function InventoryDraftActions({ canSave, form, submitLabel, warningTitle }: {
+const INVENTORY_FORM_ID = 'inventory-entry'
+
+function InventoryDraftActions({ canSave, form, formId, submitLabel, warningTitle }: {
+  formId?: string
   canSave: boolean
   form: ReturnType<typeof useInventoryDraftForm>
   submitLabel: string
@@ -121,12 +129,13 @@ function InventoryDraftActions({ canSave, form, submitLabel, warningTitle }: {
   const saveLabel = form.retainedFailure ? 'Retry save' : submitLabel
   return <div aria-label={showWarning ? 'Inventory navigation warning' : undefined} className="stack" ref={form.noticeRef} role={showWarning ? 'region' : undefined} tabIndex={showWarning ? -1 : undefined}>
     {showWarning && <InlineNotice title={form.busy ? 'Saving inventory' : warningTitle} tone="warning">{form.busy ? 'Wait for the save to finish.' : warning}</InlineNotice>}
-    <div className="form-actions"><Button disabled={form.busy} onClick={form.finish} tone="quiet" type="button">{cancelLabel}</Button><Button disabled={form.busy || !canSave} icon="check" type="submit">{form.busy ? 'Saving...' : saveLabel}</Button></div>
+    <div className="form-actions"><Button disabled={form.busy} onClick={form.finish} tone="quiet" type="button">{cancelLabel}</Button><Button disabled={form.busy || !canSave} form={formId} icon="check" type="submit">{form.busy ? 'Saving...' : saveLabel}</Button></div>
   </div>
 }
 
-function InventoryForm({ description, initial, onRetrySave, onSubmit, submitLabel, title }: { description: string; initial?: InventoryDraft; onRetrySave: () => Promise<void>; onSubmit: SaveInventoryDraft<InventoryDraft>; submitLabel: string; title: string }) {
-  const { options } = useDefinitionLibrary()
+function InventoryForm({ description, initial, lockedItem, onRetrySave, onSubmit, submitLabel, title }: { description: string; initial?: InventoryDraft; lockedItem?: ReactNode; onRetrySave: () => Promise<void>; onSubmit: SaveInventoryDraft<InventoryDraft>; submitLabel: string; title: string }) {
+  const library = useDefinitionLibrary()
+  const options = lockedItem ? [] : library.options
   const [draft, setDraft] = useState(initial ?? blankDraft())
   const selected = findDefinitionOption(options, draft.ref)
   const [editingName, setEditingName] = useState(Boolean(initial && initial.name !== selected?.name))
@@ -134,9 +143,11 @@ function InventoryForm({ description, initial, onRetrySave, onSubmit, submitLabe
   const nameHintId = useId()
   const name = draft.name.trim() || selected?.name || ''
   const [quantityKind, setQuantityKind] = useState<Quantity['kind']>(draft.quantity.kind)
-  const [quantityValue, setQuantityValue] = useState(draft.quantity.kind === 'unknown' ? 1 : draft.quantity.value)
-  const quantity: Quantity = quantityKind === 'unknown' ? { kind: 'unknown' } : { kind: quantityKind, value: quantityValue }
-  const form = useInventoryDraftForm(JSON.stringify({ ...draft, quantity }), onRetrySave)
+  const possessionRef = useRef<HTMLSelectElement>(null)
+  // Empty numeric fields are incomplete edits. Coercing them to zero would record absence or release protected copies
+  const [count, setCount] = useState(String(draft.quantity.kind === 'unknown' ? 1 : draft.quantity.value))
+  const [reserved, setReserved] = useState(String(draft.protectedQuantity))
+  const form = useInventoryDraftForm(JSON.stringify({ ...draft, quantityKind, count: quantityKind === 'unknown' ? undefined : count, reserved }), onRetrySave)
   const selectItem = (ref: EntityRef | null | undefined) => {
     if (ref && draft.ref && entityDefinitionKey(ref) === entityDefinitionKey(draft.ref)) return
     const option = findDefinitionOption(options, ref)
@@ -145,58 +156,122 @@ function InventoryForm({ description, initial, onRetrySave, onSubmit, submitLabe
   }
   const selectPossession = (possession: PossessionState) => {
     setDraft({ ...draft, possession })
-    if (possession === 'notOwned') { setQuantityKind('exact'); setQuantityValue(0) }
+    if (possession === 'notOwned') { setQuantityKind('exact'); setCount('0') }
     if (possession === 'unknown') setQuantityKind('unknown')
-    if (possession === 'owned' && (quantityKind === 'unknown' || quantityValue < 1)) { setQuantityKind('atLeast'); setQuantityValue(1) }
+    if (possession === 'owned' && (quantityKind === 'unknown' || Number(count) < 1)) { setQuantityKind('atLeast'); setCount('1') }
+  }
+  const selectCountKind = (kind: Quantity['kind']) => {
+    setQuantityKind(kind)
+    if (kind === 'unknown') return
+    if (draft.possession === 'unknown') setDraft({ ...draft, possession: 'owned' })
+    // Ownership establishes a minimum of one. An exact count needs an explicit observation
+    if (quantityKind === 'unknown') setCount(kind === 'exact' ? '' : '1')
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    const current = { ...draft, name, quantity: quantity.kind === 'unknown' ? quantity : { ...quantity, value: Math.max(0, quantity.value) } }
+    if (!reserved || (quantityKind !== 'unknown' && !count)) return
+    const quantity: Quantity = quantityKind === 'unknown' ? { kind: 'unknown' } : { kind: quantityKind, value: Number(count) }
+    const current = { ...draft, name, quantity, protectedQuantity: Number(reserved) }
     void form.save(retain => onSubmit(current, retain), 'The inventory observation could not be saved.')
   }
-  return <Sheet description={description} onClose={form.close} onRequestClose={form.requestClose} open title={title}><form className="stack" id="inventory-entry" onSubmit={submit}>
-    <fieldset className="inventory-draft-fields stack" disabled={form.busy || form.retainedFailure}>
-      <DefinitionPickerField allowedKinds={['item']} autoFocus hint="Search for an item or create one in the picker." label="Item definition" onChange={selectItem} routeKey="item-definition" value={draft.ref}/>
-      <div className="stack">
-        {(selected || !editingName) && <Button onClick={() => {
-          if (selected && editingName) {
-            setDraft({ ...draft, name: selected.name })
-            setEditingName(false)
-          } else {
-            focusNameOnMount.current = true
-            setEditingName(true)
-          }
-        }} tone="quiet" type="button">{selected ? editingName ? 'Use item name' : 'Customize display name' : 'Enter an unlisted item'}</Button>}
-        {editingName && <div className="field">
-          <Field label={selected ? 'Display name' : 'Item name'} required={!selected}>
-            <input
-              aria-describedby={nameHintId}
-              autoComplete="off"
-              name="name"
-              onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-              placeholder={selected?.name ?? 'Enter the name shown in game'}
-              ref={(input) => { if (input && focusNameOnMount.current) { focusNameOnMount.current = false; input.focus() } }}
-              required={!selected}
-              value={draft.name}
-            />
+  const item = lockedItem ?? <>
+    <DefinitionPickerField allowedKinds={['item']} autoFocus hint="Search for an item or create one in the picker." label="Item definition" onChange={selectItem} routeKey="item-definition" value={draft.ref}/>
+    <div className="stack">
+      {(selected || !editingName) && <Button onClick={() => {
+        if (selected && editingName) {
+          setDraft({ ...draft, name: selected.name })
+          setEditingName(false)
+        } else {
+          focusNameOnMount.current = true
+          setEditingName(true)
+        }
+      }} tone="quiet" type="button">{selected ? editingName ? 'Use item name' : 'Customize display name' : 'Enter an unlisted item'}</Button>}
+      {editingName && <div className="field">
+        <Field label={selected ? 'Display name' : 'Item name'} required={!selected}>
+          <input
+            aria-describedby={nameHintId}
+            autoComplete="off"
+            name="name"
+            onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+            placeholder={selected?.name ?? 'Enter the name shown in game'}
+            ref={(input) => { if (input && focusNameOnMount.current) { focusNameOnMount.current = false; input.focus() } }}
+            required={!selected}
+            value={draft.name}
+          />
+        </Field>
+        <small className="field__hint" id={nameHintId}>{selected ? 'Leave blank to use the item name. Only your inventory label changes.' : 'Use the name shown in game.'}</small>
+      </div>}
+    </div>
+  </>
+  const actions = <InventoryDraftActions canSave={Boolean(name)} form={form} formId={INVENTORY_FORM_ID} submitLabel={submitLabel} warningTitle="Unsaved inventory observation"/>
+  const footer = lockedItem && <div className="stock-footer">{actions}</div>
+  return <Sheet description={description} footer={footer} initialFocusRef={lockedItem ? possessionRef : undefined} onClose={form.close} onRequestClose={form.requestClose} open title={title}>
+    <form className="stack" id={INVENTORY_FORM_ID} onSubmit={submit}>
+      <fieldset className="inventory-draft-fields stack" disabled={form.busy || form.retainedFailure}>
+        {item}
+        <div className="grid-2">
+          <Field label="Do you own it?"><Select selectRef={possessionRef} onChange={event => selectPossession(event.target.value as PossessionState)} value={draft.possession}>
+            <option value="unknown">Current possession unknown</option>
+            <option value="owned">Owned now</option>
+            <option value="notOwned">Not currently owned</option>
+          </Select></Field>
+          <Field label="How many?"><Select disabled={draft.possession === 'notOwned'} onChange={event => selectCountKind(event.target.value as Quantity['kind'])} value={quantityKind}>
+            <option value="unknown">Unknown count</option>
+            <option value="atLeast">At least</option>
+            <option value="exact">Exact count</option>
+          </Select></Field>
+        </div>
+        {quantityKind !== 'unknown' && <Field hint="Total stock includes equipped copies." label={quantityKind === 'exact' ? 'Current count' : 'Known minimum'}>
+          <input disabled={draft.possession === 'notOwned'} inputMode="numeric" min="1" onChange={event => setCount(event.target.value)} required type="number" value={count}/>
+        </Field>}
+        <div className="grid-2">
+          <Field hint="Reserve these copies. Party plans can use them only if you allow protected items." label="Copies to keep">
+            <input inputMode="numeric" max={quantityKind === 'exact' ? count : undefined} min="0" onChange={event => setReserved(event.target.value)} required type="number" value={reserved}/>
           </Field>
-          <small className="field__hint" id={nameHintId}>{selected ? 'Leave blank to use the item name. Only your inventory label changes.' : 'Use the name shown in game.'}</small>
-        </div>}
-      </div>
-      <div className="grid-2"><Field label="Do you own it?"><Select onChange={(event) => selectPossession(event.target.value as PossessionState)} value={draft.possession}><option value="unknown">Current possession unknown</option><option value="owned">Owned now</option><option value="notOwned">Not currently owned</option></Select></Field><Field label="How many?"><Select disabled={draft.possession === 'notOwned'} onChange={(event) => setQuantityKind(event.target.value as Quantity['kind'])} value={quantityKind}><option value="unknown">Unknown count</option><option value="atLeast">At least</option><option value="exact">Exact count</option></Select></Field></div>
-      {quantityKind !== 'unknown' && <Field hint="Total stock includes equipped copies." label={quantityKind === 'exact' ? 'Current count' : 'Known minimum'}><input inputMode="numeric" min="0" onChange={(event) => setQuantityValue(event.target.valueAsNumber || 0)} type="number" value={quantityValue}/></Field>}
-      <div className="grid-2"><Field hint="Reserve these copies. Party plans can use them only if you allow protected items." label="Copies to keep"><input inputMode="numeric" min="0" onChange={(event) => setDraft({ ...draft, protectedQuantity: event.target.valueAsNumber || 0 })} type="number" value={draft.protectedQuantity}/></Field><Field hint={initial?.observedAt ? 'Clear to remove the saved date.' : undefined} label="Observed on"><input onChange={(event) => setDraft({ ...draft, observedAt: event.target.value || (initial?.observedAt ? null : undefined) })} type="date" value={draft.observedAt?.slice(0, 10) ?? ''}/></Field></div>
-      <div className="grid-2"><label className="check-row"><input checked={draft.favorite} onChange={(event) => setDraft({ ...draft, favorite: event.target.checked })} type="checkbox"/><span><strong>Favorite</strong><small>Keep this item easy to find</small></span></label><label className="check-row"><input checked={draft.wishlist} onChange={(event) => setDraft({ ...draft, wishlist: event.target.checked })} type="checkbox"/><span><strong>Wishlist</strong><small>A desired item, separate from possession</small></span></label></div>
-      <Field label="Note"><textarea onChange={(event) => setDraft({ ...draft, note: event.target.value || undefined })} placeholder="Optional observation or reminder" value={draft.note ?? ''}/></Field>
-      {draft.ref ? <InlineNotice title={draft.ref.kind === 'catalog' ? 'Catalog-linked observation' : 'Personal item observation'}>This records current inventory for the selected item.</InlineNotice> : editingName && <InlineNotice title="Unlisted item">Creates a custom item and records its stock. You can link it to Reference later.</InlineNotice>}
-    </fieldset>
-    {form.error && <InlineNotice title="Observation not saved" tone="danger">{form.error} Your entered values remain in this form.</InlineNotice>}
-    <InventoryDraftActions canSave={Boolean(name)} form={form} submitLabel={submitLabel} warningTitle="Unsaved inventory observation"/>
-  </form></Sheet>
+          <Field hint={initial?.observedAt ? 'Clear to remove the saved date.' : undefined} label="Observed on">
+            <input onChange={event => setDraft({ ...draft, observedAt: event.target.value || (initial?.observedAt ? null : undefined) })} type="date" value={draft.observedAt?.slice(0, 10) ?? ''}/>
+          </Field>
+        </div>
+        <div className="grid-2"><label className="check-row"><input checked={draft.favorite} onChange={(event) => setDraft({ ...draft, favorite: event.target.checked })} type="checkbox"/><span><strong>Favorite</strong><small>Keep this item easy to find</small></span></label><label className="check-row"><input checked={draft.wishlist} onChange={(event) => setDraft({ ...draft, wishlist: event.target.checked })} type="checkbox"/><span><strong>Wishlist</strong><small>A desired item, separate from possession</small></span></label></div>
+        <Field label="Note"><textarea onChange={(event) => setDraft({ ...draft, note: event.target.value || undefined })} placeholder="Optional observation or reminder" value={draft.note ?? ''}/></Field>
+        {lockedItem ? null : draft.ref ? <InlineNotice title={draft.ref.kind === 'catalog' ? 'Catalog-linked observation' : 'Personal item observation'}>This records current inventory for the selected item.</InlineNotice> : editingName && <InlineNotice title="Unlisted item">Creates a custom item and records its stock. You can link it to Reference later.</InlineNotice>}
+      </fieldset>
+      {form.error && <div ref={form.errorRef} tabIndex={-1}><InlineNotice title="Observation not saved" tone="danger">{form.error} Your entered values remain in this form.</InlineNotice></div>}
+      {!lockedItem && actions}
+    </form>
+  </Sheet>
 }
 
 function positionDraft(localData: LocalData, catalogs: readonly CatalogSnapshot[], position: InventoryPosition): InventoryDraft {
   return { name: position.observedName ?? entityName(localData, catalogs, position.ref), ref: position.ref, possession: position.possession, quantity: position.quantity, favorite: position.favorite, protectedQuantity: position.protectedQuantity, wishlist: position.wishlist, note: position.note, observedAt: position.observedAt }
+}
+
+export function StockObservationSheet({ localData, catalogs, item, onSave, onRetrySave }: {
+  readonly localData: LocalData
+  readonly catalogs: readonly CatalogSnapshot[]
+  readonly item: EntityRef
+  readonly onSave: (target: StockTarget, draft: InventoryDraft, onRetainedFailure: () => void) => Promise<void>
+  readonly onRetrySave: () => Promise<void>
+}) {
+  const navigation = useNavigation()
+  // Keep the opening version through the optimistic write and any retained failure, including a first observation gaining an ID
+  const [target] = useState(() => stockTarget(localData, catalogs, item))
+  if (!target || navigation.route.query['library-mod']) return <Sheet open title="Stock unavailable" onClose={navigation.close}>
+    <p>Select a Playthrough and open an item from your saved library to record stock.</p>
+  </Sheet>
+  const { position } = target
+  const name = entityName(localData, catalogs, item)
+  const playthrough = requirePlaythrough(localData, target.playthroughId)
+  const initial = position ? positionDraft(localData, catalogs, position) : { ...blankDraft(), ref: item, name }
+  const differentPin = position && entityDefinitionKey(item) !== entityDefinitionKey(position.ref)
+  const identity = <div className="stock-item">
+    <div className="icon-label"><DefinitionArtwork localData={localData} catalogs={catalogs} value={item}/><strong>{name}</strong></div>
+    {initial.name !== name && <span>In Inventory as {initial.name}</span>}
+    {differentPin && <span>Inventory uses another version of this item. Saving keeps that version.</span>}
+  </div>
+  return <InventoryForm title={position ? 'Edit stock' : 'Record stock'}
+    description={`${playthrough.label} · Current inventory only`} initial={initial} lockedItem={identity}
+    onRetrySave={onRetrySave} onSubmit={(draft, retain) => onSave(target, draft, retain)} submitLabel="Save observation"/>
 }
 
 function InventoryEventForm({ onRetrySave, onSubmit }: {
@@ -219,7 +294,7 @@ function InventoryEventForm({ onRetrySave, onSubmit }: {
       <div className="grid-2"><Field label="Occurred on"><input onChange={(event) => setDraft({ ...draft, observedAt: event.target.value || undefined })} type="date" value={draft.observedAt ?? ''}/></Field><Field label="Event note"><input onChange={(event) => setDraft({ ...draft, note: event.target.value || undefined })} placeholder="Optional historical context" value={draft.note ?? ''}/></Field></div>
       <InlineNotice title="History does not change stock">This event does not change current stock. Update your inventory separately.</InlineNotice>
     </fieldset>
-    {form.error && <InlineNotice title="Event not saved" tone="danger">{form.error} Your entered values remain in this form.</InlineNotice>}
+    {form.error && <div ref={form.errorRef} tabIndex={-1}><InlineNotice title="Event not saved" tone="danger">{form.error} Your entered values remain in this form.</InlineNotice></div>}
     <InventoryDraftActions canSave={Boolean(draft.name.trim())} form={form} submitLabel="Save event" warningTitle="Unsaved inventory event"/>
   </form></Sheet>
 }
