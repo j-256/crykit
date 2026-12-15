@@ -87,7 +87,7 @@ test('canceling member edits or creation preserves the unsaved Team name and che
   await expect(teamCheckpointControl(page, 2)).toHaveAttribute('data-revision-id', '')
   expect(await storedData(page)).toEqual(before)
   await page.getByRole('button', { name: 'Save Team', exact: true }).click()
-  await expect(page.getByLabel('Team overview')).toContainText('1/4 members')
+  await expect(page.getByRole('group', { name: 'Team overview', exact: true })).toContainText('1/4 members')
 })
 
 test('creates members under an explicitly chosen shared setup without adding standalone Builds', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
@@ -275,7 +275,13 @@ test('enters lower member edits at the top and bridges equipment details to the 
   const warrior = Object.values(before.builds).find(build => build.title === 'Rowan')!
   for (let index = 1; index <= 4; index += 1) await chooseTeamCheckpoint(page, index, warrior.latestRevisionId!)
   await page.getByRole('button', { name: 'Save Team', exact: true }).click()
-  await expect(page.getByLabel('Team overview')).toContainText('4/4 members')
+  await expect(page.getByRole('group', { name: 'Team overview', exact: true })).toContainText('4/4 members')
+  await page.getByRole('button', { name: '1 at a time', exact: true }).click()
+  const pages = page.getByRole('navigation', { name: 'Top Team member pages', exact: true })
+  await pages.getByRole('button', { name: '4. Rowan', exact: true }).click()
+  const slot = page.getByRole('region', { name: 'Team slot 4 overview', exact: true })
+  await expect(slot.getByRole('heading', { name: 'Rowan', exact: true })).toBeVisible()
+  await expect(slot.getByText('04', { exact: true })).toHaveAttribute('aria-hidden', 'true')
   await page.getByRole('button', { name: 'Edit Team', exact: true }).click()
   const saved = await storedData(page)
   const team = Object.values(saved.teams).find(team => team.title === 'Synthetic scroll Team')!

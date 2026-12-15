@@ -84,7 +84,7 @@ function TeamMemberCard({ id, index, localData, catalogs, compact = false, showS
           <MemberHeading>{revision ? memberName : id ? 'Checkpoint unavailable' : 'Unassigned member'}</MemberHeading>
           {revision ? <p><strong>{primaryClass ? entityName(localData, catalogs, primaryClass) : 'Class not selected'}</strong>{commandName && <span> · {commandName}</span>}</p> : <p>{id ? 'Review this slot in Edit Team' : 'Choose a checkpoint in Edit Team'}</p>}
         </div>
-        <span aria-label={`Slot ${index + 1}`} className="team-overview__slot">{String(index + 1).padStart(2, '0')}</span>
+        <span aria-hidden="true" className="team-overview__slot">{String(index + 1).padStart(2, '0')}</span>
       </div>
       {revision && <>
         <div className="team-overview__metadata">
@@ -134,7 +134,7 @@ export function TeamOverview({ slots, localData, catalogs, compact = false, memb
   </nav>
   return <div className={`team-overview${compact ? ' team-overview--compact' : ''}`} data-layout={compact ? undefined : layout}>
     <div className="team-overview__toolbar">
-      <div aria-label="Team overview" className="team-overview__status">
+      <div aria-label="Team overview" className="team-overview__status" role="group">
         <strong>{review.filled}/{TEAM_SIZE} members</strong>
         {setupStatus === 'different' || setupStatus === 'missing' || setupStatus === 'unavailable' ? <Badge tone="warning">{setupLabel}</Badge> : <span>{setupLabel}</span>}
         {review.filled > 0 && review.valid === review.filled && <span>No known build issues</span>}
