@@ -75,9 +75,13 @@ describe('gear list presentation', () => {
       ],
     }
     expect(gearUsage(gear, id => 'Member ' + id)).toEqual([
-      { ref, uses: ['Member 1 · Left hand + Right hand (shared copy)'] },
-      { ref: newer, uses: ['Member 2 · Left hand'] },
+      { ref, uses: [{ memberId: '1', slotId: left.id, label: 'Member 1 · Left hand + Right hand (shared copy)' }] },
+      { ref: newer, uses: [{ memberId: '2', slotId: left.id, label: 'Member 2 · Left hand' }] },
     ])
+    const mixed = { ...gear, copies: [{ memberId: '3', slots: [left, { ...right, ref: newer }] }] }
+    expect(gearUsage(mixed, () => 'Mira')[1]).toEqual({
+      ref: newer, uses: [{ memberId: '3', slotId: right.id, label: 'Mira · Right hand (shared copy)' }],
+    })
     expect(gearMembers({ ...gear, copies: [...gear.copies, gear.copies[0]!] }, id => 'Member ' + id)).toBe('Member 1, Member 2')
     expect(usesOtherVersion(gear, ref)).toBe(true)
     expect(usesOtherVersion({ ...gear, copies: [gear.copies[0]!] }, ref)).toBe(false)

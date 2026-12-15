@@ -89,6 +89,7 @@
 .team-loadout-card .panel__header h2 { overflow-wrap: anywhere }
 .team-loadout-card select { min-width: 0; width: 100% }
 .team-slot-checkpoint { overflow-wrap: anywhere; margin: 0; font-size: .875rem }
+.team-loadout-card [data-equipment-slot]:focus { outline: 2px solid var(--cyan-300); outline-offset: 2px }
 .team-slot-actions { display: flex; flex-wrap: wrap; gap: .5rem }
 .team-member-context { padding: .8rem 1rem; border: 1px solid var(--line); border-radius: var(--radius) }
 .team-member-context p { margin: .4rem 0 }

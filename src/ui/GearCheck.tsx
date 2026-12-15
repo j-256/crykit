@@ -20,9 +20,15 @@ interface Context {
   readonly localData: LocalData
   readonly catalogs: readonly CatalogSnapshot[]
   readonly disabled?: boolean
+  readonly draft?: {
+    readonly filter?: DraftGearFilter
+    readonly select: (filter?: DraftGearFilter) => void
+    readonly showSlot: NonNullable<GearActions['onShowDraftSlot']>
+  }
 }
 
-type GearView = 'all' | 'needs' | 'find'
+export type DraftGearFilter = 'all' | 'needs'
+type GearView = DraftGearFilter | 'find'
 
 interface GearVisit {
   readonly view: GearView
@@ -39,7 +45,7 @@ function GearRow({ item, memberName, ...actions }: GearActions & {
   const details = gearItemDetails(localData, catalogs, item, memberName)
   const { position, supply, chooseSource, editable } = details
   const protectedCount = position?.protectedQuantity ?? 0
-  return <li className="gear-row" data-stock={item.stock.kind}>
+  return <li className="gear-row" data-stock={item.stock.kind} data-draft={actions.onShowDraftSlot ? true : undefined}>
     <GearIdentity {...actions} details={details}/>
     <div className="gear-row__amount">
       <strong>Need {item.required}</strong>
@@ -50,7 +56,7 @@ function GearRow({ item, memberName, ...actions }: GearActions & {
       {protectedCount > 0 && item.stock.kind !== 'protected' && <span>{protectedCount} protected</span>}
       {position?.wishlist && <span>Wishlist</span>}
     </div>}
-    {supply && !chooseSource && editable?.entity && <StockButton item={editable.ref} name={editable.entity.name} editing={Boolean(position)} disabled={disabled} onOpen={onStock}/>}
+    {!actions.onShowDraftSlot && supply && !chooseSource && editable?.entity && <StockButton item={editable.ref} name={editable.entity.name} editing={Boolean(position)} disabled={disabled} onOpen={onStock}/>}
   </li>
 }
 
@@ -63,16 +69,22 @@ export function GearCheck(props: Context & { source: GearSource }) {
   return <GearDisclosure {...props} key={visitKey} visitKey={visitKey}/>
 }
 
-function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Context & { source: GearSource; visitKey: string }) {
+function GearDisclosure({ localData, catalogs, source, disabled, draft, visitKey }: Context & { source: GearSource; visitKey: string }) {
   const navigation = useNavigation()
   const playthrough = selectedPlaythrough(localData)
   const panelId = useId()
   const panel = useRef<HTMLDivElement>(null)
   const filter = useRef<HTMLButtonElement>(null)
   const onStock = useStockReturnFocus(filter)
-  const [visit] = useState(() => typeof window === 'undefined' ? undefined : readRouteViewState<GearVisit>(visitKey))
-  const [open, setOpen] = useState(Boolean(visit))
-  const [view, setView] = useState<GearView>(visit?.view ?? 'all')
+  // The editor only moves within its unsaved loadout. A saved checkpoint's
+  // return link or stock override must not carry into this preview
+  const [visit] = useState(() => draft || typeof window === 'undefined' ? undefined : readRouteViewState<GearVisit>(visitKey))
+  const [savedOpen, setSavedOpen] = useState(Boolean(visit))
+  const [savedView, setSavedView] = useState<GearView>(visit?.view ?? 'all')
+  const open = draft ? draft.filter !== undefined : savedOpen
+  const view = draft ? draft.filter ?? 'all' : savedView
+  const select = draft?.select ?? setSavedView
+  const toggle = () => draft ? draft.select(open ? undefined : 'all') : setSavedOpen(!open)
   const [shops, setShops] = useState<ShopChoices>(visit?.shops ?? {})
   const [includeProtected, setIncludeProtected] = useState(visit?.includeProtected === true)
   const policy = source.kind === 'party' ? source.scenario.inventoryPolicy : undefined
@@ -112,7 +124,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
     if (!navigation.navigate(route)) writeRouteViewState(visitKey, undefined)
   }
   return <div className="gear-check">
-    <button type="button" className="gear-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+    <button type="button" className="gear-toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
       <Icon name="chest"/><strong>{title}</strong>
       <span>{copyLabel(summary.required)} · {items.length} {items.length === 1 ? 'item' : 'items'}{partial ? ' · Partial list' : hint && ` · ${hint}`}</span>
       <Icon name="chevron-down"/>
@@ -130,23 +142,23 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
             </div> : <p>{playthrough ? 'Stock checks are off for this party plan.' : 'Select a Playthrough to check stock.'}</p>)}
           </div>
           {items.length > 0 && checked && <div aria-label="Filter gear" className="segmented gear-filters" role="group">
-            <button aria-pressed={view === 'all'} onClick={() => setView('all')} type="button">All items</button>
-            <button aria-pressed={view === 'needs'} onClick={() => setView('needs')} ref={find ? undefined : filter} type="button">Needs attention ({needs.length})</button>
-            {(summary.missing > 0 || find) && <button aria-pressed={find} onClick={() => setView('find')} ref={find ? filter : undefined} type="button">Find gear</button>}
+            <button aria-pressed={view === 'all'} onClick={() => select('all')} type="button">All items</button>
+            <button aria-pressed={view === 'needs'} onClick={() => select('needs')} ref={find ? undefined : filter} type="button">Needs attention ({needs.length})</button>
+            {!draft && (summary.missing > 0 || find) && <button aria-pressed={find} onClick={() => setSavedView('find')} ref={find ? filter : undefined} type="button">Find gear</button>}
           </div>}
         </div>
-        {hasProtected && (policy ? <p className="gear-policy">{policy.includeProtected ? 'This plan includes protected copies.' : 'This plan keeps protected copies in reserve.'}</p>
+        {hasProtected && (policy || draft ? <p className="gear-policy">{policy?.includeProtected ? 'This plan includes protected copies.' : 'This plan keeps protected copies in reserve.'}</p>
           : <label className="gear-policy"><input type="checkbox" checked={includeProtected} onChange={event => setIncludeProtected(event.target.checked)}/>Include protected copies</label>)}
         {incomplete && <p className="gear-warning">A member or checkpoint is unavailable. Totals cover only the entries shown.</p>}
         {skipped > 0 && <p className="gear-warning">{skipped} {skipped === 1 ? 'selection is' : 'selections are'} outside the Game Setup and excluded from totals.</p>}
-        {disabled && <p className="gear-warning">Finish editing to update inventory. Counts use the saved checkpoint.</p>}
+        {disabled && !draft && <p className="gear-warning">Finish editing to update inventory. Counts use the saved checkpoint.</p>}
         {find ? summary.missing > 0
           ? <GearFinder localData={localData} catalogs={catalogs} source={source} items={items} disabled={disabled} partial={partial}
             choices={shops} onChoose={setShops} onStock={onStock} onReference={onReference} returnTo={visit?.link}/>
           : <p className="gear-empty">No confirmed shortages.{needs.length > 0 && ' See Needs attention for the remaining checks.'}</p>
           : visible.length > 0 ? <ul className="gear-rows">{visible.map(item =>
           <GearRow key={entityDefinitionKey(item.ref)} item={item} localData={localData} catalogs={catalogs} disabled={disabled}
-            memberName={memberName} returnTo={visit?.link} onReference={onReference} onStock={onStock}/>
+            memberName={memberName} returnTo={visit?.link} onReference={onReference} onStock={onStock} onShowDraftSlot={draft?.showSlot}/>
         )}</ul> : <p className="gear-empty">{items.length ? 'All listed gear is covered.' : 'No gear could be counted.'}</p>}
         {!find && visible.length > 0 && <GearChecklist key={view} localData={localData} catalogs={catalogs} partial={partial}
           format={name => packingList(visible, name, checked && view === 'needs')}/>}

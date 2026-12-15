@@ -120,7 +120,7 @@ function StockActions({ localData, catalogs, item, memberName, disabled, onOpen 
       if (entity?.kind !== 'item') return null
       const label = `${entity.name} · Source ${index + 1}`
       return <div className="validation-stock__source" key={entityDefinitionKey(ref)}>
-        <span>{label} · {uses.join(', ')}</span>
+        <span>{label} · {uses.map(use => use.label).join(', ')}</span>
         <StockButton item={ref} name={label} editing={false} disabled={disabled} onOpen={onOpen}/>
       </div>
     }) : editable?.entity && <StockButton item={editable.ref} name={editable.entity.name} editing={Boolean(position)} disabled={disabled} onOpen={onOpen}/>}

@@ -54,6 +54,7 @@ label.gear-policy { cursor: pointer; min-height: 40px; width: fit-content }
   padding: .65rem 1rem;
   border-top: 1px solid var(--line);
 }
+.gear-row:where([data-draft]) { grid-template-columns: minmax(0, 1fr) 9rem 9rem }
 .gear-row[data-stock="unchecked"] { grid-template-columns: minmax(0, 1fr) auto }
 .gear-row[data-stock="short"] { box-shadow: inset 3px 0 var(--danger-border) }
 .gear-row:is([data-stock="protected"], [data-stock="minimum"], [data-stock="unknown"]) { box-shadow: inset 3px 0 var(--amber) }
@@ -66,6 +67,11 @@ label.gear-policy { cursor: pointer; min-height: 40px; width: fit-content }
 .gear-source .button { margin-top: .35rem }
 .gear-source__mod { display: block; font-size: .875rem; color: var(--ivory-200) }
 .gear-source__uses { display: flex; flex-wrap: wrap; gap: .1rem .8rem }
+.gear-source__uses button { min-height: 36px; padding: .35rem 0; border: 0; background: none; color: var(--cyan-300); text-align: start; text-decoration: underline; text-underline-offset: .16em }
+.gear-source__uses button:hover { color: var(--text) }
+@media (pointer: coarse) {
+  .gear-source__uses button { min-height: 44px }
+}
 .gear-source__uses, .gear-row__amount span, .gear-row__status span { color: var(--text-dim); font-size: .875rem }
 .gear-row__amount, .gear-row__status { display: grid; gap: .2rem; font-size: .9375rem }
 .gear-row__status strong { display: flex; align-items: center; gap: .4rem; color: var(--amber) }
@@ -75,6 +81,7 @@ label.gear-policy { cursor: pointer; min-height: 40px; width: fit-content }
 .gear-row > .button { width: 100%; min-height: 42px; padding-inline: .55rem }
 @container gear (width < 48rem) {
   .gear-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 9rem }
+  .gear-row:where([data-draft]) { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .gear-row:not([data-stock="unchecked"]) .gear-row__identity { grid-column: 1 / -1 }
 }
 @container gear (width < 30rem) {
@@ -85,6 +92,7 @@ label.gear-policy { cursor: pointer; min-height: 40px; width: fit-content }
   .gear-filters button { flex: 1 1 auto; padding-inline: .25rem }
   .gear-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: .55rem }
   .gear-row:not([data-stock="unchecked"]) .gear-row__identity { grid-column: 1 }
+  .gear-row[data-draft]:not([data-stock="unchecked"]) .gear-row__identity { grid-column: 1 / -1 }
   .gear-row__amount { display: flex; flex-wrap: wrap; gap: .15rem .5rem; align-items: baseline }
   .gear-row__amount span::before { content: "·"; padding-right: .5rem }
   .gear-row__status { justify-self: end }

@@ -17,6 +17,7 @@ import { DefinitionProvider } from './definitions'
 import { BuildCharacterComparison } from './BuildCharacterComparison'
 import { formatAppRoute, NavigationProvider, type NavigationController } from './navigation'
 import { TeamOverview } from './TeamOverview'
+import { reviewTeam } from './TeamReview'
 import { TeamsView } from './TeamsView'
 
 const sourceSword = Object.values(NAME_CATALOG.entities).find(entity => entity.name === 'Broadsword')!
@@ -86,6 +87,8 @@ it('uses the member saved in the Team when reviewing a renamed Build for adoptio
   expect(markup).not.toContain('Renamed source')
   const view = withTeamBuildViews(data)
   const revision = view.buildRevisions[teamSlots(data, data.teams.team!)[0]!]!
+  const review = reviewTeam(teamSlots(data, data.teams.team!), view, [STARTER_CATALOG])
+  expect(review.emptyEquipment[0]?.member).toBe('Slot 1: Source Build')
   const character = data.playthroughs[data.selectedPlaythroughId!]!.characters.Rowan!
   const comparison = renderToStaticMarkup(<BuildCharacterComparison localData={view} catalogs={[STARTER_CATALOG]} revision={revision} character={character}/>)
   expect(comparison).toContain('Source Build at Team checkpoint r0')
