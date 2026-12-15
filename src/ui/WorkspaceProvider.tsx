@@ -20,7 +20,7 @@ import { createEditorSession, releaseEditorAutosaveForeground, RetiredEditorComm
 import type { EditorInputTicket } from '../workspace/editor-input-controller'
 import { reconcileOwnedFileOutcome, resolveOwnedFileReceipt, verifyOwnedFileReceipt, type OwnedFileCommand, type OwnedFileOutcome } from '../workspace/owned-file-command'
 import { readEditorContent } from '../workspace/editor-document'
-import { createContext, useContext, useEffect, useRef, useState, useCallback, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react'
 import { flushSync as flushReactUpdates } from 'react-dom'
 import { assertActiveProfile, captureProfileEpoch, currentProfileToken, onProfileTransition, ProfileChangedError, type ProfileToken } from '../account/profile'
 import { attachSyncScheduler, requestSync, subscribeSync, type SyncState } from '../account/sync/scheduler'
@@ -37,6 +37,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { GuestRecoveryNotice } from './GuestRecoveryNotice'
 import { Shell } from './Shell'
 import { Button, LoadingScreen } from './components'
+import { WorkspaceContext } from './workspace-context'
 
 class GuestReopeningBlockedError extends Error {}
 
@@ -72,7 +73,7 @@ function AccountStartupShell({ children, onDestination }: { children: (previewDe
   return <NavigationProvider controller={{ ...navigation, route, destination: routeDestination(route), navigate, close }}><Shell accountPending>{children(page === 'builds' || page === 'progress' ? page : undefined)}</Shell></NavigationProvider>
 }
 const copyModLibraryResult = (value: ModLibraryResult): ModLibraryResult => ({ saved: { title: value.saved.title, unchanged: value.saved.unchanged, warnings: [...value.saved.warnings] }, futureDefault: value.futureDefault })
-interface WorkspaceContextValue extends EditorWorkspaceActions, SaveWorkspaceActions, BuildInputActions {
+export interface WorkspaceContextValue extends EditorWorkspaceActions, SaveWorkspaceActions, BuildInputActions {
   readonly repository: WorkspaceRepository
   readonly notices: ReactNode
   readonly localCopy: ReturnType<typeof createGuestCopyService>
@@ -93,13 +94,6 @@ interface WorkspaceContextValue extends EditorWorkspaceActions, SaveWorkspaceAct
   retrySync(): void
   flushSync(): void
   registerDraftPresence(read: (exceptOwner?: symbol) => boolean): () => void
-}
-const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefined)
-export function useOptionalWorkspace(): WorkspaceContextValue | undefined { return useContext(WorkspaceContext) }
-export function useWorkspace(): WorkspaceContextValue {
-  const value = useContext(WorkspaceContext)
-  if (!value) throw new Error('A captured workspace is required')
-  return value
 }
 export function WorkspaceProvider({ children }: { readonly children: ReactNode }) {
   const [accountEntry, setAccountEntry] = useState(isAccountEntryRoute)

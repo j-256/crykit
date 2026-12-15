@@ -8,7 +8,7 @@ import { ShareButton } from './ShareButton'
 
 let token: ProfileToken
 const repository = { kind: 'account' }
-vi.mock('./WorkspaceProvider', () => ({ useOptionalWorkspace: () => ({ token, repository }) }))
+vi.mock('./workspace-context', () => ({ useOptionalWorkspace: () => ({ token, repository }) }))
 vi.mock('./definitions', () => ({ useDefinitionLibrary: () => ({ catalogs: [] }) }))
 vi.mock('./Sheet', () => ({ Sheet: ({ open, children }: { open: boolean; children: ReactNode }) => open ? <div role="dialog">{children}</div> : null }))
 

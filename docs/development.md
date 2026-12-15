@@ -16,6 +16,8 @@ npm run dev
 
 Open the localhost address printed by Vite. The development server binds to `127.0.0.1`.
 
+Import workspace hooks from `src/ui/workspace-context.ts`. The workspace provider loads deferred screens, so importing hooks from the provider in those screens can replace the context during a hot update and lose open drafts. To check this in development, open **Inventory > Add item**, type a synthetic note and save a text-only change to `InventoryView.tsx`. Check that the dialog stays open with the note intact and that the app reports no render failure.
+
 ## Preview the production app
 
 Build and serve the production application to test offline caching:

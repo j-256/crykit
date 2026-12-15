@@ -3,12 +3,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BuildInputProvider, createBuildInputSession, useBuildInputState } from './build-input-session'
-import type { useWorkspace } from './WorkspaceProvider'
+import type { useWorkspace } from './workspace-context'
 import { downloadBytes } from './model'
 import { newOwnedFileCommand } from '../workspace/owned-file-command'
 
 let workspace: ReturnType<typeof useWorkspace>
-vi.mock('./WorkspaceProvider', () => ({ useWorkspace: () => workspace }))
+vi.mock('./workspace-context', () => ({ useWorkspace: () => workspace }))
 vi.mock('./model', () => ({ downloadBytes: vi.fn() }))
 let root: Root, container: HTMLDivElement
 

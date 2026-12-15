@@ -5,7 +5,7 @@ import type { CatalogEntity } from '../../domain/types'
 import { PrivateArtwork } from './PrivateArtwork'
 
 const context = vi.hoisted(() => ({ current: undefined as unknown, open: vi.fn(), find: vi.fn(), region: vi.fn() }))
-vi.mock('../WorkspaceProvider', () => ({ useOptionalWorkspace: () => context.current }))
+vi.mock('../workspace-context', () => ({ useOptionalWorkspace: () => context.current }))
 vi.mock('../../workspace/artwork-repository', () => ({ findPrivateArtworkForEntity: context.find, openLocalArtwork: context.open, openPrivateArtwork: context.open, privateArtworkRegion: context.region }))
 
 let container: HTMLDivElement

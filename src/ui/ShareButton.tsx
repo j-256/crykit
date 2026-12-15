@@ -8,7 +8,7 @@ import { listPublishedSnapshots, publishSnapshot, updatePublishedSnapshot, stopS
 import { onProfileSessionChange, type ProfileToken } from '../account/profile'
 import type { WorkspaceRepository } from '../workspace/repository'
 import type { OwnShare } from '../account/shares-protocol'
-import { useOptionalWorkspace } from './WorkspaceProvider'
+import { useOptionalWorkspace } from './workspace-context'
 import { PUBLIC_SHARE_LIMITS, type PublicSnapshot } from '../interchange/public-share-schema'
 import { Button, Field, InlineNotice } from './components'
 import { Sheet } from './Sheet'

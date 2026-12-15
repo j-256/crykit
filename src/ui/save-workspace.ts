@@ -1,7 +1,7 @@
 import { collectRecoveryCopy, writeRecoveryCopy, RECOVERY_FALLBACK_BYTES, type SaveRecoverySink } from '../workspace/save-recovery'
 import { useMemo, useReducer } from 'react'
 import type { AppRoute } from './navigation'
-import { useWorkspace } from './WorkspaceProvider'
+import { useWorkspace } from './workspace-context'
 import { SaveInputController, emptySavePending, savePendingJson, type SaveInputTicket, type SaveViewIncarnation, type SaveContentBase, type SavePending } from '../workspace/save-input-controller'
 import { parseSavePending } from '../workspace/save-pending'
 import { createSaveRepository, readSaveContent, saveExportStatus, type SaveOperation } from '../workspace/save-repository'

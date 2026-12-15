@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type D
 import type { ImportPreview } from '../interchange/types'
 import { BuildInputController, type BuildInputField, type BuildInputView } from '../workspace/build-input-controller'
 import type { OwnedFileCommand, OwnedFileCompletion, OwnedFileOutcome } from '../workspace/owned-file-command'
-import { useWorkspace } from './WorkspaceProvider'
+import { useWorkspace } from './workspace-context'
 import { Button, InlineNotice } from './components'
 
 export interface BuildInputSession {

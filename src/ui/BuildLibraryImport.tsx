@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import type { ImportPreview } from '../interchange/types'
 import { previewLibrarySource } from '../workspace/mod-repository'
 import { useDefinitionLibrary } from './definitions'
-import { useWorkspace } from './WorkspaceProvider'
+import { useWorkspace } from './workspace-context'
 import { useBuildInput } from './build-input-session'
 import { Button, IconButton, InlineNotice } from './components'
 
