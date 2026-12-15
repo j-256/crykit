@@ -1,7 +1,7 @@
 import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { MOBILE_TEST_TAG } from './test-tags'
-import { openBuildPickerFilters } from './build-picker-helpers'
+import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
 import { importSyntheticLibrary } from './mod-library-fixtures'
 
 // Omit EquipmentType to exercise uncertain imported categories independently of installed mods
@@ -24,11 +24,13 @@ test('equipment searches explain conflicts, search visible facts, and prioritize
   await expect(syntheticDagger).toContainText('Mod: Synthetic Picker Mod')
   await expect(syntheticDagger).toContainText("Synthetic Dagger's equipment category is unavailable")
   await offHand.fill('Silver Dagger')
-  await expect(list).toContainText('1 matching choice is hidden by equipment conflicts')
-  await expect(list).toContainText('requires Dual Wield')
-  await expect(list).toContainText('Choose a class that grants Dual Wield')
+  const explanation = buildPickerPanel(page, 'Off hand').locator('[aria-live=polite]')
+  await expect(explanation).toContainText('1 matching choice is hidden by equipment conflicts')
+  await expect(explanation).toContainText('requires Dual Wield')
+  await expect(explanation).toContainText('Choose a class that grants Dual Wield')
+  await expect(list.getByRole('list')).toHaveCount(0)
   await expect(list.getByRole('option').filter({ hasText: CURRENT_NATIVE_LABEL }).filter({ has: page.locator('strong', { hasText: /^Silver Dagger$/ }) })).toHaveCount(0)
-  await list.getByRole('button', { name: 'Show 1 conflict', exact: true }).click()
+  await buildPickerPanel(page, 'Off hand').getByRole('button', { name: 'Show 1 conflict', exact: true }).click()
   const results = list.getByRole('option').filter({ has: page.locator('.picker-result__heading') })
   await expect(results.first().locator('strong')).toHaveText('Silver Dagger')
   await expect(results.first()).toHaveAttribute('data-permission-state', 'invalid')
@@ -56,15 +58,15 @@ test('equipment choices reserve the first screen for results and support sole-re
   await choose(page, 'Class', 'Warrior')
   const command = page.getByRole('combobox', { name: 'Sub-command', exact: true })
   await command.fill(`Hunter ${CURRENT_NATIVE_LABEL}`)
-  await expect(page.getByRole('listbox', { name: 'Choose Sub-command', exact: true })).toContainText('1 result · Enter to select')
+  await expect(buildPickerPanel(page, 'Sub-command').getByRole('status')).toContainText('1 result · Enter to select')
   await command.press('Enter')
   await expect(command).toHaveValue('Hunt (Hunter)')
   await page.getByRole('combobox', { name: 'Head', exact: true }).click()
   const list = page.getByRole('listbox', { name: 'Choose Head', exact: true })
-  await expect(list.getByRole('button', { name: /^Search filters/ })).toHaveAttribute('aria-expanded', 'false')
+  await expect(buildPickerPanel(page, 'Head').getByRole('button', { name: /^Search filters/ })).toHaveAttribute('aria-expanded', 'false')
   const rows = list.getByRole('option').filter({ has: page.locator('.picker-result__heading') })
   await expect(rows.nth(2)).toBeVisible()
-  await expect.poll(() => list.evaluate(popup => {
+  await expect.poll(() => buildPickerPanel(page, 'Head').evaluate(popup => {
     const third = popup.querySelectorAll('.picker-result__heading')[2]?.closest('.picker-result')
     if (!third) return false
     const bounds = popup.getBoundingClientRect()
@@ -77,7 +79,7 @@ test('class filters open in one step and keep the picker toolbar in place', { ta
   await page.goto('/#/builds/library/new')
   const field = page.getByRole('combobox', { name: 'Class', exact: true })
   await field.click()
-  const picker = page.getByRole('listbox', { name: 'Choose Class' })
+  const picker = buildPickerPanel(page, 'Class')
   const filters = picker.getByRole('button', { name: 'Search filters' })
   const upload = picker.getByRole('button', { name: 'Add files' })
   const offset = async () => {
@@ -107,7 +109,7 @@ test('class filters open in one step and keep the picker toolbar in place', { ta
   await expect(filters).toContainText('1 active')
   await filters.click()
   await expect(alternatives).toBeHidden()
-  const aegis = picker.getByRole('option').filter({ has: page.getByText('Aegis', { exact: true }) }).filter({ hasText: CURRENT_NATIVE_LABEL }).first()
+  const aegis = picker.getByRole('listbox', { name: 'Choose Class', exact: true }).getByRole('option').filter({ has: page.getByText('Aegis', { exact: true }) }).filter({ hasText: CURRENT_NATIVE_LABEL }).first()
   await expect(aegis).toContainText('Command: Chivalry')
   await expect(aegis.getByRole('img', { name: 'Off hand: Shields' })).toBeVisible()
   await expect(aegis).not.toContainText('Accessories')

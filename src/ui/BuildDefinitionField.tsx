@@ -39,6 +39,14 @@ export interface DefinitionChoiceGroup {
 }
 // The optional clear choice precedes index zero so definition indices stay stable across groups
 const EMPTY_CHOICE_INDEX = -1
+
+// Keep Compare and filter controls out of the combobox list. The touch layout
+// shares rows between the listbox and its sibling actions. Reserve the first
+// row for the empty option, then a heading, choice and action per result
+// The last row holds Show more when the results are paginated
+const FIRST_RESULT_TRACK = 2
+const RESULT_TRACKS = 3
+const resultTrack = (index: number) => FIRST_RESULT_TRACK + index * RESULT_TRACKS
 const NO_PRIORITY_GROUPS: readonly DefinitionChoiceGroup[] = []
 
 interface PickerReturn {
@@ -293,7 +301,7 @@ export function BuildDefinitionField({ label, allowedKinds, value, open, query, 
       }} placeholder={restingUnarmed && !open ? 'Unarmed' : 'Search names, stats, effects...'} ref={inputRef} role="combobox" value={open ? query : (selected ? optionName(selected) : value ? (buildContent && buildReferenceName(buildContent, value)) ?? 'Unresolved selection' : '')}/>
       {value && allowEmpty ? <button aria-label={`Clear ${label}`} onClick={() => { onInspect(undefined); onChange(null); if (open) onDismiss() }} type="button"><Icon name="close"/></button> : <Icon name="search"/>}
     </div>
-    <Dropdown anchorRef={inputRef} className="build-definition-dropdown" id={`${id}-list`} initialFocusRef={inputRef} onClose={closePicker} onDismiss={onDismiss} open={open} size="wide" role={comparison ? 'dialog' : 'listbox'} title={comparison ? `Compare ${optionName(comparison)}` : `Choose ${label}`}>
+    <Dropdown anchorRef={inputRef} className="build-definition-dropdown" id={comparison ? `${id}-list` : `${id}-picker`} initialFocusRef={inputRef} onClose={closePicker} onDismiss={onDismiss} open={open} size="wide" role={comparison ? 'dialog' : 'group'} title={comparison ? `Compare ${optionName(comparison)}` : `Choose ${label}`}>
       <BuildPickerToolbar activeCount={activeFilterCount} expanded={expanded} onToggle={() => setExpanded(!expanded)} onChooseLibrary={onConfigureMod ? () => { onDismiss(); onConfigureMod('') } : undefined}>
         {equipmentSlot && <div className="build-picker-filters__selects"><label>Equipment category<Select data-draft-exempt onChange={event => setCategory(event.target.value)} value={category}><option value="">All categories</option>{categories.map(key => <option key={key} value={key}>{referenceCategoryLabel(key)}</option>)}</Select></label><label>Sort results<Select data-draft-exempt onChange={event => setSort(event.target.value)} value={sort}><option value="name">Name</option>{PICKER_STAT_FIELDS.map(stat => <option key={stat} style={statColorStyle(stat)} value={stat}>Highest listed {stat}</option>)}</Select></label></div>}
         {equipmentPermissions && <label className="check-row"><input checked={compatibleOnly} data-draft-exempt onChange={event => setCompatibleOnly(event.target.checked)} type="checkbox"/>Hide known equipment conflicts</label>}
@@ -330,24 +338,72 @@ export function BuildDefinitionField({ label, allowedKinds, value, open, query, 
       </section> : <div className="picker-results" ref={resultsRef}>
         {bundledSearchPending && <p role="status">Loading mod choices...</p>}
         {bundledSearchError && <InlineNotice title="Mod choices unavailable" tone="warning">{bundledSearchError} Reload to try again.</InlineNotice>}
-        <div className="build-picker-results-summary" role="presentation"><small>{unarmed && !query && !candidates.length ? 'Unarmed combat' : `${candidates.length} ${candidates.length === 1 ? 'result · Enter to select' : 'results'}`}</small>
+        <div className="build-picker-results-summary"><span role="status">{unarmed && !query && !candidates.length ? 'Unarmed combat' : `${candidates.length} ${candidates.length === 1 ? 'result · Enter to select' : 'results'}`}</span>
           {gearChoices && stock && <label className="check-row picker-stock-toggle"><input checked={enoughStock} aria-describedby={`${id}-stock`} data-draft-exempt onChange={event => setEnoughStock(event.target.checked)} ref={stockToggle} type="checkbox"/>Enough in stock</label>}
           {passiveIndex !== undefined && <span className="cluster"><small>{remainingPp === undefined ? 'PP budget unknown' : `${remainingPp} PP available`}</small><label className="check-row" title="Includes points freed by replacing this passive. Only known costs can fit a known budget."><input checked={withinPp} data-draft-exempt disabled={remainingPp === undefined} onChange={event => setWithinPp(event.target.checked)} type="checkbox"/>Fits budget</label></span>}{hiddenConflicts.length > 0 && <button onClick={() => setCompatibleOnly(false)} type="button">Show {hiddenConflicts.length} {hiddenConflicts.length === 1 ? 'conflict' : 'conflicts'}</button>}</div>
         {gearChoices && stock && <p className={enoughStock ? 'picker-stock-scope' : 'sr-only'} id={`${id}-stock`}>{gearChoices.playthrough} · Counts all {gearChoices.scope} slots and excludes protected copies.</p>}
-        {allowEmpty && <button aria-selected={value === null} className={`picker-result picker-result--empty${activeIndex === EMPTY_CHOICE_INDEX ? ' picker-result--active' : ''}`} id={`${id}-option-${EMPTY_CHOICE_INDEX}`} onPointerEnter={event => { if (!selectionPending.current && event.pointerType !== 'touch') { setActiveIndex(EMPTY_CHOICE_INDEX); onInspect(undefined) } }} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(null)} role="option" tabIndex={-1} type="button">{unarmed && unarmedIcon}<span className="picker-result__content"><strong>{unarmed ? 'Unarmed' : 'Leave empty'}</strong></span></button>}
-        {visibleGroups.map((group, groupIndex) => <div aria-labelledby={group.label ? `${id}-group-${groupIndex}` : undefined} key={group.key} role={group.label ? 'group' : undefined}>
-          {group.label && <div className="build-picker-group-heading" id={`${id}-group-${groupIndex}`}>{group.label}</div>}
-          {group.options.map((option, offset) => {
-            const index = group.start + offset
-            const classSource = option.kind === 'class' ? nativeDefinitionLabel(option.record) : undefined
-            const assessment = permissionAssessments.get(option.key)
-            const modReason = modPlanningReason(option.modAvailability)
-            const demand = stock?.get(option.key)
-            return <div className="picker-choice" key={option.key}><button aria-selected={value ? entityDefinitionKey(value) === option.key : false} className={`picker-result${activeIndex === index ? ' picker-result--active' : ''}`} data-mod-state={option.modAvailability?.requiredMod ? option.modAvailability.state : undefined} data-permission-state={assessment?.status} id={`${id}-option-${index}`} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(option.ref)} onPointerEnter={event => { if (!open || selectionPending.current || event.pointerType === 'touch') return; setActiveIndex(index); onInspect(option) }} role="option" tabIndex={-1} type="button"><DefinitionArtwork catalogs={catalogs} localData={localData} value={option.ref}/><span className="picker-result__content"><span className="picker-result__heading"><strong>{optionName(option)}</strong>{gearChoices && demand && <ChoiceStock choices={gearChoices} demand={demand}/>}{option.kind === 'class' && label !== 'Sub-command' && !option.modAvailability?.requiredMod && <PickerClassCommand option={option}/>}{classSource && <small className="picker-result__source" title={definitionChoiceSourceLabel(option)}>{classSource}</small>}{option.kind === 'innate' && !option.modAvailability?.requiredMod && <HistoricalInnateLearningBadge record={option.record}/>}{option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} showState={false} state={option.modAvailability.state}/>}{['passive', 'innate'].includes(option.kind) && <small className="picker-result__cost">{ppCostLabel(option)}</small>}</span>{option.kind === 'class' && label !== 'Sub-command' && option.modAvailability?.requiredMod && <PickerClassCommand option={option}/>}{!classSource && <small>{definitionKindLabel(option.kind)} · {definitionChoiceSourceLabel(option)}</small>}{pickerHandedness(option) && <small className="picker-result__handedness">{pickerHandedness(option)}</small>}{modReason && <small className="picker-result__mod-reason">{modReason}</small>}{assessment?.reason && <small className="picker-result__permission">{assessment.reason}</small>}{sort !== 'name' && <small>Listed {sort}: {pickerListedStat(option, sort) ?? 'Unknown'}</small>}{searchMatches.get(option.key)?.explanation && <small className="picker-result__match">{searchMatches.get(option.key)!.explanation}</small>}{label !== 'Sub-command' && <small className={option.kind === 'class' ? 'picker-result__class-facts' : 'picker-result__description'}>{option.kind === 'class' ? <PickerClassProficiencies option={option}/> : <BuildSelectionFacts interactiveHelp={false} option={option}/>}</small>}</span></button><button className="picker-choice__compare" id={`${id}-compare-${option.key}`} aria-label={`Compare ${optionName(option)}`} onClick={() => { resultsTop.current = resultsRef.current?.scrollTop ?? 0; setComparisonKey(option.key) }} type="button">Compare</button></div>
-          })}
-        </div>)}
-        {!candidates.length && !(unarmed && !query) && !bundledSearchPending && <div className="definition-dropdown__empty" role="presentation">{hiddenConflicts.length ? <><strong>{hiddenConflicts.length} matching {hiddenConflicts.length === 1 ? 'choice is' : 'choices are'} hidden by equipment conflicts.</strong><ul>{conflictReasons.slice(0, MAX_CONFLICT_EXAMPLES).map(reason => <li key={reason}>{reason}</li>)}</ul><p>{needsDualWield ? 'Choose a class that grants Dual Wield, or choose a permitted off-hand item. Off hand can also stay empty.' : 'Change your class or equipment, or uncheck Hide known equipment conflicts.'}</p></> : !stocked.length && uniqueChoices.length ? <>No matching item has enough confirmed copies. Uncheck Enough in stock to see all matches.</> : duplicatePassives.length ? <>That passive is already equipped. Clear its other slot or choose another.</> : <>No matches. Try another name, stat, or effect, or change Search filters.</>}</div>}
-        {hasMore && <button className={`picker-result${activeIndex === visible.length ? ' picker-result--active' : ''}`} id={`${id}-option-${visible.length}`} onMouseDown={(event) => event.preventDefault()} onClick={() => onResultLimitChange(resultLimit + BUILD_DEFINITION_PAGE_SIZE)} role="option" aria-selected={false} tabIndex={-1} type="button">Show more results</button>}
+        <div className="picker-entries" style={{ gridTemplateRows: `repeat(${resultTrack(visible.length)}, auto)` }}>
+          <div aria-label={`Choose ${label}`} className="picker-options" id={`${id}-list`} role="listbox">
+            {allowEmpty && <button aria-selected={value === null} className={`picker-result picker-result--empty${activeIndex === EMPTY_CHOICE_INDEX ? ' picker-result--active' : ''}`} id={`${id}-option-${EMPTY_CHOICE_INDEX}`} onPointerEnter={event => { if (!selectionPending.current && event.pointerType !== 'touch') { setActiveIndex(EMPTY_CHOICE_INDEX); onInspect(undefined) } }} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(null)} role="option" tabIndex={-1} type="button">{unarmed && unarmedIcon}<span className="picker-result__content"><strong>{unarmed ? 'Unarmed' : 'Leave empty'}</strong></span></button>}
+            {visibleGroups.map((group, groupIndex) => <div className="picker-options__group" style={{ gridRow: `${resultTrack(group.start)} / span ${group.options.length * RESULT_TRACKS}` }} aria-labelledby={group.label ? `${id}-group-${groupIndex}` : undefined} key={group.key} role={group.label ? 'group' : undefined}>
+              {group.options.map((option, offset) => {
+                const index = group.start + offset
+                const classSource = option.kind === 'class' ? nativeDefinitionLabel(option.record) : undefined
+                const assessment = permissionAssessments.get(option.key)
+                const modReason = modPlanningReason(option.modAvailability)
+                const demand = stock?.get(option.key)
+                return <div className="picker-choice" key={option.key}>
+                  {offset === 0 && group.label && <div className="build-picker-group-heading" id={`${id}-group-${groupIndex}`}>{group.label}</div>}
+                  <button
+                    aria-selected={value ? entityDefinitionKey(value) === option.key : false}
+                    className={`picker-result${activeIndex === index ? ' picker-result--active' : ''}`}
+                    data-mod-state={option.modAvailability?.requiredMod ? option.modAvailability.state : undefined}
+                    data-permission-state={assessment?.status}
+                    id={`${id}-option-${index}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => choose(option.ref)}
+                    onPointerEnter={event => { if (!open || selectionPending.current || event.pointerType === 'touch') return; setActiveIndex(index); onInspect(option) }}
+                    role="option" tabIndex={-1} type="button"
+                  >
+                    <DefinitionArtwork catalogs={catalogs} localData={localData} value={option.ref}/>
+                    <span className="picker-result__content">
+                      <span className="picker-result__heading">
+                        <strong>{optionName(option)}</strong>
+                        {gearChoices && demand && <ChoiceStock choices={gearChoices} demand={demand}/>}
+                        {option.kind === 'class' && label !== 'Sub-command' && !option.modAvailability?.requiredMod && <PickerClassCommand option={option}/>}
+                        {classSource && <small className="picker-result__source" title={definitionChoiceSourceLabel(option)}>{classSource}</small>}
+                        {option.kind === 'innate' && !option.modAvailability?.requiredMod && <HistoricalInnateLearningBadge record={option.record}/>}
+                        {option.modAvailability?.requiredMod && <ModBadge name={option.modAvailability.requiredMod} showState={false} state={option.modAvailability.state}/>}
+                        {['passive', 'innate'].includes(option.kind) && <small className="picker-result__cost">{ppCostLabel(option)}</small>}
+                      </span>
+                      {option.kind === 'class' && label !== 'Sub-command' && option.modAvailability?.requiredMod && <PickerClassCommand option={option}/>}
+                      {!classSource && <small>{definitionKindLabel(option.kind)} · {definitionChoiceSourceLabel(option)}</small>}
+                      {pickerHandedness(option) && <small className="picker-result__handedness">{pickerHandedness(option)}</small>}
+                      {modReason && <small className="picker-result__mod-reason">{modReason}</small>}
+                      {assessment?.reason && <small className="picker-result__permission">{assessment.reason}</small>}
+                      {sort !== 'name' && <small>Listed {sort}: {pickerListedStat(option, sort) ?? 'Unknown'}</small>}
+                      {searchMatches.get(option.key)?.explanation && <small className="picker-result__match">{searchMatches.get(option.key)!.explanation}</small>}
+                      {label !== 'Sub-command' && <small className={option.kind === 'class' ? 'picker-result__class-facts' : 'picker-result__description'}>{option.kind === 'class' ? <PickerClassProficiencies option={option}/> : <BuildSelectionFacts interactiveHelp={false} option={option}/>}</small>}
+                    </span>
+                  </button>
+                </div>
+              })}
+            </div>)}
+            {hasMore && <button className={`picker-result picker-result--more${activeIndex === visible.length ? ' picker-result--active' : ''}`} id={`${id}-option-${visible.length}`} onMouseDown={(event) => event.preventDefault()} onClick={() => onResultLimitChange(resultLimit + BUILD_DEFINITION_PAGE_SIZE)} role="option" aria-selected={false} tabIndex={-1} type="button">Show more results</button>}
+          </div>
+          {visible.map((option, index) => <button className="picker-choice__compare" key={option.key} style={{ gridRowEnd: resultTrack(index + 1) }} id={`${id}-compare-${option.key}`} aria-label={`Compare ${optionName(option)}`} onClick={() => { resultsTop.current = resultsRef.current?.scrollTop ?? 0; setComparisonKey(option.key) }} type="button">Compare</button>)}
+        </div>
+        <div aria-atomic="true" aria-live="polite">
+          {!candidates.length && !(unarmed && !query) && !bundledSearchPending && <div className="definition-dropdown__empty">
+            {hiddenConflicts.length ? <>
+              <strong>{hiddenConflicts.length} matching {hiddenConflicts.length === 1 ? 'choice is' : 'choices are'} hidden by equipment conflicts.</strong>
+              <ul>{conflictReasons.slice(0, MAX_CONFLICT_EXAMPLES).map(reason => <li key={reason}>{reason}</li>)}</ul>
+              <p>{needsDualWield ? 'Choose a class that grants Dual Wield, or choose a permitted off-hand item. Off hand can also stay empty.' : 'Change your class or equipment, or uncheck Hide known equipment conflicts.'}</p>
+            </> : !stocked.length && uniqueChoices.length ? 'No matching item has enough confirmed copies. Uncheck Enough in stock to see all matches.'
+              : duplicatePassives.length ? 'That passive is already equipped. Clear its other slot or choose another.'
+              : 'No matches. Try another name, stat, or effect, or change Search filters.'}
+          </div>}
+        </div>
       </div>}
     </Dropdown>
     {showSelectionDetails && selected && <div className="build-field__evidence">

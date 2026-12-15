@@ -1,6 +1,6 @@
 import { CURRENT_NATIVE_LABEL, CURRENT_GAME_VERSION } from './reference-helpers'
 import { waitForPlannerReady, openBuildGameSetup } from './local-data-helpers'
-import { openBuildPickerFilters } from './build-picker-helpers'
+import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
 import { expect, test, type Page } from '@playwright/test'
 import { MOBILE_TEST_TAG } from './test-tags'
 
@@ -134,9 +134,9 @@ test('explains hand conflicts beside slots and retains saved equipment without a
   const offhand = page.getByRole('combobox', { name: 'Off hand', exact: true })
   await offhand.fill('Diamond Sword')
   const list = page.getByRole('listbox', { name: 'Choose Off hand', exact: true })
-  await expect(list).toContainText('hidden by equipment conflicts')
+  await expect(buildPickerPanel(page, 'Off hand').locator('[aria-live=polite]')).toContainText('hidden by equipment conflicts')
   await openBuildPickerFilters(page)
-  await list.getByRole('checkbox', { name: 'Hide known equipment conflicts', exact: true }).uncheck()
+  await buildPickerPanel(page, 'Off hand').getByRole('checkbox', { name: 'Hide known equipment conflicts', exact: true }).uncheck()
   const sword = list.getByRole('option').filter({ hasText: CURRENT_NATIVE_LABEL }).filter({ has: page.locator('strong', { hasText: /^Diamond Sword$/ }) })
   await expect(sword).toContainText('Dual Wield')
   await sword.click()

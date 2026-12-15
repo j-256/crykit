@@ -1,6 +1,6 @@
 import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { importSyntheticLibrary, SYNTHETIC_LIBRARY_ROOTS } from './mod-library-fixtures'
-import { openBuildPickerFilters } from './build-picker-helpers'
+import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 import { checkpointFromUrl, skipInitialModSetup, selectedPlaythrough, createBlankPlaythrough } from './local-data-helpers'
@@ -16,11 +16,11 @@ async function choose(page: Page, label: string, name: string, options: { readon
   const results = page.getByRole('listbox', { name: `Choose ${label}`, exact: true })
   if (options.allowConflicts) {
     await openBuildPickerFilters(page)
-    await results.getByRole('checkbox', { name: 'Hide known equipment conflicts', exact: true }).uncheck()
+    await buildPickerPanel(page, label).getByRole('checkbox', { name: 'Hide known equipment conflicts', exact: true }).uncheck()
   }
   if (options.includeUnavailable) {
     await openBuildPickerFilters(page)
-    await results.getByRole('checkbox', { name: 'Include disabled or unconfirmed mods', exact: true }).check()
+    await buildPickerPanel(page, label).getByRole('checkbox', { name: 'Include disabled or unconfirmed mods', exact: true }).check()
   }
   const choices = results.getByRole('option').filter({ has: page.getByText(name, { exact: true }) })
   await choices.filter({ hasText: options.requiredMod ?? CURRENT_NATIVE_LABEL }).click()
@@ -157,7 +157,7 @@ test('inline search accepts only exact choices and supports keyboard, touch, and
   await expect.poll(() => results.getByRole('option').count()).toBeGreaterThan(firstPageCount)
   await hand.fill('Muramasa')
   await expect(results).toBeVisible()
-  const popup = (await results.boundingBox())!
+  const popup = (await buildPickerPanel(page, 'Main hand').boundingBox())!
   const viewport = page.viewportSize()!
   expect(popup.x).toBeGreaterThanOrEqual(0)
   expect(popup.x + popup.width).toBeLessThanOrEqual(viewport.width)
@@ -171,7 +171,9 @@ test('inline search accepts only exact choices and supports keyboard, touch, and
   await expect(hand).toHaveValue('Muramasa')
   await expect(results).not.toBeVisible()
   await hand.fill('made up equipment')
-  await expect(results.getByText(/No matches/)).toBeVisible()
+  const noMatches = buildPickerPanel(page, 'Main hand').locator('[aria-live=polite]').getByText(/No matches/)
+  await expect(noMatches).toBeVisible()
+  await expect(results.getByText(/No matches/)).toHaveCount(0)
   await hand.press('Enter')
   await expect(page.getByRole('button', { name: 'Save build', exact: true })).toBeVisible()
   await hand.press('Escape')

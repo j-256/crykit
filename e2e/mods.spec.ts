@@ -1,7 +1,7 @@
 import { CURRENT_GAME_VERSION } from './reference-helpers'
 import { syntheticCatalog } from '../src/workspace/test-helpers'
 import { LAUNCH_DATA_GENERATION } from '../src/domain/data-generation'
-import { openBuildPickerFilters } from './build-picker-helpers'
+import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { skipInitialModSetup, applySavedGameSetup, saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, openGameSetupSection, openSwitchModPacks, replacePlannerData, choosePlaythrough, waitForPlannerReady } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
@@ -373,7 +373,7 @@ for (const state of ['enabled', 'disabled', 'unknown', 'conflicting'] as const) 
     await expect(choice).toBeVisible()
     await picker.fill('')
     await openBuildPickerFilters(page)
-    const includeUnavailable = list.getByRole('checkbox', { name: 'Include disabled or unconfirmed mods', exact: true })
+    const includeUnavailable = buildPickerPanel(page, 'Class').getByRole('checkbox', { name: 'Include disabled or unconfirmed mods', exact: true })
     await expect(includeUnavailable).toBeChecked()
     const states = await list.getByRole('option').filter({ has: page.locator('.picker-result__heading') }).evaluateAll(elements => elements.map(element => element.getAttribute('data-mod-state')))
     const firstInactive = states.findIndex(value => value !== null && value !== 'enabled')

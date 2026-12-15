@@ -1,7 +1,7 @@
 import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { recordKey } from '../src/ui/navigation/segments'
 import { importSyntheticLibrary, SYNTHETIC_INNATE_ROOT, SYNTHETIC_LIBRARY_ROOTS } from './mod-library-fixtures'
-import { openBuildPickerFilters } from './build-picker-helpers'
+import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { checkpointFromUrl, skipInitialModSetup, openBuildGameSetup, saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, chooseFourTeamMembers, createBlankPlaythrough, openGameSetupSection, waitForPlannerReady } from './local-data-helpers'
 import { expect, test, type Page } from '@playwright/test'
@@ -47,7 +47,7 @@ test('build choices expose native facts, mod scope, and duplicate passive filter
   await classPicker.click()
   const list = page.getByRole('listbox', { name: 'Choose Class', exact: true })
   await expect(list).toBeVisible()
-  const bounds = (await list.boundingBox())!
+  const bounds = (await buildPickerPanel(page, 'Class').boundingBox())!
   await page.mouse.click(bounds.x - 1, bounds.y + 1)
   await expect(page.getByRole('listbox', { name: 'Choose Class', exact: true })).not.toBeVisible()
   await expect(classPicker).toHaveAttribute('aria-expanded', 'false')
@@ -175,7 +175,7 @@ test('learnable mod innates retain source costs, badges and saved selections', {
   await expect(innateToggle).toHaveCount(0)
   const nextPassive = page.getByRole('combobox', { name: 'Equipped passive 5', exact: true })
   await nextPassive.fill('Synthetic Learnable Innate')
-  await expect(page.getByRole('listbox')).toContainText('That passive is already equipped. Clear its other slot or choose another.')
+  await expect(buildPickerPanel(page, 'Equipped passive 5').locator('[aria-live=polite]')).toContainText('That passive is already equipped. Clear its other slot or choose another.')
   await nextPassive.press('Escape')
   await page.screenshot({ path: testInfo.outputPath('build-catalog-evidence.png'), fullPage: true })
   await page.getByRole('button', { name: 'Save build', exact: true }).click()

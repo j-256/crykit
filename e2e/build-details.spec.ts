@@ -3,7 +3,7 @@ import { PC_CALCULATION_SCOPE } from '../src/domain/calculation-rules'
 import { CURRENT_NATIVE_LABEL, CURRENT_GAME_VERSION } from './reference-helpers'
 import { importSyntheticLibrary } from './mod-library-fixtures'
 import { openClassGrowth, openStatBreakdown } from './calculation-presentation-helpers'
-import { openBuildPickerFilters } from './build-picker-helpers'
+import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
 import { openBuildActions, withEditorCheckpoint } from './planning-header-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expect, test, type Page } from '@playwright/test'
@@ -238,7 +238,7 @@ test('equipment searches explicitly reveal incompatible choices below allowed eq
   await expect(staff).toHaveAttribute('data-permission-state', 'valid')
   await expect(sword).toHaveCount(0)
   await openBuildPickerFilters(page)
-  await results.getByRole('checkbox', { name: 'Hide known equipment conflicts', exact: true }).uncheck()
+  await buildPickerPanel(page, 'Main hand').getByRole('checkbox', { name: 'Hide known equipment conflicts', exact: true }).uncheck()
   await expect(sword).toHaveAttribute('data-permission-state', 'invalid')
   await expect(sword).toContainText('Cleric cannot equip Sword')
   expect(await results.locator('[data-permission-state]').evaluateAll(options => options.every((option, index) => option.getAttribute('data-permission-state') !== 'invalid' || options.slice(index).every(later => later.getAttribute('data-permission-state') === 'invalid')))).toBe(true)

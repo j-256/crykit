@@ -8,7 +8,7 @@ const COMPACT_MIN_WIDTH = 320
 const COMPACT_MAX_WIDTH = 360
 const openDropdowns: HTMLDivElement[] = []
 
-export function Dropdown({ open, id, title, labelledBy, anchorRef, initialFocusRef, onClose, onDismiss, role = 'dialog', size = 'standard', className = '', children }: PropsWithChildren<{ open: boolean; id: string; title: string; labelledBy?: string; anchorRef: RefObject<HTMLElement | null>; initialFocusRef: RefObject<HTMLElement | null>; onClose: () => void; onDismiss: () => void; role?: 'dialog' | 'listbox'; size?: 'standard' | 'compact' | 'field' | 'wide'; className?: string }>) {
+export function Dropdown({ open, id, title, labelledBy, anchorRef, initialFocusRef, onClose, onDismiss, role = 'dialog', size = 'standard', className = '', children }: PropsWithChildren<{ open: boolean; id: string; title: string; labelledBy?: string; anchorRef: RefObject<HTMLElement | null>; initialFocusRef: RefObject<HTMLElement | null>; onClose: () => void; onDismiss: () => void; role?: 'dialog' | 'listbox' | 'group'; size?: 'standard' | 'compact' | 'field' | 'wide'; className?: string }>) {
   const popupRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   const dismissRef = useRef(onDismiss)
@@ -54,7 +54,12 @@ export function Dropdown({ open, id, title, labelledBy, anchorRef, initialFocusR
     openDropdowns.push(popup)
     // Wait for the containing modal to enter the top layer before its dropdown
     const frame = window.requestAnimationFrame(() => {
-      anchor.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      // A wide picker on a phone can lose most of its results to wrapping
+      // Leave room above a low field on first open, then respect manual scroll
+      const narrow = (viewport?.width ?? window.innerWidth) <= MAX_WIDTH
+      const lowerHalf = anchor.getBoundingClientRect().top >= (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) / 2
+      const alignEnd = size === 'wide' && narrow && lowerHalf
+      anchor.scrollIntoView({ block: alignEnd ? 'end' : 'nearest', inline: 'nearest', behavior: 'instant' })
       popup.showPopover({ source: anchor })
       position()
       initialFocusRef.current?.focus({ preventScroll: true })
