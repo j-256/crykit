@@ -1,3 +1,4 @@
+import { checkpointGear, summarizeGear } from '../domain/gear'
 import { useCompactBuildLayout } from './useCompactBuildLayout'
 import { Select } from './Select'
 import { StatText } from './StatText'
@@ -676,13 +677,15 @@ export function BuildsView({ localData, catalogs, validations, shareBlocked = fa
       return value == null ? 'None' : JSON.stringify(value)
     }
     const summarize = (revision: typeof left) => {
-      const gameSetup = ownRecordValue(localData.gameSetups, revision.gameSetupRevisionId)
       let pp = 0
       let unresolvedPp = 0
-      let owned = 0
-      let unknownStock = 0
-      let missing = 0
-      const stockRequirements = new Map<string, { ref: EntityRef; allocations: Set<string> }>()
+      // Individual comparisons count all owned copies, independently of any party's protection policy
+      const gear = checkpointGear(localData, [revision], true)
+      const stock = summarizeGear(gear.items)
+      const stockLabel = [
+        stock.unchecked ? 'Choose a Playthrough to check stock' : `${stock.confirmed} confirmed · ${stock.uncertain} uncertain · ${stock.missing} missing`,
+        ...(gear.skipped ? [`${gear.skipped} outside this Game Setup`] : []),
+      ].join(' · ')
       const contributions: string[] = []
       const effects: string[] = []
       const definitionRefs = [revision.content.primaryClass, revision.content.secondaryClass, ...Object.values(revision.content.equipment).map((selection) => selection?.ref ?? null), ...revision.content.passives.map(selection => selection.ref)].filter((ref): ref is EntityRef => Boolean(ref))
@@ -696,34 +699,10 @@ export function BuildsView({ localData, catalogs, validations, shareBlocked = fa
         if (definition.grants?.state === 'known') effects.push(...definition.grants.value.map((grant) => `${definition.name}: ${grant}`))
         else if (definition.rawDescription) effects.push(`${definition.name}: ${definition.rawDescription}`)
       }
-      for (const [slotId, selection] of Object.entries(revision.content.equipment)) {
-        if (!selection) continue
-        const slot = gameSetup?.slots.find((value) => value.id === slotId)
-        if (slot) {
-          const key = logicalEntityKey(localData, selection.ref)
-          const requirement = stockRequirements.get(key) ?? { ref: selection.ref, allocations: new Set<string>() }
-          requirement.allocations.add(selection.allocationId ?? `slot:${slotId}`)
-          stockRequirements.set(key, requirement)
-        }
-      }
       for (const selection of revision.content.passives) {
         const definition = resolveEntity(localData, catalogs, selection.ref)
         if (definition?.ppCost?.state === 'known') pp += definition.ppCost.value
         else unresolvedPp += 1
-      }
-      for (const requirement of stockRequirements.values()) {
-        const needed = requirement.allocations.size
-        const inventory = Object.values((playthrough?.inventory ?? {})).find((position) => sameLogicalEntity(localData, position.ref, requirement.ref))
-        if (!inventory || inventory.possession === 'unknown' || inventory.quantity.kind === 'unknown') unknownStock += needed
-        else if (inventory.possession === 'notOwned') missing += needed
-        else {
-          const available = inventory.quantity.value
-          owned += Math.min(needed, available)
-          if (available < needed) {
-            if (inventory.quantity.kind === 'exact') missing += needed - available
-            else unknownStock += needed - available
-          }
-        }
       }
       const matchingScenarios = Object.values((playthrough?.scenarios ?? {})).filter((value) => Object.values(effectiveScenarioAssignments(value)).some(ref => ref.kind === 'build' && ref.revisionId === revision.id)).sort((leftScenario, rightScenario) => leftScenario.label.localeCompare(rightScenario.label) || leftScenario.id.localeCompare(rightScenario.id))
       const scenario = matchingScenarios.find((value) => value.id === playthrough?.activeScenarioId) ?? matchingScenarios[0]
@@ -731,7 +710,7 @@ export function BuildsView({ localData, catalogs, validations, shareBlocked = fa
       const statuses = report ? Object.values(report.dimensions).reduce((counts, value) => ({ ...counts, [value.status]: (counts[value.status] ?? 0) + 1 }), {} as Record<string, number>) : undefined
       const summarizeText = (values: readonly string[], empty: string) => values.length ? `${values.slice(0, 3).join(' · ')}${values.length > 3 ? ` · ${values.length - 3} more` : ''}` : empty
       const scenarioName = scenario ? `${scenario.label}${scenario.id === playthrough?.activeScenarioId ? ' (active)' : ''}` : undefined
-      return { pp: `${pp} known PP${unresolvedPp ? ` + ${unresolvedPp} unresolved` : ''}`, stock: `${owned} confirmed · ${unknownStock} uncertain · ${missing} missing`, contributions: summarizeText(contributions, 'No documented numeric contributions'), effects: summarizeText(effects, 'No descriptions or documented effects'), validation: report ? `${scenarioName}: ${statuses?.invalid ?? 0} invalid · ${statuses?.undetermined ?? 0} undetermined` : scenarioName ? `${scenarioName}: validation unavailable` : 'Not assigned to a scenario' }
+      return { pp: `${pp} known PP${unresolvedPp ? ` + ${unresolvedPp} unresolved` : ''}`, stock: stockLabel, contributions: summarizeText(contributions, 'No documented numeric contributions'), effects: summarizeText(effects, 'No descriptions or documented effects'), validation: report ? `${scenarioName}: ${statuses?.invalid ?? 0} invalid · ${statuses?.undetermined ?? 0} undetermined` : scenarioName ? `${scenarioName}: validation unavailable` : 'Not assigned to a scenario' }
     }
     const leftSummary = summarize(left)
     const rightSummary = summarize(right)

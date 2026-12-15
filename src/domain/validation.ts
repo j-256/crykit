@@ -1,3 +1,5 @@
+import { equipmentAllocationKey } from './equipment-allocation'
+import { gearRequirements } from './gear'
 import { retainedSelectionRefs, withoutRetainedMechanics } from './retained-selections'
 import { checkpointBuildView } from './team-checkpoints'
 import { sameBuildBehavior } from './build-behavior'
@@ -18,7 +20,7 @@ import type {
   Character,
   CharacterId,
   EntityRef,
-  InventoryPosition,
+  GearItem,
   Knowledge,
   PersonalDefinition,
   LocalData,
@@ -145,30 +147,6 @@ function knowledgeUncertain(knowledge: { readonly state: Knowledge<never>['state
   return knowledge.state === 'unknown' || knowledge.state === 'conflicting'
 }
 
-function effectiveInventoryQuantity(
-  position: InventoryPosition,
-  includeProtected: boolean,
-): { readonly lower: number; readonly upper?: number } {
-  if (position.possession === 'notOwned') {
-    return { lower: 0, upper: 0 }
-  }
-  if (position.quantity.kind === 'unknown') {
-    const observedLower = position.possession === 'owned' ? 1 : 0
-    return { lower: Math.max(0, observedLower - (includeProtected ? 0 : position.protectedQuantity)) }
-  }
-  const protectedQuantity = includeProtected ? 0 : position.protectedQuantity
-  if (position.quantity.kind === 'exact') {
-    const available = Math.max(0, position.quantity.value - protectedQuantity)
-    return { lower: available, upper: available }
-  }
-  return { lower: Math.max(0, position.quantity.value - protectedQuantity) }
-}
-
-function findInventory(localData: LocalData, ref: EntityRef): InventoryPosition | undefined {
-  const key = logicalEntityKey(localData, ref)
-  return Object.values(requirePlaythrough(localData).inventory).find((position) => logicalEntityKey(localData, position.ref) === key)
-}
-
 interface SelectedEntry {
   readonly characterId: CharacterId
   readonly buildRevision: BuildRevision
@@ -281,7 +259,7 @@ function collectSelections(
         slot,
         slotId: slot.id,
         ref: selection.ref,
-        allocationKey: selection.allocationId ?? slotIdValue,
+        allocationKey: equipmentAllocationKey(slot.id, selection),
         ...(definition === undefined ? {} : { definition: definitionView(definition, gameSetup.slots) }),
       })
     }
@@ -448,7 +426,7 @@ function validateSlotCompatibility(localData: LocalData, selected: readonly Sele
 function validateAllocationGroups(localData: LocalData, selected: readonly SelectedEntry[], accumulator: Accumulator): void {
   const groups = new Map<string, SelectedEntry[]>()
   for (const entry of selected.filter(value => value.slot.kind === 'equipment')) {
-    const key = `${entry.characterId}\u0000${entry.buildRevision.id}\u0000${entry.allocationKey}`
+    const key = JSON.stringify([entry.characterId, entry.allocationKey])
     const group = groups.get(key) ?? []
     group.push(entry)
     groups.set(key, group)
@@ -474,28 +452,12 @@ function validateAllocationGroups(localData: LocalData, selected: readonly Selec
   }
 }
 
-function validateInventory(
-  localData: LocalData,
-  scenario: TeamScenario,
-  selected: readonly SelectedEntry[],
-  accumulator: Accumulator,
-): void {
-  const demands = new Map<string, { ref: EntityRef; assignments: Set<string> }>()
-  for (const entry of selected.filter((value) => value.slot.kind === 'equipment')) {
-    const key = logicalEntityKey(localData, entry.ref)
-    const demand = demands.get(key) ?? { ref: entry.ref, assignments: new Set<string>() }
-    // Shared slots count one copy within a member, but the same allocation label on another member still needs stock
-    demand.assignments.add(`${entry.characterId}\u0000${entry.buildRevision.id}\u0000${entry.allocationKey}`)
-    demands.set(key, demand)
-  }
-  if (demands.size === 0) {
-    return
-  }
-  touch(accumulator, 'inventory')
-  for (const { ref, assignments } of demands.values()) {
-    const demand = assignments.size
-    const position = findInventory(localData, ref)
-    if (!position || position.possession === 'unknown') {
+function validateInventory(items: readonly GearItem[], accumulator: Accumulator): void {
+  for (const { ref, required: demand, stock } of items) {
+    if (stock.kind === 'unchecked') continue
+    touch(accumulator, 'inventory')
+    if (stock.kind === 'covered') continue
+    if (stock.kind === 'unknown') {
       issue(accumulator, {
         code: 'STOCK_UNKNOWN',
         dimension: 'inventory',
@@ -507,25 +469,19 @@ function validateInventory(
       })
       continue
     }
-    const available = effectiveInventoryQuantity(position, scenario.inventoryPolicy.includeProtected)
-    if (available.lower >= demand) {
-      continue
-    }
-    // A lower bound below demand is not a shortage unless a known upper bound also excludes enough copies
-    if (available.upper === undefined) {
+    if (stock.kind === 'minimum') {
       issue(accumulator, {
         code: 'STOCK_UPPER_BOUND_UNKNOWN',
         dimension: 'inventory',
         status: 'undetermined',
         message: 'The recorded minimum is not enough, but you may own more copies',
         ref,
-        inputs: { demand, confirmedAvailable: available.lower },
+        inputs: { demand, confirmedAvailable: stock.available },
         suggestion: 'Confirm the current count',
       })
       continue
     }
-    const includingProtected = effectiveInventoryQuantity(position, true)
-    const protectedConflict = !scenario.inventoryPolicy.includeProtected && includingProtected.lower >= demand
+    const protectedConflict = stock.kind === 'protected'
     issue(accumulator, {
       code: protectedConflict ? 'PROTECTED_STOCK_CONFLICT' : 'STOCK_SHORTAGE',
       dimension: 'inventory',
@@ -534,7 +490,7 @@ function validateInventory(
         ? 'This party plan needs protected copies'
         : 'Not enough available copies for all party members',
       ref,
-      inputs: { demand, available: available.upper },
+      inputs: { demand, available: stock.available },
       suggestion: protectedConflict ? 'Allow protected copies or choose another item' : 'Change an assignment or correct stock',
     })
   }
@@ -1132,9 +1088,11 @@ export function validateScenario(
     })
   }
   validateSlotCompatibility(localData, selected, accumulator)
-  if (scenario.inventoryPolicy.enforceStock) {
-    validateInventory(localData, scenario, selected, accumulator)
-  }
+  // Use the same accepted slots as the readiness checks, including effective baseline assignments
+  const gear = gearRequirements(localData, selected.flatMap(entry => entry.slot.kind === 'equipment' ? [{
+    memberId: entry.characterId, id: entry.slotId, label: entry.slot.label, ref: entry.ref, allocationKey: entry.allocationKey,
+  }] : []), scenario.inventoryPolicy)
+  validateInventory(gear, accumulator)
   validateLearning(localData, selected, accumulator)
   validatePp(gameSetup, selected, accumulator)
   validatePermissions(localData, catalogs, gameSetup, scenario, selected, accumulator)
@@ -1147,6 +1105,7 @@ export function validateScenario(
 
   return {
     scenarioId,
+    gear: { items: gear, skipped: accumulator.issues.filter(issue => issue.code === 'SLOT_REFERENCE_MISSING').length },
     playthroughRevision: playthrough.revision,
     gameSetupRevisionId: scenario.gameSetupRevisionId,
     dimensions,

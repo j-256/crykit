@@ -46,7 +46,7 @@
     "src/domain/source-fulfillment.ts": "bd99d6f9e2e5e924bb97a9f8495ac428b5f06f6c78a373b0163e5d56629f3968",
     "src/domain/source-identity.ts": "67b23271d6d8c7415baa5520c733bc0428e5dc8948244c95070743a7c7276d4b",
     "src/domain/source-payload.ts": "edffcb2d4c388c0f8117a676aaecdf1ee92c0c13671490a68d5ef05d8546d871",
-    "src/domain/types.ts": "d351fefaf9b53dfce02c51d476fa12df67c59f4a313a8041153ebed02104a6cb",
+    "src/domain/types.ts": "e994aec5c3e99193662e7b0fc7211ffc4a9da7eec890e3f95dad25d97e825217",
     "src/interchange/catalog-checksum.ts": "a800173b359be9a9586212430fccb3b3e56fb2c8694f3d2dfa8bd26eb472fdfb",
     "src/interchange/crystal-edit-limits.ts": "43251252769ecc47843748955bb1e76a7a815c170a0ba7132d39b7a8e951eead",
     "src/interchange/crystal-edit.ts": "25304f492e973de2e35808f2bd01ef927b20001b6a813acab4a8b3557ed0cf0b",

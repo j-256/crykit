@@ -1,3 +1,4 @@
+import { equipmentAllocationKey } from './equipment-allocation'
 import { equipmentLevel, levelIssue } from './level-requirements'
 import { entityDefinitionKey } from './core'
 import { CLASS_FIELDS, CRYSTAL_EDIT_FIELDS } from './crystal-edit'
@@ -206,7 +207,7 @@ export function analyzeBuildEquipment(content: BuildRevisionContent, slots: read
     const requiredTypes = requiredEquipmentTypes(definition) ?? []
     if (requirements?.state === 'conflicting') add('EQUIPMENT_REQUIREMENTS_CONFLICT', 'undetermined', `${definition.name}: equipment requirement claims conflict`, slot.id)
     else for (const type of requiredTypes) if (!permissions.has(type)) add('CLASS_EQUIPMENT_PERMISSION', classTypes && !unresolvedEffects ? 'invalid' : 'undetermined', classTypes && !unresolvedEffects ? `${primary!.name} cannot equip ${type}; select a permission passive or change class` : `${type} permission is unresolved for the primary class and selected passives`, slot.id)
-    return [{ slot, selection, definition, role, facts, key: identity(selection.ref), allocation: selection.allocationId ?? `slot:${slot.id}` }]
+    return [{ slot, selection, definition, role, facts, key: identity(selection.ref), allocation: equipmentAllocationKey(slot.id, selection) }]
   })
   const groups = new Map<string, typeof equipment>()
   for (const entry of equipment) groups.set(entry.allocation, [...(groups.get(entry.allocation) ?? []), entry])
