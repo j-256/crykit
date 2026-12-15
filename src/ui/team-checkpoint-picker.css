@@ -1,8 +1,17 @@
 .team-checkpoint-picker { min-width: 0 }
 .team-checkpoint-picker > button { width: 100%; justify-content: start; text-align: left; overflow-wrap: anywhere }
 .team-checkpoint-picker > p { margin-bottom: 0 }
-.team-checkpoint-picker__search { display: grid; gap: .75rem }
+.team-checkpoint-picker__search { display: grid; gap: .4rem; overflow-wrap: anywhere }
+.team-checkpoint-picker__search .cluster { gap: .125rem 1rem }
+.team-checkpoint-picker__search .check-row { align-items: center }
+.team-checkpoint-picker__search .check-row input { flex: 0 0 18px }
+.team-checkpoint-picker__search p { margin-block: 0 .5rem }
 .team-checkpoint-picker__results { padding: 0; margin: 0; list-style: none; display: grid; gap: .5rem }
 .team-checkpoint-picker__option { display: grid; gap: .35rem; width: 100%; padding: .75rem; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); background: var(--panel); text-align: left; overflow-wrap: anywhere }
 .team-checkpoint-picker__option:hover, .team-checkpoint-picker__option[aria-pressed="true"] { border-color: var(--cyan-300) }
 .team-checkpoint-picker__option small { color: var(--text-dim) }
+.team-checkpoint-picker__stock { font-weight: 600; text-wrap: balance }
+.team-checkpoint-picker__option [data-stock="unknown"] { color: var(--amber) }
+.team-checkpoint-picker__option [data-stock="short"] { color: var(--danger-border) }
+.team-checkpoint-picker__option [data-stock="covered"] { color: var(--moss) }
+.team-checkpoint-picker__clear { grid-column: 1 / -1; white-space: normal }

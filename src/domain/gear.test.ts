@@ -5,7 +5,7 @@ import { observeInventory, recordInventoryEvent } from './inventory'
 import { addTestBuild, addTestDefinition, addTestScenario, createTestLocalData, HAND_SLOT, personalRef, SECOND_HAND_SLOT, TEST_NOW } from './test-helpers'
 import type { BuildRevisionId, CatalogRevisionId, LocalData, ScenarioId } from './types'
 import { validateScenario } from './validation'
-import { checkpointGear, gearChoiceStock, summarizeGear } from './gear'
+import { checkpointChoiceStock, checkpointGear, gearChoiceStock, summarizeGear } from './gear'
 
 const item = personalRef('item')
 const scenarioId = asId<ScenarioId>('scenario')
@@ -21,6 +21,28 @@ function twice(data: LocalData, includeProtected = false) {
   const revision = data.buildRevisions[buildId]!
   return checkpointGear(data, [revision, null, revision, null], includeProtected)
 }
+
+describe('stock when replacing a Team checkpoint', () => {
+  it('releases the replaced member, retains other copies and applies the shared setup', () => {
+    const data = observeInventory(sharedGear(), { ref: item, possession: 'owned', quantity: { kind: 'exact', value: 2 }, protectedQuantity: 1, now: TEST_NOW })
+    const before = structuredClone(data)
+    const revision = data.buildRevisions[buildId]!
+    const slots = data.gameSetups[revision.gameSetupRevisionId]!.slots
+    const both = revision.content.equipment
+    const assess = checkpointChoiceStock(data, [both, null, both, null], slots, 2)!
+    expect(assess({})).toMatchObject({ required: 1, confirmed: 1, skipped: 0 })
+    expect(assess(both)).toEqual({ ...summarizeGear(twice(data).items), skipped: 0 })
+    expect(assess({ [HAND_SLOT]: { ref: item }, [SECOND_HAND_SLOT]: { ref: item } })).toMatchObject({
+      required: 3, confirmed: 1, protected: 1, missing: 1, uncertain: 0, skipped: 0,
+    })
+    expect(assess({ [HAND_SLOT]: { ref: testCatalogRef('unknown') } })).toMatchObject({ required: 2, uncertain: 1, missing: 0 })
+    expect(checkpointChoiceStock(data, [both, null], [slots[0]!], 1)!(both)).toMatchObject({ required: 2, confirmed: 1, protected: 1, skipped: 2 })
+    expect(checkpointChoiceStock(data, [both, null], [], 0)!(both)).toMatchObject({ required: 0, skipped: 2 })
+    expect(checkpointChoiceStock({ ...data, selectedPlaythroughId: undefined }, [null], slots, 0)).toBeUndefined()
+    expect(checkpointChoiceStock(data, [null], slots, 1)).toBeUndefined()
+    expect(data).toEqual(before)
+  })
+})
 
 describe('stock in a draft equipment picker', () => {
   it('counts every other member including repeated checkpoints and releases only a genuinely replaced copy', () => {

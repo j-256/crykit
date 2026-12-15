@@ -52,7 +52,7 @@ export function BuildRecordingSheet({ localData, catalogs, revision, requestedCh
       revealNotice()
     } finally { setBusy(false) }
   }
-  return <Sheet open title="Compare and record Build" description="Review the loadout and party before saving a snapshot." onRequestClose={() => !busy} onClose={() => navigation.close()}>
+  return <Sheet open scrollOnShortScreens title="Compare and record Build" description="Review the loadout and party before saving a snapshot." onRequestClose={() => !busy} onClose={() => navigation.close()}>
     <div className="stack build-recording">
       {options.length ? <Field label="Character">
         <Select disabled={busy} onChange={event => {

@@ -72,7 +72,7 @@ function focusableElements(dialog: HTMLDialogElement) {
   })
 }
 
-export function Sheet({ open, title, description, onClose, onRequestClose, footer, children, width = 'standard', universalSearch = false, layer = 0, initialFocusRef }: PropsWithChildren<{ open: boolean; title: string; description?: string; onClose: () => void; onRequestClose?: () => boolean; footer?: ReactNode; width?: 'standard' | 'wide' | 'command'; universalSearch?: boolean; layer?: number; initialFocusRef?: RefObject<HTMLElement | null> }>) {
+export function Sheet({ open, title, description, onClose, onRequestClose, footer, children, scrollOnShortScreens, width = 'standard', universalSearch = false, layer = 0, initialFocusRef }: PropsWithChildren<{ open: boolean; title: string; description?: string; onClose: () => void; onRequestClose?: () => boolean; footer?: ReactNode; scrollOnShortScreens?: boolean; width?: 'standard' | 'wide' | 'command'; universalSearch?: boolean; layer?: number; initialFocusRef?: RefObject<HTMLElement | null> }>) {
   const titleId = useId()
   const descriptionId = useId()
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -179,5 +179,5 @@ export function Sheet({ open, title, description, onClose, onRequestClose, foote
   }, [initialFocusRef, layer, open])
 
   if (!open) return null
-  return createPortal(<dialog aria-describedby={description ? descriptionId : undefined} aria-labelledby={titleId} className={`sheet-dialog sheet-dialog--${width}`} data-sheet-layer={layer} data-universal-search={universalSearch ? 'true' : undefined} ref={dialogRef}><section className="sheet"><header className="sheet__header"><div><p className="eyebrow">Crystal Kit</p><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div><IconButton icon="close" label="Close dialog" onClick={requestClose}/></header><div className="sheet__body"><CloudServiceNotice/>{children}</div>{footer && <footer className="sheet__footer">{footer}</footer>}</section></dialog>, document.body)
+  return createPortal(<dialog aria-describedby={description ? descriptionId : undefined} aria-labelledby={titleId} className={`sheet-dialog sheet-dialog--${width}`} data-sheet-layer={layer} data-universal-search={universalSearch ? 'true' : undefined} ref={dialogRef}><section className="sheet" data-scroll-on-short-screens={scrollOnShortScreens || undefined}><header className="sheet__header"><div><p className="eyebrow">Crystal Kit</p><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div><IconButton icon="close" label="Close dialog" onClick={requestClose}/></header><div className="sheet__body"><CloudServiceNotice/>{children}</div>{footer && <footer className="sheet__footer">{footer}</footer>}</section></dialog>, document.body)
 }

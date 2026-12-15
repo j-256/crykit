@@ -5,7 +5,7 @@ import { activateScenario } from '../domain/scenarios'
 import { validateScenario } from '../domain/validation'
 import { requirePlaythrough } from '../domain/core'
 import type { GearItem, GearStock, InventoryPositionId, SlotId } from '../domain/types'
-import { activePartyGear, copyLabel, draftGearChoices, gearMembers, gearSupply, gearUsage, needsAttention, usesOtherVersion } from './gear-presentation'
+import { activePartyGear, copyLabel, draftCheckpointChoices, draftGearChoices, gearMembers, gearSupply, gearUsage, needsAttention, usesOtherVersion } from './gear-presentation'
 
 const ref = testCatalogRef('mail')
 const positionId = 'inventory-mail' as InventoryPositionId
@@ -15,6 +15,20 @@ function item(stock: GearStock): GearItem {
 }
 
 describe('gear list presentation', () => {
+  it('withholds checkpoint stock for unavailable teammates and public copies', () => {
+    const data = addTestBuild(createTestLocalData(), 'draft', '', { [HAND_SLOT]: { ref } }, { catalogLock: { [ref.catalogId]: ref.catalogRevisionId } })
+    const revision = data.buildRevisions['draft-revision']!
+    const slots = data.gameSetups[TEST_GAME_SETUP_REVISION_ID]!.slots
+    const team = { slots: [null, revision.id, null, revision.id], member: 1 }
+    const choices = draftCheckpointChoices(data, slots, team)!
+    expect(choices.assess(revision)).toMatchObject({ required: 2, uncertain: 2 })
+    const copy = { ...revision, publicSourceContext: {} as NonNullable<typeof revision.publicSourceContext> }
+    expect(choices.assess(copy)).toBeUndefined()
+    expect(draftCheckpointChoices({ ...data, buildRevisions: { [revision.id]: copy } }, slots, team)).toBeUndefined()
+    expect(draftCheckpointChoices({ ...data, buildRevisions: {} }, slots, team)).toBeUndefined()
+    expect(draftCheckpointChoices({ ...data, selectedPlaythroughId: undefined }, slots, team)).toBeUndefined()
+  })
+
   it('does not present partial Team demand as sufficient stock when a teammate is missing', () => {
     const data = addTestBuild(createTestLocalData(), 'draft', '', { [HAND_SLOT]: { ref } }, { catalogLock: { [ref.catalogId]: ref.catalogRevisionId } })
     const id = data.buildRevisions['draft-revision']!.id

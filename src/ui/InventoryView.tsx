@@ -234,7 +234,7 @@ function InventoryForm({ positionId, description, initial, lockedItem, onRetrySa
   </>
   const actions = <InventoryDraftActions canSave={Boolean(name) && !duplicate} form={form} formId={INVENTORY_FORM_ID} submitLabel={submitLabel} warningTitle="Unsaved inventory observation"/>
   const footer = lockedItem && <div className="stock-footer">{actions}</div>
-  return <Sheet description={description} footer={footer} initialFocusRef={lockedItem ? possessionRef : undefined} onClose={form.close} onRequestClose={form.requestClose} open title={title}>
+  return <Sheet description={description} footer={footer} scrollOnShortScreens={Boolean(lockedItem)} initialFocusRef={lockedItem ? possessionRef : undefined} onClose={form.close} onRequestClose={form.requestClose} open title={title}>
     <form className="stack" id={INVENTORY_FORM_ID} onSubmit={submit}>
       <fieldset className="inventory-draft-fields stack" disabled={form.busy || form.retainedFailure}>
         {item}
