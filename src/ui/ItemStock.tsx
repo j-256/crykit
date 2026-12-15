@@ -8,11 +8,12 @@ import { quantityLabel } from './model'
 import { routeWithOverlay, useNavigation } from './navigation'
 import './item-stock.css'
 
-export function StockButton({ item, name, editing, disabled }: {
+export function StockButton({ item, name, editing, disabled, onOpen }: {
   item: EntityRef
   name: string
   editing: boolean
   disabled?: boolean
+  onOpen?: () => void
 }) {
   const navigation = useNavigation()
   const invoker = useRef<HTMLButtonElement>(null)
@@ -30,6 +31,7 @@ export function StockButton({ item, name, editing, disabled }: {
       event.currentTarget.focus({ preventScroll: true })
       const route = navigation.route
       restoreFocus.current = navigation.navigate(routeWithOverlay(route, route.page.page === 'reference' ? { kind: 'stock' } : { kind: 'stock', ref: item }))
+      if (restoreFocus.current) onOpen?.()
     }}>{label}</Button>
 }
 

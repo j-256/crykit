@@ -67,6 +67,7 @@ const DOM_TEST_FILES = [
   'src/ui/useQueuedTileUpdates.test.tsx',
   'src/ui/BuildDetailsControl.test.tsx',
   'src/ui/BuildsView.navigation.test.tsx',
+  'src/ui/GearCheck.test.tsx',
   'src/ui/CombatPreview.test.tsx',
   'src/ui/mod-inspector/inspector.test.tsx',
   'src/ui/mod-inspector/editor-persistence.test.tsx',

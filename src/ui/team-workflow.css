@@ -2,9 +2,9 @@
 .team-review p { margin: .4rem 0; font-size: .9rem }
 .team-review__updates { font-weight: 650 }
 .team-overview { display: grid; gap: .65rem; min-width: 0 }
+.team-overview__toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem }
 .team-overview__status { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1rem; color: var(--text-dim); font-size: .8rem }
 .team-overview__status > strong { color: var(--text); font-family: var(--font-menu); font-size: 1rem }
-.team-overview__layout { justify-self: end }
 .team-overview__layout button { width: 44px; min-height: 40px; padding: 0 }
 .team-overview__layout svg { width: 22px; height: 22px }
 /* Explicit dense layouts scroll inside the Team instead of widening the page */
@@ -83,7 +83,6 @@
 @media (max-width: 700px) {
   .team-list-card .panel__header { align-items: stretch; flex-direction: column }
   .team-list-card .panel__header .cluster { justify-content: flex-start }
-  .team-overview__layout { justify-self: stretch }
   .team-overview__layout button { flex: 1 }
   .team-overview__page-links { order: -1; flex-basis: 100% }
   .team-overview[data-layout="page"] .build-card__equipment[data-show-names="true"], .team-overview[data-layout="page"] .build-card__passives { grid-template-columns: repeat(2, minmax(0, 1fr)) }
