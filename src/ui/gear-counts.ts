@@ -1,13 +1,17 @@
 import { requirePlaythrough } from '../domain/core'
+import type { GearShop } from '../domain/gear-shopping'
 import { stockTarget, type ItemCount, type StockTarget } from '../domain/item-stock'
 import type { CatalogSnapshot, GearItem, LocalData } from '../domain/types'
 import { gearItemDetails, type gearMemberLabel, usesOtherVersion } from './gear-presentation'
 
-export function gearCountList(localData: LocalData, catalogs: readonly CatalogSnapshot[], items: readonly GearItem[],
+export function gearCountList(localData: LocalData, catalogs: readonly CatalogSnapshot[], selection: readonly GearItem[] | GearShop,
   memberName: ReturnType<typeof gearMemberLabel>, parent: string, label: string, partial: boolean) {
   // Freeze the targets at the click. A pending write or an optimistic update
   // can change the visible rows while the sheet or its lazy module opens
-  const rows = items.map(item => {
+  const shop = 'orders' in selection ? selection : undefined
+  const entries = 'orders' in selection ? selection.orders : selection.map(item => ({ item }))
+  const rows = entries.map(entry => {
+    const { item } = entry
     const { chooseSource, sources, editable } = gearItemDetails(localData, catalogs, item, memberName)
     const target = !chooseSource && editable ? stockTarget(localData, catalogs, editable.ref) : undefined
     const ref = editable?.ref ?? item.ref
@@ -16,11 +20,12 @@ export function gearCountList(localData: LocalData, catalogs: readonly CatalogSn
     const otherVersion = target?.position && usesOtherVersion(item, target.position.ref)
     return {
       ref, target, name: [...new Set(names)].join(' / '), uses: uses.join(', '), required: item.required,
+      order: 'offer' in entry ? entry : undefined,
       hint: chooseSource ? 'Use Record stock to choose a version first.' : !target ? 'Item definition unavailable.'
         : otherVersion ? 'Keeps the version saved in Inventory.' : undefined,
     }
   })
-  return { workspace: localData.id, playthrough: requirePlaythrough(localData).id, parent, label, rows, partial }
+  return { workspace: localData.id, playthrough: requirePlaythrough(localData).id, parent, label, rows, partial, shop }
 }
 
 export function reviewGearCount(target: StockTarget | undefined, input: string): { error?: string; change?: ItemCount } {

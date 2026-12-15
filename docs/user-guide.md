@@ -122,11 +122,13 @@ Open **Team gear** to see how many copies each member needs. Choose a different 
 
 **Needs attention** shows items with a shortage, protected copies needed by the plan, or an unconfirmed count. If two members need Hemp Robe and you own at least one, check your count. Exactly one means one is missing. Two with one protected means you can cover both by allowing protected copies. **Include protected copies** changes the check on a saved Team or Build. A party plan follows its own stock settings.
 
-On a saved list, choose **Count gear** to enter exact totals for the items in view. Include equipped copies. Enter **0** for none and leave unchecked items blank. Press Enter to advance through the fields. **Save counts** updates the selected Playthrough in one change. **Data & Settings > History > Undo latest** reverses the whole change.
+On a saved list, choose **Count gear** to enter exact totals for the items in view. Include equipped copies. Enter **0** for none and leave unchecked items blank. Press Enter to advance through the fields. **Save counts** updates the Playthrough named on the sheet in one change. You can do this from **Team gear** before matching any characters. Every party plan in that Playthrough sees the same inventory. **Data & Settings > History > Undo latest** reverses the whole change.
 
 Counts keep existing notes, dates and protected copies. Use **Edit stock** to change those details or record a minimum. If several versions of an item share a count, use **Record stock** to choose the first version to save.
 
 When an exact count or **Not currently owned** confirms a shortage, choose **Find gear**. Check the shop estimate and select a location to open its World Map marker. Use the source picker beside an item to switch shops or choose **Find elsewhere**. Back from the map or Reference keeps your choices for this visit. Use **Edit stock** after checking what you own in game.
+
+At a shop, choose **Review purchases**. Enter the totals you own after shopping. For example, if you needed two robes and bought one, enter **1** if that's your only robe. **Fill planned totals** fills the remaining blank fields as if you bought every listed copy. Check the amounts before saving. The estimate shows what you still need at that shop. **Save counts** updates inventory without recording spending or adding acquisition events.
 
 The estimate uses base game shop prices for the displayed PC version and mode. Shops without listed requirements come first, followed by lower prices and sellers carrying more of the missing items. Check any access requirements in game. Mods and randomizers can change the sources. When the platform or mods are unknown, CryKit labels the base game estimate. Mixed modes, enabled mods and unsupported versions keep the missing items visible without prices.
 

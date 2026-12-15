@@ -2,7 +2,7 @@ import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { entityDefinitionKey, selectedPlaythrough } from '../domain/core'
 import { checkpointGear, summarizeGear } from '../domain/gear'
 import type { CatalogSnapshot, GearItem, LocalData } from '../domain/types'
-import type { ShopChoices } from '../domain/gear-shopping'
+import type { GearShop, ShopChoices } from '../domain/gear-shopping'
 import { Button } from './components'
 import { GearFinder } from './deferred-screens'
 import { GearChecklist } from './GearChecklist'
@@ -130,16 +130,16 @@ function GearDisclosure({ localData, catalogs, source, disabled, draft, visitKey
     if (!navigation.navigate(route)) writeRouteViewState(visitKey, undefined)
   }
   const countItems = find ? items.filter(item => item.stock.kind === 'short') : visible
-  const countGear = () => {
-    if (!openCountList || disabled || draft || !checked || navigation.route.overlays.length) return
+  const countGear = (shop?: GearShop) => {
+    if (!openCountList || disabled || draft || !checked || navigation.route.overlays.length) return false
     const parent = navigation.href({ ...navigation.route, query: {} })
-    const list = gearCountList(localData, catalogs, countItems, memberName, parent, label, partial)
-    countButton.current?.focus({ preventScroll: true })
-    if (navigation.navigate(routeWithOverlay(navigation.route, { kind: 'stock', counts: true }))) {
-      openCountList(list)
-      returnToCount()
-      onStock()
-    }
+    const list = gearCountList(localData, catalogs, shop ?? countItems, memberName, parent, label, partial)
+    if (!shop) countButton.current?.focus({ preventScroll: true })
+    if (!navigation.navigate(routeWithOverlay(navigation.route, { kind: 'stock', counts: true }))) return false
+    openCountList(list)
+    if (!shop) returnToCount()
+    onStock()
+    return true
   }
   return <div className="gear-check">
     <button type="button" className="gear-toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
@@ -159,7 +159,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, draft, visitKey
               {summary.uncertain > 0 && <span>{summary.uncertain} to check</span>}
             </div> : <p>{playthrough ? 'Stock checks are off for this party plan.' : 'Select a Playthrough to check stock.'}</p>)}
           </div>
-          {openCountList && !draft && checked && countItems.length > 0 && <Button ref={countButton} icon="edit" disabled={disabled} type="button" tone="secondary" onClick={countGear}>Count gear</Button>}
+          {openCountList && !draft && checked && countItems.length > 0 && <Button ref={countButton} icon="edit" disabled={disabled} type="button" tone="secondary" onClick={() => countGear()}>Count gear</Button>}
           {items.length > 0 && checked && <div aria-label="Filter gear" className="segmented gear-filters" role="group">
             <button aria-pressed={view === 'all'} onClick={() => select('all')} type="button">All items</button>
             <button aria-pressed={view === 'needs'} onClick={() => select('needs')} ref={find ? undefined : filter} type="button">Needs attention ({needs.length})</button>
@@ -173,7 +173,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, draft, visitKey
         {disabled && !draft && <p className="gear-warning">Finish editing to update inventory. Counts use the saved checkpoint.</p>}
         {find ? summary.missing > 0
           ? <GearFinder localData={localData} catalogs={catalogs} source={source} items={items} disabled={disabled} partial={partial}
-            choices={shops} onChoose={setShops} onStock={onStock} onReference={onReference} returnTo={visit?.link}/>
+            choices={shops} onChoose={setShops} onReview={openCountList && countGear} onStock={onStock} onReference={onReference} returnTo={visit?.link}/>
           : <p className="gear-empty">No confirmed shortages.{needs.length > 0 && ' See Needs attention for the remaining checks.'}</p>
           : visible.length > 0 ? <ul className="gear-rows">{visible.map(item =>
           <GearRow key={entityDefinitionKey(item.ref)} item={item} localData={localData} catalogs={catalogs} disabled={disabled}

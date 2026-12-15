@@ -1,5 +1,5 @@
 import { entityDefinitionKey } from './core'
-import { summarizeGear } from './gear'
+import { exactGearShortfall, summarizeGear } from './gear'
 import type { AcquisitionRoute } from './item-acquisition'
 import type { GearItem } from './types'
 
@@ -37,9 +37,36 @@ function priority(left: Offer, right: Offer) {
   return restricted(left) - restricted(right) || left.price - right.price
 }
 
-function sumCopper(orders: readonly GearOrder[]) {
-  const total = orders.reduce((sum, order) => sum + order.cost, 0)
+function exactPrice(total: number) {
   return Number.isSafeInteger(total) ? total : undefined
+}
+
+function sumCopper(orders: readonly GearOrder[]) {
+  return exactPrice(orders.reduce((sum, order) => sum + order.cost, 0))
+}
+
+export type GearShop = ReturnType<typeof planGearPurchases>['shops'][number]
+
+export function remainingPurchases(shop: GearShop, totals: ReadonlyMap<string, number>) {
+  let copies = 0
+  let reserved = 0
+  let cost = 0
+  const items = new Map<string, { missing: number; cost: number | undefined }>()
+  for (const { key, item, offer } of shop.orders) {
+    const { stock } = item
+    if (stock.kind !== 'short' || !stock.exact) return undefined
+    // Totals include equipped and protected copies. Keep the original seller
+    // and policy even if fewer items would change the suggested route
+    const total = totals.get(key) ?? stock.available + stock.heldBack
+    if (!Number.isSafeInteger(total) || total < stock.heldBack) return undefined
+    const gap = exactGearShortfall(item.required, total - stock.heldBack, stock.heldBack)
+    copies += gap.missing
+    reserved += gap.reserved
+    const price = gap.missing * offer.price
+    cost += price
+    items.set(key, { missing: gap.missing, cost: exactPrice(price) })
+  }
+  return { copies, cost: exactPrice(cost), protected: reserved, items }
 }
 
 export function planGearPurchases(items: readonly GearItem[], sources: (item: GearItem) => GearSources, choices: ShopChoices = {}) {

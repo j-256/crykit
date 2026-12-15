@@ -1,7 +1,10 @@
 import { itemStock, stockTarget, type ItemCount, type StockTarget } from '../domain/item-stock'
+import { remainingPurchases } from '../domain/gear-shopping'
 import { logicalEntityKey } from '../domain/definitions'
 import { GearCheck } from './GearCheck'
-import { currentStock, gearMemberLabel, gearMembers, usesOtherVersion, type PartyGear } from './gear-presentation'
+import { copyLabel, currentStock, gearMemberLabel, gearMembers, usesOtherVersion, type PartyGear } from './gear-presentation'
+import { shopConditions, shopName } from './gear-checklist'
+import { Money } from './MoneyText'
 import type { GearCountList } from './gear-count-context'
 import { reviewGearCount } from './gear-counts'
 import { NavigationLink } from './NavigationLink'
@@ -315,6 +318,16 @@ function advanceCount(input: HTMLInputElement) {
   if (next instanceof HTMLElement) next.focus()
 }
 
+function ShopBalance({ balance }: { balance: ReturnType<typeof remainingPurchases> }) {
+  return <div className="gear-shop-balance" role="status">
+    {!balance ? 'Check the counts to see what remains.' : <>
+      <strong>{balance.copies ? `${copyLabel(balance.copies)} left to buy` : 'No missing copies here'}</strong>
+      {balance.copies > 0 && (balance.cost === undefined ? 'Cost unavailable' : <Money copper={balance.cost} showCopperEquivalent/>)}
+      {balance.protected > 0 && <span>{copyLabel(balance.protected)} still needed from protected stock</span>}
+    </>}
+  </div>
+}
+
 export function GearCountSheet({ localData, catalogs, list, onSave, onRetrySave }: {
   readonly localData: LocalData
   readonly catalogs: readonly CatalogSnapshot[]
@@ -326,6 +339,7 @@ export function GearCountSheet({ localData, catalogs, list, onSave, onRetrySave 
   const id = useId()
   const first = useRef<HTMLInputElement>(null)
   const invalid = useRef<HTMLInputElement>(null)
+  const fill = useRef<HTMLButtonElement>(null)
   const [values, setValues] = useState(() => list?.rows.map(() => '') ?? [])
   const review = list?.rows.map((row, index) => reviewGearCount(row.target, values[index]!)) ?? []
   // An exact count matching the saved value has nothing to save or discard
@@ -346,20 +360,48 @@ export function GearCountSheet({ localData, catalogs, list, onSave, onRetrySave 
     <InventoryDraftActions canSave={canSave} form={form} formId={id} submitLabel={`Save counts (${changes.length})`} warningTitle="Unsaved gear counts"/>
   </div>
   const firstEditable = list.rows.findIndex(row => row.target)
-  return <Sheet open title="Count gear" description={`${requirePlaythrough(localData).label} · ${list.label}`} scrollOnShortScreens
-    initialFocusRef={first} onClose={form.close} onRequestClose={form.requestClose} footer={footer}>
+  const { shop } = list
+  const balance = shop && firstError === -1 ? remainingPurchases(shop, new Map(changes.map(({ target, count }) => [entityDefinitionKey(target.ref), count]))) : undefined
+  const fillTotals = () => {
+    // A shop order covers the exact gap between total stock and demand,
+    // so the full purchase reaches demand without consuming the reserve
+    setValues(values.map((value, index) => {
+      const row = list.rows[index]!
+      return !value && row.order && row.target ? String(row.required) : value
+    }))
+    // WebKit can move focus offscreen when the fill button becomes disabled
+    // The first field uses the error ref when its own value is invalid
+    const field = first.current ?? invalid.current
+    field?.focus({ preventScroll: true })
+    field?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+  }
+  const context = `${requirePlaythrough(localData).label} · ${list.label}`
+  return <Sheet open title={shop ? 'Review purchases' : 'Count gear'} description={shop ? `${shopName(shop.orders[0]!.offer)} · ${context}` : context} scrollOnShortScreens
+    initialFocusRef={shop ? fill : first} onClose={form.close} onRequestClose={form.requestClose} footer={footer}>
     <form className="gear-counts" id={id} onSubmit={submit}>
-      <p>Enter exact totals including equipped copies. Enter 0 for none. Leave a field blank to keep its saved stock.</p>
+      {shop ? <>
+        <p>Enter your totals after shopping, including equipped gear. Blank fields keep the saved counts.</p>
+        <div className="gear-shop-review">
+          <Button type="button" tone="secondary" ref={fill} onClick={fillTotals} disabled={form.busy || form.retainedFailure || !list.rows.some((row, i) => row.target && !values[i])}>Fill planned totals</Button>
+          <span>Assumes you bought every planned copy. Fills only blank fields.</span>
+        </div>
+        <ShopBalance balance={balance}/>
+      </> : <p>Enter exact totals including equipped copies. Enter 0 for none. Leave a field blank to keep its saved stock.</p>}
       {list.partial && <p className="gear-warning">This list covers only the gear that could be counted.</p>}
       <fieldset className="inventory-draft-fields" disabled={form.busy || form.retainedFailure}>
-        {list.rows.map(({ name, uses, required, target, ref, hint }, index) => {
+        {list.rows.map(({ name, uses, required, target, ref, hint, order }, index) => {
           const position = target?.position
+          const remaining = order && balance?.items.get(order.key)
           const error = review[index]?.error
           const details = `${id}-item-${index}`
           return <div className="gear-count" key={entityDefinitionKey(ref)}>
             <div className="gear-count__item" id={details}>
               <div className="icon-label"><DefinitionArtwork localData={localData} catalogs={catalogs} value={ref}/><strong><bdi>{name}</bdi></strong></div>
-              <span>Need {required}{target && ` · ${currentStock(position)}`}{position?.protectedQuantity ? ` · ${position.protectedQuantity} protected` : ''}</span>
+              <span>Need {required}{order && position?.quantity.kind === 'exact' ? ` · Saved ${position.quantity.value}` : target && ` · ${currentStock(position)}`}{position?.protectedQuantity ? ` · ${position.protectedQuantity} protected` : ''}</span>
+              {remaining && <span className="gear-shop-plan">{remaining.missing ? <>
+                {remaining.missing} still missing · {remaining.cost === undefined ? 'Cost unavailable' : <Money copper={remaining.cost}/>}
+              </> : 'None missing'}</span>}
+              {order && shopConditions(order.offer).map((condition, i) => <small key={i}>{condition}</small>)}
               <small>{uses}</small>
               {ref.kind === 'personal' ? <small>Personal item</small> : <DefinitionModLabel localData={localData} value={ref}/>}
               {position?.observedName && position.observedName !== name && <small>In Inventory as <bdi>{position.observedName}</bdi></small>}

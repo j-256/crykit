@@ -33,6 +33,13 @@
 .gear-counts { container: gear-counts / inline-size; min-width: 0; overflow-wrap: anywhere }
 .gear-counts p { font-size: .9rem; margin: 0 }
 .gear-counts fieldset { margin-block: .9rem; border-block-start: 1px solid var(--line) }
+.gear-shop-review, .gear-shop-balance { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin-top: .8rem }
+.gear-shop-review .button { min-height: 44px; white-space: normal }
+.gear-shop-review span { flex: 1 1 12rem; font-size: .875rem; color: var(--text-dim) }
+.gear-shop-balance { font-variant-numeric: tabular-nums }
+.gear-shop-balance > span:not(.money-amount) { flex-basis: 100%; color: var(--amber); font-size: .875rem }
+.gear-shop-plan { color: var(--cyan-300) }
+.gear-counts .money-amount { flex-wrap: wrap }
 .gear-count {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 25%);
