@@ -13,3 +13,10 @@ export async function chooseTeamCheckpoint(page: Page, slotNumber: number, revis
   await (revisionId ? dialog.locator(`button[data-revision-id="${revisionId}"]`) : choices.first()).click()
   await expect(dialog).not.toBeVisible()
 }
+
+export async function openStarterTeam(page: Page) {
+  await page.goto('/#/teams')
+  const sample = page.locator('.team-list-card').filter({ has: page.getByRole('heading', { name: 'Sample starter Team', exact: true }) })
+  await sample.getByRole('button', { name: 'Open Team', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Sample starter Team', exact: true })).toBeVisible()
+}

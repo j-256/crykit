@@ -1,17 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { formatAppRoute } from '../src/ui/navigation'
-import { chooseTeamCheckpoint } from './team-helpers'
+import { chooseTeamCheckpoint, openStarterTeam } from './team-helpers'
 import { chooseFourTeamMembers, createBlankPlaythrough, readLocalData, selectedPlaythrough, waitForPlannerReady } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
 import { referenceUrlPattern } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
-
-async function openStarterTeam(page: Page) {
-  await page.goto('/#/teams')
-  const sample = page.locator('.team-list-card').filter({ has: page.getByRole('heading', { name: 'Sample starter Team', exact: true }) })
-  await sample.getByRole('button', { name: 'Open Team', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Sample starter Team', exact: true })).toBeVisible()
-}
 
 function itemRow(gear: Locator, label: string) {
   return gear.getByRole('listitem').filter({ has: gear.page().getByRole('link', { name: label, exact: true }) })
