@@ -20,7 +20,10 @@
   .calculated-stats__table--growth thead th:not(:first-child) { min-inline-size: calc((100cqi - var(--stat-label-width)) / 2); }
 }
 @container (width < 17rem) {
-  .calculated-stats__table--growth thead th:not(:first-child) { min-inline-size: calc(100cqi - var(--stat-label-width)); }
+  /* A wide font can make one word wider than the space beside the pinned label
+     Let headings wrap there without breaking numbers or separating their signs */
+  .calculated-stats__table--growth thead th { font-size: .875em; }
+  .calculated-stats__table--growth thead th:not(:first-child) { min-inline-size: calc(100cqi - var(--stat-label-width)); overflow-wrap: anywhere; }
 }
 /* Keep a short totals table close enough for label-to-value scanning */
 .calculated-stats__table--totals { max-inline-size: 40rem; }
