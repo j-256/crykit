@@ -276,6 +276,7 @@ describe('scenario stock semantics', () => {
 
     const report = validateScenario(localData, asId<ScenarioId>('scenario'))
     expect(report.dimensions.inventory.status).toBe('notApplicable')
+    expect(report.gear.items).toMatchObject([{ required: 1, stock: { kind: 'unchecked' } }])
     expect(report.issues.some((entry) => entry.code.startsWith('STOCK_'))).toBe(false)
   })
 

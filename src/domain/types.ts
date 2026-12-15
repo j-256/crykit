@@ -714,7 +714,42 @@ export interface ValidationDimensionResult {
   readonly issues: readonly ValidationIssue[]
 }
 
+export interface GearSlot {
+  readonly id: SlotId
+  readonly label: string
+  readonly ref: EntityRef
+}
+
+interface GearCopy {
+  readonly memberId: string
+  readonly slots: readonly GearSlot[]
+}
+
+export type GearStock =
+  | { readonly kind: 'unchecked' }
+  | { readonly kind: 'unknown'; readonly positionId?: InventoryPositionId }
+  | {
+      readonly kind: 'covered' | 'minimum' | 'protected' | 'short'
+      readonly positionId: InventoryPositionId
+      readonly available: number
+      readonly exact: boolean
+      readonly heldBack: number
+    }
+
+export interface GearItem {
+  readonly ref: EntityRef
+  readonly copies: readonly GearCopy[]
+  readonly required: number
+  readonly stock: GearStock
+}
+
+export interface GearList {
+  readonly items: readonly GearItem[]
+  readonly skipped: number
+}
+
 export interface ValidationReport {
+  readonly gear: GearList
   readonly scenarioId: ScenarioId
   readonly playthroughRevision: number
   readonly gameSetupRevisionId: GameSetupRevisionId

@@ -74,6 +74,11 @@ describe('equipment planning from source facts', () => {
     expect(calculateBuildStats(grouped, SUGGESTED_BUILD_SLOTS, resolve).stats.ATK.value).toBeNull()
   })
 
+  it('keeps a named allocation distinct from an implicit off-hand copy', () => {
+    const equipment = { 'plan-main-hand': { ref: ref('greatsword'), allocationId: 'slot:plan-off-hand' }, 'plan-off-hand': { ref: ref('greatsword') } }
+    expect(analyze({ ...base, equipment }).some(issue => issue.code === 'TWO_HAND_CONFLICT')).toBe(true)
+  })
+
   it('detects wrong roles, duplicate passives, unique copies, and invalid shared allocations', () => {
     const unique: CatalogEntity = { ...sword, fields: { 'Crystal Edit source record': known({ EquipmentType: 18, IsTwoHanded: false, IsOneOnly: true, StatMods: [] }) } }
     const custom = (reference: EntityRef) => reference.kind === 'catalog' && reference.entityId === sword.id ? unique : resolve(reference)
