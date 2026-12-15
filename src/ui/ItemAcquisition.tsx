@@ -10,6 +10,7 @@ import { nativeIdentity } from '../domain/native-game'
 import type { CatalogEntity, CatalogSnapshot, EntityRef } from '../domain/types'
 import { DefinitionLink, NavigationLink } from './NavigationLink'
 import { useNavigation } from './navigation'
+import { baseMarkerRoute } from './navigation/map'
 import { Icon } from './icons'
 import { Money } from './MoneyText'
 import { acquisitionMode, ACQUISITION_MODES as MODES, ACQUISITION_MODE_QUERY as MODE_QUERY } from './acquisition-mode'
@@ -41,7 +42,7 @@ function AcquisitionLocation({ markerId, name, location, chest = false }: { mark
   const navigation = useNavigation()
   if (markerId === undefined) return location && <span className="acquisition-location">{location}</span>
   const label = `Show ${chest ? 'chest' : name}${location ? ` in ${location}` : ''} on World Map`
-  return <NavigationLink className="acquisition-map-link" aria-label={label} route={{ page: { page: 'map' }, overlays: [], query: { marker: [`base:entity:${markerId}`] } }} onNavigate={navigation.navigate}><Icon name="compass"/>{chest ? 'Show chest on map' : location ?? 'World Map'}</NavigationLink>
+  return <NavigationLink className="acquisition-map-link" aria-label={label} route={baseMarkerRoute(markerId)} onNavigate={navigation.navigate}><Icon name="compass"/>{chest ? 'Show chest on map' : location ?? 'World Map'}</NavigationLink>
 }
 
 function TradeTerms({ trade, resultRef, onOpenDefinition }: { trade: NpcTrade; resultRef?: EntityRef; onOpenDefinition: (ref: EntityRef) => void }) {

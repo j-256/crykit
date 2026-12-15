@@ -6,6 +6,9 @@ import './select.css'
 
 const TYPEAHEAD_DELAY_MS = 650
 
+// The closed control can show a short location while the popup names the merchant and price
+const menuLabel = (option: HTMLOptionElement) => option.dataset.menuLabel ?? option.label
+
 // Keep the select in the form so native labels, validation, editor focus and change events
 // all refer to the same field, including when its options change while the popup is open
 export function Select({ children, className, disabled, selectRef, ...props }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'size' | 'multiple'> & { selectRef?: RefObject<HTMLSelectElement | null> }) {
@@ -31,7 +34,7 @@ export function Select({ children, className, disabled, selectRef, ...props }: O
     refresh()
     const observer = new MutationObserver(refresh)
     observer.observe(select, {
-      attributeFilter: ['label', 'disabled', 'hidden', 'style', 'value', 'selected', 'data-mod-state'],
+      attributeFilter: ['label', 'disabled', 'hidden', 'style', 'value', 'selected', 'data-mod-state', 'data-menu-label'],
       childList: true, characterData: true, subtree: true,
     })
     return () => observer.disconnect()
@@ -78,7 +81,7 @@ export function Select({ children, className, disabled, selectRef, ...props }: O
           typed.current = { prefix, time: now }
           const repeating = [...prefix].every(letter => letter === key)
           const start = Math.max(0, repeating ? index + 1 : index)
-          const match = [...enabled.slice(start), ...enabled.slice(0, start)].find(option => option.label.trimStart().toLocaleLowerCase().startsWith(repeating ? key : prefix))
+          const match = [...enabled.slice(start), ...enabled.slice(0, start)].find(option => menuLabel(option).trimStart().toLocaleLowerCase().startsWith(repeating ? key : prefix))
           if (match) setActive(match)
         }
       }
@@ -88,7 +91,7 @@ export function Select({ children, className, disabled, selectRef, ...props }: O
   }
 
   const renderOption = (option: HTMLOptionElement) => <div aria-disabled={option.matches(':disabled') || undefined} aria-selected={option.selected} className="select-option" data-active={option === active || undefined} data-mod-state={option.dataset.modState} id={`${id}-${option.index}`} key={option.index} onMouseDown={event => event.preventDefault()} onClick={event => { event.preventDefault(); choose(option) }} role="option">
-    <span style={option.style.color ? { color: option.style.color } : undefined}>{option.label}</span>{option.selected && <Icon name="check"/>}
+    <span style={option.style.color ? { color: option.style.color } : undefined}>{menuLabel(option)}</span>{option.selected && <Icon name="check"/>}
   </div>
   const rows = []
   for (let index = 0; index < options.length;) {

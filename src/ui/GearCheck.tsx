@@ -1,17 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { definitionModAvailability } from '../catalog/mods'
 import { entityDefinitionKey, selectedPlaythrough } from '../domain/core'
 import { checkpointGear, summarizeGear } from '../domain/gear'
 import type { CatalogSnapshot, GearItem, LocalData } from '../domain/types'
-import { DefinitionArtwork } from './GameIcon'
+import type { ShopChoices } from '../domain/gear-shopping'
+import { GearFinder } from './deferred-screens'
+import { GearIdentity, type GearActions } from './GearIdentity'
 import { StockButton } from './ItemStock'
-import { NavigationLink } from './NavigationLink'
 import { copyLabel, gearItemDetails, gearMemberLabel, gearObservation, missingGearReferences, needsAttention, type GearSource } from './gear-presentation'
 import { Icon } from './icons'
 import { ownRecordValue } from './model'
 import { useNavigation, type AppRoute } from './navigation'
 import { readRouteViewState, writeRouteViewState } from './navigation/history'
-import { routeForSearchTarget } from './search-navigation'
 import { useStockReturnFocus } from './useStockReturnFocus'
 import './gear-check.css'
 
@@ -21,40 +20,25 @@ interface Context {
   readonly disabled?: boolean
 }
 
+type GearView = 'all' | 'needs' | 'find'
+
 interface GearVisit {
-  readonly needsOnly: boolean
+  readonly view: GearView
+  readonly shops: ShopChoices
   readonly includeProtected: boolean
   readonly link: string
 }
 
-function GearRow({ item, localData, catalogs, disabled, memberName, onStock, onReference, returnTo }: Context & {
-  returnTo?: string
+function GearRow({ item, memberName, ...actions }: GearActions & {
   item: GearItem
   memberName: ReturnType<typeof gearMemberLabel>
-  onStock: () => void
-  onReference: (route: AppRoute, link: string) => void
 }) {
-  const { sources, position, supply, chooseSource, editable } = gearItemDetails(localData, catalogs, item, memberName)
+  const { localData, catalogs, disabled, onStock } = actions
+  const details = gearItemDetails(localData, catalogs, item, memberName)
+  const { position, supply, chooseSource, editable } = details
   const protectedCount = position?.protectedQuantity ?? 0
   return <li className="gear-row" data-stock={item.stock.kind}>
-    <div className="gear-row__identity">
-      {sources.map(({ ref, entity, uses }, index) => {
-        const key = entityDefinitionKey(ref)
-        const { requiredMod } = definitionModAvailability(localData, ref, undefined, catalogs)
-        const label = (entity?.name ?? 'Item unavailable') + (sources.length > 1 ? ` · Source ${index + 1}` : '')
-        return <div className="gear-source" key={key}>
-          <DefinitionArtwork localData={localData} catalogs={catalogs} value={ref}/>
-          <div>
-            {entity?.kind === 'item' ? <NavigationLink data-gear-return={returnTo === key || undefined} route={routeForSearchTarget({ kind: 'definition', ref })}
-              onNavigate={route => onReference(route, key)}>{label}</NavigationLink>
-              : <strong>Item unavailable</strong>}
-            {requiredMod && <span className="gear-source__mod">{requiredMod}</span>}
-            <div className="gear-source__uses">{uses.map((use, i) => <span key={i}>{use}</span>)}</div>
-            {chooseSource && entity?.kind === 'item' && <StockButton item={ref} name={label} editing={false} disabled={disabled} onOpen={onStock}/>}
-          </div>
-        </div>
-      })}
-    </div>
+    <GearIdentity {...actions} details={details}/>
     <div className="gear-row__amount">
       <strong>Need {item.required}</strong>
       {supply && <span>{supply.available}</span>}
@@ -86,7 +70,8 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
   const onStock = useStockReturnFocus(filter)
   const [visit] = useState(() => typeof window === 'undefined' ? undefined : readRouteViewState<GearVisit>(visitKey))
   const [open, setOpen] = useState(Boolean(visit))
-  const [needsOnly, setNeedsOnly] = useState(visit?.needsOnly === true)
+  const [view, setView] = useState<GearView>(visit?.view ?? 'all')
+  const [shops, setShops] = useState<ShopChoices>(visit?.shops ?? {})
   const [includeProtected, setIncludeProtected] = useState(visit?.includeProtected === true)
   const policy = source.kind === 'party' ? source.scenario.inventoryPolicy : undefined
   const checked = Boolean(playthrough && (policy?.enforceStock ?? true))
@@ -98,7 +83,8 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
     : checkpointGear(localData, revisions.map(revision => revision ?? null), includeProtected)
   const summary = summarizeGear(items)
   const needs = items.filter(needsAttention)
-  const visible = checked && needsOnly ? needs : items
+  const visible = checked && view === 'needs' ? needs : items
+  const find = checked && view === 'find'
   const hasProtected = items.some(item => gearObservation(localData, item)?.protectedQuantity)
   const memberName = gearMemberLabel(localData, source)
   const title = TITLES[source.kind]
@@ -106,7 +92,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
   const hint = needs.length ? `${needs.length} to review` : checked && items.length ? 'Covered' : undefined
 
   useEffect(() => {
-    // Return to the pinned source after Reference. A changed observation may have removed it from the filtered list
+    // Return to the pinned source after Reference or the map. A stock change can remove it from the filtered list
     if (!visit || !panel.current) return
     writeRouteViewState(visitKey, undefined)
     for (let parent = panel.current.parentElement; parent; parent = parent.parentElement) {
@@ -119,7 +105,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
 
   if (revisions.some(revision => revision?.publicSourceContext) || (!items.length && !skipped && !incomplete)) return null
   const onReference = (route: AppRoute, link: string) => {
-    writeRouteViewState(visitKey, { needsOnly, includeProtected, link } satisfies GearVisit)
+    writeRouteViewState(visitKey, { view, shops, includeProtected, link } satisfies GearVisit)
     if (!navigation.navigate(route)) writeRouteViewState(visitKey, undefined)
   }
   return <div className="gear-check">
@@ -141,8 +127,9 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
             </div> : <p>{playthrough ? 'Stock checks are off for this party plan.' : 'Select a Playthrough to check stock.'}</p>)}
           </div>
           {items.length > 0 && checked && <div aria-label="Filter gear" className="segmented gear-filters" role="group">
-            <button aria-pressed={!needsOnly} onClick={() => setNeedsOnly(false)} type="button">All items</button>
-            <button aria-pressed={needsOnly} onClick={() => setNeedsOnly(true)} ref={filter} type="button">Needs attention ({needs.length})</button>
+            <button aria-pressed={view === 'all'} onClick={() => setView('all')} type="button">All items</button>
+            <button aria-pressed={view === 'needs'} onClick={() => setView('needs')} ref={find ? undefined : filter} type="button">Needs attention ({needs.length})</button>
+            {(summary.missing > 0 || find) && <button aria-pressed={find} onClick={() => setView('find')} ref={find ? filter : undefined} type="button">Find gear</button>}
           </div>}
         </div>
         {hasProtected && (policy ? <p className="gear-policy">{policy.includeProtected ? 'This plan includes protected copies.' : 'This plan keeps protected copies in reserve.'}</p>
@@ -150,7 +137,11 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
         {incomplete && <p className="gear-warning">A member or checkpoint is unavailable. Totals cover only the entries shown.</p>}
         {skipped > 0 && <p className="gear-warning">{skipped} {skipped === 1 ? 'selection is' : 'selections are'} outside the Game Setup and excluded from totals.</p>}
         {disabled && <p className="gear-warning">Finish editing to update inventory. Counts use the saved checkpoint.</p>}
-        {visible.length > 0 ? <ul className="gear-rows">{visible.map(item =>
+        {find ? summary.missing > 0
+          ? <GearFinder localData={localData} catalogs={catalogs} source={source} items={items} disabled={disabled}
+            choices={shops} onChoose={setShops} onStock={onStock} onReference={onReference} returnTo={visit?.link}/>
+          : <p className="gear-empty">No confirmed shortages.{needs.length > 0 && ' See Needs attention for the remaining checks.'}</p>
+          : visible.length > 0 ? <ul className="gear-rows">{visible.map(item =>
           <GearRow key={entityDefinitionKey(item.ref)} item={item} localData={localData} catalogs={catalogs} disabled={disabled}
             memberName={memberName} returnTo={visit?.link} onReference={onReference} onStock={onStock}/>
         )}</ul> : <p className="gear-empty">{items.length ? 'All listed gear is covered.' : 'No gear could be counted.'}</p>}
