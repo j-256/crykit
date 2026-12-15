@@ -16,6 +16,7 @@ import { descriptionTextMatches, ReferenceDescription } from './ReferenceDescrip
 import { catalogSource } from '../domain/catalog-source'
 import { MoneyText } from './MoneyText'
 import { acquisitionMode, ACQUISITION_MODE_QUERY } from './acquisition-mode'
+import type { PartyGear } from './gear-presentation'
 import { ItemStock } from './ItemStock'
 import { ItemAcquisition, NpcTradeDetails } from './ItemAcquisition'
 import { DefinitionClaimsPanel, DefinitionSourcesPanel } from './DefinitionDetailSections'
@@ -239,13 +240,14 @@ function PersonalDetail({ option, onEdit, onOpenDefinition, collectionAction, st
 }
 
 export interface ReferenceViewProps {
+  readonly activeParty?: PartyGear
   readonly localData: LocalData
   readonly catalogs: readonly CatalogSnapshot[]
   readonly onOpenData?: () => void
   readonly onPromoteDefinitions?: (sourceGameSetupRevisionId: GameSetupRevisionId, definitionRefs: readonly EntityRef[], label: string) => Promise<void>
 }
 
-export function ReferenceView({ localData, catalogs, loadingArchive, retryArchive, onOpenData, onPromoteDefinitions, temporary = false, temporaryAction, associationCatalogs = catalogs }: ReferenceViewProps & { readonly loadingArchive?: boolean; readonly retryArchive?: () => void; readonly temporary?: boolean; readonly temporaryAction?: ReactNode; readonly associationCatalogs?: readonly CatalogSnapshot[] }) {
+export function ReferenceView({ localData, catalogs, loadingArchive, retryArchive, activeParty, onOpenData, onPromoteDefinitions, temporary = false, temporaryAction, associationCatalogs = catalogs }: ReferenceViewProps & { readonly loadingArchive?: boolean; readonly retryArchive?: () => void; readonly temporary?: boolean; readonly temporaryAction?: ReactNode; readonly associationCatalogs?: readonly CatalogSnapshot[] }) {
   const navigation = useNavigation()
   const baseline = catalogs
   const page = navigation.route.page.page === 'reference' ? navigation.route.page : { page: 'reference', view: 'list' } as const
@@ -353,7 +355,7 @@ export function ReferenceView({ localData, catalogs, loadingArchive, retryArchiv
   const selectedDefinitionRef: EntityRef | undefined = selected ? { kind: 'catalog', catalogId: selected.catalog.id, catalogRevisionId: selected.catalog.revisionId, entityId: selected.entity.id } : selectedRef
   const selectedPersonal = selectionInScope && selectedRef?.kind === 'personal' ? findDefinitionOption(options, selectedRef) : undefined
   const stockName = selectedPersonal?.kind === 'item' ? selectedPersonal.name : selected?.entity.kind === 'item' && !selected.trade ? selected.entity.name : undefined
-  const stock = !temporary && selectedDefinitionRef && stockName && <ItemStock item={selectedDefinitionRef} name={stockName} catalogs={catalogs} localData={localData}/>
+  const stock = !temporary && selectedDefinitionRef && stockName && <ItemStock activeParty={activeParty} item={selectedDefinitionRef} name={stockName} catalogs={catalogs} localData={localData}/>
   const selectedAvailability = selectedDefinitionRef ? optionsByKey.get(entityDefinitionKey(selectedDefinitionRef))?.modAvailability : undefined
   useEffect(() => {
     if (selectedRef?.kind === 'catalog' && selected && selectedRef.entityId !== selected.entity.id) navigation.navigate({ ...navigation.route, page: { page: 'reference', view: 'detail', ref: { ...selectedRef, entityId: selected.entity.id } } }, { replace: true })

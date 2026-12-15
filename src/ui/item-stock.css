@@ -11,3 +11,5 @@
 .item-stock__text { display: grid; flex: 1 1 10rem; gap: .15rem; min-width: 0; overflow-wrap: anywhere }
 .item-stock__text strong { font-size: .9375rem }
 .item-stock__text span { color: var(--text-dim); font-size: .875rem }
+.item-stock__party { margin-top: .2rem }
+.item-stock__party a { color: var(--cyan-300); text-underline-offset: .16em }

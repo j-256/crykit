@@ -1,4 +1,10 @@
 import { itemStock, stockTarget, type StockTarget } from '../domain/item-stock'
+import { logicalEntityKey } from '../domain/definitions'
+import { GearCheck } from './GearCheck'
+import { gearMemberLabel, gearMembers, usesOtherVersion, type PartyGear } from './gear-presentation'
+import { NavigationLink } from './NavigationLink'
+import { readRouteViewState, writeRouteViewState } from './navigation/history'
+import { routeForSearchTarget } from './search-navigation'
 import { Select } from './Select'
 import { DefinitionArtwork } from './GameIcon'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -14,7 +20,7 @@ import { combineFacetKnowledge } from './reference-facets'
 import { referenceCategoryLabel } from './reference-categories'
 import { Sheet } from './Sheet'
 import { DefinitionPickerField, findDefinitionOption, useDefinitionLibrary, type DefinitionOption } from './definitions'
-import { routeWithoutOverlays, useNavigation, useNavigationBlocker, type InventoryPageRoute } from './navigation'
+import { routeWithoutOverlays, useNavigation, useNavigationBlocker, type AppRoute, type InventoryPageRoute } from './navigation'
 import { DefinitionModLabel } from './DefinitionModLabel'
 import { sourceDisplay } from './source-display'
 import { useNavigationNotice } from './useNavigationNotice'
@@ -323,6 +329,7 @@ function InventoryEventForm({ onRetrySave, onSubmit }: {
 }
 
 export interface InventoryViewProps {
+  readonly activeParty?: PartyGear
   readonly localData: LocalData
   readonly catalogs: readonly CatalogSnapshot[]
   readonly onAdd: SaveInventoryDraft<InventoryDraft>
@@ -354,21 +361,44 @@ function categoryQueryValue(option: DefinitionOption | undefined): QueryValue {
   return option ? combineFacetKnowledge(personalDefinitionCategoryKnowledge(option)) : { state: 'unknown', reason: 'No linked definition category' }
 }
 
-export function InventoryView({ localData, catalogs, onAdd, onUpdate, onRecordEvent, onRetrySave, onOpenData }: InventoryViewProps) {
+interface ItemVisit {
+  readonly positionId: InventoryPosition['id']
+  readonly filtersOpen: boolean
+}
+
+export function InventoryView({ localData, catalogs, activeParty, onAdd, onUpdate, onRecordEvent, onRetrySave, onOpenData }: InventoryViewProps) {
   const navigation = useNavigation()
   const { options } = useDefinitionLibrary()
   const gameSetup = activeGameSetup(localData)
-  const positions = Object.values(requirePlaythrough(localData).inventory)
-  const events = Object.values(requirePlaythrough(localData).inventoryEvents).sort((left, right) => (right.observedAt ?? right.recordedAt).localeCompare(left.observedAt ?? left.recordedAt))
+  const playthrough = requirePlaythrough(localData)
+  const positions = useMemo(() => Object.values(playthrough.inventory), [playthrough.inventory])
+  const demand = new Map(activeParty?.report.gear.items.map(item => [logicalEntityKey(localData, item.ref), item]))
+  const memberName = activeParty && gearMemberLabel(localData, activeParty)
+  const events = Object.values(playthrough.inventoryEvents).sort((left, right) => (right.observedAt ?? right.recordedAt).localeCompare(left.observedAt ?? left.recordedAt))
   const route = readInventoryRouteState()
   const [eventLimit, setEventLimit] = useState(100)
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const visitKey = JSON.stringify(['inventory-item', localData.id, playthrough.id])
+  const [visit] = useState(() => typeof window === 'undefined' ? undefined : readRouteViewState<ItemVisit>(visitKey))
+  const [filtersOpen, setFiltersOpen] = useState(visit?.filtersOpen === true)
+  const returningItem = useRef<HTMLElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!visit) return
+    writeRouteViewState(visitKey, undefined)
+    // A stock change in Reference can remove the edited row from an active filter
+    const target = returningItem.current?.querySelector('a') ?? search.current
+    target?.focus({ preventScroll: true })
+  }, [visit, visitKey])
+  const openItem = (route: AppRoute, positionId: InventoryPosition['id']) => {
+    writeRouteViewState(visitKey, { positionId, filtersOpen } satisfies ItemVisit)
+    if (!navigation.navigate(route)) writeRouteViewState(visitKey, undefined)
+  }
   const inventoryFiltersId = useId()
   const activeFilterCount = Number(route.filter !== 'All') + route.categories.length + route.sources.length
   const page = navigation.route.page.page === 'inventory' ? navigation.route.page : { page: 'inventory', view: 'list' } as const
   const adding = page.view === 'new'
   const recordingEvent = page.view === 'event-new'
-  const editing = page.view === 'edit' ? ownRecordValue(requirePlaythrough(localData).inventory, page.positionId) : undefined
+  const editing = page.view === 'edit' ? ownRecordValue(playthrough.inventory, page.positionId) : undefined
   const missingPosition = page.view === 'edit' && !editing
   const navigate = (next: InventoryPageRoute) => navigation.navigate({ ...navigation.route, page: next, overlays: [] })
   const referenceItems = useMemo(() => buildReferenceSearchItems(catalogs), [catalogs])
@@ -426,13 +456,43 @@ export function InventoryView({ localData, catalogs, onAdd, onUpdate, onRecordEv
   return <>
     <ScreenHeader actions={<><Button icon="plus" onClick={() => navigate({ page: 'inventory', view: 'new' })}>Add item</Button><Button onClick={() => navigate({ page: 'inventory', view: 'event-new' })} tone="secondary">Record event</Button><Button icon="upload" onClick={onOpenData} tone="secondary">Import</Button></>} className="inventory-heading" description="Track equipment, consumables, and available copies." eyebrow="Items & equipment" title="Inventory"/>
     {missingPosition && <InlineNotice title="Inventory entry unavailable" tone="warning">This item is missing from the active Playthrough. Check that you selected the right Playthrough. <Button onClick={() => navigate({ page: 'inventory', view: 'list' })} tone="quiet">Return to inventory</Button></InlineNotice>}
+    {activeParty && <GearCheck localData={localData} catalogs={catalogs} source={activeParty}/>}
     {positions.length === 0 ? <EmptyState className="empty-state--inventory" aside={<><strong>Not sure how many you own?</strong>Leave the quantity unknown until you check it in game.</>} description="Add an item after checking what you own in game." icon="chest" title="Record your first item"><Button icon="plus" onClick={() => navigate({ page: 'inventory', view: 'new' })}>Add an item</Button><Button icon="upload" onClick={onOpenData} tone="secondary">Import a record</Button></EmptyState> : <div className="panel">
-      <div className="panel__header toolbar inventory-toolbar"><div className="search-field"><Icon name="search"/><input aria-label="Search inventory" onChange={(event) => updateFilter({ query: event.target.value })} placeholder="Search names and linked descriptions" type="search" value={route.query}/></div><Button aria-controls={inventoryFiltersId} aria-expanded={filtersOpen} className="inventory-filter-toggle" onClick={() => setFiltersOpen(open => !open)} tone="secondary" type="button">Filters <Badge>{activeFilterCount} active</Badge></Button><div className="cluster inventory-match-count"><Badge tone="neutral">{partition.confirmed.length} matches</Badge>{partition.possible.length > 0 && <Badge tone="neutral">{partition.possible.length} possible matches</Badge>}</div></div>
+      <div className="panel__header toolbar inventory-toolbar"><div className="search-field"><Icon name="search"/><input ref={search} aria-label="Search inventory" onChange={(event) => updateFilter({ query: event.target.value })} placeholder="Search items" title="Search names and linked descriptions" type="search" value={route.query}/></div><Button aria-controls={inventoryFiltersId} aria-expanded={filtersOpen} className="inventory-filter-toggle" onClick={() => setFiltersOpen(open => !open)} tone="secondary" type="button">Filters <Badge>{activeFilterCount} active</Badge></Button><div className="cluster inventory-match-count"><Badge tone="neutral">{partition.confirmed.length} matches</Badge>{partition.possible.length > 0 && <Badge tone="neutral">{partition.possible.length} possible matches</Badge>}</div></div>
       <div className={`panel__body inventory-facets${filtersOpen ? ' is-open' : ''}`} id={inventoryFiltersId}><fieldset className="inventory-facets__state"><legend>Inventory state</legend><div className="filter-chips inventory-state-filters">{filters.map((value) => <button aria-pressed={route.filter === value} className="filter-chip" key={value} onClick={() => updateFilter({ filter: value }, 'push')} type="button">{value}</button>)}</div></fieldset>{categoryGroups.length > 0 && <FacetDropdown allLabel="All categories" groupLabel="Inventory category filters" label="Linked category" onClear={() => updateFilter({ categories: [] }, 'push')} onToggle={(value) => updateFilter({ categories: toggleValue(route.categories, value) }, 'push')} options={categoryGroups} searchLabel="Search inventory categories" selected={route.categories}/>} {sourceOptions.length > 0 && <FacetDropdown allLabel="All sources" formatOption={sourceDisplay} groupLabel="Inventory source filters" label="Linked source" onClear={() => updateFilter({ sources: [] }, 'push')} onToggle={(value) => updateFilter({ sources: toggleValue(route.sources, value) }, 'push')} options={sourceOptions} searchLabel="Search inventory sources" selected={route.sources}/>}</div>
       {visible.length ? <><ul aria-live="polite" className="list">{visible.slice(0, route.resultLimit).map((position) => {
         const name = position.observedName ?? entityName(localData, catalogs, position.ref)
         const tone = position.possession === 'owned' ? 'positive' : 'neutral'
-        return <li className="list-row inventory-row" key={position.id}><div className="list-row__primary"><div className="definition-badge-heading"><strong className="icon-label inventory-item-label"><DefinitionArtwork catalogs={catalogs} localData={localData} value={position.ref}/><span className="inventory-item-label__name">{name}</span></strong><DefinitionModLabel localData={localData} gameSetup={gameSetup} value={position.ref}/></div>{(position.ref.kind === 'personal' || position.observedAt) && <small>{[position.ref.kind === 'personal' ? 'Personal entry' : undefined, position.observedAt ? `Observed ${formatRelativeDate(position.observedAt)}` : undefined].filter(Boolean).join(' · ')}</small>}</div><div><Badge tone={tone}>{position.possession === 'owned' ? 'Owned' : position.possession === 'notOwned' ? 'Not owned' : 'Possession unknown'}</Badge></div><div className="list-row__fact inventory-quantity"><strong><span className="sr-only">Quantity: </span>{position.quantity.kind === 'exact' ? <><span aria-hidden="true">×</span>{position.quantity.value}</> : position.quantity.kind === 'atLeast' ? <><span aria-hidden="true">≥</span><span className="sr-only">At least </span>{position.quantity.value}</> : 'Count unknown'}</strong><div className="inventory-policies">{position.quantity.kind === 'atLeast' && <small>At least</small>}{position.protectedQuantity > 0 && <small><Icon name="shield"/>{position.protectedQuantity} protected</small>}{position.favorite && <small><Icon name="spark"/>Favorite</small>}{position.wishlist && <small><Icon name="chest"/>Wishlist</small>}</div></div><div className="list-row__action"><IconButton icon="edit" label={`Edit ${name}`} onClick={() => navigate({ page: 'inventory', view: 'edit', positionId: position.id })}/></div></li>
+        const key = entityDefinitionKey(position.ref)
+        const linked = position.ref.kind === 'personal' ? optionByDefinition.has(key) : referenceByDefinition.has(key)
+        const gear = demand.get(logicalEntityKey(localData, position.ref))
+        return <li className="list-row inventory-row" key={position.id}>
+          <div className="list-row__primary">
+            <div className="definition-badge-heading">
+              <strong className="icon-label inventory-item-label" ref={visit?.positionId === position.id ? returningItem : undefined}>
+                <DefinitionArtwork catalogs={catalogs} localData={localData} value={position.ref}/>
+                {linked ? <NavigationLink className="inventory-item-label__name" route={routeForSearchTarget({ kind: 'definition', ref: position.ref })}
+                  onNavigate={route => openItem(route, position.id)}>{name}</NavigationLink> : <span className="inventory-item-label__name">{name}</span>}
+              </strong>
+              <DefinitionModLabel localData={localData} gameSetup={gameSetup} value={position.ref}/>
+            </div>
+            {gear && memberName && <small>Party needs {gear.required} · {gearMembers(gear, memberName)}{usesOtherVersion(gear, position.ref) && ' · Stock shared across versions'}</small>}
+            {(position.ref.kind === 'personal' || position.observedAt) && <small>{[position.ref.kind === 'personal' ? 'Personal entry' : undefined, position.observedAt ? `Observed ${formatRelativeDate(position.observedAt)}` : undefined].filter(Boolean).join(' · ')}</small>}
+          </div>
+          <div className="inventory-counts">
+            <Badge tone={tone}>{position.possession === 'owned' ? 'Owned' : position.possession === 'notOwned' ? 'Not owned' : 'Possession unknown'}</Badge>
+            <div className="list-row__fact inventory-quantity">
+              <strong><span className="sr-only">Quantity: </span>{position.quantity.kind === 'exact' ? <><span aria-hidden="true">×</span>{position.quantity.value}</> : position.quantity.kind === 'atLeast' ? <><span aria-hidden="true">≥</span><span className="sr-only">At least </span>{position.quantity.value}</> : 'Count unknown'}</strong>
+              <div className="inventory-policies">
+                {position.quantity.kind === 'atLeast' && <small>At least</small>}
+                {position.protectedQuantity > 0 && <small><Icon name="shield"/>{position.protectedQuantity} protected</small>}
+                {position.favorite && <small><Icon name="spark"/>Favorite</small>}
+                {position.wishlist && <small><Icon name="chest"/>Wishlist</small>}
+              </div>
+            </div>
+          </div>
+          <div className="list-row__action"><IconButton icon="edit" label={`Edit ${name}`} onClick={() => navigate({ page: 'inventory', view: 'edit', positionId: position.id })}/></div>
+        </li>
       })}</ul>{visible.length > route.resultLimit && route.resultLimit < ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><Button onClick={() => updateRoute({ resultLimit: Math.min(ROUTE_MAX_RESULT_LIMIT, route.resultLimit + INVENTORY_PAGE_SIZE) })} tone="secondary">Show {Math.min(INVENTORY_PAGE_SIZE, visible.length - route.resultLimit)} more</Button></div>}{visible.length > ROUTE_MAX_RESULT_LIMIT && route.resultLimit >= ROUTE_MAX_RESULT_LIMIT && <div className="panel__body"><InlineNotice title="Inventory display limit reached">Refine the name, category, source, or inventory-state filters to reach entries beyond the first {ROUTE_MAX_RESULT_LIMIT.toLocaleString()} matches.</InlineNotice></div>}</> : <div className="panel__body"><InlineNotice title="No matching entries">Try another search or change the filters. Items with unknown details may still match.</InlineNotice></div>}
     </div>}
     <section className="panel inventory-history" style={{ marginTop: 18 }}><div className="panel__header"><div><h2>Acquisition & loss history</h2><p>Events do not change current stock</p></div><Button onClick={() => navigate({ page: 'inventory', view: 'event-new' })} tone="secondary">Record event</Button></div>{events.length ? <><ul className="list">{events.slice(0, eventLimit).map((entry) => <li className="list-row" key={entry.id}><div className="list-row__primary"><div className="definition-badge-heading"><strong>{entry.observedName ?? entityName(localData, catalogs, entry.ref)}</strong><DefinitionModLabel localData={localData} gameSetup={gameSetup} value={entry.ref}/></div><small>{formatRelativeDate(entry.observedAt)} · Recorded {formatRelativeDate(entry.recordedAt)}</small></div><Badge tone={entry.kind === 'acquired' ? 'positive' : 'warning'}>{entry.kind === 'acquired' ? 'Acquired' : 'Lost'}</Badge><div className="list-row__fact"><strong>{knowledgeLabel(entry.quantity, (value) => `${value}`)}</strong><small>{entry.quantity.state === 'known' ? 'Recorded amount' : 'Amount unknown'}</small></div><div className="list-row__fact">{entry.note}</div></li>)}</ul>{events.length > eventLimit && <div className="panel__body"><Button onClick={() => setEventLimit((value) => value + 100)} tone="secondary">Show 100 more events</Button></div>}</> : <div className="panel__body"><InlineNotice title="No acquisition or loss events">No gains or losses recorded.</InlineNotice></div>}</section>

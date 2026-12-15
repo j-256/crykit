@@ -123,3 +123,23 @@ test('inventory filters stay compact and item artwork aligns with its label', { 
   expect(alignment!.paddingTop).toBeGreaterThanOrEqual(3)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test('party demand and inventory controls remain readable at double text size on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.goto('/#/inventory')
+  await waitForPlannerReady(page)
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = '200%'
+    await document.fonts.ready
+  })
+  const row = page.locator('.inventory-row').filter({ has: page.getByRole('link', { name: 'Hemp Robe', exact: true }) })
+  await expect(row).toContainText('Party needs 2 · Mira, Sol')
+  const edit = row.getByRole('button', { name: 'Edit Hemp Robe' })
+  await edit.scrollIntoViewIfNeeded()
+  await expect(edit).toBeInViewport({ ratio: 1 })
+  expect(await page.locator('.context-bar, .inventory-heading, .inventory-row, .inventory-toolbar, .gear-toggle').evaluateAll(elements =>
+    elements.filter(element => element.scrollWidth > element.clientWidth + 1).map(element => element.className)
+  )).toEqual([])
+  await edit.click()
+  await expect(page.getByRole('dialog', { name: 'Edit inventory observation' })).toBeVisible()
+})

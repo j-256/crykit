@@ -148,7 +148,11 @@ Other ability names require a reviewed position mapping for each class and Game 
 
 ## Track inventory and progress
 
-On phones, use **Search inventory** above the list or open **Filters** for inventory state, linked categories, and sources. The Filters button shows the number of active selections while closed. Editing an inventory observation keeps those selections.
+Open **Party gear** above the Inventory list to check the active party plan, including items you have yet to record. The list below it shows your saved observations. Items used by the active plan show how many copies it needs and who uses them. Other plans can reuse those copies.
+
+On phones, use **Search inventory** above the list or open **Filters** for inventory state, linked categories, and sources. The Filters button shows the number of active selections while closed. Search and filters apply to saved observations. The party check always includes the whole plan.
+
+Select a linked item name to open its saved definition in Reference. If the active plan uses the item, select the plan name to check the exact equipment versions. Stock can cover different revisions of the same item. Use Back to return to the filtered inventory list.
 
 Open an item in **Reference** to see its current stock for the selected Playthrough. Choose **Record stock** or **Edit stock** to update the observation without leaving the item. The form keeps any custom inventory name and the saved version of that item. You can also mark a favorite or wishlist item while ownership is unknown.
 

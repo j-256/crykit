@@ -2,12 +2,11 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { definitionModAvailability } from '../catalog/mods'
 import { entityDefinitionKey, selectedPlaythrough } from '../domain/core'
 import { checkpointGear, summarizeGear } from '../domain/gear'
-import { teamMemberName } from '../domain/team-checkpoints'
-import type { BuildRevisionId, CatalogSnapshot, GearItem, LocalData, TeamScenario, ValidationReport } from '../domain/types'
+import type { CatalogSnapshot, GearItem, LocalData } from '../domain/types'
 import { DefinitionArtwork } from './GameIcon'
 import { StockButton } from './ItemStock'
 import { NavigationLink } from './NavigationLink'
-import { copyLabel, gearSupply, gearUsage, needsAttention } from './gear-presentation'
+import { copyLabel, gearMemberLabel, gearSupply, gearUsage, needsAttention, type GearSource } from './gear-presentation'
 import { Icon } from './icons'
 import { ownRecordValue, resolveEntity } from './model'
 import { useNavigation, type AppRoute } from './navigation'
@@ -21,28 +20,10 @@ interface Context {
   readonly disabled?: boolean
 }
 
-type GearSource =
-  | { kind: 'team' | 'build'; id: string; slots: readonly (BuildRevisionId | null)[]; label: string }
-  | { kind: 'party'; scenario: TeamScenario; report: ValidationReport }
-
 interface GearVisit {
   readonly needsOnly: boolean
   readonly includeProtected: boolean
   readonly link: string
-}
-
-function memberLabel(localData: LocalData, source: GearSource) {
-  if (source.kind === 'build') return () => undefined
-  const playthrough = selectedPlaythrough(localData)
-  const members = source.kind === 'party'
-    ? source.scenario.memberIds.map(id => ({ id, name: playthrough && ownRecordValue(playthrough.characters, id)?.name }))
-    : source.slots.map((id, index) => ({
-      id: String(index), name: id ? teamMemberName(localData, id, `Member ${index + 1}`) : undefined,
-    }))
-  const labels = new Map(members.map(({ id, name }, index) => [
-    id, !name ? `Member ${index + 1}` : members.some((other, i) => index !== i && other.name === name) ? `${name} (slot ${index + 1})` : name,
-  ]))
-  return (id: string) => labels.get(id) ?? 'Unknown member'
 }
 
 function observation(localData: LocalData, { stock }: GearItem) {
@@ -54,7 +35,7 @@ function observation(localData: LocalData, { stock }: GearItem) {
 function GearRow({ item, localData, catalogs, disabled, memberName, onStock, onReference, returnTo }: Context & {
   returnTo?: string
   item: GearItem
-  memberName: ReturnType<typeof memberLabel>
+  memberName: ReturnType<typeof gearMemberLabel>
   onStock: () => void
   onReference: (route: AppRoute, link: string) => void
 }) {
@@ -132,9 +113,10 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
   const needs = items.filter(needsAttention)
   const visible = checked && needsOnly ? needs : items
   const hasProtected = items.some(item => observation(localData, item)?.protectedQuantity)
-  const memberName = memberLabel(localData, source)
+  const memberName = gearMemberLabel(localData, source)
   const title = TITLES[source.kind]
   const label = source.kind === 'party' ? source.scenario.label : source.label
+  const hint = needs.length ? `${needs.length} to review` : checked && items.length ? 'Covered' : undefined
 
   useEffect(() => {
     // Return to the pinned source after Reference. A changed observation may have removed it from the filtered list
@@ -163,7 +145,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
   return <div className="gear-check">
     <button type="button" className="gear-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
       <Icon name="chest"/><strong>{title}</strong>
-      <span>{copyLabel(summary.required)} · {items.length} {items.length === 1 ? 'item' : 'items'}{(incomplete || skipped > 0) && ' · Partial list'}</span>
+      <span>{copyLabel(summary.required)} · {items.length} {items.length === 1 ? 'item' : 'items'}{incomplete || skipped > 0 ? ' · Partial list' : hint && ` · ${hint}`}</span>
       <Icon name="chevron-down"/>
     </button>
     <div hidden={!open} id={panelId} role="region" aria-label={title} ref={panel}>

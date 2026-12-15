@@ -1,6 +1,53 @@
-import { entityDefinitionKey } from '../domain/core'
+import { entityDefinitionKey, selectedPlaythrough } from '../domain/core'
 import { summarizeGear } from '../domain/gear'
-import type { EntityRef, GearItem } from '../domain/types'
+import { teamMemberName } from '../domain/team-checkpoints'
+import type { BuildRevisionId, EntityRef, GearItem, LocalData, TeamScenario, ValidationReport } from '../domain/types'
+import { ownRecordValue } from './model'
+
+export interface PartyGear {
+  readonly kind: 'party'
+  readonly scenario: TeamScenario
+  readonly report: ValidationReport
+}
+
+export type GearSource =
+  | { kind: 'team' | 'build'; id: string; slots: readonly (BuildRevisionId | null)[]; label: string }
+  | PartyGear
+
+export function activePartyGear(localData: LocalData, reports: Readonly<Record<string, ValidationReport | undefined>>): PartyGear | undefined {
+  const playthrough = selectedPlaythrough(localData)
+  const id = playthrough?.activeScenarioId
+  if (!playthrough || !id) return undefined
+  const scenario = ownRecordValue(playthrough.scenarios, id)
+  const report = ownRecordValue(reports, id)
+  // Other plans use the same inventory independently. A missing or stale active check cannot borrow their demand
+  if (!scenario || !report || report.scenarioId !== id || report.playthroughRevision !== playthrough.revision) return undefined
+  return { kind: 'party', scenario, report }
+}
+
+export function gearMemberLabel(localData: LocalData, source: GearSource) {
+  if (source.kind === 'build') return () => undefined
+  const playthrough = selectedPlaythrough(localData)
+  const members = source.kind === 'party'
+    ? source.scenario.memberIds.map(id => ({ id, name: playthrough && ownRecordValue(playthrough.characters, id)?.name }))
+    : source.slots.map((id, index) => ({
+      id: String(index), name: id ? teamMemberName(localData, id, `Member ${index + 1}`) : undefined,
+    }))
+  const labels = new Map(members.map(({ id, name }, index) => [
+    id, !name ? `Member ${index + 1}` : members.some((other, i) => index !== i && other.name === name) ? `${name} (slot ${index + 1})` : name,
+  ]))
+  return (id: string) => labels.get(id) ?? 'Unknown member'
+}
+
+export function gearMembers(item: GearItem, memberName: (memberId: string) => string | undefined) {
+  // A character with multiple copies still has one name in the item summary
+  return [...new Set(item.copies.map(copy => copy.memberId))].map(memberName).filter(Boolean).join(', ')
+}
+
+export function usesOtherVersion(item: GearItem, ref: EntityRef) {
+  const key = entityDefinitionKey(ref)
+  return item.copies.some(copy => copy.slots.some(slot => entityDefinitionKey(slot.ref) !== key))
+}
 
 export function copyLabel(count: number) {
   return `${count} ${count === 1 ? 'copy' : 'copies'}`
