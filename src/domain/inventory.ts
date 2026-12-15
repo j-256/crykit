@@ -124,7 +124,9 @@ export interface ObserveInventoryInput {
   readonly expectedRevision?: number
 }
 
-export function observeInventory(localData: LocalData, input: ObserveInventoryInput): LocalData {
+// Prepare one position without advancing the journal. A count sheet can then
+// validate every row against the same original inventory and publish once
+export function prepareInventoryObservation(localData: LocalData, input: ObserveInventoryInput) {
   assertExpectedRevision(localData, input.expectedRevision)
   assertResolvablePersonalRef(localData, input.ref)
   const playthrough = requirePlaythrough(localData, input.playthroughId)
@@ -166,13 +168,18 @@ export function observeInventory(localData: LocalData, input: ObserveInventoryIn
     ...(input.note ?? current?.note ? { note: input.note ?? current?.note } : {}),
     ...(observedAt === undefined ? {} : { observedAt }),
   }
+  return { playthrough, current, position }
+}
+
+export function observeInventory(localData: LocalData, input: ObserveInventoryInput): LocalData {
+  const { playthrough, current, position } = prepareInventoryObservation(localData, input)
   return updatePlaythrough(
     localData,
     playthrough.id,
-    { inventory: { ...playthrough.inventory, [id]: position } },
+    { inventory: { ...playthrough.inventory, [position.id]: position } },
     current ? 'inventory.observe.update' : 'inventory.observe.create',
-    [`inventory.${id}`],
-    at,
+    [`inventory.${position.id}`],
+    position.updatedAt,
   )
 }
 

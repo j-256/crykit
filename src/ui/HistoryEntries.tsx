@@ -24,6 +24,7 @@ const HISTORY_ACTION_LABELS: Readonly<Record<string, string>> = Object.freeze({
   'goal.create': 'Goal created',
   'inventory.observe.create': 'Inventory item recorded',
   'inventory.observe.update': 'Inventory observation updated',
+  'inventory.count': 'Gear counts saved',
   'inventory.link': 'Inventory definition linked',
   'inventory.event.record': 'Inventory history recorded',
   'personalDefinition.create': 'Custom definition created',
