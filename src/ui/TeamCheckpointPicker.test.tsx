@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { saveBuildRevision } from '../domain'
 import { addTestBuild, addTestDefinition, createTestLocalData, HAND_SLOT, known, personalRef } from '../domain/test-helpers'
-import { teamCheckpointOptions } from './TeamCheckpointPicker'
+import { teamCheckpointOptions } from './team-checkpoint-options'
 
 describe('Team checkpoint choices', () => {
   it('describes each pinned revision using its own classes and equipment', () => {

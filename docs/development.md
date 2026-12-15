@@ -18,6 +18,8 @@ Open the localhost address printed by Vite. The development server binds to `127
 
 Import workspace hooks from `src/ui/workspace-context.ts`. The workspace provider loads deferred screens, so importing hooks from the provider in those screens can replace the context during a hot update and lose open drafts. To check this in development, open **Inventory > Add item**, type a synthetic note and save a text-only change to `InventoryView.tsx`. Check that the dialog stays open with the note intact and that the app reports no render failure.
 
+Keep the navigation, definition library and Build input contexts independent of runtime imports from the screens and domain. Replacing a provider or lazy screen type can drop the form and its navigation warning together. To check a shared update, open **Team gear > Count gear**, type a changed total and save a comment change to `src/domain/inventory.ts`. The total should remain editable and closing should prompt before discarding it. Check that a text edit to the sheet appears both while it is open and when you reopen it with empty fields. Fast Refresh cannot preserve every edit to the source, so use synthetic data for these checks.
+
 For Builds and Teams, the workspace owns the draft across form remounts. Only the last form attached to the same view can release it. To check a shared module update, change the sample Team name, edit a member name, open an equipment picker and save a comment change to `src/domain/gear.ts`. The picker may close. Check that the member name is still editable, then cancel the member edit and confirm the unsaved Team name remains and leaving still prompts for changes.
 
 ## Preview the production app

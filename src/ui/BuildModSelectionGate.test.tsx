@@ -11,7 +11,8 @@ import { createTestLocalData, TEST_GAME_SETUP_REVISION_ID } from '../domain/test
 import type { BuildRevisionContent, CatalogSnapshot } from '../domain/types'
 import { previewCrystalEdit } from '../interchange/crystal-edit'
 import { BuildModSelectionGate, useBuildModSelection } from './BuildModSelectionGate'
-import { DefinitionLibraryContext, type DefinitionOption } from './definitions'
+import type { DefinitionOption } from './definitions'
+import { DefinitionLibraryContext } from './definition-library-context'
 
 vi.mock('../catalog/mod-library-metadata', async () => {
   const { SYNTHETIC_BUNDLED_MOD } = await import('../catalog/mod.test-helpers')

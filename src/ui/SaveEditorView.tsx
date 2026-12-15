@@ -16,7 +16,7 @@ import { createSaveEditorModSource, resolveSaveEditorMods, saveEditorModSourceKe
 import { MAX_MOD_SOURCE_BYTES, type BundledLibraryMod } from '../domain/mod-library'
 import type { LocalData } from '../domain/types'
 import { Badge, Button, Field, InlineNotice, ScreenHeader } from './components'
-import { DefinitionLibraryContext } from './definitions'
+import { DefinitionLibraryContext } from './definition-library-context'
 import type { DraftActions, DraftChangeHandler } from './drafts'
 import { SavePartyEditor } from './SavePartyEditor'
 import { saveEditorLevelHint } from './save-editor-levels'

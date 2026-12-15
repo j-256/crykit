@@ -1,34 +1,13 @@
-import { teamSlotForViewId } from '../domain/team-checkpoints'
 import { useMemo, useRef, useState } from 'react'
 import type { BuildRevisionId, CatalogSnapshot, LocalData, SlotDefinition } from '../domain/types'
 import type { CheckpointStock } from '../domain/gear'
-import { SUGGESTED_BUILD_SLOTS } from '../domain/build-planning'
-import { subCommandLabel } from './definition-fields'
 import { draftCheckpointChoices, type TeamGearEdit } from './gear-presentation'
 import { Button, Field } from './components'
-import { entityName, resolveEntity } from './model'
+import { teamCheckpointOptions } from './team-checkpoint-options'
 import { Sheet } from './Sheet'
 import './team-checkpoint-picker.css'
 
 const CHECKPOINT_PAGE_SIZE = 30
-
-export function teamCheckpointOptions(localData: LocalData, catalogs: readonly CatalogSnapshot[], selectedId: BuildRevisionId | null) {
-  return Object.values(localData.buildRevisions).flatMap(revision => {
-    if (teamSlotForViewId(localData, revision.id)) return []
-    const build = localData.builds[revision.buildId]
-    if (!build || build.archived && revision.id !== selectedId) return []
-    const setup = localData.gameSetups[revision.gameSetupRevisionId]
-    const secondary = revision.content.secondaryClass ? resolveEntity(localData, catalogs, revision.content.secondaryClass) : undefined
-    const className = revision.content.primaryClass ? entityName(localData, catalogs, revision.content.primaryClass) : 'No class selected'
-    const command = secondary ? subCommandLabel({ name: secondary.name, record: secondary }) : revision.content.secondaryClass ? entityName(localData, catalogs, revision.content.secondaryClass) : 'No sub-command'
-    const equipment = (setup?.slots.length ? setup.slots : SUGGESTED_BUILD_SLOTS).flatMap(slot => {
-      const selection = revision.content.equipment[slot.id]
-      return selection ? [`${slot.label}: ${entityName(localData, catalogs, selection.ref)}`] : []
-    })
-    const label = `${build.title} · r${revision.revision}`
-    return [{ revision, label, title: build.title, className, command, equipment, setup: setup?.label ?? 'Game Setup unavailable', sample: build.tags.includes('sample'), archived: Boolean(build.archived), search: [label, revision.note, className, command, ...equipment, setup?.label].join(' ').toLocaleLowerCase() }]
-  }).sort((left, right) => left.sample === right.sample ? left.title.localeCompare(right.title) || right.revision.revision - left.revision.revision : left.sample ? 1 : -1)
-}
 
 function fullyStocked(stock: CheckpointStock | undefined) {
   return Boolean(stock && stock.required > 0 && stock.confirmed === stock.required && !stock.skipped)

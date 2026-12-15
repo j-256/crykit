@@ -9,7 +9,8 @@ import { passivePointCost } from '../domain/mechanics-facts'
 import { bundledModLabel } from '../domain/bundled-mods'
 import { modListPriority } from '../domain/mods'
 import { MOD_PROJECT_FIELD, type BundledLibraryMod } from '../domain/mod-library'
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type PropsWithChildren, type RefObject } from 'react'
+import { DefinitionLibraryContext } from './definition-library-context'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type PropsWithChildren, type RefObject } from 'react'
 import { starterEntitySourceLabel } from '../catalog/provenance'
 import { definitionModAvailability, type DefinitionModAvailability } from '../catalog/mods'
 import { entityDefinitionKey, isEditablePersonalDefinition, logicalEntityKey, preferredDefinitionRef, preferredPersonalDefinitions, selectedPlaythrough } from '../domain'
@@ -78,8 +79,6 @@ export interface DefinitionLibraryValue {
   readonly bundledSearchPending: boolean
   readonly bundledSearchError?: string
 }
-
-export const DefinitionLibraryContext = createContext<DefinitionLibraryValue | undefined>(undefined)
 
 function categoryKnowledge(fields: Readonly<Record<string, Knowledge<JsonValue>>>): Knowledge<JsonValue> | undefined {
   const value = Object.entries(fields).find(([name]) => name.trim().toLocaleLowerCase() === 'category')?.[1]

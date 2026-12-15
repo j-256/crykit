@@ -3,7 +3,7 @@ import { definitionModAvailability, type DefinitionModAvailability } from '../ca
 import type { CatalogEntity, EntityRef, GameSetupRevision, LocalData } from '../domain/types'
 import { Badge } from './components'
 import { useContext } from 'react'
-import { DefinitionLibraryContext } from './definitions'
+import { DefinitionLibraryContext } from './definition-library-context'
 
 const MOD_STATE_LABELS: Readonly<Record<DefinitionModAvailability['state'], string>> = Object.freeze({
   unknown: 'Enabled status not recorded',
