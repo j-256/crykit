@@ -1,3 +1,5 @@
+.build-recording { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere }
+.build-recording .form-actions .button { max-width: 100%; white-space: normal }
 .loadout-comparison { container-type: inline-size; min-width: 0; overflow-wrap: anywhere }
 .loadout-comparison p { margin: .5rem 0; font-size: .9rem }
 .loadout-comparison__summary { display: flex; align-items: center; justify-content: space-between; gap: .25rem 1rem; flex-wrap: wrap; margin-block: .5rem }
@@ -27,3 +29,10 @@
   .loadout-comparison table { font-size: .85rem }
   .loadout-comparison thead th { font-size: .775rem }
 }
+
+.recording-party { min-width: 0; padding: .75rem 1rem; border-inline-start: 3px solid var(--cyan-300); background: var(--ink-900); font-size: .9rem; overflow-wrap: anywhere }
+.recording-party p { margin: .25rem 0 0 }
+.recording-party ul { display: grid; gap: .5rem; margin: .5rem 0 0; padding: 0; list-style: none }
+.recording-party li > span { display: block; color: var(--text-dim) }
+.recording-party--warning { border-inline-start-color: var(--amber) }
+.recording-party--warning > strong, .recording-party li > strong { color: var(--amber) }

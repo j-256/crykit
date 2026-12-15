@@ -53,6 +53,10 @@ export function copyLabel(count: number) {
   return `${count} ${count === 1 ? 'copy' : 'copies'}`
 }
 
+export function missingGearReferences(report: ValidationReport) {
+  return report.issues.some(issue => issue.code === 'BUILD_REVISION_REFERENCE_MISSING' || issue.code === 'CHARACTER_REFERENCE_MISSING')
+}
+
 export function needsAttention({ stock }: GearItem) {
   return stock.kind !== 'covered' && stock.kind !== 'unchecked'
 }

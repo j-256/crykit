@@ -6,7 +6,7 @@ import type { CatalogSnapshot, GearItem, LocalData } from '../domain/types'
 import { DefinitionArtwork } from './GameIcon'
 import { StockButton } from './ItemStock'
 import { NavigationLink } from './NavigationLink'
-import { copyLabel, gearItemDetails, gearMemberLabel, gearObservation, needsAttention, type GearSource } from './gear-presentation'
+import { copyLabel, gearItemDetails, gearMemberLabel, gearObservation, missingGearReferences, needsAttention, type GearSource } from './gear-presentation'
 import { Icon } from './icons'
 import { ownRecordValue } from './model'
 import { useNavigation, type AppRoute } from './navigation'
@@ -92,7 +92,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
   const checked = Boolean(playthrough && (policy?.enforceStock ?? true))
   const revisions = source.kind === 'party' ? [] : source.slots.map(id => id ? ownRecordValue(localData.buildRevisions, id) : null)
   const incomplete = source.kind === 'party'
-    ? source.report.issues.some(issue => issue.code === 'BUILD_REVISION_REFERENCE_MISSING' || issue.code === 'CHARACTER_REFERENCE_MISSING')
+    ? missingGearReferences(source.report)
     : revisions.includes(undefined)
   const { items, skipped } = source.kind === 'party' ? source.report.gear
     : checkpointGear(localData, revisions.map(revision => revision ?? null), includeProtected)

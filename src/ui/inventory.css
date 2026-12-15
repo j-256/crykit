@@ -30,16 +30,7 @@
 .stock-item > span { color: var(--text-dim); font-size: .875rem }
 .stock-footer { grid-column: 1 / -1; width: 100%; min-width: 0; max-height: 36dvh; overflow-y: auto }
 .stock-footer .form-actions { padding-top: 0 }
-.sheet:has(.stock-footer) .sheet__header { overflow-wrap: anywhere; min-height: 0; max-height: 32dvh; overflow-y: auto }
-.sheet:has(.stock-footer) .sheet__header > div { min-width: 0 }
-.sheet:has(.stock-footer) .sheet__header > button { flex-shrink: 0 }
 @media (max-height: 36rem) {
-  /* At high text zoom a fixed header and footer can leave no accessible space for the fields */
-  .sheet:has(.stock-footer) { display: block; overflow-y: auto }
-  .sheet:has(.stock-footer) .sheet__header { padding: 10px 15px; max-height: none; overflow: visible }
-  .sheet:has(.stock-footer) .sheet__header h2 { font-size: 1.25rem }
-  .sheet:has(.stock-footer) .eyebrow { display: none }
-  .sheet:has(.stock-footer) .sheet__body { overflow: visible }
   .stock-footer { max-height: none; overflow: visible }
   .stock-footer .button { white-space: normal }
 }

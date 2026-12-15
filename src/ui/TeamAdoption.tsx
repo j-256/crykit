@@ -12,6 +12,7 @@ import { GearCheck } from './GearCheck'
 import { entityName, formatAppError, ownRecordValue } from './model'
 import { useNavigation } from './navigation'
 import { readRouteViewState, writeRouteViewState } from './navigation/history'
+import { TeamPartyImpact } from './RecordingParty'
 import { Select } from './Select'
 import { teamMatchOptions, type TeamAdoptionVisit } from './team-matching'
 import { useNavigationNotice } from './useNavigationNotice'
@@ -48,7 +49,8 @@ function Review({ team, localData, catalogs, adoptionVisit, scope, onAdopt }: Ad
   const [undo, setUndo] = useState<readonly string[] | undefined>(() =>
     visit?.undo?.every(id => !id || Object.hasOwn(playthrough.characters, id)) ? visit.undo : undefined)
   const [readinessOpen, setReadinessOpen] = useState(visit?.readinessOpen ?? false)
-  const [confirmed, setConfirmed] = useState(false)
+  const [confirmedRevision, setConfirmedRevision] = useState<number>()
+  const confirmed = confirmedRevision === localData.revision
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const { noticeRef, revealNotice } = useNavigationNotice()
@@ -84,7 +86,7 @@ function Review({ team, localData, catalogs, adoptionVisit, scope, onAdopt }: Ad
   const choose = (next: readonly string[], previous?: readonly string[]) => {
     setIds(next)
     setUndo(previous)
-    setConfirmed(false)
+    setConfirmedRevision(undefined)
     setError(undefined)
   }
   const submit = async (event: FormEvent) => {
@@ -141,8 +143,9 @@ function Review({ team, localData, catalogs, adoptionVisit, scope, onAdopt }: Ad
         <ValidationPanel stockDisabled={busy} report={preview.report} scenario={preview.scenario} localData={preview.data} catalogs={catalogs}/>
       </div>
     </details>}
+    <TeamPartyImpact playthrough={playthrough}/>
     <p>Recording adds character snapshots and keeps their history. Recapture in-game stats afterward. Learning, levels, and inventory stay unchanged.</p>
-    <label className="check-row"><input type="checkbox" checked={confirmed} disabled={!complete || busy} onChange={event => setConfirmed(event.target.checked)}/><span>I applied these builds in game</span></label>
+    <label className="check-row"><input type="checkbox" checked={confirmed} disabled={!complete || busy} onChange={event => setConfirmedRevision(event.target.checked ? localData.revision : undefined)}/><span>I applied these builds in game</span></label>
     {error && <div role="region" aria-label="Team recording error" tabIndex={-1} ref={noticeRef}><InlineNotice title="Team not recorded" tone="danger">{error} No partial party was saved.</InlineNotice></div>}
     <Button disabled={!complete || !confirmed || busy} type="submit">{busy ? 'Recording...' : 'Record Team as current'}</Button>
   </form>

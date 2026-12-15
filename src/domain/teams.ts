@@ -4,7 +4,7 @@ import { captureCharacter } from './characters'
 import { saveBuildBehavior, sameBuildBehavior, type BuildBehavior } from './build-behavior'
 import { createScenario, replaceScenarioBuild, TEAM_SIZE, updateScenario } from './scenarios'
 import { MAX_SHORT_TEXT_LENGTH } from './limits'
-import type { BuildRevision, BuildRevisionId, CharacterId, CharacterSnapshot, GameSetupRevision, LocalData, PlaythroughId, TeamId, Timestamp, GameSetupRevisionId, CheckpointRef } from './types'
+import type { BuildRevision, BuildRevisionId, CharacterId, CharacterSnapshot, GameSetupRevision, LocalData, Playthrough, PlaythroughId, TeamId, Timestamp, GameSetupRevisionId, CheckpointRef } from './types'
 
 export interface SaveTeamInput {
   readonly id?: TeamId
@@ -76,22 +76,27 @@ export function recordedLoadout(revision: BuildRevision, setup: Pick<GameSetupRe
   }
 }
 
+// Updating one member affects their recorded party even if a different draft is active. An incompatible setup preserves the old assignments as a draft
+export function partyAfterRecording(localData: LocalData, playthrough: Playthrough, characterId: CharacterId, revision: BuildRevision, now?: Timestamp | string) {
+  const recorded = Object.values(playthrough.scenarios).find(scenario => scenario.kind === 'recordedCurrent' && scenario.memberIds.includes(characterId))
+  if (!recorded) return undefined
+  const target = { playthroughId: playthrough.id, scenarioId: recorded.id, now, expectedRevision: localData.revision }
+  const data = sameBuildBehavior(localData.gameSetups[recorded.gameSetupRevisionId], localData.gameSetups[revision.gameSetupRevisionId])
+    ? replaceScenarioBuild(localData, { ...target, characterId, buildRevisionId: revision.id })
+    : updateScenario(localData, { ...target, kind: 'draft' })
+  return { data, scenario: requirePlaythrough(data, playthrough.id).scenarios[recorded.id]! }
+}
+
 export function recordBuildForCharacter(localData: LocalData, input: RecordBuildInput): LocalData {
   assertExpectedRevision(localData, input.expectedRevision)
   const playthrough = requirePlaythrough(localData, input.playthroughId)
-  const character = playthrough.characters[input.characterId]
+  const character = Object.hasOwn(playthrough.characters, input.characterId) ? playthrough.characters[input.characterId] : undefined
   const revision = input.checkpoint ? checkpointBuildView(localData, input.checkpoint) : localData.buildRevisions[input.buildRevisionId]
   if (!character) throw new DomainError('MISSING_CHARACTER', 'Choose a tracked character from this Playthrough')
   if (!revision) throw new DomainError('MISSING_BUILD_REVISION', 'The build checkpoint is unavailable')
   const setup = localData.gameSetups[revision.gameSetupRevisionId]
   if (!setup) throw new DomainError('MISSING_GAME_SETUP', 'The build Game Setup is unavailable')
-  let next = localData
-  const recorded = input.checkpoint ? undefined : Object.values(playthrough.scenarios).find(scenario => scenario.kind === 'recordedCurrent' && scenario.memberIds.includes(character.id))
-  if (recorded) {
-    next = sameBuildBehavior(localData.gameSetups[recorded.gameSetupRevisionId], setup)
-      ? replaceScenarioBuild(next, { playthroughId: playthrough.id, scenarioId: recorded.id, characterId: character.id, buildRevisionId: revision.id, now: input.now, expectedRevision: next.revision })
-      : updateScenario(next, { playthroughId: playthrough.id, scenarioId: recorded.id, kind: 'draft', now: input.now, expectedRevision: next.revision })
-  }
+  const next = input.checkpoint ? localData : partyAfterRecording(localData, playthrough, character.id, revision, input.now)?.data ?? localData
   const snapshot = character.currentSnapshotId ? character.snapshots[character.currentSnapshotId] : undefined
   return captureCharacter(next, {
     ...recordedLoadout(revision, setup),
