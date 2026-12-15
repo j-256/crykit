@@ -625,7 +625,10 @@ select[multiple] option { padding: 6px 8px; border-radius: 3px; }
 .validation-group { margin-top: 10px; }
 .validation-group > summary { padding-block: 8px; cursor: pointer; overflow-wrap: anywhere; }
 .validation-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; }
-.validation-actions .button { white-space: normal; text-align: left; }
+.validation-actions .button { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.validation-stock { margin-top: .4rem; padding-bottom: 0; }
+.validation-stock__source { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; flex-basis: 100%; }
+.validation-stock__source span { color: var(--text-dim); font-size: var(--label-size); overflow-wrap: anywhere; }
 .picker-result--active { background: var(--selection); outline: 1px solid var(--cyan-300); outline-offset: -1px; }
 .build-card { width: 100%; display: grid; gap: 6px; margin-bottom: 6px; padding: 10px; color: var(--text-dim); border: 1px solid var(--line); border-radius: var(--radius-sm); background: rgba(222, 236, 242, .025); cursor: pointer; text-align: left; }
 .build-card:has(.build-loadout-summary[data-validity="invalid"]), .scenario-member-card:has(.build-loadout-summary[data-validity="invalid"]), .team-loadout-card:has(.build-loadout-summary[data-validity="invalid"]) { border-color: var(--rust); background: rgba(198, 111, 85, .16); box-shadow: inset 0 0 0 1px rgba(198, 111, 85, .25); }
@@ -761,10 +764,10 @@ select[multiple] option { padding: 6px 8px; border-radius: 3px; }
 .definition-picker-trigger[aria-expanded="true"], .slot[aria-expanded="true"] { border-color: var(--cyan-300); }
 .definition-picker-trigger > svg, .slot > svg { flex: 0 0 18px; }
 .validation-list { display: grid; gap: 6px; }
-.validation-overview { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px; color: var(--text-dim); border: 1px solid var(--line); border-radius: var(--radius-sm); background: rgba(155, 183, 121, .05); }
+.validation-overview { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; gap: 8px; padding: 8px 10px; color: var(--text-dim); border: 1px solid var(--line); border-radius: var(--radius-sm); background: rgba(155, 183, 121, .05); }
 .validation-overview > svg { width: 16px; height: 16px; color: var(--moss); }
-.validation-overview > strong { color: var(--text); font-size: .76rem; }
-.validation-overview > small { margin-left: auto; color: var(--text-faint); font-size: .64rem; }
+.validation-overview > strong { color: var(--text); font-size: .875rem; }
+.validation-overview > small { margin-left: auto; color: var(--text-dim); font-size: var(--label-size); }
 .validation-overview[data-status="undetermined"] { border-color: rgba(215, 167, 86, .45); background: rgba(215, 167, 86, .08); }
 .validation-overview[data-status="undetermined"] > svg { color: var(--amber); }
 .validation-overview[data-status="invalid"] { border-color: var(--rust); background: rgba(198, 111, 85, .16); }
@@ -775,17 +778,17 @@ select[multiple] option { padding: 6px 8px; border-radius: 3px; }
 .validation-item--valid .validation-item__icon { color: var(--moss); }
 .validation-item--invalid .validation-item__icon { color: var(--rust); }
 .validation-item--undetermined .validation-item__icon { color: var(--amber); }
-.validation-item strong { display: block; margin-bottom: 2px; font-size: .76rem; }
-.validation-item p { margin-bottom: 0; color: var(--text-faint); font-size: .69rem; line-height: 1.4; }
+.validation-item strong { display: block; margin-bottom: 2px; font-size: .875rem; }
+.validation-item p { margin-bottom: 0; color: var(--text-dim); font-size: .875rem; line-height: 1.4; }
 .scenario-card .validation-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .scenario-card .validation-overview { grid-column: 1 / -1; }
 .scenario-card .validation-item { grid-column: 1 / -1; }
 .scenario-card .validation-item > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; }
 .scenario-card .validation-item > div > strong, .scenario-card .validation-group[open] { grid-column: 1 / -1; }
 .scenario-card .validation-group { margin-top: 0; }
-.validation-issues { margin: 6px 0 0; padding-left: 18px; color: var(--text-faint); font-size: .69rem; line-height: 1.4; }
+.validation-issues { margin: 6px 0 0; padding-left: 18px; color: var(--text-dim); font-size: .875rem; line-height: 1.4; overflow-wrap: anywhere; }
 .validation-issues li + li { margin-top: 7px; }
-.validation-issues small { display: block; margin-top: 2px; color: var(--cyan-300); }
+.validation-issues small { display: block; font-size: .8125rem; margin-top: 2px; color: var(--cyan-300); }
 .comparison-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--line); }
 .comparison-column { min-width: 0; padding: 14px; background: var(--ink-900); }
 .comparison-grid--loadouts { gap: 12px; overflow: visible; border: 0; background: transparent; }

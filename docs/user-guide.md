@@ -106,6 +106,8 @@ Open **Team gear** to see how many copies each member needs. Choose a different 
 
 Open an item name for its [Reference entry](#browse-reference-data) and use Back to return to the list. Use **Record stock** or **Edit stock** to update your [inventory](#track-inventory-and-progress) in place. Checking gear never reserves items, assigns characters, or changes a saved checkpoint.
 
+Open **Shared stock** warnings to see which characters need an item. Choose **Record stock** or **Edit stock** there to correct your observation while keeping your place. If you need to check Inventory, **Review stock** searches for the saved label. When the party uses more than one version of an item, the first observation lets you choose the version to save.
+
 In **Edit Team**, equipment names remain visible on member cards, with keyboard-accessible inspection and **Edit this slot** to open that member at the relevant field. **Edit member** starts at the editor introduction, and returning restores the Team position. Saving a member keeps Team editing open so the remaining slots can be filled. Saving another Build checkpoint leaves existing Team pins unchanged and displays a **Newer checkpoint available** notice. Expand **Compare checkpoints**, choose **Update this slot**, then **Save Team** to retain the change. Teams can be shared and copied independently of tracking.
 
 **Delete Team** is available on the Teams list and the saved Team detail page. Confirming removes only that saved Team. Its Builds, Build checkpoints, tracked characters, and party plans remain available.

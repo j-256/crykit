@@ -6,12 +6,13 @@ import type { CatalogSnapshot, GearItem, LocalData } from '../domain/types'
 import { DefinitionArtwork } from './GameIcon'
 import { StockButton } from './ItemStock'
 import { NavigationLink } from './NavigationLink'
-import { copyLabel, gearMemberLabel, gearSupply, gearUsage, needsAttention, type GearSource } from './gear-presentation'
+import { copyLabel, gearItemDetails, gearMemberLabel, gearObservation, needsAttention, type GearSource } from './gear-presentation'
 import { Icon } from './icons'
-import { ownRecordValue, resolveEntity } from './model'
+import { ownRecordValue } from './model'
 import { useNavigation, type AppRoute } from './navigation'
 import { readRouteViewState, writeRouteViewState } from './navigation/history'
 import { routeForSearchTarget } from './search-navigation'
+import { useStockReturnFocus } from './useStockReturnFocus'
 import './gear-check.css'
 
 interface Context {
@@ -26,12 +27,6 @@ interface GearVisit {
   readonly link: string
 }
 
-function observation(localData: LocalData, { stock }: GearItem) {
-  if (stock.kind === 'unchecked' || !stock.positionId) return undefined
-  const playthrough = selectedPlaythrough(localData)
-  return playthrough && ownRecordValue(playthrough.inventory, stock.positionId)
-}
-
 function GearRow({ item, localData, catalogs, disabled, memberName, onStock, onReference, returnTo }: Context & {
   returnTo?: string
   item: GearItem
@@ -39,14 +34,7 @@ function GearRow({ item, localData, catalogs, disabled, memberName, onStock, onR
   onStock: () => void
   onReference: (route: AppRoute, link: string) => void
 }) {
-  const sources = gearUsage(item, memberName).map(source => ({
-    ...source, entity: resolveEntity(localData, catalogs, source.ref),
-  }))
-  const position = observation(localData, item)
-  const supply = gearSupply(item)
-  // A first observation pins a version. When the plan uses several, let the player choose which one to record
-  const chooseSource = Boolean(supply && !position && sources.length > 1)
-  const editable = sources.find(source => source.entity?.kind === 'item')
+  const { sources, position, supply, chooseSource, editable } = gearItemDetails(localData, catalogs, item, memberName)
   const protectedCount = position?.protectedQuantity ?? 0
   return <li className="gear-row" data-stock={item.stock.kind}>
     <div className="gear-row__identity">
@@ -95,8 +83,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
   const panelId = useId()
   const panel = useRef<HTMLDivElement>(null)
   const filter = useRef<HTMLButtonElement>(null)
-  const stockOpened = useRef(false)
-  const stockOpen = navigation.route.overlays[0]?.kind === 'stock'
+  const onStock = useStockReturnFocus(filter)
   const [visit] = useState(() => typeof window === 'undefined' ? undefined : readRouteViewState<GearVisit>(visitKey))
   const [open, setOpen] = useState(Boolean(visit))
   const [needsOnly, setNeedsOnly] = useState(visit?.needsOnly === true)
@@ -112,7 +99,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
   const summary = summarizeGear(items)
   const needs = items.filter(needsAttention)
   const visible = checked && needsOnly ? needs : items
-  const hasProtected = items.some(item => observation(localData, item)?.protectedQuantity)
+  const hasProtected = items.some(item => gearObservation(localData, item)?.protectedQuantity)
   const memberName = gearMemberLabel(localData, source)
   const title = TITLES[source.kind]
   const label = source.kind === 'party' ? source.scenario.label : source.label
@@ -129,13 +116,6 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
     const target = link ?? filter.current
     target?.focus({ preventScroll: true })
   }, [visit, visitKey])
-
-  useEffect(() => {
-    if (stockOpen || !stockOpened.current) return
-    stockOpened.current = false
-    // The editing button normally restores focus itself. It can disappear when the last missing copy is recorded
-    if (document.activeElement === document.body) filter.current?.focus()
-  }, [stockOpen])
 
   if (revisions.some(revision => revision?.publicSourceContext) || (!items.length && !skipped && !incomplete)) return null
   const onReference = (route: AppRoute, link: string) => {
@@ -172,7 +152,7 @@ function GearDisclosure({ localData, catalogs, source, disabled, visitKey }: Con
         {disabled && <p className="gear-warning">Finish editing to update inventory. Counts use the saved checkpoint.</p>}
         {visible.length > 0 ? <ul className="gear-rows">{visible.map(item =>
           <GearRow key={entityDefinitionKey(item.ref)} item={item} localData={localData} catalogs={catalogs} disabled={disabled}
-            memberName={memberName} returnTo={visit?.link} onReference={onReference} onStock={() => { stockOpened.current = true }}/>
+            memberName={memberName} returnTo={visit?.link} onReference={onReference} onStock={onStock}/>
         )}</ul> : <p className="gear-empty">{items.length ? 'All listed gear is covered.' : 'No gear could be counted.'}</p>}
       </>}
     </div>

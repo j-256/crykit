@@ -1,8 +1,8 @@
 import { entityDefinitionKey, selectedPlaythrough } from '../domain/core'
 import { summarizeGear } from '../domain/gear'
 import { teamMemberName } from '../domain/team-checkpoints'
-import type { BuildRevisionId, EntityRef, GearItem, LocalData, TeamScenario, ValidationReport } from '../domain/types'
-import { ownRecordValue } from './model'
+import type { BuildRevisionId, CatalogSnapshot, EntityRef, GearItem, LocalData, TeamScenario, ValidationReport } from '../domain/types'
+import { ownRecordValue, resolveEntity } from './model'
 
 export interface PartyGear {
   readonly kind: 'party'
@@ -88,4 +88,22 @@ export function gearUsage(item: GearItem, memberName: (memberId: string) => stri
     }
   }
   return [...groups.values()]
+}
+
+export function gearObservation(localData: LocalData, { stock }: GearItem) {
+  if (stock.kind === 'unchecked' || !stock.positionId) return undefined
+  const playthrough = selectedPlaythrough(localData)
+  return playthrough && ownRecordValue(playthrough.inventory, stock.positionId)
+}
+
+export function gearItemDetails(localData: LocalData, catalogs: readonly CatalogSnapshot[], item: GearItem, memberName: ReturnType<typeof gearMemberLabel>) {
+  const sources = gearUsage(item, memberName).map(source => ({
+    ...source, entity: resolveEntity(localData, catalogs, source.ref),
+  }))
+  const position = gearObservation(localData, item)
+  const supply = gearSupply(item)
+  // A first observation pins a version. When the plan uses several, let the player choose which one to record
+  const chooseSource = Boolean(supply && !position && sources.length > 1)
+  const editable = sources.find(source => source.entity?.kind === 'item')
+  return { sources, position, supply, chooseSource, editable }
 }
