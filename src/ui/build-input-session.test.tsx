@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BuildInputProvider, createBuildInputSession, useBuildInputState } from './build-input-session'
@@ -29,6 +29,39 @@ beforeEach(() => {
 })
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.resetAllMocks() })
 const render = () => act(async () => root.render(<BuildInputProvider scope="synthetic-build"><Field/></BuildInputProvider>))
+
+it('preserves a draft across a same-scope remount and retires the detached form', async () => {
+  vi.mocked(workspace.confirmBuildHydration).mockResolvedValue(undefined)
+  const session = workspace.buildInputSession
+  let change!: (value: string) => void
+  function Draft() {
+    const [title, setTitle] = useBuildInputState('teamTitle', '')
+    change = setTitle
+    return <output>{title}</output>
+  }
+  const mount = (key: number, scope = 'team') => act(async () => root.render(
+    <StrictMode><BuildInputProvider key={key} scope={scope}><Draft/></BuildInputProvider></StrictMode>,
+  ))
+  await mount(1)
+  await act(async () => change('Unsaved Team'))
+  const staleChange = change
+  session.controller.dirty(session.view!, true)
+  await mount(2)
+  expect(container.textContent).toBe('Unsaved Team')
+  expect(session.controller.snapshot().dirty).toBe(true)
+  expect(() => staleChange('Old response')).toThrow('retired')
+  await act(async () => change('Still editing'))
+  const view = session.view!
+  expect(session.controller.recoveryInput(view)).toEqual({ teamTitle: 'Still editing' })
+  await mount(3, 'different-team')
+  expect(() => session.controller.assertView(view)).toThrow('retired')
+  expect(container.textContent).toBe('')
+  expect(session.controller.snapshot().dirty).toBe(false)
+  const closed = session.view!
+  await act(async () => root.render(null))
+  expect(session.view).toBeUndefined()
+  expect(() => session.controller.assertView(closed)).toThrow('retired')
+})
 
 it('reports reopening failures without claiming a mod was imported or input was preserved', async () => {
   await render()
