@@ -116,7 +116,7 @@ To use a Team in a tracked game, choose **Adopt Team** under **Use with Tracking
 
 For one character, open a saved Build's **Use with Tracking > Compare / record on a character**, or choose **Compare or apply a Build** on the character page. The comparison opens on the selected tracked character. The record button names the recipient, and switching characters requires fresh confirmation. Recording creates a new current snapshot and preserves history, learning, levels, and inventory. Displayed stats require recapture. No four-character party is required for a single build.
 
-Tracking also provides **Characters > Party plans & readiness** for draft and hypothetical assignments. Alternative plans do not reserve stock. Validation distinguishes known conflicts from facts that still need confirmation. Recording a whole Team uses one transaction, so a failed save leaves every character unchanged.
+Tracking also provides **Characters > Party plans & readiness** for draft and hypothetical assignments. Alternative plans do not reserve stock. Validation distinguishes known conflicts from facts that still need confirmation. Recording a whole Team uses one transaction, so a failed save leaves every character unchanged. Each new character snapshot names the Team checkpoint, slot and saved member when available. Renaming a source Build leaves those records alone.
 
 ## Record characters
 

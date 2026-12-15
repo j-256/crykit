@@ -662,8 +662,9 @@ export default function App() {
     await commitLocalData(localData => saveTeamSlotAsBuild(localData, { teamRevisionId, slot, title, expectedRevision: localData.revision }), { rollbackOnFailure: true })
   }, [commitLocalData])
 
-  const adoptPlanningTeam = useCallback(async (teamId: TeamId, characterIds: readonly CharacterId[]) => {
-    await commitLocalData(localData => adoptTeam(localData, { teamId, characterIds, expectedRevision: localData.revision }), { rollbackOnFailure: true })
+  const adoptPlanningTeam = useCallback(async (teamId: TeamId, characterIds: readonly CharacterId[], reviewedRevision: number) => {
+    // A queued write must not apply a different Team or Playthrough than the one the player reviewed
+    await commitLocalData(localData => adoptTeam(localData, { teamId, characterIds, expectedRevision: reviewedRevision }), { rollbackOnFailure: true })
   }, [commitLocalData])
 
   const saveGameSetup = useCallback(async (draft: GameSetupDraft, options: GameSetupSaveOptions) => {
