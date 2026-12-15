@@ -40,7 +40,7 @@ interface Props {
   readonly onDraftChange: DraftChangeHandler
   readonly onSave: (input: SaveTeamInput) => Promise<TeamId>
   readonly onSaveAsBuild: (revisionId: TeamRevisionId, slot: 0 | 1 | 2 | 3, title: string) => Promise<void>
-  readonly onAdopt: (id: TeamId, characterIds: readonly CharacterId[]) => Promise<void>
+  readonly onAdopt: (id: TeamId, characterIds: readonly CharacterId[], reviewedRevision: number) => Promise<void>
   readonly onDelete: (id: TeamId) => Promise<void>
   readonly onSaveMember: (input: { readonly team: SaveTeamInput; readonly slotIndex: number; readonly build?: BuildDraft; readonly buildTitle?: string; readonly revision: RevisionDraft; readonly sourceRevisionId?: BuildRevisionId }) => Promise<{ buildId: BuildId; revisionId: BuildRevisionId }>
 }
@@ -279,7 +279,7 @@ function AdoptTeam({ team, localData, catalogs, onAdopt }: Props & { readonly te
     if (!compatible || !complete || !confirmed) return
     setBusy(true)
     setError(undefined)
-    try { await onAdopt(team.id, ids as CharacterId[]); navigation.navigate({ page: { page: 'characters', view: 'list' }, overlays: [], query: {} }) }
+    try { await onAdopt(team.id, ids as CharacterId[], localData.revision); navigation.navigate({ page: { page: 'characters', view: 'list' }, overlays: [], query: {} }) }
     catch (reason) { setError(formatAppError(reason, 'The Team could not be recorded.')) }
     finally { setBusy(false) }
   }
@@ -290,7 +290,7 @@ function AdoptTeam({ team, localData, catalogs, onAdopt }: Props & { readonly te
     {teamSlots(localData, team).map((id, index) => {
       const revision = id ? localData.buildRevisions[id] : undefined
       const character = playthrough.characters[ids[index]!]
-      return <section className="panel" key={index}><header className="panel__header"><h2>{index + 1}. {revision ? localData.builds[revision.buildId]?.title : 'Empty slot'}</h2></header><div className="panel__body stack"><Field label={`Tracked character ${index + 1}`}><Select disabled={busy} value={ids[index]} onChange={event => { setIds(values => values.map((id, position) => position === index ? event.target.value : id)); setConfirmed(false) }}><option value="">Choose character</option>{characters.map(character => <option disabled={ids.some((id, position) => position !== index && id === character.id)} key={character.id} value={character.id}>{character.name}</option>)}</Select></Field>{revision && character && <details><summary>Compare with current loadout</summary><BuildCharacterComparison revision={revision} character={character} localData={localData} catalogs={catalogs}/></details>}</div></section>
+      return <section className="panel" key={index}><header className="panel__header"><h2>{index + 1}. {id && revision ? teamMemberName(localData, id) : 'Empty slot'}</h2></header><div className="panel__body stack"><Field label={`Tracked character ${index + 1}`}><Select disabled={busy} value={ids[index]} onChange={event => { setIds(values => values.map((id, position) => position === index ? event.target.value : id)); setConfirmed(false) }}><option value="">Choose character</option>{characters.map(character => <option disabled={ids.some((id, position) => position !== index && id === character.id)} key={character.id} value={character.id}>{character.name}</option>)}</Select></Field>{revision && character && <details><summary>Compare with current loadout</summary><BuildCharacterComparison revision={revision} character={character} localData={localData} catalogs={catalogs}/></details>}</div></section>
     })}
     {!compatible && <InlineNotice title="Different Game Setups" tone="warning">These checkpoints use different rules. Choose compatible ones before recording the party.</InlineNotice>}
     {preview && <details><summary>Check party readiness and shared equipment</summary><ValidationPanel stockDisabled={busy} report={preview.report} scenario={preview.scenario} localData={preview.data} catalogs={catalogs}/></details>}
@@ -327,7 +327,7 @@ export function TeamsView(input: Props) {
   const copiedCheckpoint = team?.kind === 'shared' ? input.localData.teamRevisions[team.latestRevisionId] : undefined
   if (copiedCheckpoint?.publicSourceContext) return <><Button tone="secondary" onClick={() => navigation.navigate({ page: { page: 'teams', view: 'list' }, overlays: [], query: {} })}>All Teams</Button><CopiedPublicCheckpointView onEdit={input.onEditCopiedCheckpoint} onDraftChange={input.onDraftChange} checkpoint={copiedCheckpoint} setup={input.localData.gameSetups[copiedCheckpoint.gameSetupRevisionId]!} title={team!.title}/></>
   if (page.view === 'adopt' && team && !selectedPlaythrough(props.localData)) return <InlineNotice title="Choose a Playthrough">Create or select a Playthrough before adopting a Team.<Button onClick={() => navigation.navigate({ page: { page: 'settings', section: 'playthrough' }, overlays: [], query: { create: ['true'] } })}>Create or select Playthrough</Button></InlineNotice>
-  if (page.view === 'adopt' && team) return withDeleteDialog(<AdoptTeam {...props} team={team} key={`${team.id}:${props.localData.selectedPlaythroughId}`}/>)
+  if (page.view === 'adopt' && team) return withDeleteDialog(<AdoptTeam {...props} team={team} key={JSON.stringify([props.localData.id, props.localData.selectedPlaythroughId, team.id, team.kind === 'shared' ? team.latestRevisionId : team.revision])}/>)
   if (page.view === 'team' && team) return withDeleteDialog(<SavedTeam {...props} onRequestDelete={requestDelete} team={team} key={team.id}/>)
   if (page.view !== 'list') return withDeleteDialog(<TeamEditor {...props} team={team} key={team?.id ?? 'new'}/>)
   const teams = Object.values(props.localData.teams).sort((left, right) => left.title.localeCompare(right.title))

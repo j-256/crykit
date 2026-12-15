@@ -5,15 +5,16 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CURRENT_CATALOG as NAME_CATALOG } from '../catalog/bundled'
 import { syntheticCatalog } from '../workspace/test-helpers'
-import { createBuild, saveBuildRevision } from '../domain/builds'
+import { createBuild, saveBuildRevision, updateBuild } from '../domain/builds'
 import { SUGGESTED_BUILD_SLOTS } from '../domain/build-planning'
 import { saveSharedTeam, teamSlots, withTeamBuildViews } from '../domain/team-checkpoints'
 import { saveTeam } from '../domain/teams'
 import { saveTeamMember } from '../domain/team-member'
-import { createTestLocalData, TEST_GAME_SETUP_REVISION_ID, TEST_NOW } from '../domain/test-helpers'
+import { addTestCharacter, createTestLocalData, TEST_GAME_SETUP_REVISION_ID, TEST_NOW } from '../domain/test-helpers'
 import type { CatalogRef, LocalData, TeamRevision } from '../domain/types'
 import { validateNativeLocalDataGraph } from '../interchange/native'
 import { DefinitionProvider } from './definitions'
+import { BuildCharacterComparison } from './BuildCharacterComparison'
 import { formatAppRoute, NavigationProvider, type NavigationController } from './navigation'
 import { TeamOverview } from './TeamOverview'
 import { TeamsView } from './TeamsView'
@@ -74,6 +75,21 @@ for (const retained of [true, false]) it(`preserves the actual editor and member
   expect(Boolean(checkpoint(data).slots[0]!.content.retainedSelections)).toBe(!retained)
   expect(data.teamRevisions[saved.id]).toEqual(saved)
   validateNativeLocalDataGraph(data, [STARTER_CATALOG])
+})
+
+it('uses the member saved in the Team when reviewing a renamed Build for adoption', () => {
+  const data = addTestCharacter(updateBuild(fixture(true), { buildId: 'source' as never, title: 'Renamed source' }), 'Rowan')
+  const navigation = { route: { page: { page: 'teams', view: 'adopt', teamId: 'team' }, overlays: [], query: {} }, registerBlocker: () => () => undefined, navigate: vi.fn(), href: formatAppRoute } as unknown as NavigationController
+  const unused = vi.fn()
+  const markup = renderToStaticMarkup(<NavigationProvider controller={navigation}><TeamsView localData={data} catalogs={[STARTER_CATALOG]} onDraftChange={unused} onSave={unused} onSaveMember={unused} onSaveAsBuild={unused} onAdopt={unused} onDelete={unused}/></NavigationProvider>)
+  expect(markup).toContain('1. Source Build')
+  expect(markup).not.toContain('Renamed source')
+  const view = withTeamBuildViews(data)
+  const revision = view.buildRevisions[teamSlots(data, data.teams.team!)[0]!]!
+  const character = data.playthroughs[data.selectedPlaythroughId!]!.characters.Rowan!
+  const comparison = renderToStaticMarkup(<BuildCharacterComparison localData={view} catalogs={[STARTER_CATALOG]} revision={revision} character={character}/>)
+  expect(comparison).toContain('Source Build at Team checkpoint r0')
+  expect(comparison).not.toContain('Renamed source')
 })
 
 it('compact cards retain source names but gate two-handed occupancy and honor an exact empty slot layout', () => {

@@ -4,7 +4,7 @@ import { adoptTeam, deleteTeam, recordBuildForCharacter, saveTeam } from './team
 import { addTestBuild, addTestCharacter, addTestTeam, createTestLocalData, TEST_NOW, TEST_PLAYTHROUGH_ID } from './test-helpers'
 import { asId, requirePlaythrough } from './core'
 import { captureCharacter } from './characters'
-import { saveBuildRevision } from './builds'
+import { saveBuildRevision, updateBuild } from './builds'
 import type { BuildRevisionId, CharacterId } from './types'
 import { validateNativeLocalDataGraph } from '../interchange/native'
 
@@ -62,6 +62,7 @@ describe('independent Teams and optional tracking', () => {
     const after = requirePlaythrough(result)
     const character = after.characters[characterId]!
     const snapshot = character.snapshots[character.currentSnapshotId!]!
+    expect(snapshot.note).toBe('Recorded build checkpoint: build r1. Displayed stats need recapture.')
     expect(snapshot.level).toEqual({ state: 'known', value: 32 })
     expect(snapshot.displayedStats).toEqual({})
     expect(character.snapshots[before.characters[characterId]!.currentSnapshotId!]).toEqual(before.characters[characterId]!.snapshots[before.characters[characterId]!.currentSnapshotId!])
@@ -70,6 +71,20 @@ describe('independent Teams and optional tracking', () => {
     expect(after.inventory).toBe(before.inventory)
     expect(after.scenarios).toEqual({})
     expect(result.teams).toBe(original.teams)
+  })
+
+  it('records the Team revision and saved member even if the source Build has a new name', () => {
+    const roster = addTestTeam(addTestBuild(createTestLocalData(), 'build', '', {}))
+    const { data, team } = teamFrom(roster.localData)
+    const renamed = updateBuild(data, { buildId: data.buildRevisions[revisionId]!.buildId, title: 'Another purpose', now: TEST_NOW })
+    expect(() => adoptTeam(renamed, { teamId: team.id, characterIds: roster.memberIds, expectedRevision: data.revision })).toThrow('revision')
+    const adopted = adoptTeam(renamed, { teamId: team.id, characterIds: roster.memberIds, now: TEST_NOW })
+    const after = requirePlaythrough(adopted)
+    for (const [index, id] of roster.memberIds.entries()) {
+      const member = after.characters[id]!
+      expect(member.snapshots[member.currentSnapshotId!]!.note).toBe(`Recorded Team checkpoint: Synthetic Team r0, slot ${index + 1} (build). Displayed stats need recapture.`)
+    }
+    validateNativeLocalDataGraph(adopted, [])
   })
 
   it('adopts a complete Team into an explicitly matched party while preserving its reusable definition', () => {
