@@ -1123,7 +1123,7 @@ h1::before { position: absolute; right: 0; bottom: -2px; width: 6px; height: 6px
   .app-shell { min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom)); isolation: isolate; overflow: hidden; }
   .desktop-brand-header { display: none; }
   .rail { display: none; }
-  .main-shell { position: relative; z-index: 0; grid-column: 1; grid-row: 1; min-height: 0; display: block; overflow-y: auto; overscroll-behavior-y: contain; scroll-padding-block: calc(var(--mobile-header-height) + var(--mobile-context-region-height)) var(--mobile-scroll-buffer); }
+  .main-shell { position: relative; z-index: 0; grid-column: 1; grid-row: 1; min-height: 0; display: block; overflow-y: auto; overscroll-behavior-y: contain; scroll-padding-block: calc(var(--mobile-header-height) + var(--mobile-context-region-height) + var(--mobile-scroll-buffer)) var(--mobile-scroll-buffer); }
   .global-save-alert { top: calc(var(--mobile-header-height) + var(--mobile-context-region-height) + 8px); }
   /* Stacked Settings errors can fill the viewport and cover navigation when pinned */
   .content:has(.data-settings-page) .global-save-alert,
@@ -1143,8 +1143,8 @@ h1::before { position: absolute; right: 0; bottom: -2px; width: 6px; height: 6px
   .context-item { gap: 2px; padding: 4px; }
   .context-item > svg:first-child { display: none; }
   .context-item__value { max-width: none; }
-  .context-bar__meta { margin-left: auto; }
-  .context-bar:not(.context-bar--planning) .context-bar__meta { max-width: 100%; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; }
+  .context-bar__meta { margin-left: auto; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; }
+  .main-shell[data-scroll-context] .context-bar, .main-shell[data-scroll-header] .mobile-header { position: relative; top: auto; }
   .context-status { font-size: var(--label-size); }
   .context-status__dot { width: 6px; height: 6px; }
   .bottom-nav { position: relative; z-index: 30; grid-column: 1; grid-row: 2; height: 100%; display: flex; padding: 2px 3px env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--ink-900); }

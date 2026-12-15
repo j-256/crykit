@@ -7,8 +7,9 @@
 .team-overview__status > strong { color: var(--text); font-family: var(--font-menu); font-size: 1rem }
 .team-overview__layout button { width: 44px; min-height: 40px; padding: 0 }
 .team-overview__layout svg { width: 22px; height: 22px }
-/* Explicit dense layouts scroll inside the Team instead of widening the page */
-.team-overview__viewport { min-width: 0; overflow-x: auto }
+/* Keep absolute screen reader labels in the same scroll area as the wide Team grid
+   or the offscreen columns also enlarge the entire page */
+.team-overview__viewport { position: relative; min-width: 0; overflow-x: auto }
 .team-overview__members { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .8rem; margin: 0; padding: 0; list-style: none }
 .team-overview[data-layout="row"] .team-overview__members { grid-template-columns: repeat(4, minmax(0, 1fr)); min-width: max(100%, 960px) }
 .team-overview[data-layout="grid"] .team-overview__members { min-width: max(100%, 680px) }

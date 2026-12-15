@@ -289,3 +289,32 @@ test('reference research shows its own header while preserving the Build and met
   await expect(page.getByRole('combobox', { name: 'Class', exact: true })).toHaveValue('Wizard')
   await expect(page.locator('.context-bar').getByRole('textbox', { name: 'Build title', exact: true })).toHaveValue('Synthetic research draft')
 })
+
+test('long Team names scroll past the mobile header without losing the actions', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 })
+  await page.goto('/#/teams')
+  await page.getByRole('button', { name: 'Open Team', exact: true }).click()
+  const header = page.locator('.context-bar')
+  const edit = header.getByRole('button', { name: 'Edit Team', exact: true })
+  await edit.click()
+  const title = 'Temple expedition with extra supplies and backup equipment for a second trip'
+  await page.getByRole('textbox', { name: 'Team name', exact: true }).fill(title)
+  await header.getByRole('button', { name: 'Save Team', exact: true }).click()
+  const heading = header.getByRole('heading', { name: title, exact: true })
+  await expect(heading).toBeVisible()
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = '200%'
+    await document.fonts.ready
+  })
+  const main = page.getByRole('main')
+  await expect.poll(() => main.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+  await expect.poll(() => heading.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1)
+  const gear = page.getByRole('button', { name: /^Team gear/ })
+  await gear.click()
+  await expect(gear).toHaveAttribute('aria-expanded', 'true')
+  await expect(gear).toBeInViewport()
+  await edit.focus()
+  await expect(edit).toBeInViewport({ ratio: 1 })
+  await edit.press('Enter')
+  await expect(page.getByRole('textbox', { name: 'Team name', exact: true })).toHaveValue(title)
+})
