@@ -85,6 +85,22 @@ test('records an observation from the exact item and retries a failed first save
   expect(updated.inventoryEvents).toEqual(before.inventoryEvents)
 })
 
+test('opening an archived item just for Reference does not offer a stock edit', async ({ page }) => {
+  const item = 'base:item:18'
+  await page.goto(referencePath(item))
+  await waitForPlannerReady(page)
+  const record = page.getByRole('button', { name: 'Record stock for Tonic' })
+  await expect(record).toBeVisible()
+  const before = await readLocalData(page)
+  await page.goto(referencePath(item, undefined, 'v3', 'Tonic'))
+  await expect(page.getByRole('heading', { name: 'Tonic', exact: true })).toBeVisible()
+  await expect(page.locator('.reference-detail')).toContainText('PC 1.7.0.1')
+  await expect(page.getByRole('region', { name: 'Current inventory' })).toHaveCount(0)
+  await page.goBack()
+  await expect(record).toBeVisible()
+  expect(await readLocalData(page)).toEqual(before)
+})
+
 test('the stock sheet is restricted to saved items and a discarded observation changes nothing', async ({ page }) => {
   await page.goto(referencePath('base:monster:316'))
   await waitForPlannerReady(page)

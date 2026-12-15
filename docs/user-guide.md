@@ -194,7 +194,7 @@ On phones, use **Search inventory** above the list or open **Filters** for inven
 
 Select a linked item name to open its saved definition in Reference. If the active plan uses the item, select the plan name to check the exact equipment versions. Stock can cover different revisions of the same item. Use Back to return to the filtered inventory list.
 
-Open an item in **Reference** to see its current stock for the selected Playthrough. Choose **Record stock** or **Edit stock** to update the observation without leaving the item. The form keeps any custom inventory name and the saved version of that item. You can also mark a favorite or wishlist item while ownership is unknown.
+Open an item from your saved library in **Reference** to see its current stock for the selected Playthrough. If an archived link loads a version outside your library, open the item through **Inventory** or search **Reference** for a saved version to edit stock. Choose **Record stock** or **Edit stock** to update the observation without leaving the item. The form keeps any custom inventory name and the saved version of that item. You can also mark a favorite or wishlist item while ownership is unknown.
 
 Count all copies, including equipped ones. Choose **At least** for a known minimum or **Exact count** for a confirmed total. Choose **Not currently owned** to record zero. If you protected any copies, set **Copies to keep** to zero too. A blank count is incomplete. **Current possession unknown** leaves ownership open.
 
