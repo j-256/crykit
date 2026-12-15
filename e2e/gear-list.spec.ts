@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { formatAppRoute } from '../src/ui/navigation'
+import { formatAppRoute, routeForDestination } from '../src/ui/navigation'
 import { chooseTeamCheckpoint, openStarterTeam } from './team-helpers'
 import { chooseFourTeamMembers, createBlankPlaythrough, readLocalData, selectedPlaythrough, waitForPlannerReady } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
@@ -330,8 +330,9 @@ test('Back focuses inventory search when an edit in Reference removes the filter
   await expect(page.getByRole('button', { name: /^Party gear/ })).toContainText('1 to review')
 })
 
-test('offline stock edits survive reload and keep the active plan separate from observations', async ({ page, context }) => {
-  await page.goto('/#/inventory')
+async function installInventory(page: Page, url: string | undefined) {
+  if (!url) throw new Error('Local offline preview did not provide a URL')
+  await page.goto(new URL(formatAppRoute(routeForDestination('inventory')), url).href)
   await waitForPlannerReady(page)
   const before = selectedPlaythrough(await readLocalData(page))
   await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
@@ -343,7 +344,18 @@ test('offline stock edits survive reload and keep the active plan separate from 
   await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
   const toggle = page.getByRole('button', { name: /^Party gear/ })
   await expect(toggle).toBeVisible()
-  await context.setOffline(true)
+  return { before, toggle }
+}
+
+test('offline stock edits survive reload and keep the active plan separate from observations', { tag: MOBILE_TEST_TAG }, async ({ page, context, browserName }) => {
+  // WebKit's emulated disconnection rejects reload before the service worker
+  // can respond. Shut down an isolated origin and probe an uncached URL on every engine
+  const { preview } = await import('vite')
+  const server = await preview({ configFile: false, envFile: false, preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
+  const { before, toggle } = await installInventory(page, server.resolvedUrls?.local[0]).finally(() => server.close())
+  expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
+  expect(await page.evaluate(() => fetch('/api/offline-probe', { cache: 'no-store' }).then(() => false, () => true))).toBe(true)
+  if (browserName !== 'webkit') await context.setOffline(true)
   try {
     await page.reload()
     await toggle.click()
@@ -369,7 +381,7 @@ test('offline stock edits survive reload and keep the active plan separate from 
     expect(after.scenarios).toEqual(before.scenarios)
     expect(after.inventoryEvents).toEqual(before.inventoryEvents)
     expect(after.characters).toEqual(before.characters)
-  } finally { await context.setOffline(false) }
+  } finally { if (browserName !== 'webkit') await context.setOffline(false) }
 })
 
 test('Team matching is reversible and Reference restores choices without restoring consent', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
