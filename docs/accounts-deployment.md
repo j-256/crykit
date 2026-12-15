@@ -140,6 +140,31 @@ The CryKit-specific WAF rule on the production and preview hostnames blocks unsu
 
 Scheduled cleanup retires expired pending registrations in bounded batches, including registrations with issued verification mail. It disables each linked mail lineage and erases retained transport data before removing verification capabilities and pending credential material. Signup transaction receipts remain available for exact retries. A worker-code rollback keeps applied D1 migrations and the preview Access policy in place.
 
+### Selective Turnstile checks
+
+Keep the existing ingress limits, D1 reservations, credential limits, preview Access policy and mail budgets in place. A solved challenge grants no account authority. With Turnstile enabled, an interactive request receives `CHALLENGE_REQUIRED` before protected work. The browser opens an isolated [Managed widget](https://developers.cloudflare.com/turnstile/concepts/widget/) on demand and retries the same command once with the proof in `x-crykit-turnstile`. A cancellation, verification failure or timeout stops the action. Reload an older cached client before retrying.
+
+| Action | Challenge policy |
+| --- | --- |
+| Signup start, verification resend, device approval start | Always, after native limits and before shared D1 admission |
+| Password or recovery sign-in start | After three admitted starts for the normalized target or ten on the network in the ten-minute window |
+| Account email change | After two admitted changes for the account in an hour or ten resend operations on the network in ten minutes |
+| Other operations | No challenge, including sign-in completion, device polling, offline access, session renewal and sync |
+
+These thresholds count admitted attempts, including unsuccessful attempts. Sign-in shares the existing start counters with signup and device requests, and email changes share network pressure with verification resends. Adaptive checks run inside route admission after the shared request charge, before password work or mail creation. A challenge rolls back the route counter claim. The retry spends another shared request and rechecks the hard limits. Previously committed email change receipts remain retrievable without a new challenge.
+
+[Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) must return success with the exact widget hostname and expected action. The Worker sends only the secret and proof as form fields. A keyed digest occupies an expiring rate counter to prevent concurrent redemption during provider convergence. Scheduled cleanup reclaims the row after five minutes. No schema migration is required. Siteverify adds one outbound request per proof and the widget adds a separate Worker request. The [Free widget allowance](https://developers.cloudflare.com/turnstile/plans/) accommodates a separate widget per environment subject to account-wide usage (checked 2026-12-15). Account Worker, D1 and widget Worker usage still depend on traffic.
+
+| Account origin | Isolated widget origin |
+| --- | --- |
+| `https://preview.crykit.lasers.app` | `https://check-preview.crykit.lasers.app` |
+| `https://crykit.lasers.app` | `https://check.crykit.lasers.app` |
+
+1. Qualify preview first. Create a separate Managed widget restricted to the matching widget hostname. Keep pre-clearance off. Use a dedicated Worker based on `wrangler.turnstile.example.jsonc` with a unique name, the matching Custom Domain, `ACCOUNT_ORIGIN` and public `TURNSTILE_SITE_KEY`. Confirm TLS, framing and script loading. Keep account bindings and secrets off this Worker. The app permits the widget frames without granting the provider script access to the application origin.
+2. Ship the challenge-capable client before enforcement. Leave both `TURNSTILE_ACTIVE` and `TURNSTILE_SECRET` absent on unprovisioned account deployments. For activation, provision the matching `TURNSTILE_SECRET` as a Worker secret, include its name in `secrets.required` and set the account Worker's `TURNSTILE_ACTIVE` to the string `true`. Prepare both for the same release. A partial configuration fails closed when challenged. Keep the protected deployment configuration in sync and verify the uploaded binding inventory. Do not change signup or email gates for Turnstile.
+3. Verify the real widget with an authorized tester, including cancellation, blocked scripts, an expired token, repeated sign-in and ordinary offline use. Local tests use a synthetic provider. Check the environment's Turnstile analytics and sanitized Tail diagnostics for operation `turnstile`, action, verification duration and outcome. Match the request reference to final route errors including `CHALLENGE_FAILED`. Provider errors and missing configuration produce `CHALLENGE_UNAVAILABLE`. Tail sampling and limits make diagnostics unsuitable for exact traffic counts.
+4. On a failed activation roll back to the reviewed account version with both settings absent, preserving all existing abuse controls. Confirm the serving version and restored sign-in behavior before retiring its isolated widget. Never put test keys, a challenge bypass or a secret value in the client or release manifest.
+
 ### Before widening signup
 
 - Verify that a representative warning reaches the authorized owner inbox. Match the support reference to the private diagnostic when the warning includes one. Use a synthetic fixture for threshold testing so players retain their allowance. See [rate-limit notices and owner alerts](#rate-limit-notices-and-owner-alerts).

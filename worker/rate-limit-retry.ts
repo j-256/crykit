@@ -3,7 +3,7 @@ import { guarded } from './auth/identity'
 import { ApiFailure } from './http'
 import type { LimitDiagnostic } from '../src/account/protocol'
 
-interface RateCounter extends LimitDiagnostic { readonly id: string; readonly max: number; readonly windowMs: number }
+interface RateCounter extends LimitDiagnostic { readonly id: string; readonly max: number; readonly challengeAfter?: number; readonly windowMs: number }
 export async function claimRateCounters(context: ServiceContext, counters: readonly RateCounter[], now: number): Promise<void> {
   const db = context.env.DB!
   // These windows begin with the first admitted attempt, so an active counter retains its original expiry
@@ -12,7 +12,7 @@ export async function claimRateCounters(context: ServiceContext, counters: reado
   try {
     await guarded(context, {
       sql: `SELECT ${predicates.join(' AND ')}`,
-      bindings: counters.flatMap(counter => [counter.id, now, now + counter.windowMs, counter.max]),
+      bindings: counters.flatMap(counter => [counter.id, now, now + counter.windowMs, Math.min(counter.max, counter.challengeAfter ?? Infinity)]),
     }, counters.map(counter => db.prepare(`INSERT INTO rate_counters(id,attempts,expires_at) VALUES (?,1,?)
       ON CONFLICT(id) DO UPDATE SET attempts=CASE WHEN rate_counters.expires_at<=?3 THEN 1 ELSE rate_counters.attempts+1 END,
       expires_at=CASE WHEN rate_counters.expires_at<=?3 THEN excluded.expires_at ELSE rate_counters.expires_at END`)
@@ -29,6 +29,9 @@ export async function claimRateCounters(context: ServiceContext, counters: reado
         const counter = counters.find(counter => counter.id === row.id)!
         context.emit({ operation: 'limiter', stage: 'route', code: 'RATE_LIMITED', limiter: counter.limiter, scope: counter.scope, limit: counter.max, windowMs: counter.windowMs, observedCount: row.attempts, counter: 'admitted', retryAfterSeconds: Math.max(1, Math.ceil((row.expires_at - now) / 1000)) })
       }
+      // Test the lower threshold in the same transaction as the increment so parallel
+      // requests cannot all pass an earlier read. A hard limit always takes precedence
+      if (!blocked.length && rows.results.some(row => row.attempts >= (counters.find(counter => counter.id === row.id)!.challengeAfter ?? Infinity))) throw new ApiFailure('CHALLENGE_REQUIRED')
       if (blocked.length) throw new ApiFailure('RATE_LIMITED', Math.max(1, Math.ceil((Math.max(...blocked.map(row => row.expires_at)) - now) / 1000)))
     } catch (failure) {
       if (failure instanceof ApiFailure) throw failure

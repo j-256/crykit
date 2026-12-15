@@ -37,7 +37,7 @@ function version(config) {
         { name: 'REVOCATION_LEDGER', type: 'r2_bucket', bucket_name: 'crykit-production-revocations' },
         { name: 'NATIVE_EMAIL', type: 'send_email', allowed_sender_addresses: ['production-sender@example.org'] },
         ...(config.services ?? []).map(({ binding: name, service, entrypoint }) => ({ name, type: 'service', service, entrypoint })),
-        ...SECRET_NAMES.map(name => ({ name, type: 'secret_text' })),
+        ...config.secrets.required.map(name => ({ name, type: 'secret_text' })),
         ...Object.entries(config.vars).map(([name, text]) => ({ name, type: 'plain_text', text })),
         ...config.ratelimits.map(({ name, namespace_id, simple }) => ({ name, type: 'ratelimit', namespace_id, simple })),
       ],
@@ -351,4 +351,18 @@ test('bundle paths resolve from the private configuration directory while retain
   const fixtureImport = structuredClone(metadata)
   fixtureImport.inputs['../../home/runner/work/crykit/crykit/worker/testing/local-entry.ts'] = {}
   assert.throws(() => verifyBundle(fixtureImport, source, configDirectory))
+})
+
+test('Turnstile activation pins its secret without exposing its value in the release manifest', async () => {
+  const config = await fixture()
+  config.vars.TURNSTILE_ACTIVE = 'true'
+  assert.throws(() => normalizeProductionConfig(config, ROOT), /secret names/)
+  config.secrets.required.push('TURNSTILE_SECRET')
+  const deployed = normalizeProductionConfig(config, ROOT)
+  const uploaded = version(deployed)
+  verifyVersion(uploaded, deployed, VERSION)
+  uploaded.resources.bindings.find(binding => binding.name === 'TURNSTILE_SECRET').type = 'plain_text'
+  assert.throws(() => verifyVersion(uploaded, deployed, VERSION), /binding identity/)
+  delete config.vars.TURNSTILE_ACTIVE
+  assert.throws(() => normalizeProductionConfig(config, ROOT), /secret names/)
 })

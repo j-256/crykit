@@ -31,7 +31,7 @@ const OBJECT_BUDGET_KEYS = new Set([
   'accountDailyBytes', 'accountMonthlyBytes', 'serviceDailyBytes', 'serviceMonthlyBytes',
 ])
 
-const VAR_NAMES = Object.freeze(['ACCOUNTS_ACTIVE', 'SIGNUP_ACTIVE', 'EMAIL_SENDING_ACTIVE', 'EMAIL_HEADROOM', 'SERVICE_ORIGIN', 'STORAGE_CAP_BYTES', 'EMAIL_FROM', 'ADMIN_ACCESS_CONFIG', 'SERVICE_BACKUP_POLICY', ...SCALAR_BUDGET_VARS, OBJECT_BUDGET_VAR])
+const VAR_NAMES = Object.freeze(['TURNSTILE_ACTIVE', 'ACCOUNTS_ACTIVE', 'SIGNUP_ACTIVE', 'EMAIL_SENDING_ACTIVE', 'EMAIL_HEADROOM', 'SERVICE_ORIGIN', 'STORAGE_CAP_BYTES', 'EMAIL_FROM', 'ADMIN_ACCESS_CONFIG', 'SERVICE_BACKUP_POLICY', ...SCALAR_BUDGET_VARS, OBJECT_BUDGET_VAR])
 const CONFIG_KEYS = new Set(['$schema', 'name', 'main', 'compatibility_date', 'workers_dev', 'preview_urls', 'observability', 'alias', 'build', 'assets', 'secrets', 'vars', 'limits', 'ratelimits', 'd1_databases', 'r2_buckets', 'send_email', 'triggers', 'routes', 'tail_consumers', 'services'])
 const MAX_CONFIG_BYTES = 64 * 1024
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -102,7 +102,10 @@ export function normalizeProductionConfig(input, root) {
   requireCondition(/^\d{4}-\d{2}-\d{2}$/.test(input.compatibility_date ?? ''), 'A compatibility date is required')
   requireCondition(input.assets?.binding === 'ASSETS' && same(input.assets.run_worker_first, WORKER_ROUTES), 'API and admin routes must run the production Worker first')
   requireCondition(same(input.routes, [{ pattern: 'crykit.lasers.app', custom_domain: true }]), 'Production Custom Domain differs')
-  requireCondition(sameSet(input.secrets?.required, SECRET_NAMES) && Object.keys(input.secrets).length === 1, 'Required original secret names differ')
+  // Activation must pin both the reviewed flag and the secret inventory on upload and readback
+  requireCondition(input.vars?.TURNSTILE_ACTIVE === undefined || input.vars.TURNSTILE_ACTIVE === 'true', 'Invalid Turnstile activation')
+  const secrets = input.vars?.TURNSTILE_ACTIVE === 'true' ? [...SECRET_NAMES, 'TURNSTILE_SECRET'] : SECRET_NAMES
+  requireCondition(sameSet(input.secrets?.required, secrets) && Object.keys(input.secrets).length === 1, 'Required original secret names differ')
   const vars = input.vars
   requireCondition(object(vars) && Object.keys(vars).every(key => VAR_NAMES.includes(key)) && Object.values(vars).every(value => typeof value === 'string'), 'Runtime variables must contain only supported non-secret fields')
   validateBudgetVariables(vars)
@@ -137,7 +140,7 @@ export function normalizeProductionConfig(input, root) {
   config.observability = { enabled: false, logs: { enabled: false, invocation_logs: false }, traces: { enabled: false } }
   config.logpush = false
   config.d1_databases = config.d1_databases.map(({ binding, database_name, database_id }) => ({ binding, database_name, database_id, migrations_dir: join(root, 'worker/migrations') }))
-  config.secrets = { required: [...SECRET_NAMES] }
+  config.secrets = { required: [...secrets] }
   return config
 }
 
@@ -165,7 +168,7 @@ export function verifyVersion(version, config, versionId) {
   if (runtime?.compatibility_date !== config.compatibility_date || runtime?.limits?.cpu_ms !== config.limits.cpu_ms || !same(runtime?.assets?.raw_run_worker_first, WORKER_ROUTES)) throw fail('Uploaded version runtime or asset routing differs')
   const expected = [
     { name: 'ASSETS', type: 'assets' },
-    ...SECRET_NAMES.map(name => ({ name, type: 'secret_text' })),
+    ...config.secrets.required.map(name => ({ name, type: 'secret_text' })),
     ...Object.entries(config.vars).map(([name, text]) => ({ name, type: 'plain_text', text })),
     ...config.d1_databases.map(({ binding: name, database_id: id }) => ({ name, type: 'd1', id })),
     ...config.r2_buckets.map(({ binding: name, bucket_name }) => ({ name, type: 'r2_bucket', bucket_name })),

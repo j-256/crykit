@@ -91,3 +91,9 @@
   .signin-backup { flex-basis: auto; }
   .signin-footer > .button { justify-content: flex-start; padding-left: 0; }
 }
+
+.account-challenge { container-type: inline-size; width: min(24rem, 100%); max-width: 100%; padding: 1rem; color: var(--text); background: var(--panel-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.account-challenge::backdrop { background: rgb(0 0 0 / 65%); }
+.account-challenge iframe { display: block; width: 100%; height: 80px; border: none; }
+@container (width < 300px) { .account-challenge iframe { height: 150px; } }
+.account-challenge h2 { margin-top: 0; }

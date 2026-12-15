@@ -164,7 +164,7 @@ async function resend(request: Request, context: ServiceContext): Promise<Respon
 async function loginStart(request: Request, context: ServiceContext): Promise<Response> {
   const input = await readJson(request, LoginStartSchema, maxAuthJsonBytes)
   const email = normalizedEmail(input.email)
-  await limitAuth(request, email, context, 'start')
+  await limitAuth(request, email, context, 'start', 'login')
   const db = context.env.DB!, now = context.now()
   // Resolve identity independently of role existence so comparing role suffixes cannot reveal missing credentials
   // A missing role retains a null OPAQUE record and revision, never authentication authority
