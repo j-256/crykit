@@ -1,0 +1,55 @@
+.gear-finder { border-top: 1px solid var(--line) }
+.gear-finder ul { margin: 0; padding: 0; list-style: none }
+.gear-finder p, .gear-finder__summary > div > span { margin: 0; font-size: .875rem; color: var(--text-dim) }
+.gear-finder__summary { padding: .75rem 1rem }
+.gear-finder__summary > div { display: flex; align-items: baseline; gap: .25rem 1rem; flex-wrap: wrap; margin-bottom: .25rem }
+.gear-finder__summary strong { font-size: 1.125rem }
+.gear-finder__summary .money-amount { margin-inline-start: .3em }
+.gear-shop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem 1rem;
+  padding: .4rem 1rem;
+  background: var(--ink-800);
+  border-top: 1px solid var(--line-strong);
+}
+.gear-shop h4 { margin: 0; font: 1.25rem/1.25 var(--font-menu) }
+.gear-finder .acquisition-map-link { color: var(--cyan-300); min-height: 2.25rem; text-underline-offset: .16em }
+.gear-finder .acquisition-map-link:hover { color: var(--text) }
+.gear-finder .acquisition-map-link svg { flex: none }
+.gear-shop > .money-amount { margin-inline-start: auto }
+.gear-order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10rem minmax(9rem, 14rem) 9rem;
+  align-items: center;
+  gap: .5rem 1rem;
+  padding: .65rem 1rem;
+  border-top: 1px solid var(--line);
+}
+.gear-price { display: grid; gap: .15rem; font-size: .9375rem }
+.gear-order select { font-size: .875rem; width: 100%; min-width: 0; text-overflow: ellipsis }
+.gear-order > .button { grid-column: -2; width: 100%; min-height: 42px; padding-inline: .55rem }
+.gear-order__notes { grid-column: 1 / -1; font-size: .875rem; color: var(--text-dim) }
+.gear-order__notes:empty { display: none }
+.gear-order__notes > strong { display: block; color: var(--amber) }
+.gear-leads { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.5rem }
+@container gear (width < 52rem) {
+  .gear-order { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 9rem }
+  .gear-order .gear-row__identity { grid-column: 1 / -1 }
+}
+@container gear (width < 34rem) {
+  .gear-order, .gear-shop, .gear-finder__summary { padding-inline: .75rem }
+  .gear-shop { gap: .15rem .5rem }
+  .gear-shop .acquisition-map-link { order: 1; flex-basis: 100% }
+  .gear-order { grid-template-columns: minmax(0, 1fr) auto; gap: .55rem }
+  .gear-order .gear-row__identity { grid-column: 1 }
+  .gear-order > .button { grid-column: 2; grid-row: 1; min-height: 44px }
+  .gear-price { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .75rem }
+  .gear-order select { grid-column: 1 / -1; min-height: 44px }
+}
+@container gear (width < 18rem) {
+  .gear-order { grid-template-columns: minmax(0, 1fr) }
+  .gear-order > .button { grid-column: 1; grid-row: auto; white-space: normal }
+  .gear-finder .money-amount { flex-wrap: wrap }
+}

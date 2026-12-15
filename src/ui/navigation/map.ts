@@ -1,7 +1,11 @@
 import { parseCatalogSourceId } from '../../domain/source-identity'
-import type { RouteQuery } from './types'
+import type { AppRoute, RouteQuery } from './types'
 
 const LOCATION = /^(?:base|region|mod\/[^/]+|imported\/[^/]+)\/(?:0|[1-9]\d*)$/
+
+export function baseMarkerRoute(id: number): AppRoute {
+  return { page: { page: 'map' }, overlays: [], query: { marker: [`base:entity:${id}`] } }
+}
 
 export function mapLocation(segments: readonly string[]) {
   const kind = segments[1]
