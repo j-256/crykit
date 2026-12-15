@@ -43,6 +43,9 @@ export function Dropdown({ open, id, title, labelledBy, anchorRef, initialFocusR
       // Measure at the larger available height so content that fits below stays there
       // Unconstraining a long list while measuring would reset its scroll position
       popup.style.maxHeight = `${Math.max(above, below)}px`
+      // A percentage height on nested controls cannot resolve against an
+      // auto-sized popup with only a maximum. Share the measured limit instead
+      popup.style.setProperty('--dropdown-height-limit', popup.style.maxHeight)
       const { width, height } = popup.getBoundingClientRect()
       const upwards = height > below && above > below
       popup.style.left = `${Math.max(leftEdge, Math.min(bounds.left, rightEdge - width))}px`
