@@ -26,6 +26,7 @@ interface MenuDestination { readonly id: Destination | 'party-plans'; readonly l
 const ACCOUNT_ROUTE: AppRoute = { page: { page: 'settings', section: 'account' }, overlays: [], query: {} }
 const DATA_ROUTE: AppRoute = { page: { page: 'settings', section: 'data' }, overlays: [], query: {} }
 const SCROLL_EDGE_TOLERANCE_PX = 1
+const MAX_PINNED_HEADER_SHARE = 0.5
 
 const MAIN_DESTINATIONS: readonly MenuDestination[] = [
   { id: 'builds', label: 'Builds', icon: 'sword' },
@@ -247,16 +248,34 @@ export function Shell({ children, ...props }: { children: ReactNode } & (LoadedS
     const main = mainRef.current
     if (!context || !header || !main) return
     const measure = () => {
-      // Sticky offsets follow the rendered height when enlarged text grows either header
+      // Long titles and enlarged text can fill a short phone with pinned controls
+      // Keep at least half of the scroll area for content. Only pinned bars count
+      // toward the insets used by keyboard focus and other sticky controls
       const headerHeight = header.getBoundingClientRect().height
-      if (headerHeight) main.style.setProperty('--mobile-header-height', `${headerHeight}px`)
+      const contextHeight = context.getBoundingClientRect().height
+      const limit = main.clientHeight * MAX_PINNED_HEADER_SHARE
+      const scrollHeader = headerHeight > limit
+      const scrollContext = headerHeight > 0 && headerHeight + contextHeight > limit
+      const pinningChanged = scrollHeader !== main.hasAttribute('data-scroll-header') || scrollContext !== main.hasAttribute('data-scroll-context')
+      main.toggleAttribute('data-scroll-header', scrollHeader)
+      main.toggleAttribute('data-scroll-context', scrollContext)
+      if (headerHeight) main.style.setProperty('--mobile-header-height', `${scrollHeader ? 0 : headerHeight}px`)
       else main.style.removeProperty('--mobile-header-height')
-      main.style.setProperty('--mobile-context-region-height', `${context.getBoundingClientRect().height}px`)
+      main.style.setProperty('--mobile-context-region-height', `${scrollContext ? 0 : contextHeight}px`)
+
+      // Repinning a bar can cover an already focused field without a new focus event
+      // Leave dialog, menu and page-heading focus to their own scroll owners
+      const focused = document.activeElement
+      if (pinningChanged && headerHeight && focused instanceof HTMLElement && main.contains(focused)
+        && focused.tabIndex >= 0 && focused.matches(':focus-visible') && !focused.closest('dialog, [popover]')) {
+        focused.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      }
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(context)
     observer.observe(header)
+    observer.observe(main)
     return () => observer.disconnect()
   }, [props.accountPending])
 
