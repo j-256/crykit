@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readLocalData, selectedPlaythrough, waitForPlannerReady } from './local-data-helpers'
+import { blockGuestSavePublication } from './save-write-failure'
 import { MOBILE_TEST_TAG } from './test-tags'
 
 async function inventory(page: Page) {
@@ -125,4 +126,65 @@ test('nested Back returns to an event draft and failed history save keeps it ava
   const added = Object.values(after.inventoryEvents).filter(event => !before.inventoryEvents[event.id])
   expect(added).toHaveLength(1)
   expect(added[0]).toMatchObject({ observedName: 'Synthetic historic keepsake', kind: 'acquired', quantity: { state: 'unknown' } })
+})
+
+async function chooseInventoryItem(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Choose Item definition', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: 'Choose Item definition', exact: true })
+  await picker.getByRole('searchbox', { name: 'Search available definitions' }).fill(name)
+  await picker.locator('[data-definition-result="true"]').filter({ has: page.getByText(name, { exact: true }) }).first().click()
+  await expect(picker).not.toBeVisible()
+}
+
+test('adding or relinking an existing item keeps its saved observation and offers an explicit edit', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  const edit = page.getByRole('dialog', { name: 'Edit inventory observation' })
+  const save = edit.getByRole('button', { name: 'Save observation' })
+  await page.getByRole('button', { name: 'Edit Short Sword', exact: true }).click()
+  await edit.getByRole('button', { name: 'Customize display name' }).click()
+  await edit.getByRole('textbox', { name: 'Display name' }).fill('Travel sword')
+  await edit.getByRole('spinbutton', { name: /^Copies to keep/ }).fill('1')
+  await edit.getByRole('checkbox', { name: /^Favorite/ }).check()
+  await edit.getByRole('textbox', { name: 'Note' }).fill('Keep this note')
+  await save.click()
+  await expect(edit).not.toBeVisible()
+  const before = await inventory(page)
+  await page.getByRole('button', { name: 'Add item', exact: true }).click()
+  const add = page.getByRole('dialog', { name: 'Add inventory item' })
+  const note = add.getByRole('textbox', { name: 'Note' })
+  await note.fill('A separate draft')
+  await chooseInventoryItem(page, 'Short Sword')
+  await expect(add.getByRole('button', { name: 'Add item', exact: true })).toBeDisabled()
+  await expect(add.getByRole('status')).toContainText('Travel sword')
+  await chooseInventoryItem(page, 'Tonic')
+  await expect(note).toHaveValue('A separate draft')
+  await expect(add.getByRole('button', { name: 'Add item', exact: true })).toBeEnabled()
+  await chooseInventoryItem(page, 'Short Sword')
+  await add.getByRole('button', { name: 'Discard draft and edit saved item' }).click()
+  await expect(edit.getByRole('textbox', { name: 'Display name' })).toHaveValue('Travel sword')
+  await expect(edit.getByRole('textbox', { name: 'Note' })).toHaveValue('Keep this note')
+  await expect(edit.getByRole('checkbox', { name: /^Favorite/ })).toBeChecked()
+  await expect(edit.getByRole('spinbutton', { name: /^Copies to keep/ })).toHaveValue('1')
+  await chooseInventoryItem(page, 'Buckler')
+  await expect(save).toBeDisabled()
+  await edit.getByRole('button', { name: 'Discard draft', exact: true }).click()
+  await expect(edit).not.toBeVisible()
+  await expect(add).not.toBeVisible()
+  expect(await inventory(page)).toEqual(before)
+})
+
+test('a failed first inventory save can retry without colliding with its own pending item', async ({ page }) => {
+  const before = await inventory(page)
+  await page.getByRole('button', { name: 'Add item', exact: true }).click()
+  const add = page.getByRole('dialog', { name: 'Add inventory item' })
+  await chooseInventoryItem(page, 'Tonic')
+  const restore = await blockGuestSavePublication(page)
+  await add.getByRole('button', { name: 'Add item', exact: true }).click()
+  await expect(add.getByText('Observation not saved', { exact: true })).toBeVisible()
+  await expect(add.getByText('Already in Inventory')).not.toBeVisible()
+  await restore()
+  await add.getByRole('button', { name: 'Retry save' }).click()
+  await expect(add).not.toBeVisible()
+  const after = await inventory(page)
+  expect(Object.values(after.inventory).filter(row => !before.inventory[row.id])).toMatchObject([{ observedName: 'Tonic', possession: 'unknown' }])
+  expect(after.inventoryEvents).toEqual(before.inventoryEvents)
 })

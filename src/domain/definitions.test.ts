@@ -273,6 +273,15 @@ describe('immutable custom definitions and saved catalog versions', () => {
 
     expect(requirePlaythrough(localData).inventory['sword-stock']?.ref).toEqual(BASE_REF)
     expect(logicalEntityKey(localData, requirePlaythrough(localData).inventory['sword-stock']!.ref)).toBe(logicalEntityKey(localData, initial.ref))
+    const before = structuredClone(localData)
+    expect(() => observeInventory(localData, {
+      createOnly: true,
+      ref: initial.ref,
+      possession: 'unknown',
+      quantity: { kind: 'unknown' },
+      now: TEST_NOW,
+    })).toThrowError(expect.objectContaining({ code: 'DUPLICATE_REFERENCE' }))
+    expect(localData).toEqual(before)
     expect(() => observeInventory(localData, {
       positionId: asId<InventoryPositionId>('duplicate-stock'),
       ref: initial.ref,

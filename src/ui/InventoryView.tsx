@@ -1,4 +1,4 @@
-import { stockTarget, type StockTarget } from '../domain/item-stock'
+import { itemStock, stockTarget, type StockTarget } from '../domain/item-stock'
 import { Select } from './Select'
 import { DefinitionArtwork } from './GameIcon'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -88,13 +88,20 @@ function useInventoryDraftForm(signature: string, onRetrySave: () => Promise<voi
     warn()
     return false
   }
-  const close = () => { navigation.close() }
-  const finish = () => {
+  const close = () => navigation.close()
+  const leave = (navigate: () => boolean) => {
     // Release the guard before closing, since close may traverse browser history asynchronously
     exitAllowed.current = true
     blocked.current = false
-    close()
+    if (!navigate()) {
+      exitAllowed.current = false
+      blocked.current = needsDecision
+    }
   }
+  const finish = () => leave(close)
+  const discardForEdit = (position: InventoryPosition) => leave(() => navigation.navigate({
+    ...navigation.route, page: { page: 'inventory', view: 'edit', positionId: position.id }, overlays: [],
+  }, { replace: true }))
   const save = async (submit: (onRetainedFailure: () => void) => Promise<void>, fallback: string) => {
     if (busy || exitAllowed.current) return
     setBusy(true)
@@ -111,7 +118,7 @@ function useInventoryDraftForm(signature: string, onRetrySave: () => Promise<voi
       setBusy(false)
     }
   }
-  return { busy, close, dirty, error, errorRef, finish, needsDecision, noticeRef, requestClose, retainedFailure, save, warned }
+  return { busy, close, dirty, discardForEdit, error, errorRef, finish, needsDecision, noticeRef, requestClose, retainedFailure, save, warned }
 }
 
 const INVENTORY_FORM_ID = 'inventory-entry'
@@ -133,7 +140,16 @@ function InventoryDraftActions({ canSave, form, formId, submitLabel, warningTitl
   </div>
 }
 
-function InventoryForm({ description, initial, lockedItem, onRetrySave, onSubmit, submitLabel, title }: { description: string; initial?: InventoryDraft; lockedItem?: ReactNode; onRetrySave: () => Promise<void>; onSubmit: SaveInventoryDraft<InventoryDraft>; submitLabel: string; title: string }) {
+function InventoryForm({ positionId, description, initial, lockedItem, onRetrySave, onSubmit, submitLabel, title }: {
+  positionId?: InventoryPosition['id']
+  description: string
+  initial?: InventoryDraft
+  lockedItem?: ReactNode
+  onRetrySave: () => Promise<void>
+  onSubmit: SaveInventoryDraft<InventoryDraft>
+  submitLabel: string
+  title: string
+}) {
   const library = useDefinitionLibrary()
   const options = lockedItem ? [] : library.options
   const [draft, setDraft] = useState(initial ?? blankDraft())
@@ -148,6 +164,9 @@ function InventoryForm({ description, initial, lockedItem, onRetrySave, onSubmit
   const [count, setCount] = useState(String(draft.quantity.kind === 'unknown' ? 1 : draft.quantity.value))
   const [reserved, setReserved] = useState(String(draft.protectedQuantity))
   const form = useInventoryDraftForm(JSON.stringify({ ...draft, quantityKind, count: quantityKind === 'unknown' ? undefined : count, reserved }), onRetrySave)
+  const match = useMemo(() => !lockedItem && draft.ref ? itemStock(library.localData, draft.ref) : undefined, [library.localData, draft.ref, lockedItem])
+  // A retained add already appears in optimistic state. Only retry may publish that captured write
+  const duplicate = match && match.id !== positionId && !form.busy && !form.retainedFailure ? match : undefined
   const selectItem = (ref: EntityRef | null | undefined) => {
     if (ref && draft.ref && entityDefinitionKey(ref) === entityDefinitionKey(draft.ref)) return
     const option = findDefinitionOption(options, ref)
@@ -169,13 +188,17 @@ function InventoryForm({ description, initial, lockedItem, onRetrySave, onSubmit
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (!reserved || (quantityKind !== 'unknown' && !count)) return
+    if (duplicate || !reserved || (quantityKind !== 'unknown' && !count)) return
     const quantity: Quantity = quantityKind === 'unknown' ? { kind: 'unknown' } : { kind: quantityKind, value: Number(count) }
     const current = { ...draft, name, quantity, protectedQuantity: Number(reserved) }
     void form.save(retain => onSubmit(current, retain), 'The inventory observation could not be saved.')
   }
   const item = lockedItem ?? <>
     <DefinitionPickerField allowedKinds={['item']} autoFocus hint="Search for an item or create one in the picker." label="Item definition" onChange={selectItem} routeKey="item-definition" value={draft.ref}/>
+    {duplicate && <InlineNotice title="Already in Inventory" tone="warning">
+      <p>Saved as <bdi>{duplicate.observedName ?? entityName(library.localData, library.catalogs, duplicate.ref)}</bdi>. Choose another item to keep this draft.</p>
+      <Button onClick={() => form.discardForEdit(duplicate)} tone="secondary" type="button">Discard draft and edit saved item</Button>
+    </InlineNotice>}
     <div className="stack">
       {(selected || !editingName) && <Button onClick={() => {
         if (selected && editingName) {
@@ -203,7 +226,7 @@ function InventoryForm({ description, initial, lockedItem, onRetrySave, onSubmit
       </div>}
     </div>
   </>
-  const actions = <InventoryDraftActions canSave={Boolean(name)} form={form} formId={INVENTORY_FORM_ID} submitLabel={submitLabel} warningTitle="Unsaved inventory observation"/>
+  const actions = <InventoryDraftActions canSave={Boolean(name) && !duplicate} form={form} formId={INVENTORY_FORM_ID} submitLabel={submitLabel} warningTitle="Unsaved inventory observation"/>
   const footer = lockedItem && <div className="stock-footer">{actions}</div>
   return <Sheet description={description} footer={footer} initialFocusRef={lockedItem ? possessionRef : undefined} onClose={form.close} onRequestClose={form.requestClose} open title={title}>
     <form className="stack" id={INVENTORY_FORM_ID} onSubmit={submit}>
@@ -234,7 +257,7 @@ function InventoryForm({ description, initial, lockedItem, onRetrySave, onSubmit
         </div>
         <div className="grid-2"><label className="check-row"><input checked={draft.favorite} onChange={(event) => setDraft({ ...draft, favorite: event.target.checked })} type="checkbox"/><span><strong>Favorite</strong><small>Keep this item easy to find</small></span></label><label className="check-row"><input checked={draft.wishlist} onChange={(event) => setDraft({ ...draft, wishlist: event.target.checked })} type="checkbox"/><span><strong>Wishlist</strong><small>A desired item, separate from possession</small></span></label></div>
         <Field label="Note"><textarea onChange={(event) => setDraft({ ...draft, note: event.target.value || undefined })} placeholder="Optional observation or reminder" value={draft.note ?? ''}/></Field>
-        {lockedItem ? null : draft.ref ? <InlineNotice title={draft.ref.kind === 'catalog' ? 'Catalog-linked observation' : 'Personal item observation'}>This records current inventory for the selected item.</InlineNotice> : editingName && <InlineNotice title="Unlisted item">Creates a custom item and records its stock. You can link it to Reference later.</InlineNotice>}
+        {lockedItem || duplicate ? null : draft.ref ? <InlineNotice title={draft.ref.kind === 'catalog' ? 'Catalog-linked observation' : 'Personal item observation'}>This records current inventory for the selected item.</InlineNotice> : editingName && <InlineNotice title="Unlisted item">Creates a custom item and records its stock. You can link it to Reference later.</InlineNotice>}
       </fieldset>
       {form.error && <div ref={form.errorRef} tabIndex={-1}><InlineNotice title="Observation not saved" tone="danger">{form.error} Your entered values remain in this form.</InlineNotice></div>}
       {!lockedItem && actions}
@@ -414,7 +437,7 @@ export function InventoryView({ localData, catalogs, onAdd, onUpdate, onRecordEv
     </div>}
     <section className="panel inventory-history" style={{ marginTop: 18 }}><div className="panel__header"><div><h2>Acquisition & loss history</h2><p>Events do not change current stock</p></div><Button onClick={() => navigate({ page: 'inventory', view: 'event-new' })} tone="secondary">Record event</Button></div>{events.length ? <><ul className="list">{events.slice(0, eventLimit).map((entry) => <li className="list-row" key={entry.id}><div className="list-row__primary"><div className="definition-badge-heading"><strong>{entry.observedName ?? entityName(localData, catalogs, entry.ref)}</strong><DefinitionModLabel localData={localData} gameSetup={gameSetup} value={entry.ref}/></div><small>{formatRelativeDate(entry.observedAt)} · Recorded {formatRelativeDate(entry.recordedAt)}</small></div><Badge tone={entry.kind === 'acquired' ? 'positive' : 'warning'}>{entry.kind === 'acquired' ? 'Acquired' : 'Lost'}</Badge><div className="list-row__fact"><strong>{knowledgeLabel(entry.quantity, (value) => `${value}`)}</strong><small>{entry.quantity.state === 'known' ? 'Recorded amount' : 'Amount unknown'}</small></div><div className="list-row__fact">{entry.note}</div></li>)}</ul>{events.length > eventLimit && <div className="panel__body"><Button onClick={() => setEventLimit((value) => value + 100)} tone="secondary">Show 100 more events</Button></div>}</> : <div className="panel__body"><InlineNotice title="No acquisition or loss events">No gains or losses recorded.</InlineNotice></div>}</section>
     {adding && <InventoryForm description="Record what you own in game." key="new" onRetrySave={onRetrySave} onSubmit={onAdd} submitLabel="Add item" title="Add inventory item"/>}
-    {editing && <InventoryForm description="Updates current stock without adding a gain or loss event." initial={positionDraft(localData, catalogs, editing)} key={editing.id} onRetrySave={onRetrySave} onSubmit={(draft, retain) => onUpdate(editing.id, draft, retain)} submitLabel="Save observation" title="Edit inventory observation"/>}
+    {editing && <InventoryForm positionId={editing.id} description="Updates current stock without adding a gain or loss event." initial={positionDraft(localData, catalogs, editing)} key={editing.id} onRetrySave={onRetrySave} onSubmit={(draft, retain) => onUpdate(editing.id, draft, retain)} submitLabel="Save observation" title="Edit inventory observation"/>}
     {recordingEvent && <InventoryEventForm onRetrySave={onRetrySave} onSubmit={onRecordEvent}/>}
   </>
 }

@@ -109,6 +109,7 @@ function assertResolvablePersonalRef(localData: LocalData, ref: EntityRef): void
 export interface ObserveInventoryInput {
   readonly playthroughId?: PlaythroughId
   readonly positionId?: InventoryPositionId
+  readonly createOnly?: boolean
   readonly ref: EntityRef
   readonly observedName?: string
   readonly possession: PossessionState
@@ -129,6 +130,10 @@ export function observeInventory(localData: LocalData, input: ObserveInventoryIn
   const playthrough = requirePlaythrough(localData, input.playthroughId)
   const matching = Object.values(playthrough.inventory).find((position) => sameLogicalEntity(localData, position.ref, input.ref))
   const current = input.positionId === undefined ? matching : playthrough.inventory[input.positionId]
+  // A queued add must never apply blank form defaults over stock saved after the picker opened
+  if (input.createOnly && (matching || current)) {
+    throw new DomainError('DUPLICATE_REFERENCE', 'This item is already in Inventory. Edit its saved observation or choose another item.')
+  }
   if (input.positionId !== undefined && !current && matching) {
     throw new DomainError('DUPLICATE_REFERENCE', `Another inventory position already uses ${logicalEntityKey(localData, input.ref)}`)
   }
