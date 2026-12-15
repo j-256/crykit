@@ -140,6 +140,8 @@ test('compares without changing tracking, then records one build without a party
   const compare = page.getByRole('dialog', { name: 'Compare and record Build', exact: true })
   await expect(compare.getByRole('columnheader', { name: 'Recorded now' })).toBeVisible()
   await expect(compare.getByRole('columnheader', { name: 'Proposed build' })).toBeVisible()
+  await expect(compare.getByRole('rowheader', { name: 'Class Check', exact: true })).toBeVisible()
+  await expect(compare.getByRole('cell', { name: 'Unrecorded' }).first()).toBeVisible()
   expect(await storedData(page)).toEqual(before)
   await expect(compare.getByRole('button', { name: `Record on ${character.name}`, exact: true })).toBeDisabled()
   await compare.getByRole('checkbox', { name: 'I made these changes in game', exact: true }).check()

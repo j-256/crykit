@@ -4,7 +4,7 @@ import { captureCharacter } from './characters'
 import { saveBuildBehavior, sameBuildBehavior, type BuildBehavior } from './build-behavior'
 import { createScenario, replaceScenarioBuild, TEAM_SIZE, updateScenario } from './scenarios'
 import { MAX_SHORT_TEXT_LENGTH } from './limits'
-import type { BuildRevision, BuildRevisionId, CharacterId, LocalData, PlaythroughId, TeamId, Timestamp, GameSetupRevisionId, CheckpointRef } from './types'
+import type { BuildRevision, BuildRevisionId, CharacterId, CharacterSnapshot, GameSetupRevision, LocalData, PlaythroughId, TeamId, Timestamp, GameSetupRevisionId, CheckpointRef } from './types'
 
 export interface SaveTeamInput {
   readonly id?: TeamId
@@ -65,6 +65,17 @@ function recordedCheckpointLabel(localData: LocalData, revision: BuildRevision, 
   return `build checkpoint: ${localData.builds[revision.buildId]?.title ?? 'Build'} r${revision.revision}`
 }
 
+// Comparison and recording must agree on absent slots and unselected classes. Snapshots store exact refs without Build allocation IDs
+export function recordedLoadout(revision: BuildRevision, setup: Pick<GameSetupRevision, 'slots'>): Pick<CharacterSnapshot, 'primaryClass' | 'secondaryClass' | 'equipment' | 'passives'> {
+  const { primaryClass, secondaryClass, equipment, passives } = revision.content
+  return {
+    primaryClass: primaryClass ? { state: 'known', value: primaryClass } : { state: 'unknown' },
+    secondaryClass: secondaryClass ? { state: 'known', value: secondaryClass } : { state: 'notApplicable' },
+    equipment: Object.fromEntries([...setup.slots.map(slot => [slot.id, null] as const), ...Object.entries(equipment).map(([id, selection]) => [id, selection?.ref ?? null] as const)]),
+    passives: { state: 'known', value: passives.map(selection => selection.ref) },
+  }
+}
+
 export function recordBuildForCharacter(localData: LocalData, input: RecordBuildInput): LocalData {
   assertExpectedRevision(localData, input.expectedRevision)
   const playthrough = requirePlaythrough(localData, input.playthroughId)
@@ -82,8 +93,13 @@ export function recordBuildForCharacter(localData: LocalData, input: RecordBuild
       : updateScenario(next, { playthroughId: playthrough.id, scenarioId: recorded.id, kind: 'draft', now: input.now, expectedRevision: next.revision })
   }
   const snapshot = character.currentSnapshotId ? character.snapshots[character.currentSnapshotId] : undefined
-  const equipment = Object.fromEntries([...setup.slots.map(slot => [slot.id, null] as const), ...Object.entries(revision.content.equipment).map(([id, selection]) => [id, selection?.ref ?? null] as const)])
-  return captureCharacter(next, { playthroughId: playthrough.id, characterId: character.id, gameSetupRevisionId: setup.id, level: snapshot?.level ?? { state: 'unknown' }, primaryClass: revision.content.primaryClass ? { state: 'known', value: revision.content.primaryClass } : { state: 'unknown' }, secondaryClass: revision.content.secondaryClass ? { state: 'known', value: revision.content.secondaryClass } : { state: 'notApplicable' }, equipment, passives: { state: 'known', value: revision.content.passives.map(selection => selection.ref) }, calculation: revision.content.calculation, note: `Recorded ${recordedCheckpointLabel(localData, revision, input.checkpoint)}. Displayed stats need recapture.`, now: input.now, expectedRevision: next.revision })
+  return captureCharacter(next, {
+    ...recordedLoadout(revision, setup),
+    playthroughId: playthrough.id, characterId: character.id, gameSetupRevisionId: setup.id,
+    level: snapshot?.level ?? { state: 'unknown' }, calculation: revision.content.calculation,
+    note: `Recorded ${recordedCheckpointLabel(localData, revision, input.checkpoint)}. Displayed stats need recapture.`,
+    now: input.now, expectedRevision: next.revision,
+  })
 }
 
 // The review and the recorded party must use the same Team pins, character order and protected stock policy

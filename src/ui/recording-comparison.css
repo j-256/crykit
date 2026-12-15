@@ -1,0 +1,29 @@
+.loadout-comparison { container-type: inline-size; min-width: 0; overflow-wrap: anywhere }
+.loadout-comparison p { margin: .5rem 0; font-size: .9rem }
+.loadout-comparison__summary { display: flex; align-items: center; justify-content: space-between; gap: .25rem 1rem; flex-wrap: wrap; margin-block: .5rem }
+.loadout-comparison__summary strong { font-size: .95rem }
+.loadout-comparison__summary .check-row { margin: 0; align-items: center; gap: .5rem; font-size: .9rem }
+.loadout-comparison table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; font-size: .9rem }
+.loadout-comparison :is(th, td) { padding: .55rem .7rem; border: 1px solid var(--line); vertical-align: top }
+.loadout-comparison th { background: var(--panel) }
+.loadout-comparison thead th { color: var(--text-dim); font-size: .825rem }
+.loadout-comparison tbody th { text-align: start }
+.loadout-comparison small { display: block; color: var(--amber); font-size: .8rem; font-weight: 550 }
+.loadout-comparison tr[data-comparison="same"] :is(td, small) { color: var(--text-dim) }
+.loadout-comparison tr[data-comparison="changed"] :is(th small, td:last-child) { color: var(--cyan-300) }
+
+/* Move the row header above both values when three columns would require horizontal scrolling */
+@container (max-width: 32rem) {
+  .loadout-comparison :is(table, thead, tbody) { display: block }
+  .loadout-comparison tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .loadout-comparison :is(th, td) { padding: .45rem .5rem; border: 0; border-bottom: 1px solid var(--line) }
+  .loadout-comparison th:first-child { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: .25rem .5rem; flex-wrap: wrap }
+  .loadout-comparison :is(td, th):last-child { border-left: 1px solid var(--line) }
+  .loadout-comparison thead th:first-child { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%) }
+  .loadout-comparison tbody th { background: var(--selection) }
+}
+@container (max-width: 18rem) {
+  .loadout-comparison :is(th, td) { padding-inline: .125rem }
+  .loadout-comparison table { font-size: .85rem }
+  .loadout-comparison thead th { font-size: .775rem }
+}
