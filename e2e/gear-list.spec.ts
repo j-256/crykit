@@ -29,6 +29,41 @@ async function setRobeStock(page: Page, gear: Locator, kind: 'exact' | 'atLeast'
   await expect(form).not.toBeVisible()
 }
 
+test('the packing list, review checks and stock edits stay out of portable Team links', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
+  await openStarterTeam(page)
+  const portable = async () => {
+    await page.getByRole('button', { name: 'Share team', exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: 'Share team', exact: true })
+    const url = await sheet.getByLabel('Portable URL').inputValue()
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(sheet).not.toBeVisible()
+    return url
+  }
+  const url = await portable()
+  await page.getByRole('button', { name: /^Team gear/ }).click()
+  const gear = page.getByRole('region', { name: 'Team gear', exact: true })
+  const preview = gear.getByText('Preview checklist', { exact: true })
+  const text = gear.getByRole('textbox', { name: 'Checklist text' })
+  await preview.click()
+  await expect(text).toHaveValue(/Packing list · All required copies/)
+  await expect(text).toHaveValue(/- \[ \] 2 × Hemp Robe/)
+  await expect(text).not.toHaveValue(/Rowan|Mira|Sol|Tavi|Sample|missing|https?:/)
+  await setRobeStock(page, gear, 'atLeast', '1')
+  await gear.getByRole('button', { name: /^Needs attention/ }).click()
+  await expect(text).toHaveCount(0)
+  await preview.click()
+  await expect(text).toHaveValue('Gear to review · Required copies\n- [ ] 2 × Hemp Robe · Check stock')
+  await setRobeStock(page, gear, 'exact', '1', '1')
+  await expect(text).toHaveValue('Gear to review · Required copies\n- [ ] 2 × Hemp Robe · 1 missing, 1 protected')
+  await gear.getByRole('checkbox', { name: 'Include protected copies' }).check()
+  await expect(text).toHaveValue('Gear to review · Required copies\n- [ ] 2 × Hemp Robe · 1 missing')
+  expect(await portable()).toBe(url)
+  await page.goto(url)
+  await expect(page.getByRole('region', { name: /^Shared team slot/ })).toHaveCount(4)
+  await expect(page.getByRole('button', { name: /^(Team gear|Edit stock|Record stock)/ })).toHaveCount(0)
+  await expect(page.getByText('Preview checklist', { exact: true })).toHaveCount(0)
+})
+
 test('a Team counts simultaneous copies and keeps stock checks separate from its checkpoints', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
   await openStarterTeam(page)
   const before = await readLocalData(page)

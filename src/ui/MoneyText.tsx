@@ -1,6 +1,6 @@
 import { StatText } from './StatText'
 import { useState } from 'react'
-import { coinAmounts, moneyTextParts, type Coin } from '../domain/money'
+import { coinAmounts, coinLabel, moneyTextParts, type Coin } from '../domain/money'
 import { nativeUiArtwork } from '../catalog/sprites'
 
 const COIN_URLS: Readonly<Record<Coin, string | undefined>> = Object.freeze({ gold: nativeUiArtwork('goldCoin')?.url, silver: nativeUiArtwork('silverCoin')?.url, copper: nativeUiArtwork('copperCoin')?.url })
@@ -16,7 +16,7 @@ function CoinIcon({ coin }: { coin: Coin }) {
 
 export function Money({ copper, showCopperEquivalent = false }: { copper: number; showCopperEquivalent?: boolean }) {
   const coins = coinAmounts(copper)
-  const label = coins.map(({ coin, amount }) => `${amount} ${coin}`).join(', ')
+  const label = coinLabel(coins)
   return <span aria-label={label} className="money-amount" role="img" title={showCopperEquivalent && coins.some(({ coin }) => coin !== 'copper') ? `${label} (${copper.toLocaleString('en-US')} copper)` : label}>{coins.map(({ coin, amount }) => <span aria-hidden="true" className="money-coin" data-coin={coin} key={coin}>{amount}<CoinIcon coin={coin}/></span>)}</span>
 }
 

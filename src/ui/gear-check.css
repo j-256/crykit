@@ -38,6 +38,13 @@ label.gear-policy { cursor: pointer; min-height: 40px; width: fit-content }
 .gear-policy input { margin: 0 }
 .gear-warning { margin: 0 1rem .8rem }
 .gear-empty { padding: .875rem 1rem; border-top: 1px solid var(--line) }
+.gear-checklist { border-top: 1px solid var(--line) }
+.gear-checklist summary { padding: .75rem 1rem; color: var(--cyan-300); font-size: .9375rem; font-weight: 600; min-height: 44px }
+.gear-checklist summary:hover { color: var(--text) }
+.gear-checklist > div { padding: 0 1rem 1rem; display: flex; flex-wrap: wrap; gap: .65rem 1rem; align-items: center }
+.gear-checklist p, .gear-checklist span { margin: 0; font-size: .875rem; color: var(--text-dim) }
+.gear-checklist textarea { min-width: 0; max-height: 45dvh; background: var(--ink-950) }
+.gear-checklist button { white-space: normal }
 .gear-rows { display: grid; list-style: none; padding: 0; margin: 0 }
 .gear-row {
   display: grid;

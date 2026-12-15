@@ -62,6 +62,10 @@ export function moneyTextParts(text: string): readonly MoneyTextPart[] {
   return parts
 }
 
+export function coinLabel(coins: readonly CoinAmount[]) {
+  return coins.map(({ coin, amount }) => `${amount} ${coin}`).join(', ')
+}
+
 export function moneyTextLabel(text: string): string {
-  return moneyTextParts(text).map(part => part.kind === 'text' ? part.text : coinAmounts(part.copper).map(({ coin, amount }) => `${amount} ${coin}`).join(', ')).join('')
+  return moneyTextParts(text).map(part => part.kind === 'text' ? part.text : coinLabel(coinAmounts(part.copper))).join('')
 }

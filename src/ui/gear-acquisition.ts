@@ -11,11 +11,9 @@ import { ACQUISITION_MODES } from './acquisition-mode'
 import { usesOtherVersion, type GearSource } from './gear-presentation'
 import { ownRecordValue } from './model'
 
-interface ShopScope {
-  readonly mode?: typeof ACQUISITION_MODES[number]
-  readonly reason?: string
-  readonly baselineOnly?: boolean
-}
+type ShopScope =
+  | { readonly mode: typeof ACQUISITION_MODES[number]; readonly baselineOnly: boolean; readonly reason?: never }
+  | { readonly mode?: never; readonly reason: string; readonly baselineOnly?: never }
 
 export function gearAcquisitionScope(setups: readonly (GameSetupRevision | undefined)[]): ShopScope {
   const modes = new Set<string | undefined>(setups.map(gameSetupMode))

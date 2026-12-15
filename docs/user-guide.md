@@ -110,6 +110,8 @@ The estimate uses base game shop prices for the displayed PC version and mode. S
 
 Only the selected purchases count toward the estimate. A chest, drop, trade or recipe can give you another lead. Open the item for the full requirements, chances and directions where available. The list does not assume a chest is unopened, a drop will occur or a shop is accessible.
 
+Open **Preview checklist** below a gear list to take it with you. **All items** gives you a packing list, **Needs attention** includes the counts to check, and **Find gear** groups missing copies by the shops you chose. Review any custom item names and choose **Copy checklist**. If clipboard access is unavailable, copy the selected text yourself. The checklist leaves out character names and notes. Changing stock or copying a checklist leaves your Team share link unchanged.
+
 Open an item name for its [Reference entry](#browse-reference-data) and use Back to return to the list. Use **Record stock** or **Edit stock** to update your [inventory](#track-inventory-and-progress) in place. Checking gear never reserves items, assigns characters, or changes a saved checkpoint.
 
 Open **Shared stock** warnings to see which characters need an item. Choose **Record stock** or **Edit stock** there to correct your observation while keeping your place. If you need to check Inventory, **Review stock** searches for the saved label. When the party uses more than one version of an item, the first observation lets you choose the version to save.
