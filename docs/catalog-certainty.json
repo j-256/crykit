@@ -3,9 +3,9 @@
   "presentation": {
     "scope": "Read-only native projections; stored source states and immutable catalog content remain unchanged",
     "descriptions": {
-      "complete": 1284,
+      "complete": 1285,
       "partial": 429,
-      "unsupported": 16,
+      "unsupported": 15,
       "unsupportedReasons": {
         "Ability defense and scaling details": 308,
         "Ability combat details": 399,
@@ -23,7 +23,6 @@
         "Item special behavior": 3,
         "Item behavior has no supported description": 5,
         "Item flavor vocabulary": 4,
-        "Stat modifier: DamageBonusFromAPCost": 1,
         "Authored description contains unsupported vocabulary": 4
       }
     },
