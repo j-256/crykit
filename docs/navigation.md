@@ -76,7 +76,9 @@ An item detail can append `/stock` to open its current observation. A stock shee
 
 ## Editing and browser history
 
-**Use with Tracking** is an optional collapsed section on saved Builds and Teams. Recording a build or adopting a Team requires explicit confirmation that it was applied in game; saving a plan alone never changes tracked state.
+**Use with Tracking** is optional on saved Builds and Teams. Recording a Build or adopting a Team requires explicit confirmation that it was applied in game. Saving a plan alone never changes tracked state.
+
+During Team adoption, Back from an item in Reference restores the most recent review's character matches for the same Team checkpoint and Playthrough. The matches stay in workspace memory. Reloading the page starts a fresh review. Returning to a review always requires confirming again before recording.
 
 The build sheet opens directly at `#/builds/new` on desktop and mobile, and saves its initial checkpoint together with the build. Build fields are editable search inputs with anchored selection lists; they do not create free-text definitions. Their picker routes preserve search text through Back and Forward. Existing build and checkpoint links open the inline sheet.
 

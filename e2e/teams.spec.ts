@@ -166,6 +166,7 @@ test('adopts a whole Team atomically after reviewing characters and shared equip
   const before = await storedData(page)
   const team = Object.values(before.teams).find(team => team.title === 'Synthetic adopted Team')!
   await page.getByRole('button', { name: 'Adopt Team', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Match by name' })).toBeDisabled()
   const characters = Object.values(selectedPlaythrough(before).characters)
   for (let index = 0; index < 4; index += 1) await page.getByRole('combobox', { name: `Tracked character ${index + 1}`, exact: true }).selectOption(characters[index]!.id)
   await page.getByText('Compare with current loadout', { exact: true }).first().click()
@@ -177,6 +178,8 @@ test('adopts a whole Team atomically after reviewing characters and shared equip
   await failNextSave(page)
   await page.getByRole('button', { name: 'Record Team as current', exact: true }).click()
   await expect(page.getByText('Team not recorded', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Team recording error' })).toBeFocused()
+  await expect(page.getByRole('region', { name: 'Team recording error' })).toBeInViewport()
   expect(await storedData(page)).toEqual(before)
   await page.getByRole('button', { name: 'Record Team as current', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeVisible()

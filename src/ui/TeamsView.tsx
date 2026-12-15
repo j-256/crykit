@@ -3,16 +3,15 @@ import { CopiedPublicCheckpointView, type SaveCopiedCheckpoint } from './PublicS
 import { retainOutOfContextSelections } from '../domain/retained-selections'
 import { checkpointBuildView, teamMemberName, teamSlots, withTeamBuildViews } from '../domain/team-checkpoints'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { createId, entityDefinitionKey, requirePlaythrough, selectedPlaythrough, validateScenario } from '../domain'
-import { createScenario, TEAM_SIZE } from '../domain/scenarios'
+import { createId, selectedPlaythrough } from '../domain'
+import { TEAM_SIZE } from '../domain/scenarios'
 import { buildBehavior, saveBuildBehavior, sameBuildBehavior, type BuildBehavior } from '../domain/build-behavior'
 import type { DraftActions, DraftChangeHandler } from './drafts'
 import { GearCheck } from './GearCheck'
 import { readRouteViewState, writeRouteViewState } from './navigation/history'
-import { ValidationPanel } from './BuildReadiness'
+import { TeamAdoption, type AdoptionProps } from './TeamAdoption'
 import type { SaveTeamInput } from '../domain/teams'
-import type { BuildId, BuildRevisionId, CatalogSnapshot, CharacterId, GameSetupRevisionId, LocalData, ScenarioId, Team, TeamId, TeamRevisionId } from '../domain/types'
-import { BuildCharacterComparison } from './BuildCharacterComparison'
+import type { BuildId, BuildRevisionId, GameSetupRevisionId, Team, TeamId, TeamRevisionId } from '../domain/types'
 import { BuildLoadoutSummary } from './BuildLoadoutSummary'
 import { TeamBuildEditor, type BuildDraft, type RevisionDraft } from './BuildsView'
 import { TeamCheckpointComparison } from './TeamCheckpointComparison'
@@ -33,14 +32,11 @@ import { WorkspacePrimaryAction } from './WorkspaceHeader'
 const emptyTeamSlots = (): readonly (BuildRevisionId | null)[] => Array.from({ length: TEAM_SIZE }, () => null)
 const TEAM_EXIT_MESSAGE = 'Save or discard your Team and member changes before leaving.'
 
-interface Props {
+interface Props extends AdoptionProps {
   readonly onEditCopiedCheckpoint?: SaveCopiedCheckpoint
-  readonly localData: LocalData
-  readonly catalogs: readonly CatalogSnapshot[]
   readonly onDraftChange: DraftChangeHandler
   readonly onSave: (input: SaveTeamInput) => Promise<TeamId>
   readonly onSaveAsBuild: (revisionId: TeamRevisionId, slot: 0 | 1 | 2 | 3, title: string) => Promise<void>
-  readonly onAdopt: (id: TeamId, characterIds: readonly CharacterId[], reviewedRevision: number) => Promise<void>
   readonly onDelete: (id: TeamId) => Promise<void>
   readonly onSaveMember: (input: { readonly team: SaveTeamInput; readonly slotIndex: number; readonly build?: BuildDraft; readonly buildTitle?: string; readonly revision: RevisionDraft; readonly sourceRevisionId?: BuildRevisionId }) => Promise<{ buildId: BuildId; revisionId: BuildRevisionId }>
 }
@@ -251,55 +247,6 @@ function SavedTeam({ team, localData, catalogs, onRequestDelete, onSaveAsBuild }
   </div>
 }
 
-function AdoptTeam({ team, localData, catalogs, onAdopt }: Props & { readonly team: Team }) {
-  const navigation = useNavigation()
-  const playthrough = requirePlaythrough(localData)
-  const characters = Object.values(playthrough.characters)
-  const [previewId] = useState(() => createId<ScenarioId>('team-preview'))
-  const [ids, setIds] = useState<readonly string[]>(() => Array.from({ length: TEAM_SIZE }, () => ''))
-  const [confirmed, setConfirmed] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
-  const complete = ids.every(id => !!playthrough.characters[id]) && new Set(ids).size === TEAM_SIZE && teamSlots(localData, team).every(id => !!id)
-  const compatible = teamSlots(localData, team).every(id => {
-    const first = localData.buildRevisions[teamSlots(localData, team)[0] ?? '']
-    const revision = localData.buildRevisions[id ?? '']
-    return first && revision && sameBuildBehavior(localData.gameSetups[first.gameSetupRevisionId], localData.gameSetups[revision.gameSetupRevisionId])
-  })
-  const preview = useMemo(() => {
-    if (!complete) return undefined
-    const first = localData.buildRevisions[teamSlots(localData, team)[0]!]!
-    const id = previewId
-    const data = createScenario(localData, { id, label: team.title, memberIds: ids as CharacterId[], gameSetupRevisionId: first.gameSetupRevisionId, catalogLock: first.catalogLock, assignments: Object.fromEntries(ids.map((id, index) => [id, team.kind === 'shared' ? { kind: 'team-slot' as const, teamRevisionId: team.latestRevisionId, slot: index as 0 | 1 | 2 | 3 } : team.slots[index]!])), inventoryPolicy: { enforceStock: true, includeProtected: true }, activate: false })
-    const index = { snapshots: Object.fromEntries(catalogs.map(catalog => [JSON.stringify([catalog.id, catalog.revisionId]), catalog])), entitiesByRef: Object.fromEntries(catalogs.flatMap(catalog => Object.values(catalog.entities).map(entity => [entityDefinitionKey({ kind: 'catalog', catalogId: catalog.id, catalogRevisionId: catalog.revisionId, entityId: entity.id }), entity]))) }
-    return { data, scenario: requirePlaythrough(data).scenarios[id]!, report: validateScenario(data, id, index) }
-  }, [catalogs, complete, ids, localData, previewId, team])
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    if (!compatible || !complete || !confirmed) return
-    setBusy(true)
-    setError(undefined)
-    try { await onAdopt(team.id, ids as CharacterId[], localData.revision); navigation.navigate({ page: { page: 'characters', view: 'list' }, overlays: [], query: {} }) }
-    catch (reason) { setError(formatAppError(reason, 'The Team could not be recorded.')) }
-    finally { setBusy(false) }
-  }
-  return <form className="stack" onSubmit={submit}>
-    <ScreenHeader eyebrow="Tracking" title={`Adopt ${team.title}`} description={`Match builds to characters in ${playthrough.label}. Review the differences before recording the party.`} actions={<Button onClick={() => navigation.navigate({ page: { page: 'teams', view: 'team', teamId: team.id }, overlays: [], query: {} })} tone="quiet" type="button">Back to Team</Button>}/>
-    {error && <InlineNotice title="Team not recorded" tone="danger">{error} No partial party was saved.</InlineNotice>}
-    {characters.length < TEAM_SIZE && <InlineNotice title="Tracked characters needed">Add four characters under Tracking to adopt this Team. You can keep planning without them.<Button type="button" tone="secondary" onClick={() => navigation.navigate({ page: { page: 'characters', view: 'new' }, overlays: [], query: {} })}>Add a tracked character</Button></InlineNotice>}
-    {teamSlots(localData, team).map((id, index) => {
-      const revision = id ? localData.buildRevisions[id] : undefined
-      const character = playthrough.characters[ids[index]!]
-      return <section className="panel" key={index}><header className="panel__header"><h2>{index + 1}. {id && revision ? teamMemberName(localData, id) : 'Empty slot'}</h2></header><div className="panel__body stack"><Field label={`Tracked character ${index + 1}`}><Select disabled={busy} value={ids[index]} onChange={event => { setIds(values => values.map((id, position) => position === index ? event.target.value : id)); setConfirmed(false) }}><option value="">Choose character</option>{characters.map(character => <option disabled={ids.some((id, position) => position !== index && id === character.id)} key={character.id} value={character.id}>{character.name}</option>)}</Select></Field>{revision && character && <details><summary>Compare with current loadout</summary><BuildCharacterComparison revision={revision} character={character} localData={localData} catalogs={catalogs}/></details>}</div></section>
-    })}
-    {!compatible && <InlineNotice title="Different Game Setups" tone="warning">These checkpoints use different rules. Choose compatible ones before recording the party.</InlineNotice>}
-    {preview && <details><summary>Check party readiness and shared equipment</summary><ValidationPanel stockDisabled={busy} report={preview.report} scenario={preview.scenario} localData={preview.data} catalogs={catalogs}/></details>}
-    <p>Recording adds character snapshots and keeps their history. Recapture in-game stats afterward. Learning, levels, and inventory stay unchanged.</p>
-    <label className="check-row"><input type="checkbox" checked={confirmed} disabled={!complete || !compatible || busy} onChange={event => setConfirmed(event.target.checked)}/><span>I applied these builds in game</span></label>
-    <Button disabled={!complete || !compatible || !confirmed || busy} type="submit">{busy ? 'Recording...' : 'Record Team as current'}</Button>
-  </form>
-}
-
 export function TeamsView(input: Props) {
   const props = { ...input, localData: useMemo(() => withTeamBuildViews(input.localData), [input.localData]) }
   const navigation = useNavigation()
@@ -327,7 +274,7 @@ export function TeamsView(input: Props) {
   const copiedCheckpoint = team?.kind === 'shared' ? input.localData.teamRevisions[team.latestRevisionId] : undefined
   if (copiedCheckpoint?.publicSourceContext) return <><Button tone="secondary" onClick={() => navigation.navigate({ page: { page: 'teams', view: 'list' }, overlays: [], query: {} })}>All Teams</Button><CopiedPublicCheckpointView onEdit={input.onEditCopiedCheckpoint} onDraftChange={input.onDraftChange} checkpoint={copiedCheckpoint} setup={input.localData.gameSetups[copiedCheckpoint.gameSetupRevisionId]!} title={team!.title}/></>
   if (page.view === 'adopt' && team && !selectedPlaythrough(props.localData)) return <InlineNotice title="Choose a Playthrough">Create or select a Playthrough before adopting a Team.<Button onClick={() => navigation.navigate({ page: { page: 'settings', section: 'playthrough' }, overlays: [], query: { create: ['true'] } })}>Create or select Playthrough</Button></InlineNotice>
-  if (page.view === 'adopt' && team) return withDeleteDialog(<AdoptTeam {...props} team={team} key={JSON.stringify([props.localData.id, props.localData.selectedPlaythroughId, team.id, team.kind === 'shared' ? team.latestRevisionId : team.revision])}/>)
+  if (page.view === 'adopt' && team) return withDeleteDialog(<TeamAdoption {...props} team={team}/>)
   if (page.view === 'team' && team) return withDeleteDialog(<SavedTeam {...props} onRequestDelete={requestDelete} team={team} key={team.id}/>)
   if (page.view !== 'list') return withDeleteDialog(<TeamEditor {...props} team={team} key={team?.id ?? 'new'}/>)
   const teams = Object.values(props.localData.teams).sort((left, right) => left.title.localeCompare(right.title))
