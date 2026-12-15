@@ -2,6 +2,7 @@ import { BUILDS_ROUTE, formatAppRoute } from '../src/ui/navigation'
 import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { openCalculationSources, openStatBreakdown } from './calculation-presentation-helpers'
 import { openBuildPickerFilters } from './build-picker-helpers'
+import { withEditorCheckpoint } from './planning-header-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 import { readFile } from 'node:fs/promises'
@@ -117,6 +118,8 @@ test('build mechanics survive checkpoints and offline reload without observed ch
   await page.getByLabel('Growth levels 1', { exact: true }).fill('19')
   await expectIncompleteGrowth(page, 19, 20)
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
+  // Saving replaces the editor route asynchronously, so leave only after it selects the new checkpoint
+  await withEditorCheckpoint(page, checkpoint => expect(checkpoint.locator('option:checked')).toContainText('r2'))
   await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
   const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await settings.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
@@ -157,13 +160,18 @@ test('wide stat tables take one keyboard stop only while their columns overflow'
   const visibleColumn = (index: number) => table.evaluate((node, column) => {
     const element = node as HTMLTableElement
     const viewport = element.parentElement!.getBoundingClientRect()
-    const heading = element.rows[0]!.cells[column]!.getBoundingClientRect()
+    const header = element.rows[0]!.cells[column]!
+    const heading = header.getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(header)
+    const text = range.getBoundingClientRect()
     const row = element.rows[1]!
     const label = row.cells[0]!.getBoundingClientRect()
     const value = row.cells[column]!.getBoundingClientRect()
     const target = document.elementFromPoint(heading.left + heading.width / 2, heading.top + heading.height / 2)
-    return target?.closest('th') === element.rows[0]!.cells[column]
+    return target?.closest('th') === header
       && Math.round(label.left) === Math.round(viewport.left)
+      && Math.round(text.left) >= Math.round(label.right) && Math.round(text.right) <= Math.round(viewport.right)
       && Math.round(value.left) >= Math.round(label.right) && Math.round(value.right) <= Math.round(viewport.right)
   }, index)
   await expect.poll(() => visibleColumn(1)).toBe(true)
