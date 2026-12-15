@@ -194,8 +194,10 @@ describe('reference search projection', () => {
     expect(standard.confirmed.map(item => item.key)).toEqual(base.map(item => item.key))
     expect(standard.possible).toEqual([])
     const shard = base.find(item => item.entity.id === 'base:item:22')!
-    const wiki = shard.sources.find(source => source.includes('fandom.com'))!
+    const wiki = 'https://crystal-project.fandom.com/wiki/Gaea_Shard?oldid=7599'
+    expect(shard.sources).toContain(wiki)
     expect(partitionReferenceItems(base, { ...context, sources: [wiki] }).confirmed.map(item => item.key)).toEqual([shard.key])
+    expect(partitionReferenceItems([shard], { ...context, sources: [`https://example.invalid/?source=${wiki}`] }).confirmed).toEqual([])
     const native = shard.sources.find(source => source.startsWith('native-game:'))!
     for (const source of [CURRENT_CATALOG.id, native]) {
       expect(partitionReferenceItems(base, { ...context, sources: [source] }).confirmed.map(item => item.key)).toEqual(standard.confirmed.map(item => item.key))
