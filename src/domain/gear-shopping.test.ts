@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { entityDefinitionKey, asId } from './core'
-import { planGearPurchases } from './gear-shopping'
+import { planGearPurchases, remainingPurchases } from './gear-shopping'
 import type { AcquisitionRoute } from './item-acquisition'
 import { personalRef } from './test-helpers'
 import type { GearItem, GearStock, InventoryPositionId } from './types'
@@ -50,6 +50,47 @@ describe('purchases for missing gear', () => {
     const skipped = planGearPurchases([robes, ring], offers, { [robeKey]: 'elsewhere' })
     expect(skipped).toMatchObject({ cost: 50, copies: 1, elsewhere: [{ count: 3, item: robes }] })
     expect(skipped.elsewhere[0]!.offers).toHaveLength(2)
+  })
+
+  it('estimates only missing copies at the selected seller using the entered totals and original reserves', () => {
+    const gear = [item('robe', 4, { ...short, available: 1, heldBack: 1 }), ring, item('buckle'), item('pin')]
+    const plan = planGearPurchases(gear, entry => ({ routes: entry === gear[0]
+      ? [seller(1, 5), seller(2, 10)] : [seller(entry === ring ? 2 : 3, 7)] }),
+    { [robeKey]: 2, [entityDefinitionKey(gear[3]!.ref)]: 'elsewhere' })
+    const shop = plan.shops[0]!
+    expect(shop).toMatchObject({ id: 2, cost: 27 })
+    const totals = new Map<string, number>()
+    const ringKey = entityDefinitionKey(ring.ref)
+    expect(remainingPurchases(shop, totals)).toEqual({ copies: 3, cost: 27, protected: 1,
+      items: new Map([[robeKey, { missing: 2, cost: 20 }], [ringKey, { missing: 1, cost: 7 }]]) })
+    totals.set(robeKey, 3)
+    totals.set(ringKey, 1)
+    const expected = (missing: number, cost: number, reserved: number) => ({
+      copies: missing, cost, protected: reserved,
+      items: new Map([[robeKey, { missing, cost }], [ringKey, { missing: 0, cost: 0 }]]),
+    })
+    expect(remainingPurchases(shop, totals)).toEqual(expected(1, 10, 1))
+    totals.set(robeKey, 4)
+    expect(remainingPurchases(shop, totals)).toEqual(expected(0, 0, 1))
+    totals.set(robeKey, 5)
+    expect(remainingPurchases(shop, totals)).toEqual(expected(0, 0, 0))
+    totals.set(robeKey, 1)
+    expect(remainingPurchases(shop, totals)).toEqual(expected(3, 30, 1))
+    totals.set(robeKey, 0)
+    expect(remainingPurchases(shop, totals)).toBeUndefined()
+    expect(shop.cost).toBe(27)
+  })
+
+  it('keeps zero separate from blank and drops the estimate if a correction overflows the price', () => {
+    const gear = item('robe', 3, { ...short, available: 2 })
+    const shop = planGearPurchases([gear], () => ({ routes: [seller(2, Number.MAX_SAFE_INTEGER)] })).shops[0]!
+    expect(remainingPurchases(shop, new Map())).toMatchObject({ copies: 1, cost: Number.MAX_SAFE_INTEGER })
+    expect(remainingPurchases(shop, new Map([[robeKey, 0]]))).toEqual({
+      copies: 3, cost: undefined, protected: 0, items: new Map([[robeKey, { missing: 3, cost: undefined }]]),
+    })
+    for (const total of [-1, 1.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(remainingPurchases(shop, new Map([[robeKey, total]]))).toBeUndefined()
+    }
   })
 
   it('prefers listings without access checks, then price, while preserving conditions on explicit choices', () => {

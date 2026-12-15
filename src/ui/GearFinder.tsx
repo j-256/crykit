@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef } from 'react'
 import { CURRENT_PC_GAME_VERSION } from '../domain/gameplay-compatibility'
-import { FIND_ELSEWHERE, planGearPurchases, type GearOrder, type ShopChoice, type ShopChoices, type ShoppingItem } from '../domain/gear-shopping'
+import { FIND_ELSEWHERE, planGearPurchases, type GearOrder, type GearShop, type ShopChoice, type ShopChoices, type ShoppingItem } from '../domain/gear-shopping'
 import { coinAmounts, coinLabel } from '../domain/money'
 import type { GearItem } from '../domain/types'
 import { GearChecklist } from './GearChecklist'
 import { GearIdentity, type GearActions } from './GearIdentity'
+import { Button } from './components'
 import { gearSources, shoppingScope } from './gear-acquisition'
 import { otherLeads, shopConditions, shopName, shoppingList } from './gear-checklist'
 import { copyLabel, gearItemDetails, gearMemberLabel, type GearSource } from './gear-presentation'
@@ -14,6 +15,7 @@ import { Money } from './MoneyText'
 import { baseMarkerRoute } from './navigation/map'
 import { NavigationLink } from './NavigationLink'
 import { Select } from './Select'
+import { useStockReturnFocus } from './useStockReturnFocus'
 import './gear-finder.css'
 
 interface Props extends GearActions {
@@ -22,6 +24,7 @@ interface Props extends GearActions {
   readonly partial: boolean
   readonly choices: ShopChoices
   readonly onChoose: (choices: ShopChoices) => void
+  readonly onReview?: (shop: GearShop) => boolean
 }
 
 type Links = Pick<GearActions, 'returnTo' | 'onReference'>
@@ -87,7 +90,17 @@ function Price({ cost }: { cost?: number }) {
   return cost === undefined ? <span>Cost unavailable</span> : <Money copper={cost} showCopperEquivalent/>
 }
 
-export function GearFinder({ items, choices, onChoose, source, partial, ...actions }: Props) {
+function ReviewShop({ name, disabled, open }: { name: string; disabled?: boolean; open: () => boolean }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useStockReturnFocus(button)
+  return <Button type="button" tone="secondary" ref={button} disabled={disabled} aria-label={`Review purchases at ${name}`}
+    onClick={event => {
+      event.currentTarget.focus({ preventScroll: true })
+      if (open()) restoreFocus()
+    }}>Review purchases</Button>
+}
+
+export function GearFinder({ items, choices, onChoose, onReview, source, partial, ...actions }: Props) {
   const scope = shoppingScope(actions.localData, source, items)
   const baseline = scope.mode
     ? `Base game · PC ${CURRENT_PC_GAME_VERSION} · ${scope.mode.label}. ${scope.baselineOnly ? 'Platform or mods unconfirmed. ' : ''}Check access in game.`
@@ -126,6 +139,7 @@ export function GearFinder({ items, choices, onChoose, source, partial, ...actio
           <h4>{label}</h4>
           <MapLink {...actions} id={shop.id} label={stop} text={location ?? 'World Map'} link={`shop:${shop.id}`}/>
           <Price cost={shop.cost}/>
+          {onReview && <ReviewShop name={stop} disabled={actions.disabled} open={() => onReview(shop)}/>}
         </div>
         <ul>{shop.orders.map(order => <ShoppingRow {...row} key={order.key} entry={order}/>)}</ul>
       </section>

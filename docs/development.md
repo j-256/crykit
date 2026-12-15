@@ -474,6 +474,8 @@ Match current inventory by logical item across source revisions and retain the e
 
 The Team and Build gear lists start with protected copies excluded. The comparison tool counts all owned copies. Party plans use the validation report for their effective assignments and inventory policy, including inherited baselines. Stock-disabled plans display demand only. Keep these checks out of shared previews and copied public source contexts. Back from Reference restores the selected checkpoint and gear filter from that history entry, without recording inventory in the URL.
 
+Shop review captures the selected seller, prices, exact shortages and stock targets together when the sheet opens. Estimate the remaining copies against that selection until save or discard. Replanning while typing could move an item to another seller. Filling a blank field sets the total to the item's demand because only the gap above all owned copies was priced. Keep protected copies separate, even when no purchases remain. Use the same inventory count transaction for a shop and the whole list so a stale observation cannot partially apply the edits.
+
 The equipment picker uses the edited draft and the other pending Team slots under the shared layout. Selecting the exact same pin preserves a shared allocation. Replacing a slot detaches it, even when another revision refers to the same logical item. Check stock for the candidate item independently of class compatibility. The filter excludes protected copies and requires sufficient confirmed stock. Leave the filter out of the Save Editor, which operates on a separate document.
 
 ### Team member editing

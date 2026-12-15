@@ -132,6 +132,14 @@ export function gearChoiceStock(localData: LocalData, equipment: readonly (Loado
   }
 }
 
+// Reserved copies can still be used by changing policy. Only the rest
+// of an exact shortfall belongs on a shopping list
+export function exactGearShortfall(required: number, available: number, heldBack: number) {
+  const remainder = Math.max(0, required - available)
+  const reserved = Math.min(remainder, heldBack)
+  return { reserved, missing: remainder - reserved }
+}
+
 export function summarizeGear(items: readonly GearDemand[]) {
   const counts = { required: 0, confirmed: 0, uncertain: 0, missing: 0, protected: 0, unchecked: 0 }
   for (const { required, stock } of items) {
@@ -141,12 +149,11 @@ export function summarizeGear(items: readonly GearDemand[]) {
     else {
       const confirmed = Math.min(required, stock.available)
       counts.confirmed += confirmed
-      const remainder = required - confirmed
-      if (!stock.exact) counts.uncertain += remainder
+      if (!stock.exact) counts.uncertain += required - confirmed
       else {
-        const reserved = Math.min(remainder, stock.heldBack)
+        const { reserved, missing } = exactGearShortfall(required, stock.available, stock.heldBack)
         counts.protected += reserved
-        counts.missing += remainder - reserved
+        counts.missing += missing
       }
     }
   }
