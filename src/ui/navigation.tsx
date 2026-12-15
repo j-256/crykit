@@ -4,4 +4,5 @@ export { parseAppRoute, formatAppRoute, readBrowserRoute } from './navigation/ro
 export { routeDestination, routeTitle, routeForDestination, parentRoute, isRouteWithin, isReferenceResearchRoute, routeWithOverlay, routeWithoutOverlays, replaceRouteQuery } from './navigation/hierarchy.ts'
 export { writeNavigationRoute, notifyNavigationWrite } from './navigation/history.ts'
 export { type NavigationBlocker, type NavigationController, useNavigationController } from './navigation/controller.ts'
-export { NavigationProvider, useNavigation, useNavigationBlocker } from './navigation/context.tsx'
+export { NavigationProvider, useNavigation } from './navigation/context.tsx'
+export { useNavigationBlocker } from './navigation/blocker.ts'

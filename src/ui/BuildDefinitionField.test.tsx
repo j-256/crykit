@@ -12,7 +12,8 @@ const LEARNABLE_INNATE_FIELD = 'Learnable through Learnable Innate Skill'
 import { modModelEntity } from '../domain/mod-layers'
 import { previewImport } from '../interchange/import'
 import type { CatalogSnapshot, EntityRef, PersonalDefinition, PersonalDefinitionId } from '../domain/types'
-import { DefinitionLibraryContext, type DefinitionOption } from './definitions'
+import type { DefinitionOption } from './definitions'
+import { DefinitionLibraryContext } from './definition-library-context'
 import { BuildDefinitionField } from './BuildDefinitionField'
 
 vi.mock('./Dropdown', () => ({ Dropdown: ({ open, children }: PropsWithChildren<{ open: boolean }>) => open ? <div>{children}</div> : null }))

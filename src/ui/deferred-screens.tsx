@@ -1,10 +1,15 @@
-import { lazy, Suspense, type ComponentType } from 'react'
+import { lazy, Suspense, useState, type ComponentType } from 'react'
 import { InlineNotice } from './components'
+
+// A top-level component lets Fast Refresh register these factory exports as screens
+function OpeningScreen({ label }: { label: string }) {
+  return <p role="status" data-screen-loading>Opening {label}...</p>
+}
 
 // Keep the boundary inside each screen so waiting for research never hides the retained Build editor
 // A failed import must leave that draft mounted and must never trigger an automatic page reload
 function deferredScreen<Props extends object>(label: string, load: () => Promise<ComponentType<Props>>) {
-  const Screen = lazy(async () => {
+  const LazyScreen = lazy(async () => {
     try { return { default: await load() } }
     catch {
       console.error('crykit_screen_failure', { code: 'SCREEN_IMPORT_FAILED', screen: label })
@@ -12,7 +17,10 @@ function deferredScreen<Props extends object>(label: string, load: () => Promise
     }
   })
   return function DeferredScreen(props: Props) {
-    return <Suspense fallback={<p role="status" data-screen-loading>Opening {label}...</p>}><Screen {...props}/></Suspense>
+    // Re-evaluating this module creates another lazy type. Replacing it would
+    // unmount an open form and its draft guard even when its module can refresh
+    const [Screen] = useState(() => LazyScreen)
+    return <Suspense fallback={<OpeningScreen label={label}/>}><Screen {...props}/></Suspense>
   }
 }
 

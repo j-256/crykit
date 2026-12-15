@@ -1,5 +1,6 @@
 import { downloadBytes } from './model'
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react'
+import { BuildInputContext } from './build-input-context'
 import type { ImportPreview } from '../interchange/types'
 import { BuildInputController, type BuildInputField, type BuildInputView } from '../workspace/build-input-controller'
 import type { OwnedFileCommand, OwnedFileCompletion, OwnedFileOutcome } from '../workspace/owned-file-command'
@@ -22,13 +23,6 @@ export interface BuildInputActions {
   confirmBuildHydration(view: BuildInputView): Promise<void>
   retryBuildImport(): Promise<void>
 }
-interface BuildInputContextValue {
-  readonly controller: BuildInputController
-  readonly view: BuildInputView
-  readonly pending: boolean
-  readonly isAttached: () => boolean
-}
-const BuildInputContext = createContext<BuildInputContextValue | undefined>(undefined)
 export const useBuildInput = () => useContext(BuildInputContext)
 export function useBuildInputState<T>(key: BuildInputField, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>] {
   const context = useBuildInput()
