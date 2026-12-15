@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { selectedPlaythrough } from '../domain/core'
 import { sameLogicalEntity } from '../domain/definitions'
 import { stockTarget } from '../domain/item-stock'
@@ -10,6 +10,7 @@ import { Icon } from './icons'
 import { quantityLabel } from './model'
 import { routeWithOverlay, useNavigation } from './navigation'
 import { routeForSearchTarget } from './search-navigation'
+import { useStockReturnFocus } from './useStockReturnFocus'
 import './item-stock.css'
 
 export function StockButton({ item, name, editing, disabled, onOpen }: {
@@ -21,21 +22,16 @@ export function StockButton({ item, name, editing, disabled, onOpen }: {
 }) {
   const navigation = useNavigation()
   const invoker = useRef<HTMLButtonElement>(null)
-  const restoreFocus = useRef(false)
-  const open = navigation.route.overlays[0]?.kind === 'stock'
-  useEffect(() => {
-    // A history change unmounts the dialog before native close can return focus
-    if (open || !restoreFocus.current) return
-    restoreFocus.current = false
-    if (document.activeElement === document.body) invoker.current?.focus({ preventScroll: true })
-  }, [open])
+  const restoreFocus = useStockReturnFocus(invoker, true)
   const label = editing ? 'Edit stock' : 'Record stock'
   return <Button aria-label={`${label} for ${name}`} disabled={disabled} icon={editing ? 'edit' : 'plus'}
     ref={invoker} type="button" tone="secondary" onClick={event => {
       event.currentTarget.focus({ preventScroll: true })
       const route = navigation.route
-      restoreFocus.current = navigation.navigate(routeWithOverlay(route, route.page.page === 'reference' ? { kind: 'stock' } : { kind: 'stock', ref: item }))
-      if (restoreFocus.current) onOpen?.()
+      if (navigation.navigate(routeWithOverlay(route, route.page.page === 'reference' ? { kind: 'stock' } : { kind: 'stock', ref: item }))) {
+        restoreFocus()
+        onOpen?.()
+      }
     }}>{label}</Button>
 }
 

@@ -85,7 +85,7 @@ label.gear-policy { cursor: pointer; min-height: 40px; width: fit-content }
   .gear-source { grid-template-columns: 1.5rem minmax(0, 1fr); gap: .45rem }
   .gear-source__uses { display: grid }
 }
-@container gear (width < 19rem) {
+@container gear (width < 23rem) {
   .gear-toggle span { order: 1; flex-basis: 100%; padding-left: 1.75rem }
   .gear-filters { flex-wrap: wrap }
 }

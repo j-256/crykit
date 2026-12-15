@@ -2,9 +2,13 @@ import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { testCatalogRef } from '../domain/catalog.test-helpers'
-import { addTestBuild, createTestLocalData, HAND_SLOT } from '../domain/test-helpers'
+import { addTestBuild, addTestScenario, createTestLocalData, HAND_SLOT } from '../domain/test-helpers'
+import { requirePlaythrough } from '../domain/core'
+import { observeInventory } from '../domain/inventory'
+import { validateScenario } from '../domain/validation'
 import type { BuildRevisionId, CatalogRef, CatalogSnapshot, LocalData, TeamId } from '../domain/types'
 import { GearCheck } from './GearCheck'
+import { ValidationPanel } from './BuildReadiness'
 import { formatAppRoute, NavigationProvider, useNavigationController, type NavigationController } from './navigation'
 
 const older = testCatalogRef('blade')
@@ -27,9 +31,13 @@ function fixture() {
   return addTestBuild(data, 'new', '', { [HAND_SLOT]: { ref: newer } }, { catalogLock: { [newer.catalogId]: newer.catalogRevisionId } })
 }
 
-function Harness({ data, catalogs }: { data: LocalData; catalogs: CatalogSnapshot[] }) {
+function Harness({ data, catalogs, warning = false }: { data: LocalData; catalogs: CatalogSnapshot[]; warning?: boolean }) {
   const navigation = useNavigationController()
   controller = navigation
+  if (warning) {
+    const scenario = requirePlaythrough(data).scenarios.scenario!
+    return <NavigationProvider controller={navigation}><ValidationPanel localData={data} catalogs={catalogs} scenario={scenario} report={validateScenario(data, scenario.id)}/></NavigationProvider>
+  }
   return <NavigationProvider controller={navigation}><GearCheck source={{ kind: 'team', id: 'test', slots, label: 'Test Team' }} localData={data} catalogs={catalogs}/></NavigationProvider>
 }
 
@@ -52,6 +60,24 @@ afterEach(async () => {
 })
 
 describe('gear source selection', () => {
+  it('connects the stock warning to every assigned character, the selected source and the saved inventory label', async () => {
+    const data = addTestScenario(fixture(), { Ash: slots[0]!, Ren: slots[1]! })
+    const render = async (value: LocalData) => act(async () => root.render(<Harness data={value} catalogs={[catalog(older), catalog(newer)]} warning/>))
+    await render(data)
+    const warning = () => container.querySelector<HTMLElement>('.validation-stock')!
+    expect(warning().parentElement?.textContent).toContain('Blade · Assigned to Ash, Ren · 2 required')
+    expect(warning().querySelectorAll('.validation-stock__source')).toHaveLength(2)
+    await act(async () => warning().querySelector<HTMLButtonElement>('button[aria-label="Record stock for Blade · Source 2"]')!.click())
+    expect(controller.route.overlays).toEqual([{ kind: 'stock', ref: newer }])
+    await act(async () => { controller.navigate({ ...controller.route, overlays: [] }) })
+    await render(observeInventory(data, { ref: newer, observedName: 'Travel knife', possession: 'owned', quantity: { kind: 'exact', value: 1 } }))
+    expect(warning().querySelectorAll('button[aria-label="Edit stock for Blade"]')).toHaveLength(1)
+    const review = warning().querySelector<HTMLButtonElement>('.button--quiet')!
+    expect(review.textContent).toBe('Review stock for Travel knife')
+    await act(async () => review.click())
+    expect(controller.route.query.q).toEqual(['Travel knife'])
+  })
+
   it('lets a player choose the exact revision for a first observation across multiple pins', async () => {
     await open(fixture())
     const rows = container.querySelectorAll('.gear-row')
