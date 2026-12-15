@@ -92,6 +92,33 @@ async function teamJourney(page: Page) {
   await page.reload()
   await expect.poll(() => page.evaluate(() => typeof (window as unknown as { workspaceProof?: Proof }).workspaceProof?.teamState)).toBe('function')
   expect((await state(page)).teamRevisions[changedRevision.id]).toEqual(changedRevision)
+
+  // All members copied the same checkpoint. Adoption records the party, but
+  // only an explicit observation can establish how many copies are available
+  await page.getByRole('link', { name: 'Inventory', exact: true }).filter({ visible: true }).click()
+  await page.getByRole('button', { name: /^Party gear/ }).click()
+  const gear = page.getByRole('region', { name: 'Party gear', exact: true })
+  await expect(gear).toContainText('4 to check')
+  await gear.getByRole('button', { name: 'Count gear' }).click()
+  const counts = page.getByRole('dialog', { name: 'Count gear', exact: true })
+  await expect(counts.getByRole('textbox')).toHaveCount(1)
+  await counts.getByRole('textbox', { name: 'Total owned for Synthetic sword' }).fill('3')
+  await counts.getByRole('button', { name: 'Save counts (1)' }).click()
+  await expect(counts).not.toBeVisible()
+  await expect(gear).toContainText('3 of 4 copies confirmed')
+  await expect(gear).toContainText('1 missing')
+  await page.reload()
+  await expect(page.getByRole('button', { name: /^Party gear/ })).toContainText('1 to review')
+  const counted = await state(page)
+  const reloaded = counted.playthroughs[party.id]!
+  expect(Object.values(reloaded.inventory)).toEqual([expect.objectContaining({
+    ref: { kind: 'personal', definitionId: 'Synthetic sword' }, possession: 'owned', quantity: { kind: 'exact', value: 3 },
+  })])
+  expect(reloaded.inventoryEvents).toEqual(party.inventoryEvents)
+  expect(reloaded.activeScenarioId).toBe(scenario.id)
+  expect(reloaded.scenarios).toEqual(party.scenarios)
+  expect(reloaded.characters).toEqual(party.characters)
+  expect(counted.teamRevisions).toEqual(adopted.teamRevisions)
 }
 
 test('guest edits shared Team content, compares history, saves an independent Build and adopts into a Playthrough', async ({ page }) => {
