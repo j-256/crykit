@@ -296,6 +296,14 @@ test('Reference save failures stay visible beside the action and retry without c
     const originalViewport = page.viewportSize()!
     await page.setViewportSize({ width: 360, height: 1000 })
     await expectUnobscuredFailure()
+    // A shorter viewport can hide Retry without changing either notice's size
+    const banner = (await globalAlert.boundingBox())!
+    const notice = (await alert.boundingBox())!
+    const nav = (await page.locator('.bottom-nav').boundingBox())!
+    const clearance = 16
+    const height = Math.ceil(banner.y + banner.height + notice.height + nav.height) + clearance
+    await page.setViewportSize({ width: 360, height })
+    await expectUnobscuredFailure()
     await page.setViewportSize(originalViewport)
     await expectUnobscuredFailure()
   }
