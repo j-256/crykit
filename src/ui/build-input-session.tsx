@@ -10,6 +10,7 @@ export interface BuildInputSession {
   readonly controller: BuildInputController
   scope?: string
   view?: BuildInputView
+  attachment?: symbol
   phase: 'idle' | 'staging' | 'hydrating' | 'recovery'
   hydration?: { readonly completion: OwnedFileCompletion; readonly generation: number; confirmation?: Promise<void> }
   recovery?: { readonly outcome: OwnedFileOutcome; readonly command: OwnedFileCommand }
@@ -21,7 +22,12 @@ export interface BuildInputActions {
   confirmBuildHydration(view: BuildInputView): Promise<void>
   retryBuildImport(): Promise<void>
 }
-interface BuildInputContextValue { readonly controller: BuildInputController; readonly view: BuildInputView; readonly pending: boolean }
+interface BuildInputContextValue {
+  readonly controller: BuildInputController
+  readonly view: BuildInputView
+  readonly pending: boolean
+  readonly isAttached: () => boolean
+}
 const BuildInputContext = createContext<BuildInputContextValue | undefined>(undefined)
 export const useBuildInput = () => useContext(BuildInputContext)
 export function useBuildInputState<T>(key: BuildInputField, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>] {
@@ -33,6 +39,9 @@ export function useBuildInputState<T>(key: BuildInputField, initial: T | (() => 
   const latest = useRef(value)
   latest.current = value
   const update: Dispatch<SetStateAction<T>> = next => {
+    // A replacement can own the same logical view. A late setter from the old
+    // component would edit the stored fields without updating the visible form
+    if (context && !context.isAttached()) throw new Error('This Build form was retired')
     const resolved = typeof next === 'function' ? (next as (value: T) => T)(latest.current) : next
     // Store at event time so a completion cannot transfer an older render's input
     context?.controller.edit(context.view, key, resolved)
@@ -52,17 +61,27 @@ export function BuildInputProvider({ children, scope }: { readonly children: Rea
   const [error, setError] = useState<string>()
   const [retrying, setRetrying] = useState(false)
   const [ready, setReady] = useState(!session.hydration)
-  const mounted = useRef(false)
+  const mounted = useRef(true)
   useEffect(() => {
+    const attachment = Symbol('build-form')
+    session.attachment = attachment
     mounted.current = true
     void workspace.confirmBuildHydration(view).then(() => { if (mounted.current) setReady(true) }).catch(reason => { if (mounted.current) { setReady(false); setError(reason instanceof Error ? reason.message : String(reason)) } })
     return () => {
       mounted.current = false
-      queueMicrotask(() => { if (!mounted.current && session.view === view && session.phase === 'idle') { session.controller.release(view); session.view = undefined } })
+      // A same-scope replacement can attach before the old cleanup runs, even
+      // with a different mounted ref. Only the last attachment may release input
+      queueMicrotask(() => {
+        if (session.attachment !== attachment) return
+        session.attachment = undefined
+        if (session.view !== view || session.phase !== 'idle') return
+        session.controller.release(view)
+        session.view = undefined
+      })
     }
   }, [view])
   // No loaded planner state is installed here; the new App already owns the verified successor
-  const value = { controller: session.controller, view, pending: !ready || session.phase !== 'idle' }
+  const value = { controller: session.controller, view, pending: !ready || session.phase !== 'idle', isAttached: () => mounted.current }
   const recovery = session.phase === 'recovery' && session.recovery
   const saved = recovery && recovery.outcome.status === 'saved' || Boolean(session.hydration)
   const retry = async () => {
