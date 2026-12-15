@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { createEditorRepository, type EditorImportInput } from '../../workspace/editor-repository'
 import { editorDraftOrigin } from '../../workspace/editor-document'
-import { useWorkspace } from '../WorkspaceProvider'
+import { useWorkspace } from '../workspace-context'
 import type { InspectorDraft } from '../../mod-inspector/types'
 import type { OpenEditorDocument } from '../editor-session'
 import type { EditorInputTicket } from '../../workspace/editor-input-controller'

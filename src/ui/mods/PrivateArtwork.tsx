@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { CatalogEntity } from '../../domain/types'
 import { findPrivateArtworkForEntity, openLocalArtwork, openPrivateArtwork, privateArtworkRegion } from '../../workspace/artwork-repository'
-import { useOptionalWorkspace } from '../WorkspaceProvider'
+import { useOptionalWorkspace } from '../workspace-context'
 
 export const LocalArtworkContext = createContext<Readonly<Record<string, string>>>({})
 

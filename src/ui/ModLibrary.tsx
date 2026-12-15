@@ -1,4 +1,4 @@
-import { useOptionalWorkspace } from './WorkspaceProvider'
+import { useOptionalWorkspace } from './workspace-context'
 import { Sources } from './Sources'
 import { projectModAvailability } from '../catalog/mods'
 import { modState, modListPriority } from '../domain/mods'

@@ -1,5 +1,5 @@
 import { readLibrarySource } from '../workspace/mod-repository'
-import { useWorkspace } from './WorkspaceProvider'
+import { useWorkspace } from './workspace-context'
 import { bundledModEditableSource } from '../catalog/mod-library'
 import { ModLibrary, type SetModReference } from './ModLibrary'
 import { ModInspectorView, type SaveModToLibrary } from './ModInspectorView'

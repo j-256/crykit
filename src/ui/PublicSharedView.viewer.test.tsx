@@ -17,7 +17,7 @@ function PublicSharedView(props: ComponentProps<typeof SharedView>) {
   return <NavigationProvider controller={controller}><SharedView {...props}/></NavigationProvider>
 }
 const context = vi.hoisted(() => ({ current: undefined as unknown }))
-vi.mock('./WorkspaceProvider', () => ({ useOptionalWorkspace: () => context.current }))
+vi.mock('./workspace-context', () => ({ useOptionalWorkspace: () => context.current }))
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 const container = document.createElement('div')
 let root = createRoot(container)
