@@ -1,5 +1,5 @@
 import { ApiFailure } from '../http'
-import { recoveryFragmentBytes, recoveryMaximumRowBytes } from './recovery-codec'
+import { recoveryFragmentBytes, recoveryMaximumRowBytes } from './recovery-limits'
 import { recoveryTables, type RecoveryTable } from './recovery-projection'
 
 export const packedRecoveryRowsPerPage = 256

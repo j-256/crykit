@@ -50,7 +50,9 @@ async function fixture(persistence?: string, uncertain = false, settings: Record
   let accepted!: () => void
   const receipt = new Promise<void>(resolve => { accepted = resolve })
   const options = convertV4MiniflareOptions({ resourcePersistencePath: persistence, host: nativeFixtureHost(), port: 0, workers: [
-    { name: 'producer', compatibilityDate: '2026-09-28', modules: true, serviceBindings: { CAPACITY_ALERTS: { name: 'alerts', entrypoint: 'CapacityAlerts' } }, script: `export default { async fetch(request, env) {
+    { name: 'producer', compatibilityDate: '2026-09-28', modules: true, serviceBindings: { CHECK: { name: 'alerts', entrypoint: 'DeliveryCheck' }, CAPACITY_ALERTS: { name: 'alerts', entrypoint: 'CapacityAlerts' } }, script: `export default { async fetch(request, env) {
+      if (new URL(request.url).pathname === '/__delivery-check') return Response.json(await env.CHECK.testOwnerDelivery())
+      if (new URL(request.url).pathname === '/__launch-probe') return Response.json(await env.CAPACITY_ALERTS.observeLaunch(await request.json()))
       if (new URL(request.url).pathname === '/__mail-probe') return Response.json(await env.CAPACITY_ALERTS.observeMail(await request.json()))
       if (new URL(request.url).pathname === '/__capacity-probe') return Response.json(await env.CAPACITY_ALERTS.observe(await request.json()))
       const mode = new URL(request.url).searchParams.get('mode'); const code = mode === 'warning' ? 'BUDGET_WARNING' : mode === 'pause' ? 'SERVICE_PAUSED' : 'RATE_LIMITED'; console.log(JSON.stringify({operation:'admission',stage:code === 'RATE_LIMITED' ? 'account' : 'cloud-budget',code,requestId:'${requestId}',route:'/api/public/v1/shares/:shareId',method:'GET',...(code === 'BUDGET_WARNING' ? {limiter:'cloud-public-request-daily',scope:'service',limit:100,windowMs:86400000,observedCount:80,counter:'admitted'} : {limiter:'public-share-network',scope:'network',limit:60,windowMs:60000,observedCount:60,counter:'admitted',retryAfterSeconds:42}),url:request.url,password:'synthetic-private'})); return new Response(null,{status:code === 'BUDGET_WARNING' ? 200 : code === 'RATE_LIMITED' ? 429 : 503}) } }` },
@@ -338,4 +340,32 @@ it('retainsTheClaimWhenEmailAcceptanceIsUncertain', async () => {
   expect((await f.notify()).status).toBe(503)
   expect(await (await f.notify()).json()).toEqual({ status: 'grouped' })
   expect(f.emails).toHaveLength(1)
+})
+
+it('delivers independent launch warnings once per severity and rejects extra fields over the private RPC', async () => {
+  const normal = { used: 1, maximum: 100 }
+  const sample = { sampledAt: startedAt, starts: 10, activations: 0, overdueAudit: false, overdueSummary: false, projectedStorage: normal,
+    capture: { rows: normal, bytes: normal, largestRow: normal, edges: normal, work: normal, temporaryBytes: normal, dailySteps: normal } }
+  for (const uncertain of [false, true]) {
+    const f = await fixture(undefined, uncertain)
+    const send = async (body: unknown) => (await f.runtime.dispatchFetch('https://example.test/__launch-probe', { method: 'POST', body: JSON.stringify(body) })).json()
+    expect(await send({ ...sample, email: 'synthetic-private' })).toEqual({ status: 'invalid' })
+    expect(await send(sample)).toEqual({ status: uncertain ? 'unavailable' : 'accepted' })
+    expect(await send({ ...sample, sampledAt: startedAt + 1 })).toEqual({ status: 'grouped' })
+    expect(f.emails).toHaveLength(1)
+    expect(f.emails[0].subject).toContain('signup warning')
+    expect(f.emails[0].text).toContain('Starts 10')
+    expect(JSON.stringify(f.emails)).not.toContain('synthetic-private')
+  }
+})
+
+it('restricts the owner delivery check to a fixed test once per UTC day even on uncertain delivery', async () => {
+  for (const uncertain of [false, true]) {
+    const f = await fixture(undefined, uncertain)
+    const send = async () => (await f.runtime.dispatchFetch('https://example.test/__delivery-check')).json()
+    expect(await send()).toEqual({ status: uncertain ? 'unavailable' : 'accepted' })
+    expect(await send()).toEqual({ status: 'grouped' })
+    expect(f.emails).toHaveLength(1)
+    expect(f.emails[0].subject).toContain('TEST owner alert')
+  }
 })

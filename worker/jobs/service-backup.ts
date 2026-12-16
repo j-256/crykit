@@ -1,3 +1,4 @@
+import { snapshotFixedReservation, snapshotRowReservation, snapshotByteMultiplier } from './recovery-limits'
 import { z } from 'zod'
 import type { JobReceipt } from '../../src/account/protocol'
 import { OpaqueIdSchema } from '../../src/account/protocol'
@@ -106,8 +107,6 @@ interface StoredReference {
   kind: string
   body: string | null
 }
-const snapshotFixedReservation = 8192
-const snapshotRowReservation = 512
 const expiryRetryDelayMs = 60 * 60 * 1000
 const rootPrefix = 'service-snapshots/v1/'
 function receipt(snapshotId: string, state: JobReceipt['state'], context: ServiceContext): JobReceipt {
@@ -218,7 +217,7 @@ async function capture(context: ServiceContext, id: string, format: RecoveryForm
   const statements = [
     db
       .prepare(
-        `INSERT INTO service_snapshots(id,source_generation,state,created_at,ledger,secrets,rows,bytes,reserve${formatColumn}) SELECT ?,(SELECT generation FROM recovery_control WHERE id=1),'pages',?,?,?,SUM(rows),SUM(bytes),?+SUM(bytes)*6+SUM(rows)*?${formatValue} FROM recovery_source_stats`,
+        `INSERT INTO service_snapshots(id,source_generation,state,created_at,ledger,secrets,rows,bytes,reserve${formatColumn}) SELECT ?,(SELECT generation FROM recovery_control WHERE id=1),'pages',?,?,?,SUM(rows),SUM(bytes),?+SUM(bytes)*${snapshotByteMultiplier}+SUM(rows)*?${formatValue} FROM recovery_source_stats`,
       )
       .bind(
         id,
@@ -251,7 +250,7 @@ async function capture(context: ServiceContext, id: string, format: RecoveryForm
     ...recoveryCapacityStatements(context, id),
   )
   const guard = {
-    sql: `SELECT ${activeRecoveryService} AND NOT EXISTS(SELECT 1 FROM service_snapshots WHERE id=?) AND (SELECT SUM(rows) FROM recovery_source_stats)<=? AND (SELECT SUM(bytes) FROM recovery_source_stats)<=? AND (SELECT MAX(max_row_bytes) FROM recovery_source_stats)<=? AND (SELECT edges FROM quota_counters WHERE scope='global')<=? AND (SELECT SUM(rows) FROM recovery_source_stats)+(SELECT edges FROM quota_counters WHERE scope='global')<=? AND ?+(SELECT SUM(bytes)*6+SUM(rows)*? FROM recovery_source_stats)<=? AND (SELECT payload_bytes+reserved_metadata+metadata_bytes FROM quota_counters WHERE scope='global')+?+(SELECT SUM(bytes)*6+SUM(rows)*? FROM recovery_source_stats)<=${recoveryCapacitySql} AND ${backupSourceReadySql}`,
+    sql: `SELECT ${activeRecoveryService} AND NOT EXISTS(SELECT 1 FROM service_snapshots WHERE id=?) AND (SELECT SUM(rows) FROM recovery_source_stats)<=? AND (SELECT SUM(bytes) FROM recovery_source_stats)<=? AND (SELECT MAX(max_row_bytes) FROM recovery_source_stats)<=? AND (SELECT edges FROM quota_counters WHERE scope='global')<=? AND (SELECT SUM(rows) FROM recovery_source_stats)+(SELECT edges FROM quota_counters WHERE scope='global')<=? AND ?+(SELECT SUM(bytes)*${snapshotByteMultiplier}+SUM(rows)*? FROM recovery_source_stats)<=? AND (SELECT payload_bytes+reserved_metadata+metadata_bytes FROM quota_counters WHERE scope='global')+?+(SELECT SUM(bytes)*${snapshotByteMultiplier}+SUM(rows)*? FROM recovery_source_stats)<=${recoveryCapacitySql} AND ${backupSourceReadySql}`,
     bindings: [
       id,
       limits.maxRows,

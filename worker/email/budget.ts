@@ -2,6 +2,9 @@ import type { ServiceContext, ServiceEnv } from '../context'
 import { ApiFailure } from '../http'
 
 export const mailDayMs = 86_400_000
+// Retain each closed UTC day for 30 days. The oldest day of a 31-day month is
+// still needed until midnight closes that month and releases its attempt budget
+export const mailSummaryDays = 30
 const defaults = Object.freeze({ daily: 100, monthly: 2_000 })
 const reserveDivisor = 10
 const limit = (value: string | undefined, fallback: number) =>
