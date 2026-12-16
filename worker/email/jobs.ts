@@ -8,7 +8,7 @@ import { validateServiceEmail } from './templates'
 import { isAllowedNewAccountEmail } from '../auth/email-policy'
 import { recipientAvailable, recipientCooldownMs, recipientKey, reserveRecipient, deferBlockedRecipient } from './recipient'
 import { dueEmailIds } from './dispatch'
-import { mailBudgetGuard, mailLimits, mailPeriod, readMailBudgetSample } from './budget'
+import { mailBudgetGuard, mailLimits, mailPeriod, mailSummaryDays, readMailBudgetSample } from './budget'
 import type { ServiceEmail } from './types'
 
 export const maxEmailAttempts = 3
@@ -354,6 +354,8 @@ export function emailRetentionQueries(now: number) {
     { sql: 'DELETE FROM email_recipient_cooldowns WHERE mailbox_key IN (SELECT mailbox_key FROM email_recipient_cooldowns WHERE expires_at<=? LIMIT ?)', bindings: [now, maxEmailDispatchJobs] },
     // Erase transport material at expiry even when the audit needs its job identity
     { sql: 'UPDATE email_jobs SET payload=NULL WHERE id IN (SELECT id FROM email_jobs INDEXED BY email_payload_retention WHERE expires_at<=? AND payload IS NOT NULL LIMIT ?)', bindings: [now, maxEmailDispatchJobs] },
+    // Lease audit outlives derived counters. Its delete trigger tolerates missing days
+    { sql: 'DELETE FROM email_attempt_days WHERE day < ?', bindings: [mailPeriod(now).day - mailSummaryDays] },
     { sql: 'DELETE FROM email_audit WHERE id IN (SELECT id FROM email_audit WHERE created_at<? LIMIT ?)', bindings: [now - emailAuditRetentionMs, maxEmailDispatchJobs * 4] },
     // Drive retention from old terminal jobs. A paused or growing live queue must not increase sweep cost
     { sql: `DELETE FROM email_attempts WHERE rowid IN (SELECT a.rowid FROM email_jobs j INDEXED BY email_terminal_retention

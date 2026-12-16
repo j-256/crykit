@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { recoveryMaximumRowBytes } from './recovery-limits'
 import {
   base64urlSchema,
   digestBytes,
@@ -13,22 +14,7 @@ import { decode, digest, encoder } from '../sync/storage'
 
 export const recoveryFormat = 1
 export type RecoveryFormat = 1 | 2
-export const recoveryIndexGroupSize = 16
-export const recoveryFragmentBytes = 32 * 1024
-export const serviceBackupRetentionMs = 30 * 24 * 60 * 60 * 1000
-// Leave room below D1's per-row limit for fragment/import row framing
-// Larger source tuples pause snapshot admission without restricting customer storage
-export const recoveryMaximumRowBytes = 1_900_000
-export const recoveryPolicySchema = z.strictObject({
-  version: z.literal(1),
-  maxRows: z.number().int().positive(),
-  maxBytes: z.number().int().positive(),
-  maxEdges: z.number().int().nonnegative(),
-  maxWork: z.number().int().positive(),
-  maxTemporaryBytes: z.number().int().positive(),
-  maxStatements: z.number().int().positive(),
-  maxRowBytes: z.number().int().positive().max(recoveryMaximumRowBytes),
-})
+export { recoveryIndexGroupSize, recoveryFragmentBytes, serviceBackupRetentionMs, recoveryMaximumRowBytes, recoveryPolicySchema } from './recovery-limits'
 export const recoverySecretNames = [
   'OPAQUE_SERVER_SETUP',
   'DUMMY_IDENTITY_SECRET',

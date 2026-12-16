@@ -9,8 +9,8 @@ import {
   expireDueServiceSnapshot,
   expireServiceSnapshot,
 } from './jobs/service-backup'
-import { recoveryFragmentBytes, recoveryIndexGroupSize, secretIdentity, type RecoveryFormat } from './jobs/recovery-codec'
-import { estimatePackedMetadataPages } from './jobs/recovery-packed-page'
+import { recoveryFragmentBytes, secretIdentity, type RecoveryFormat } from './jobs/recovery-codec'
+import { fixedCaptureSteps, packedCaptureSteps } from './jobs/recovery-sizing'
 
 interface BackupWorkerEnv extends ServiceEnv {
   SERVICE_BACKUP_SCHEDULE?: string
@@ -23,7 +23,6 @@ const maxStepsPerTick = 32
 const tickBudgetMs = 40_000
 // The lease outlasts the platform's 15-minute scheduled invocation limit
 const leaseMs = 16 * minuteMs
-const fixedCaptureSteps = 8
 const captureStepStatements = 40
 // Cover each of 16 fences (including a concurrent-winner reread), selection, reservation, and unlink
 const expiryStepStatements = 112
@@ -84,9 +83,7 @@ async function estimatedCaptureSteps(db: NonNullable<ServiceEnv['DB']>, format: 
     // A fragment or ciphertext item takes a write, an index link, and a verification step
     return 3 * (shape.rows + Math.ceil(shape.bytes / recoveryFragmentBytes) + shape.chunks) + fixedCaptureSteps
   }
-  const items = estimatePackedMetadataPages(shape.rows, shape.bytes) + shape.chunks
-  // Charge one write and one verification step per item even when a grouped scan can verify more
-  return 2 * items + Math.ceil(items / recoveryIndexGroupSize) + fixedCaptureSteps
+  return packedCaptureSteps(shape)
 }
 
 export async function runServiceBackupSchedule(env: BackupWorkerEnv, runtime?: ServiceRuntime): Promise<void> {
