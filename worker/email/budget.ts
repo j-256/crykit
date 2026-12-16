@@ -43,7 +43,7 @@ export interface MailBudgetSample {
   oldestQueuedAgeMs: number | null
 }
 
-export async function readMailBudgetSample(context: ServiceContext): Promise<MailBudgetSample> {
+export async function readMailBudgetSample(context: Pick<ServiceContext, 'env' | 'now'>): Promise<MailBudgetSample> {
   const now = context.now(), db = context.env.DB
   if (!db) throw new ApiFailure('SERVICE_UNAVAILABLE')
   const limits = mailLimits(context.env)
