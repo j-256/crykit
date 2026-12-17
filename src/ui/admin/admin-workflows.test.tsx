@@ -95,6 +95,26 @@ it('opens contextual help on focus and tap, then dismisses it with Escape or out
   expect(host.querySelector('[role="tooltip"]')).toBeNull()
 })
 
+it('keeps focused email help when scrolling places a storage label under a stationary pointer', async () => {
+  await act(async () => root.render(<>
+    <AdminHelp label="Encrypted payload" text="Storage help" />
+    <AdminHelp label="Queued" text="Email help" />
+  </>))
+  const [storage, email] = host.querySelectorAll('button')
+  const pointer = (type: string, clientX = 0) => storage.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, pointerType: 'mouse', clientX, relatedTarget: type === 'pointerover' ? document.body : null,
+  }))
+  await act(async () => email.focus())
+  await act(async () => { pointer('pointerover'); pointer('pointermove') })
+  expect(email.getAttribute('aria-expanded')).toBe('true')
+  expect(host.querySelector('[role="tooltip"]')?.textContent).toBe('Email help')
+
+  await act(async () => { pointer('pointermove', 1) })
+  expect(host.querySelectorAll('[role="tooltip"]')).toHaveLength(1)
+  expect(host.querySelector('[role="tooltip"]')?.textContent).toBe('Storage help')
+  expect(email.getAttribute('aria-expanded')).toBe('false')
+})
+
 it('marks completed, waiting and blocking states with matching semantic tones', () => {
   expect(statusTone('Running')).toBe('good')
   expect(statusTone('Transport accepted, delivery unconfirmed')).toBe('warning')
