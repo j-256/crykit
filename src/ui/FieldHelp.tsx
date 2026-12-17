@@ -14,6 +14,7 @@ export function FieldHelp({ label, text, iconOnly = false }: { label: string; te
   const trigger = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLSpanElement>(null)
   const wrapper = useRef<HTMLSpanElement>(null)
+  const deferredHover = useRef<{ x: number; y: number } | null>(null)
   const closeTimer = useRef<number | null>(null)
   const id = useId()
   useEffect(() => () => { if (closeTimer.current !== null) window.clearTimeout(closeTimer.current) }, [])
@@ -58,7 +59,34 @@ export function FieldHelp({ label, text, iconOnly = false }: { label: string; te
       document.removeEventListener('keydown', escape)
     }
   }, [open])
-  return <span ref={wrapper} className="field-help" onPointerEnter={event => { if (event.pointerType !== 'touch') { cancelClose(); setOpen(true) } }} onPointerLeave={() => { if (!wrapper.current?.contains(document.activeElement)) closeTimer.current = window.setTimeout(() => setOpen(false), HOVER_CLOSE_DELAY) }} onFocus={() => { cancelClose(); setOpen(true) }} onBlur={(event) => { if (!wrapper.current?.contains(event.relatedTarget as Node)) setOpen(false) }}>
+  return <span
+    ref={wrapper}
+    className="field-help"
+    onPointerEnter={event => {
+      if (event.pointerType === 'touch') return
+      cancelClose()
+      // Focusing a label can scroll another trigger under a stationary pointer
+      // Entry from outside the document has no previous target and can report zero movement
+      if (event.nativeEvent.relatedTarget && document.activeElement?.matches('.field-help-trigger[aria-expanded="true"]')) {
+        deferredHover.current = { x: event.clientX, y: event.clientY }
+        return
+      }
+      deferredHover.current = null
+      setOpen(true)
+    }}
+    onPointerMove={event => {
+      const start = deferredHover.current
+      if (!start || event.pointerType === 'touch') return
+      // WebKit can send a zero-delta move on scroll and omit deltas on subsequent movement
+      if (event.movementX || event.movementY || event.clientX !== start.x || event.clientY !== start.y) {
+        deferredHover.current = null
+        setOpen(true)
+      }
+    }}
+    onPointerLeave={() => { if (!wrapper.current?.contains(document.activeElement)) closeTimer.current = window.setTimeout(() => setOpen(false), HOVER_CLOSE_DELAY) }}
+    onFocus={() => { cancelClose(); setOpen(true) }}
+    onBlur={event => { if (!wrapper.current?.contains(event.relatedTarget as Node)) setOpen(false) }}
+  >
     <button ref={trigger} type="button" className={iconOnly ? "field-help-trigger field-help-trigger--icon" : "field-help-trigger"} aria-label={iconOnly ? `About ${label}` : undefined} aria-expanded={open} aria-describedby={open ? id : undefined} onClick={() => setOpen(true)}>{iconOnly ? <Icon name="info"/> : <span className="field-help-trigger-text">{label}</span>}</button>
     {open && <span ref={popup} id={id} role="tooltip" className="field-help-popup" style={position} onMouseEnter={cancelClose}>{text}</span>}
   </span>
