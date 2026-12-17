@@ -1,11 +1,13 @@
 import { afterEach, expect, it } from 'vitest'
-import { createServiceFixture, type ServiceFixture } from '../testing/service-fixture'
+import { adoptionDays, utcDayMs, type AdminDashboard } from '../../src/account/admin-dashboard'
+import { createServiceFixture, type FixtureOptions, type ServiceFixture } from '../testing/service-fixture'
 import { createAccessIssuer } from '../testing/access-issuer'
+import { adoptionReadLimit } from './dashboard'
 import { keyedHash, randomId } from '../auth/identity'
 
 const fixtures: ServiceFixture[] = []
 const now = 1_800_000_000_000
-async function setup(role = 'owner') {
+async function setup(role = 'owner', options: FixtureOptions = {}) {
   const issuer = createAccessIssuer()
   const config = {
     version: 1,
@@ -16,6 +18,7 @@ async function setup(role = 'owner') {
     confirmationEnabled: true,
   }
   const f = await createServiceFixture({
+    ...options,
     now,
     adminConfig: JSON.stringify(config),
     accessKeys: async () => Response.json(issuer.jwks),
@@ -508,7 +511,100 @@ it('projects coherent settings and nullable logical capacity without changing em
   const missing = await get()
   expect(missing.counters).toBeNull()
   expect(missing.capacity).toBeNull()
+  expect(missing.dashboard.launch).toBeNull()
   expect(missing.email).toMatchObject({ windowStart: now - 24 * 60 * 60 * 1000, windowEnd: now })
+})
+it('summarizes retained activations, pending setup, sync, and active shares without customer data', async () => {
+  const { f, headers, accountId } = await setup('administrator')
+  const day = Math.floor(now / utcDayMs) * utcDayMs
+  const first = day - (adoptionDays - 1) * utcDayMs
+  await f.db.batch([first - 1, first, day - 1, now + 1].map((at, i) => f.db.prepare(`INSERT INTO accounts
+    (id,normalized_email,delivery_email,username,verified_at,capacity_bytes,created_at,storage_tier)
+    VALUES (?1,?1,?1,?1,?2,1000,?2,'starter')`).bind('private-user-' + i, at)))
+  await f.db.batch([
+    ...[[null, null, now + 1], ['pending', 'ciphertext', now + 1], ['consumed', null, now + 1], [null, null, now]].map(([id, record, expires], i) =>
+      f.db.prepare(`INSERT INTO pending_registrations(id,account_id,normalized_email,delivery_email,username,
+        transaction_id,registration_record,expires_at,created_at) VALUES (?1,?1,?1,?1,?1,?2,?3,?4,?5)`)
+        .bind('private-pending-' + i, id, record, expires, now)),
+    ...['first', 'second'].map(key => f.db.prepare('INSERT INTO sync_documents(account_id,document_id,head,first_sequence) VALUES (?,?,?,1)').bind(accountId, 'private-document-' + key, key)),
+    ...['active', 'active', 'stopped', 'stopping'].map((state, i) =>
+      f.db.prepare(`INSERT INTO shares(id,account_id,revision,snapshot_revision,state,include_attribution,created_at,updated_at)
+        VALUES (?,?,1,1,?,0,?,?)`).bind('private-share-' + i, accountId, state, now, now)),
+    f.db.prepare("INSERT INTO devices(id,account_id,created_at) VALUES ('private-device',?,?)").bind(accountId, now),
+    ...[0, 1].map(i => f.db.prepare(`INSERT INTO customer_sessions(id,token_hash,account_id,device_id,
+      authenticated_at,idle_expires_at,absolute_expires_at,remembered) VALUES (?1,?1,?2,'private-device',?3,?4,?4,0)`)
+      .bind('private-session-' + i, accountId, now, now + 1000)),
+    f.db.prepare("INSERT INTO quota_counters(scope,payload_bytes) VALUES ('private-user-0',800),('private-user-1',1000)"),
+    f.db.prepare("INSERT INTO capacity_samples SELECT 1,?,generation,0,1,0,NULL,'[]' FROM recovery_control").bind(now - 16 * 60_000),
+  ])
+  const response = await f.request('/api/admin/v1/overview', { headers })
+  expect(response.status).toBe(200)
+  expect(response.headers.get('cache-control')).toContain('no-store')
+  const { dashboard } = await response.json() as { dashboard: AdminDashboard }
+  expect(dashboard.adoption).toMatchObject({
+    accounts: { tiers: { starter: 4, standard: 0, established: 1 }, withSync: 1, nearQuota: 1, atQuota: 1 },
+    pending: { unfinished: 1, awaitingVerification: 1 }, sharing: { owners: 1, active: 2 }, signedInAccounts: 1, documents: 2, revisions: 0,
+  })
+  const days = dashboard.adoption.accounts!.activations
+  expect(days).toHaveLength(adoptionDays)
+  expect(days.filter(d => d.count > 0)).toEqual([first, day - utcDayMs, day].map(dayStart => ({ dayStart, count: 1 })))
+  expect(dashboard.storage.starterUsed).toBe(1800)
+  expect(dashboard.launch).toMatchObject({ starts: 4, activations: 1 })
+  expect(dashboard.capacity.state).toBe('stale')
+  expect(dashboard.backup.state).toBe('unknown')
+  expect(JSON.stringify(dashboard)).not.toMatch(/private-|ciphertext|customer@example/)
+  expect(JSON.stringify(dashboard)).not.toContain(accountId)
+  await f.db.prepare("UPDATE devices SET revoked_at=? WHERE id='private-device'").bind(now).run()
+  const refreshed = await f.request('/api/admin/v1/overview', { headers })
+  expect(await refreshed.json()).toMatchObject({ dashboard: { adoption: { signedInAccounts: 0 } } })
+})
+
+it('withholds a partial adoption breakdown beyond the read limit and keeps independent totals', async () => {
+  const { f, headers } = await setup()
+  const get = async () => (await (await f.request('/api/admin/v1/overview', { headers })).json()) as { dashboard: AdminDashboard }
+  await f.db.prepare(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<?1)
+    INSERT INTO pending_registrations(id,account_id,normalized_email,delivery_email,username,expires_at,created_at)
+    SELECT i,i,i,i,i,?2,?3 FROM seq`).bind(adoptionReadLimit + 1, now + 1000, now).run()
+  const { dashboard } = await get()
+  expect(dashboard.adoption.pending).toBeNull()
+  expect(dashboard.adoption.accounts?.tiers.established).toBe(1)
+  expect(dashboard.launch?.starts).toBe(dashboard.launch?.countLimit)
+  await f.db.prepare('DELETE FROM pending_registrations WHERE id=?').bind('1').run()
+  expect((await get()).dashboard.adoption.pending).toEqual({ unfinished: adoptionReadLimit, awaitingVerification: 0 })
+})
+it('reads the enforced windows without spending budget, leaking keys, or granting headroom for uncertain counters', async () => {
+  const { f, headers } = await setup('owner', { cloudRequestBudget: { daily: 1000, monthly: 4000 }, cloudWorkBudget: { daily: 50, monthly: 500 } })
+  const today = Math.floor(now / utcDayMs), end = (today + 1) * utcDayMs
+  const key = await keyedHash(f.env.SESSION_SECRET, 'cloud-sign-in-request-budget', 'daily')
+  const stale = await keyedHash(f.env.SESSION_SECRET, 'cloud-work-budget', 'daily')
+  await f.db.batch([
+    f.db.prepare('INSERT INTO rate_counters VALUES (?,?,?),(?,?,?),(?,?,?),(?,?,?)')
+      .bind(key, 56, end, stale, 11, now, 'object-operations-service-daily:shared', 10, end, 'object-bytes-service-daily:shared', 5, end + 1),
+    f.db.prepare('INSERT INTO email_attempt_days VALUES (?,90),(?,3)').bind(today, today - 1),
+    f.db.prepare("UPDATE service_settings SET project_capacity_bytes=101,max_account_bytes=80,registration_paused=1 WHERE id='service'"),
+  ])
+  async function read() {
+    const result = await f.request('/api/admin/v1/overview', { headers })
+    expect(result.status).toBe(200)
+    return (await result.json() as { dashboard: AdminDashboard }).dashboard
+  }
+  const report = await read()
+  expect(report.registration).toBe('paused')
+  expect(report.storage).toMatchObject({ starterLimit: 50, publicWriteLimit: 75, newAccountLimit: 80 })
+  const { daily, monthly } = report.budgets
+  expect(daily.resetsAt).toBe(end)
+  expect(daily.readings).toEqual(expect.arrayContaining([
+    { resource: 'request', classification: 'sign-in', used: 56, maximum: 70 },
+    { resource: 'request', used: 0, maximum: 1000 }, { resource: 'work', used: 0, maximum: 50 },
+    { resource: 'mail', used: 90, maximum: 100 }, { resource: 'generalMail', used: 90, maximum: 90 },
+    expect.objectContaining({ resource: 'operations', used: 10 }), expect.objectContaining({ resource: 'bytes', used: null }),
+  ]))
+  expect(monthly.readings).toContainEqual({ resource: 'mail', maximum: 2000, used: 93 })
+  expect(JSON.stringify(report)).not.toContain(key)
+  expect(JSON.stringify(report)).not.toContain(':shared')
+  expect((await read()).budgets).toEqual(report.budgets)
+  await f.db.prepare('INSERT INTO email_attempt_days VALUES (?,1)').bind(today + 1).run()
+  expect((await read()).budgets.daily.readings).toContainEqual({ resource: 'mail', used: null, maximum: 100 })
 })
 it('invitationCommandsUseC03PreparedAuthorityAndOutbox', async () => {
   const s = await setup(),

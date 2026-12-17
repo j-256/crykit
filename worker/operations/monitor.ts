@@ -37,20 +37,27 @@ const sampleSql = `
     ) totals
   WHERE r.id=1 AND r.state='open'`
 
-export async function readLaunch(env: MonitorEnv, sampledAt: number) {
-  const limits = recoveryPolicySchema.parse(JSON.parse(env.SERVICE_BACKUP_POLICY))
-  const row = await env.DB.prepare(sampleSql).bind(sampledAt - signupWindowMinutes * minuteMs, sampledAt,
+export async function readLaunchMetrics(db: D1Database, sampledAt: number) {
+  const row = await db.prepare(sampleSql).bind(sampledAt - signupWindowMinutes * minuteMs, sampledAt,
     sampledAt - serviceBackupRetentionMs, sampledAt - adminLimits.retentionMs - cleanupGraceMs,
     mailPeriod(sampledAt - cleanupGraceMs).day - mailSummaryDays).first<Record<string, number>>()
-  if (!row || row.chunks === null || row.existing > row.accounted_bytes) throw new Error('LAUNCH_MEASUREMENT_UNAVAILABLE')
-  const capacity = Number(env.STORAGE_CAP_BYTES)
-  const daily = Number(env.BACKUP_V2_DAILY_STEPS)
-  if (!Number.isSafeInteger(capacity) || capacity <= 0 || !Number.isSafeInteger(daily) || daily <= 0) throw new Error('INVALID_MONITOR_LIMITS')
+  if (!row || row.chunks === null || row.existing > row.accounted_bytes) return null
   const shape = { rows: row.rows, bytes: row.bytes, chunks: row.chunks }
   const reserve = snapshotReservation(shape)
   // Already charged reservations must not be counted twice. Preserve at least the next
   // capture's space in case physical expiry lags, and leave all other liabilities charged
   const projected = row.accounted_bytes + Math.max(reserve, retentionDays * reserve - row.existing)
+  return { row, shape, reserve, projected }
+}
+
+export async function readLaunch(env: MonitorEnv, sampledAt: number) {
+  const limits = recoveryPolicySchema.parse(JSON.parse(env.SERVICE_BACKUP_POLICY))
+  const metrics = await readLaunchMetrics(env.DB, sampledAt)
+  if (!metrics) throw new Error('LAUNCH_MEASUREMENT_UNAVAILABLE')
+  const { row, shape, reserve, projected } = metrics
+  const capacity = Number(env.STORAGE_CAP_BYTES)
+  const daily = Number(env.BACKUP_V2_DAILY_STEPS)
+  if (!Number.isSafeInteger(capacity) || capacity <= 0 || !Number.isSafeInteger(daily) || daily <= 0) throw new Error('INVALID_MONITOR_LIMITS')
   const measured = (used: number, maximum: number) => ({ used, maximum })
   const sample = launchSampleSchema.parse({
     sampledAt, starts: row.starts, activations: row.activations, overdueAudit: row.overdue === 1, overdueSummary: row.old_summary === 1,

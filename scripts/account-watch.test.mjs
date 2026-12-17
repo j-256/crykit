@@ -22,7 +22,7 @@ test('watch rebuilds bundle-only Worker changes before rerunning the fixture', {
     for (const path of ['package.json', 'package-lock.json', 'wrangler.local.jsonc', 'wrangler.alerts.example.jsonc', 'scripts/build-account-tests.mjs', 'scripts/opaque-worker-module.mjs']) await cp(join(root, path), join(directory, path))
     // Include the Worker's shared runtime schemas and policies so its real bundle can reach the watch assertions
     for (const path of [
-      'src/account/protocol.ts', 'src/account/admin-protocol.ts', 'src/account/deletion-protocol.ts',
+      'src/account/protocol.ts', 'src/account/admin-protocol.ts', 'src/account/admin-dashboard.ts', 'src/account/deletion-protocol.ts',
       'src/account/recovery-protocol.ts', 'src/account/storage-protocol.ts', 'src/account/shares-protocol.ts',
       'src/account/preview-signup.ts', 'src/account/turnstile-policy.ts', 'src/account/share-identity.ts', 'src/account/revision-window-protocol.ts', 'src/account/upload-batch-protocol.ts',
       'src/interchange/public-share-schema.ts', 'src/domain/data-generation.ts', 'src/domain/source-identity.ts', 'src/domain/limits.ts',

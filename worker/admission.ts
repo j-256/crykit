@@ -21,7 +21,7 @@ export type BudgetClass = 'public' | 'readiness' | 'sign-in' | 'authenticated' |
 // Shares sum to the original service ceiling; the original aggregate rows also carry pre-upgrade usage
 const classShares = Object.freeze({ public: 15, readiness: 2, 'sign-in': 7, authenticated: 75, maintenance: 1 })
 type AdmissionStage = 'ingress' | 'account' | 'cloud-budget' | 'cloud-work-budget' | 'object-budget'
-interface BudgetWindow { readonly kind: 'request' | 'work'; readonly id: string; readonly end: number; readonly maximum: number; readonly charge: number; readonly limiter: string; readonly windowMs: number }
+interface BudgetWindow { readonly classification: BudgetClass | undefined; readonly period: 'daily' | 'monthly'; readonly kind: 'request' | 'work'; readonly id: string; readonly end: number; readonly maximum: number; readonly charge: number; readonly limiter: string; readonly windowMs: number }
 
 export class AdmissionDenied extends ApiFailure {
   constructor(readonly stage: AdmissionStage, code: 'RATE_LIMITED' | 'SERVICE_PAUSED', retryAfterSeconds: number, readonly diagnostics: readonly LimitDiagnostic[] = []) {
@@ -67,7 +67,7 @@ export async function admitAccount(accountId: string, context: ServiceContext): 
   await nativeLimit(context.env.CLOUD_ACCOUNT_LIMITER, key, 'account', 'cloud-account', 'account')
 }
 
-async function budgetWindows(context: ServiceContext, kind: 'request' | 'work', charge: number, budgetClass: BudgetClass, now: number): Promise<readonly BudgetWindow[]> {
+export async function budgetWindows(context: ServiceContext, kind: 'request' | 'work', charge: number, budgetClass: BudgetClass | 'all', now: number): Promise<readonly BudgetWindow[]> {
   const date = new Date(now)
   const maxima = kind === 'request'
     ? [requestBudget(context.env.CLOUD_DAILY_REQUEST_BUDGET, defaultBudgets.daily), requestBudget(context.env.CLOUD_MONTHLY_REQUEST_BUDGET, defaultBudgets.monthly)]
@@ -75,14 +75,16 @@ async function budgetWindows(context: ServiceContext, kind: 'request' | 'work', 
   const windows = [
     { name: 'daily', start: Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()), end: Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1) },
     { name: 'monthly', start: Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1), end: Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) },
-  ]
-  return Promise.all(windows.flatMap((window, index) => [undefined, budgetClass].map(async classification => {
+  ] as const
+  // Read every allocation for the operator without claiming or creating any budget rows
+  const classes = budgetClass === 'all' ? Object.keys(classShares) as BudgetClass[] : [budgetClass]
+  return Promise.all(windows.flatMap((window, index) => [undefined, ...classes].map(async classification => {
     const name = classification ? `${classification}-${kind}` : kind
     const maximum = maxima[index]
     // Small operator overrides retain a usable single slot; the aggregate always enforces the hard ceiling
-    const share = classShares[budgetClass]
+    const share = classification ? classShares[classification] : 100
     const allocation = Math.floor(maximum / 100) * share + Math.floor((maximum % 100) * share / 100)
-    return { kind, end: window.end, maximum: classification ? Math.max(1, allocation) : maximum, charge, limiter: `cloud-${name}-${window.name}`, windowMs: window.end - window.start, id: await keyedHash(context.env.SESSION_SECRET, `cloud-${name}-budget`, window.name) }
+    return { kind, classification, period: window.name, end: window.end, maximum: classification ? Math.max(1, allocation) : maximum, charge, limiter: `cloud-${name}-${window.name}`, windowMs: window.end - window.start, id: await keyedHash(context.env.SESSION_SECRET, `cloud-${name}-budget`, window.name) }
   })))
 }
 

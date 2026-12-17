@@ -29,9 +29,12 @@ function severity(values: { used: number; maximum: number }[]) {
   return level
 }
 
+export function signupPressure(sample: Pick<LaunchSample, 'starts' | 'activations'>) {
+  return sample.starts >= 25 || sample.activations >= 10 ? 2 : sample.starts >= 10 || sample.activations >= 5 ? 1 : 0
+}
+
 export function launchPressure(sample: LaunchSample) {
-  const signup = sample.starts >= 25 || sample.activations >= 10 ? 2 : sample.starts >= 10 || sample.activations >= 5 ? 1 : 0
-  return { signup, capture: severity(Object.values(sample.capture)), storage: severity([sample.projectedStorage]), audit: sample.overdueAudit || sample.overdueSummary ? 2 : 0 }
+  return { signup: signupPressure(sample), capture: severity(Object.values(sample.capture)), storage: severity([sample.projectedStorage]), audit: sample.overdueAudit || sample.overdueSummary ? 2 : 0 }
 }
 
 export function claimLaunchAlert(previous: unknown, sample: LaunchSample, now: number) {

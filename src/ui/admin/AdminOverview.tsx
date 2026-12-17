@@ -1,10 +1,23 @@
+import './admin-overview.css'
+import type { AdminDashboard } from '../../account/admin-dashboard'
+import { AdminAdoption } from './AdminAdoption'
+import { AdminLimits, DashboardStatus, storageReadings } from './AdminLimits'
 import type { AdminClient } from './admin-client'
 import { accountedBytes, storageDistribution } from './admin-math'
-import { CapacityMeter } from './admin-components'
-import { AdminHelp, StatusBadge } from './admin-help'
+import { AdminHelp } from './admin-help'
 import { routeHash } from './admin-route'
-import { ObservationNote, size, time, type Observation } from './admin-view'
+import { size, time, type Observation, type Settings } from './admin-view'
 import { DataState, useAdminData } from './useAdminData'
+
+const emailStateHelp: Record<string, string> = {
+  accepted: 'The provider accepted the message. Recipient delivery is unconfirmed.',
+  complete: 'Processing finished. This does not confirm recipient delivery.',
+  failed: 'Processing stopped. Inspect the job for the recorded outcome before retrying.',
+  queued: 'The job is in the queue for its next processing attempt.',
+  running: 'A worker has claimed the job for processing.',
+  uncertain: 'Provider acceptance is unknown. Check the outcome before resending.',
+  waiting: 'Processing is paused or waiting for a retry.',
+}
 
 interface Counters {
   payload_bytes: number
@@ -15,7 +28,8 @@ interface Counters {
 interface Overview extends Observation {
   accounts: number | null
   counters: Counters | null
-  settings: { projectCapacityBytes: number }
+  settings: Omit<Settings, keyof Observation>
+  dashboard: AdminDashboard
   capacity: {
     usedBytes: number
     availableBytes: number
@@ -47,58 +61,26 @@ export default function AdminOverview({ client }: { client: AdminClient }) {
   const used = accountedBytes(value?.counters)
   const distribution = storageDistribution(value?.counters)
   const emailMax = Math.max(0, ...(value?.email.states.map((row) => row.count) ?? []))
+  const storage = value ? storageReadings(value.dashboard, used, value.settings.projectCapacityBytes) : []
   return (
-    <section>
-      <h1 tabIndex={-1}>Overview</h1>
-      <p>
-        Service observations from the application database. Each section reflects its own request
-        read.
-      </p>
-      <button type="button" onClick={() => void refresh()}>
-        Refresh observations
-      </button>
+    <section className="admin-overview">
+      <div className="admin-dashboard-heading">
+        <h1 tabIndex={-1}>Overview</h1>
+        <button type="button" disabled={loading} onClick={() => void refresh()}>
+          Refresh observations
+        </button>
+      </div>
       <DataState loading={loading} error={error} />
       {value && (
         <>
-          <ObservationNote value={value} />
-          <div className="admin-cards">
-            <article>
-              <h2>Activated accounts</h2>
-              <strong>{value.accounts?.toLocaleString() ?? 'Unavailable'}</strong>
-              <p>Pending registrations are excluded.</p>
-            </article>
-            <article>
-              <h2><AdminHelp label="Accounted storage" text="The sum of encrypted payload, reserved metadata and stored metadata, counted once by the application. It is not physical provider storage or billing usage." /></h2>
-              <strong>{used == null ? 'Unavailable' : size(used)}</strong>
-              <p>Application estimate across encrypted payload and metadata.</p>
-            </article>
-            <article>
-              <h2>Oldest unfinished job</h2>
-              {value.oldestUnfinishedJob ? (
-                <>
-                  <strong>{value.oldestUnfinishedJob.type}</strong>
-                  <p>Created {time(value.oldestUnfinishedJob.created_at)}</p>
-                  <a
-                    className="admin-id"
-                    href={routeHash('jobs', 'jobId', value.oldestUnfinishedJob.id)}
-                  >
-                    Inspect job {value.oldestUnfinishedJob.id}
-                  </a>
-                </>
-              ) : (
-                <strong>None observed</strong>
-              )}
-            </article>
-          </div>
+          <p className="admin-caption">Application database · Read {time(value.observedAt)} · Provider headroom unknown · Offline outboxes unobserved</p>
+          <DashboardStatus dashboard={value.dashboard} settings={value.settings} storage={storage} />
+          <AdminAdoption dashboard={value.dashboard} total={value.accounts} />
+          <AdminLimits dashboard={value.dashboard} settings={value.settings} storage={storage} />
           <div className="admin-dashboard-grid">
             <section className="admin-panel">
               <h2>Storage composition</h2>
-              <CapacityMeter
-                used={used}
-                limit={value.settings.projectCapacityBytes}
-                label="Application capacity"
-                helpText="The effective project ceiling set by the owner and bounded by deployment capacity. Account quotas are separate; this is not the provider storage allowance."
-              />
+              <p>Accounted storage · {size(used)} of {size(value.settings.projectCapacityBytes)}</p>
               {distribution && (
                 <>
                   <p className="admin-distribution-label">Share of accounted storage</p>
@@ -146,9 +128,7 @@ export default function AdminOverview({ client }: { client: AdminClient }) {
                 </div>
               </div>
               <p>
-                Metadata rows: {value.counters?.metadata_rows ?? 'Unavailable'}. Accounted bytes add
-                these three components once. Provider allowance and offline device outboxes are
-                unobserved.
+                {value.counters?.metadata_rows?.toLocaleString() ?? 'Unknown'} metadata rows. Each component counts once toward storage.
               </p>
             </section>
             <section className="admin-panel">
@@ -161,11 +141,11 @@ export default function AdminOverview({ client }: { client: AdminClient }) {
                 <ul className="admin-bars">
                   {value.email.states.map((row) => (
                     <li key={row.state}>
-                      <StatusBadge value={row.state} helpText={row.state === 'accepted' ? 'The provider accepted transport. Recipient delivery is not confirmed.' : row.state === 'uncertain' ? 'Provider acceptance cannot be established. Automatic resend is not safe without further evidence.' : undefined} />
+                      <AdminHelp label={row.state} text={emailStateHelp[row.state] ?? 'Inspect the job for details.'} />
                       <div
                         className="admin-meter"
                         role="img"
-                        aria-label={`${row.state}: ${row.count} jobs`}
+                        aria-label={`${row.state}: ${row.count} ${row.count === 1 ? 'job' : 'jobs'}`}
                       >
                         <span style={{ width: `${(row.count / emailMax) * 100}%` }} />
                       </div>
@@ -176,9 +156,27 @@ export default function AdminOverview({ client }: { client: AdminClient }) {
               ) : (
                 <p>No email jobs observed in this window.</p>
               )}
+              <p>{value.dashboard.oldestQueuedAt === null ? 'No eligible email waiting.' : `Oldest eligible email queued ${time(value.dashboard.oldestQueuedAt)}`}</p>
               <a href={routeHash('jobs')}>Inspect jobs</a>
             </section>
           </div>
+          <section className="admin-panel admin-oldest">
+            <h2>Oldest unfinished job</h2>
+            {value.oldestUnfinishedJob ? (
+              <>
+                <strong>{value.oldestUnfinishedJob.type}</strong>
+                <p>Created {time(value.oldestUnfinishedJob.created_at)}</p>
+                <a
+                  className="admin-id"
+                  href={routeHash('jobs', 'jobId', value.oldestUnfinishedJob.id)}
+                >
+                  Inspect job {value.oldestUnfinishedJob.id}
+                </a>
+              </>
+            ) : (
+              <strong>None observed</strong>
+            )}
+          </section>
           <section className="admin-panel admin-failures">
             <h2>Recent service failures</h2>
             <p>This is a capped sample of service job failures, not a complete history.</p>
