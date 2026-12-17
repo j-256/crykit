@@ -7,6 +7,7 @@ import type { ServiceContext } from '../context'
 import { ApiFailure, jsonResponse } from '../http'
 import { validatePublicSnapshot } from '../../src/interchange/public-share-schema'
 import { adminAuditStatement, commitAdminBatch } from './audit'
+import { readDashboard, type StoragePolicyRow } from './dashboard'
 import { operatorGuard, type OperatorPrincipal } from './session'
 
 export async function assertLiveOperator(actor: OperatorPrincipal, context: ServiceContext) {
@@ -126,12 +127,22 @@ export async function adminQuery(
   if (path === 'overview') {
     if (url.search) throw new ApiFailure('INVALID_REQUEST')
     const at = context.now()
-    // One singleton statement keeps effective limits and persisted accounting coherent
+    // D1 binds numbers as REAL. Use the integer arithmetic of the storage admission trigger,
+    // and read policy, accounts' shared pool, and global charges in the same snapshot
     const pair = await db
-      .prepare(
-        "SELECT s.revision,c.login_sync_paused,s.registration_paused,s.uploads_paused,s.sharing_paused,s.email_paused,s.max_account_bytes,s.project_capacity_bytes,q.payload_bytes,q.reserved_metadata,q.metadata_bytes,q.metadata_rows FROM service_settings s JOIN customer_access_control c ON c.id=1 LEFT JOIN quota_counters q ON q.scope='global' WHERE s.id='service'",
-      )
-      .first<SettingsRow & {
+      .prepare(`WITH settings AS (
+          SELECT *, CAST(MIN(?1,COALESCE(project_capacity_bytes,?1)) AS INTEGER) AS effective
+          FROM service_settings WHERE id='service'
+        )
+        SELECT s.revision,c.login_sync_paused,s.registration_paused,s.uploads_paused,s.sharing_paused,
+          s.email_paused,s.max_account_bytes,s.project_capacity_bytes,q.payload_bytes,q.reserved_metadata,
+          q.metadata_bytes,q.metadata_rows,t.used_bytes AS starter_used,
+          s.effective*policy.starter_pool_percent/100 AS starter_limit,
+          s.effective*(100-policy.minimum_free_percent)/100 AS public_limit
+        FROM settings s JOIN customer_access_control c ON c.id=1 CROSS JOIN starter_storage_policy policy
+        LEFT JOIN quota_counters q ON q.scope='global' LEFT JOIN starter_storage_usage t ON t.id=1`)
+      .bind(Number(context.env.STORAGE_CAP_BYTES))
+      .first<SettingsRow & StoragePolicyRow & {
         payload_bytes: number | null
         reserved_metadata: number | null
         metadata_bytes: number | null
@@ -178,6 +189,7 @@ export async function adminQuery(
       counters,
       settings,
       capacity,
+      dashboard: await readDashboard(context, at, pair, settings),
       email: { windowStart, windowEnd: at, states: email.results },
       recentFailures: recentFailures.results,
       oldestUnfinishedJob: oldest,

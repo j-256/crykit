@@ -28,6 +28,8 @@ export function objectBudgetPolicy(raw?: string): typeof defaults {
 }
 
 interface ObjectWindow {
+  period: 'daily' | 'monthly'
+  metric: 'operations' | 'bytes'
   id: string
   charge: number
   maximum: number
@@ -36,26 +38,34 @@ interface ObjectWindow {
 }
 interface CounterRow { id: string; attempts: number; expires_at: number }
 
-export async function admitObjectTransfer(principal: CustomerPrincipal, operations: number, bytes: number, context: ServiceContext): Promise<void> {
-  if (!Number.isSafeInteger(operations) || operations < 1 || !Number.isSafeInteger(bytes) || bytes < 1) throw new ApiFailure('INTEGRITY_FAILED')
-  const policy = objectBudgetPolicy(context.env.CLOUD_OBJECT_BUDGETS)
-  const now = context.now(), date = new Date(now), year = date.getUTCFullYear(), month = date.getUTCMonth()
+export function objectWindows(policy: typeof defaults, now: number, account: string | null, operations: number, bytes: number) {
+  const date = new Date(now), year = date.getUTCFullYear(), month = date.getUTCMonth()
   const day = Date.UTC(year, month, date.getUTCDate())
   const monthStart = Date.UTC(year, month, 1), monthEnd = Date.UTC(year, month + 1, 1)
-  const account = await keyedHash(context.env.SESSION_SECRET, 'private-object-meter', principal.accountId)
   const windows: ObjectWindow[] = []
   for (const scope of ['account', 'service'] as const) {
+    if (scope === 'account' && account === null) continue
     for (const period of ['Daily', 'Monthly'] as const) {
       const [start, end] = period === 'Daily' ? [day, day + dayMs] : [monthStart, monthEnd]
       for (const metric of ['Operations', 'Bytes'] as const) {
         const maximum = policy[`${scope}${period}${metric}`]
         const counter = metric === 'Operations' ? 'object-operations' : 'object-bytes'
         const limiter = `${counter}-${scope}-${period.toLowerCase()}`
-        windows.push({ id: `${limiter}:${scope === 'account' ? account : 'shared'}`, charge: metric === 'Operations' ? operations : bytes,
+        windows.push({ period: period === 'Daily' ? 'daily' : 'monthly', metric: metric === 'Operations' ? 'operations' : 'bytes',
+          id: `${limiter}:${scope === 'account' ? account : 'shared'}`, charge: metric === 'Operations' ? operations : bytes,
           maximum, end, diagnostic: { limiter, counter, scope, limit: maximum, windowMs: end - start } })
       }
     }
   }
+  return windows
+}
+
+export async function admitObjectTransfer(principal: CustomerPrincipal, operations: number, bytes: number, context: ServiceContext): Promise<void> {
+  if (!Number.isSafeInteger(operations) || operations < 1 || !Number.isSafeInteger(bytes) || bytes < 1) throw new ApiFailure('INTEGRITY_FAILED')
+  const policy = objectBudgetPolicy(context.env.CLOUD_OBJECT_BUDGETS)
+  const now = context.now()
+  const account = await keyedHash(context.env.SESSION_SECRET, 'private-object-meter', principal.accountId)
+  const windows = objectWindows(policy, now, account, operations, bytes)
   const db = context.env.DB!
   // The uncorrelated predicate authorizes the entire INSERT from a single SQLite snapshot
   // Every window advances or none do. A delayed request must never replace a newer window

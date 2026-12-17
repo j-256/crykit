@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import AdminApp from './AdminApp'
 import { AdminClient, AdminRequestError } from './admin-client'
 import { AdminActionDialog } from './AdminActionDialog'
+import { adoptionDays, utcDayMs, type AdminDashboard } from '../../account/admin-dashboard'
 import type { AdminCommand, AdminPreview, AdminReceipt } from '../../account/admin-protocol'
 
 let host: HTMLDivElement
@@ -24,11 +25,43 @@ const observation = { observedAt: 1_800_000_000_000, source: 'application-databa
 const testCommand = { version: 1, actionId: 'AAAAAAAAAAAAAAAAAAAAAA', expectedRevision: 1, target: { kind: 'account', id: 'AQEBAQEBAQEBAQEBAQEBAQ' }, reason: 'support', command: { type: 'accounts.restrict', policy: 'read-only' } } as AdminCommand
 const testPreview = { version: 1, target: testCommand.target, expectedRevision: 1, settingsRevision: 1, impact: ['Stop new uploads.'], requiresConfirmation: false, expiresAt: Date.now() + 60_000, commandDigest: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' } satisfies AdminPreview
 const testReceipt = { version: 1, actionId: testCommand.actionId, targetRevision: 2, state: 'complete', requestId: 'request-id' } as const
+const today = Math.floor(observation.observedAt / utcDayMs) * utcDayMs
+const dashboard: AdminDashboard = {
+  adoption: {
+    accounts: {
+      activations: Array.from({ length: adoptionDays }, (_, index) => ({
+        dayStart: today - (adoptionDays - index - 1) * utcDayMs, count: Number(index === 0),
+      })),
+      tiers: { starter: 1, standard: 0, established: 0 }, withSync: 1, atQuota: 0, nearQuota: 0,
+    },
+    pending: { unfinished: 0, awaitingVerification: 0 }, sharing: { owners: 0, active: 0 },
+    signedInAccounts: 1, documents: 2, revisions: 4,
+  },
+  storage: { starterUsed: 12, starterLimit: 5000, publicWriteLimit: 7500, newAccountLimit: 1000 },
+  registration: 'public', emailEnabled: true, oldestQueuedAt: null,
+  capacity: { state: 'fresh', at: observation.observedAt },
+  backup: { state: 'unknown', at: null }, launch: null,
+  budgets: {
+    daily: {
+      resetsAt: today + utcDayMs, perAccount: { bytes: 128, operations: 3 },
+      readings: [
+        { resource: 'request', used: 79, maximum: 100 },
+        { resource: 'request', classification: 'sign-in', used: 8, maximum: 10 },
+        { resource: 'generalMail', used: 0, maximum: 0 },
+        { resource: 'bytes', used: null, maximum: 1000 },
+      ],
+    },
+    monthly: {
+      resetsAt: today + 10 * utcDayMs, perAccount: { bytes: 512, operations: 9 },
+      readings: [{ resource: 'work', used: 95, maximum: 100 }],
+    },
+  },
+}
 function fakeClient(role: 'owner' | 'administrator' = 'owner') {
   return {
     session: vi.fn().mockResolvedValue({ role, csrf: 'csrf', sessionId: 'session', expiresAt: Date.now() + 60_000, permissions: [] }),
     get: vi.fn(async (path: string) => path === 'overview'
-      ? { accounts: 1, counters: { payload_bytes: 7, reserved_metadata: 2, metadata_bytes: 3, metadata_rows: 1 }, settings: { projectCapacityBytes: 10000 }, capacity: { usedBytes: 12, availableBytes: 9988, overCapacity: false }, email: { windowStart: 0, windowEnd: 1, states: [] }, recentFailures: [], oldestUnfinishedJob: null, estimate: true, ...observation }
+      ? { accounts: 1, dashboard, counters: { payload_bytes: 7, reserved_metadata: 2, metadata_bytes: 3, metadata_rows: 1 }, settings: { projectCapacityBytes: 10000, maxAccountBytes: 1000, deploymentCapacity: 10000 }, capacity: { usedBytes: 12, availableBytes: 9988, overCapacity: false }, email: { windowStart: 0, windowEnd: 1, states: [] }, recentFailures: [], oldestUnfinishedJob: null, estimate: true, ...observation }
       : path === 'settings' ? { revision: 1, loginSyncPaused: false, registrationPaused: false, uploadsPaused: false, sharingPaused: false, emailPaused: false, maxAccountBytes: 1000, projectCapacityBytes: 10000, deploymentCapacity: 10000, ...observation }
       : { items: [], next: null, limit: 50, ...observation }),
     preview: vi.fn(), execute: vi.fn(), lookup: vi.fn(), confirm: vi.fn(),
@@ -48,6 +81,36 @@ it('exposesAnAccessibleWorkspaceAndRoleAwareNavigation', async () => {
   expect(nav?.querySelector('a[href="#overview"]')?.getAttribute('aria-current')).toBe('page')
   expect(host.querySelector('header')?.textContent).toContain('administrator')
   expect(host.querySelector('.admin-workspace')?.classList.contains('admin-workspace--no-nav')).toBe(false)
+})
+it('shows warnings across both periods and lets operators change ranges without another request', async () => {
+  const client = fakeClient()
+  await act(async () => root.render(<AdminApp client={client} />))
+  const click = async (name: string) => act(async () => {
+    Array.from(host.querySelectorAll('button')).find(button => button.textContent === name)!.click()
+  })
+  const status = host.querySelector('.admin-dashboard-status')!
+  expect(status.textContent).toContain('Backup freshness unknown')
+  expect(status.textContent).toContain('Sign-in · API requests (daily) warning')
+  expect(status.textContent).toContain('Work units (monthly) critical')
+  expect(status.textContent?.match(/API requests \(daily\) warning/g)).toHaveLength(1)
+  expect(host.querySelector('.admin-chart-empty')).not.toBeNull()
+  expect(host.querySelector('.admin-comparison')?.textContent).toContain('0 vs. 0')
+  expect(host.querySelector('.admin-daily-counts')?.children).toHaveLength(7)
+  await click('30 days')
+  expect(host.querySelector('.admin-chart')).not.toBeNull()
+  expect(host.querySelector('.admin-daily-counts')?.children).toHaveLength(adoptionDays)
+  const budget = host.querySelector('[aria-label="Service budgets"]')!
+  expect(budget.querySelector('[data-state="Unavailable"]')?.textContent).toContain('Object transfers')
+  expect(budget.querySelector('[data-state="Full"]')?.textContent).toContain('0 left')
+  expect(budget.textContent).toContain('21 left')
+  await click('Monthly')
+  expect(budget.textContent).toContain('95 of 100')
+  expect(budget.textContent).toContain('5 left')
+  expect(client.get).toHaveBeenCalledTimes(1)
+  vi.mocked(client.get).mockRejectedValueOnce(new AdminRequestError('SERVICE_UNAVAILABLE'))
+  await click('Refresh observations')
+  expect(host.querySelector('[role="alert"]')).not.toBeNull()
+  expect(host.querySelector('[aria-label="Service budgets"]')).toBeNull()
 })
 it('announcesPendingSessionInTheMainLandmark', async () => {
   const client = fakeClient()

@@ -43,10 +43,9 @@ export interface MailBudgetSample {
   oldestQueuedAgeMs: number | null
 }
 
-export async function readMailBudgetSample(context: Pick<ServiceContext, 'env' | 'now'>): Promise<MailBudgetSample> {
-  const now = context.now(), db = context.env.DB
+export async function readMailUsage(env: ServiceEnv, now: number) {
+  const db = env.DB
   if (!db) throw new ApiFailure('SERVICE_UNAVAILABLE')
-  const limits = mailLimits(context.env)
   const { day, month } = mailPeriod(now)
   const usage = await db.prepare(`SELECT
     EXISTS (SELECT 1 FROM email_attempt_days WHERE day>?) AS future,
@@ -55,6 +54,13 @@ export async function readMailBudgetSample(context: Pick<ServiceContext, 'env' |
     (${oldestQueuedEmail}) AS oldest`)
     .bind(day, day, month).first<{ future: number; daily: number; monthly: number; oldest: number | null }>()
   if (!usage) throw new ApiFailure('SERVICE_UNAVAILABLE')
+  return usage
+}
+
+export async function readMailBudgetSample(context: Pick<ServiceContext, 'env' | 'now'>): Promise<MailBudgetSample> {
+  const now = context.now()
+  const limits = mailLimits(context.env)
+  const usage = await readMailUsage(context.env, now)
   const remaining = (maximum: number, used: number) => usage.future ? 0 : Math.max(0, maximum - used)
   return {
     sampledAt: now, daily: limits.daily, monthly: limits.monthly,
