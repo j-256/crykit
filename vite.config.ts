@@ -3,6 +3,7 @@ import { hostedSharePlugin } from './scripts/hosted-share-plugin.ts'
 import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { selectNativeTestSequencer } from './scripts/native-test-sequencer.ts'
+import { worker } from './scripts/vite-worker.ts'
 import { offlinePlugin } from './scripts/offline-plugin.ts'
 import { SHARED_VANILLA_CATALOG_WRITES } from './src/catalog/shared-vanilla-archive.ts'
 import { sharedVanillaCatalogPlugin } from './scripts/shared-vanilla-catalog-plugin.ts'
@@ -81,7 +82,7 @@ export default defineConfig({
     __CRYKIT_SHARED_VANILLA_CATALOG_WRITES__: SHARED_VANILLA_CATALOG_WRITES,
   },
   // Account module workers share dynamically loaded recovery and activation code
-  worker: { format: 'es' },
+  worker,
   base: './',
   plugins: [
     react(),
