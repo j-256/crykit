@@ -26,10 +26,10 @@ The proposal branch encodes the base and generated tree. Reruns reuse the same p
 
 ### Enable or disable updates
 
-1. Register a private [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with webhooks disabled. Grant repository Contents and Pull requests read/write, Checks read, and the required Metadata read. Install it only on `j-256/crykit`. Keep its credentials out of PR jobs.
+1. Use a private [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with webhooks disabled. Grant repository Contents and Pull requests read/write, Checks read, and the required Metadata read. Include `j-256/crykit` in the installation. The workflow requests a token limited to CryKit. For a shared App, treat the signing key as having access to every installed repository. Keep it out of PR jobs and review changes to workflows with access to the environment.
 2. Create the `disposable-domains` Actions environment. Restrict deployment branches to the exact branch `main` and allow no tags. Store the App private key in that environment's `DISPOSABLE_DOMAINS_PRIVATE_KEY` secret.
 3. Set the repository Actions variable `DISPOSABLE_DOMAINS_CLIENT_ID` to the App client ID last. Dispatch the workflow from main and inspect the upstream comparison and result. The [App token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) lets PR verification and deployment start automatically.
-4. To return to read-only checks, remove the repository variable. Cancel any running updater and suspend the installation to stop writes immediately. Review any pending proposal before reactivation.
+4. To return to read-only checks, remove the repository variable. Cancel any running updater. Suspending a shared installation affects every consumer. Review any pending proposal before reactivation.
 
 ### Manual review and recovery
 
