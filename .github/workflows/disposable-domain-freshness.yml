@@ -1,16 +1,24 @@
-name: Check disposable email domain data
+name: Maintain disposable email domain data
 
 on:
   schedule:
     - cron: '37 8 * * *'
   workflow_dispatch:
+  workflow_run:
+    workflows: ['Verify and deploy']
+    types: [completed]
+    branches: ['automation/disposable-domains-*']
 
 permissions:
   contents: read
 
+concurrency:
+  group: disposable-domain-maintenance
+  cancel-in-progress: false
+
 jobs:
   freshness:
-    if: github.event.repository.private == false && github.repository == 'j-256/crykit' && github.ref == 'refs/heads/main'
+    if: github.event.repository.private == false && github.repository == 'j-256/crykit' && github.ref == 'refs/heads/main' && vars.DISPOSABLE_DOMAINS_CLIENT_ID == '' && github.event_name != 'workflow_run'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -26,3 +34,43 @@ jobs:
           package-manager-cache: false
       - name: Compare the upstream list and dedication with the bundle
         run: node worker/auth/disposable-email-domains/refresh.mjs --check-latest
+
+  update:
+    if: >-
+      github.event.repository.private == false && github.repository == 'j-256/crykit' &&
+      github.ref == 'refs/heads/main' && vars.DISPOSABLE_DOMAINS_CLIENT_ID != '' &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.event == 'pull_request' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
+         github.event.workflow_run.conclusion == 'success'))
+    environment: disposable-domains
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # workflow_run carries PR metadata. Only the default branch supplies executable code and policy
+      - name: Check out trusted main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: worker/auth/disposable-email-domains
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Create a repository-scoped installation token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DISPOSABLE_DOMAINS_CLIENT_ID }}
+          private-key: ${{ secrets.DISPOSABLE_DOMAINS_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: read
+      - name: Reconcile the snapshot and protected PR
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          COMPLETED_HEAD: ${{ github.event.workflow_run.head_sha }}
+        run: node worker/auth/disposable-email-domains/maintain.mjs

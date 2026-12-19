@@ -16,8 +16,23 @@ node_modules/.bin/vitest run --project worker worker/auth/email-policy.test.ts
 
 Review the added and removed domains before committing the new snapshot. The refresh command fetches the selected revision, checks the license and domain syntax, and replaces the records and their provenance together. Ordinary builds, tests, and account requests use the checked-in data.
 
-### Daily freshness check
+## Daily maintenance
 
-A separate read-only GitHub Actions job checks once a day on public `main` and supports manual runs. It resolves the public upstream `main` to a commit, downloads the blocklist and dedication at that same revision, and compares them with the bundle. Unrelated upstream commits pass. Each request uses a fixed public source and carries no submitted email address. [Freshness workflow](https://github.com/j-256/crykit/actions/workflows/disposable-domain-freshness.yml)
+The [maintenance workflow](https://github.com/j-256/crykit/actions/workflows/disposable-domain-freshness.yml) runs daily and on manual dispatch from public `j-256/crykit` main. It resolves upstream main once and downloads both files at that commit. Unrelated commits leave the pin alone. No submitted address goes upstream.
 
-Run `node worker/auth/disposable-email-domains/refresh.mjs --check-latest` to reproduce a failure. If the source is unavailable, retry the check. If the data changed, open the comparison link in the job log, review the changes, and use the printed full revision in the refresh procedure above. A change to the dedication requires a separate licensing review. The job leaves the bundled snapshot in place until a maintainer reviews and publishes an update.
+With the updater enabled, a routine change opens a PR containing only the generated snapshot. GitHub runs the normal PR checks, including the Worker email policy tests. Successful completion of Verify and deploy wakes the updater on trusted main. It regenerates the snapshot, checks the App identity, exact parent, complete Git tree, and successful GitHub Actions `release-ready` check, then requests a protected rebase merge pinned to the verified head. The normal main workflow handles deployment. Keep the strict up-to-date rule, required check, and PR requirement in place. The App needs no bypass and GitHub auto-merge can stay off.
+
+The proposal branch encodes the base and generated tree. Reruns reuse the same proposal. A changed base or snapshot replaces an intact, superseded PR without a force push. Failed CI leaves the PR open. Mark it draft to pause it. Closing a proposal prevents automatic reopening for that base and tree. Review unexpected branch changes, duplicate PRs, and interrupted runs in the job log before retrying. The next scheduled run can finish a missed completion event.
+
+### Enable or disable updates
+
+1. Register a private [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with webhooks disabled. Grant repository Contents and Pull requests read/write, Checks read, and the required Metadata read. Install it only on `j-256/crykit`. Keep its credentials out of PR jobs.
+2. Create the `disposable-domains` Actions environment. Restrict deployment branches to the exact branch `main` and allow no tags. Store the App private key in that environment's `DISPOSABLE_DOMAINS_PRIVATE_KEY` secret.
+3. Set the repository Actions variable `DISPOSABLE_DOMAINS_CLIENT_ID` to the App client ID last. Dispatch the workflow from main and inspect the upstream comparison and result. The [App token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) lets PR verification and deployment start automatically.
+4. To return to read-only checks, remove the repository variable. Cancel any running updater and suspend the installation to stop writes immediately. Review any pending proposal before reactivation.
+
+### Manual review and recovery
+
+When the App is disabled, drift fails the daily check. Run `node worker/auth/disposable-email-domains/refresh.mjs --check-latest` to reproduce it. Retry unavailable sources. A changed dedication requires licensing review. Investigate malformed data upstream.
+
+The updater stops before proposing changes that newly block a protected provider or a parent of one, or when additions and removals together exceed 2% of the bundled domains or 250 entries, whichever is smaller. Inspect the comparison in the log and follow the manual refresh procedure above for an acceptable change. The provider checks cover selected common mail services, private relays, and the bundled Fastmail domains. They cannot identify every legitimate mailbox provider. If a published update causes false positives, disable writes, revert the snapshot through a reviewed PR, and resolve the upstream listing before resuming.

@@ -16,6 +16,7 @@ async function fixture() {
   const snapshot = join(dir, 'blocklist.json'), script = join(dir, 'refresh.mjs')
   const json = JSON.stringify({ revision: pin, sourceSha256: createHash('sha256').update(list).digest('hex'), domains: list.trimEnd().split('\n') }, null, 2) + '\n'
   await Promise.all([
+    copyFile(new URL('./source.mjs', import.meta.url), join(dir, 'source.mjs')),
     copyFile(new URL('./refresh.mjs', import.meta.url), script), writeFile(snapshot, json), writeFile(join(dir, 'LICENSE.txt'), dedication),
     writeFile(join(dir, 'git'), `#!/bin/sh\n[ "$*" = 'ls-remote --refs --exit-code ${upstream}.git refs/heads/main' ] || exit 1\n[ "$REMOTE_REF" ] || exit 1\nprintf '%s\\trefs/heads/main\\n' "$REMOTE_REF"\n`, { mode: 0o700 }),
     writeFile(join(dir, 'public-source.mjs'), `globalThis.fetch = async (value) => {
