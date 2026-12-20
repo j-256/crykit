@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { openCurrentGameSetup, openGameSetupSection, selectedPlaythrough, skipInitialModSetup } from '../e2e/local-data-helpers'
+import { openCurrentGameSetup, openGameSetupSection, readLocalData, selectedPlaythrough, skipInitialModSetup } from '../e2e/local-data-helpers'
+import { openStatBreakdown } from '../e2e/calculation-presentation-helpers'
+import { clickBuildAction } from '../e2e/planning-header-helpers'
 import { currentReferencePath } from '../e2e/reference-helpers'
 import { CLASS_MAP_FIXTURES } from '../src/catalog/skill-maps.test-helpers'
 import { QUINTAR_STEP } from '../src/catalog/quintar-breeding'
-import type { LocalData } from '../src/domain/types'
 import { createNeutralSaveEditorFixture, createSaveEditorFixture, SYNTHETIC_SAVE_MOD } from '../src/domain/save-editor.fixture'
 import { decodeCrystalSave, encodeCrystalSave } from '../src/interchange/crystal-save'
 import { formatAppRoute, type PageRoute } from '../src/ui/navigation'
@@ -69,7 +70,10 @@ async function fullContent(page: Page, path: string) {
       const pixels = await page.screenshot({ animations: 'disabled' })
       const actual = await target.evaluate(element => element.scrollTop)
       const delta = Math.round(actual - previous)
-      if (delta <= 0) throw new Error('Scrollable content did not advance during full-content capture')
+      if (delta <= 0) {
+        const limit = await target.evaluate(element => element.scrollHeight - element.clientHeight)
+        throw new Error(`Scrollable content did not advance from ${previous} to ${next} during full-content capture (limit ${geometry.max} became ${limit})`)
+      }
       const strip = await sharp(pixels).extract({ left: 0, top: geometry.bottom - delta, width, height: delta }).toBuffer()
       pieces.push({ input: strip, top: combinedHeight, left: 0 })
       combinedHeight += delta
@@ -87,6 +91,10 @@ async function fullContent(page: Page, path: string) {
 }
 
 async function capture(page: Page, device: string, screen: string, state: string, description: string, captures: Capture[]) {
+  // Saving a pending input can replace the active view and reset its scroll while stitching
+  if (screen === 'save-editor' && state !== 'empty-editor') {
+    await expect(page.locator('.save-editor__state')).toContainText('Saved locally')
+  }
   if (captures.length === 0) await page.evaluate(() => { window.scrollTo({ top: 0, behavior: 'instant' }); document.querySelector('.main-shell')?.scrollTo({ top: 0, behavior: 'instant' }) })
   await settleArtwork(page)
   const prefix = `${device}--${screen}--${String(captures.length + 1).padStart(2, '0')}-${state}`
@@ -97,26 +105,13 @@ async function capture(page: Page, device: string, screen: string, state: string
   captures.push({ device, screen, state, description, viewport, fullContent: full })
 }
 
-async function localData(page: Page): Promise<LocalData> {
-  return page.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open('crykit')
-    request.onerror = () => reject(request.error)
-    request.onsuccess = () => {
-      const database = request.result
-      const read = database.transaction('localDatas').objectStore('localDatas').get('local-data-record')
-      read.onerror = () => { database.close(); reject(read.error) }
-      read.onsuccess = () => { database.close(); resolve(read.result.localData) }
-    }
-  }))
-}
-
 async function openPage(page: Page, route: PageRoute) {
   await page.goto(formatAppRoute({ page: route, overlays: [], query: {} }))
 }
 
 async function settings(page: Page, section: 'data' | 'history' | 'playthrough') {
   await openPage(page, { page: 'settings', section })
-  const panel = page.getByRole('dialog', { name: 'Data & Settings', exact: true })
+  const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
   await expect(panel).toBeVisible()
   return panel
 }
@@ -143,7 +138,7 @@ async function syntheticSkillImage(page: Page, characterName: string): Promise<B
 }
 
 async function scenario(page: Page, screen: string, shot: (state: string, description: string) => Promise<void>) {
-  const data = await localData(page)
+  const data = await readLocalData(page)
   const build = Object.values(data.builds)[0]!
   const team = Object.values(data.teams)[0]!
   const character = Object.values(selectedPlaythrough(data).characters)[0]!
@@ -155,11 +150,12 @@ async function scenario(page: Page, screen: string, shot: (state: string, descri
     await openPage(page, { page: 'builds', view: 'build', buildId: build.id })
     await expect(page.getByRole('heading', { name: build.title, exact: true })).toBeVisible()
     await shot('saved-editor', 'Saved Build checkpoint, equipped slots, and accessible header actions')
-    await page.getByRole('button', { name: 'Jump to stats and growth', exact: true }).click()
+    await page.getByRole('button', { name: 'Jump to stats', exact: true }).click()
+    await openStatBreakdown(page)
     await expect(page.getByRole('table', { name: 'Calculated character stats', exact: true })).toBeVisible()
     await expect(page.getByRole('group', { name: 'Calculation context', exact: true })).toBeVisible()
     await shot('calculation-context', 'Calculated totals with their resting or battle context and balance assumptions')
-    await page.getByRole('button', { name: 'Rename', exact: true }).click()
+    await clickBuildAction(page, 'Rename')
     await page.getByRole('textbox', { name: 'Build title', exact: true }).fill('Synthetic Build title draft')
     await shot('inline-title', 'Inline title editing keeps the loaded Build and pending metadata visible')
     await page.evaluate(() => { document.querySelector('.main-shell')?.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }); window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }) })
@@ -244,8 +240,9 @@ async function scenario(page: Page, screen: string, shot: (state: string, descri
     await openPage(page, { page: 'mods', view: 'library' })
     await expect(page.locator('.mod-library__card').first()).toBeVisible()
     await shot('library', 'Bundled mod sources and visible actions without requiring Reference membership')
-    await page.getByRole('searchbox', { name: 'Search mods', exact: true }).fill('Cheat Passives')
-    const card = page.getByRole('region', { name: 'Cheat Passives', exact: true })
+    const bundledMod = 'Exp/Lxp Limiters'
+    await page.getByRole('searchbox', { name: 'Search mods', exact: true }).fill(bundledMod)
+    const card = page.getByRole('region', { name: bundledMod, exact: true })
     const versions = card.locator('.mod-library__versions')
     if (await versions.count() && await versions.getAttribute('open') === null) await versions.locator('summary').click()
     await shot('source-version', 'A bundled mod source, exact version, and available library actions')
@@ -268,11 +265,14 @@ async function scenario(page: Page, screen: string, shot: (state: string, descri
   if (screen === 'backup') {
     const panel = await settings(page, 'data')
     await shot('backup-tools', 'Backup export and import actions with their scope explained')
+    // Only the planner export belongs in the ZIP import preview
+    const exportPlanner = panel.getByRole('button', { name: 'Export planner ZIP', exact: true })
+    if (!await exportPlanner.isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
     const pending = page.waitForEvent('download')
-    await panel.getByRole('button', { name: 'Export backup', exact: true }).click()
+    await exportPlanner.click()
     const file = await (await pending).path()
     if (!file) throw new Error('Synthetic backup download was unavailable')
-    await panel.locator('input[type="file"]').setInputFiles({ name: 'synthetic-ui-review.zip', mimeType: 'application/zip', buffer: await readFile(file) })
+    await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-ui-review.zip', mimeType: 'application/zip', buffer: await readFile(file) })
     await expect(panel.getByText('Import preview', { exact: true })).toBeVisible()
     await shot('native-preview', 'Synthetic backup preview exposes record counts, replacement consequences, and confirmation')
     await panel.getByText('File details and source notices', { exact: true }).click()
@@ -367,6 +367,7 @@ async function scenario(page: Page, screen: string, shot: (state: string, descri
     await expect(page.getByRole('button', { name: 'Export edited save', exact: true })).toBeDisabled()
     await shot('challenge-level-limit', 'A synthetic level-59 challenge rejects level 60 with the exact reason and retains pending input')
     await page.getByRole('button', { name: 'Discard pending input', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Export edited save', exact: true })).toBeEnabled()
     await page.getByLabel('Open Crystal Project save', { exact: true }).setInputFiles({ name: 'synthetic-party.sav', mimeType: 'application/octet-stream', buffer: Buffer.from(encodeCrystalSave(createSaveEditorFixture())) })
     await expect(page.getByRole('heading', { name: 'synthetic-party.sav', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Export edited save', exact: true })).toBeEnabled()
@@ -427,7 +428,8 @@ async function scenario(page: Page, screen: string, shot: (state: string, descri
     for (const { state, job } of [{ state: 'neutral-residue', job: SYNTHETIC_SAVE_MOD.jobId }, { state: 'neutral-null-residue', job: null }]) {
       const neutralBytes = Buffer.from(encodeCrystalSave(createNeutralSaveEditorFixture(job)))
       const filename = `synthetic-${state}.sav`
-      if (state === 'neutral-residue') page.once('dialog', dialog => dialog.accept())
+      // Inventory filters persist asynchronously and a pending write prevents the next import
+      await expect(page.getByRole('button', { name: 'Export edited save', exact: true })).toBeEnabled()
       await page.getByLabel('Open Crystal Project save', { exact: true }).setInputFiles({ name: filename, mimeType: 'application/octet-stream', buffer: neutralBytes })
       await expect(page.getByRole('heading', { name: filename, exact: true })).toBeVisible()
       await expect(page.getByText('Read-only save', { exact: true })).not.toBeVisible()
