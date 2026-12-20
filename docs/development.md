@@ -102,6 +102,8 @@ Run `npm run showcase` after `npm ci` with a local Docker engine that can run `l
 
 Each view starts with fresh sample data and a fixed clock. Chromium reads built assets in a container without network access. The optional analytics script receives an empty local response. The check verifies the selected content, visible controls, artwork, fonts, and stable frames before comparing dimensions and decoded pixels. A different PNG encoding alone leaves the files untouched.
 
+The cover and gallery share a [4x pixel density](../scripts/showcase/scenes.mjs) so map labels, equipment names, and stats stay sharp when readers enlarge the images. The map itself stays at 2.0x zoom to keep the surrounding terrain in frame.
+
 Review the printed directory under `test-results/showcase/`. Compare the new captures with the old images and the highlighted pixel differences for changes at the same size. Check the full-size images and a README-width preview. Can you find the selected crystal, read the Warrior's growth and gear, compare the party's equipment, and see how to obtain the rapier? Replace a scene in `scripts/showcase/` and update the corresponding copy when a different example explains the feature better.
 
 For intended changes, run `npm run showcase -- --update`, inspect the changed PNGs, and include them with the feature in the same pull request. Run `npm run showcase` again to verify. Fix broken captures or UI regressions before accepting new images.
