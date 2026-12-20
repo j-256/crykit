@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import sharp from 'sharp'
 import { changedPaths, compareScreens, playwrightImage, shouldCapture, validateReadme } from './showcase.mjs'
-import { scenes, stableFrame, validateScene } from './showcase/scenes.mjs'
+import { density, scenes, stableFrame, validateScene, viewportWidth } from './showcase/scenes.mjs'
 
 test('changes to visual inputs and either side of a rename require review', () => {
   for (const path of ['src/ui/LoadoutSheet.tsx', 'src/theme.css', 'public/f.woff2', 'src/catalog/data.json',
@@ -57,6 +57,15 @@ test('damaged or mislabeled tracked files can be replaced, including oversized e
   for (const bad of [Buffer.from('broken'), await sharp(png).webp({ lossless: true }).toBuffer(),
     Buffer.concat([png, Buffer.alloc(8 * 1024 * 1024)])]) {
     assert.match((await compareScreens(bad, png)).reason, /invalid|oversized/)
+  }
+})
+
+test('the cover and gallery use 4x pixel density', async () => {
+  assert.equal(density, 4)
+  for (const scene of scenes) {
+    const { width, height } = await sharp('docs/screenshots/' + scene.file).metadata()
+    assert.equal(width, viewportWidth * density, scene.file)
+    assert.equal(height, scene.height * density, scene.file)
   }
 })
 

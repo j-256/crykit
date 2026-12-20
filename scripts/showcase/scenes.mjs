@@ -21,7 +21,8 @@ export const scenes = [
   },
 ]
 export const viewportWidth = 1440
-export const density = 2
+// Raise pixel density to keep small labels sharp when enlarged without changing the layout or map zoom
+export const density = 4
 
 export function validateScene(scene, { heading, inFrame, imagesReady, overflow, errors, members }) {
   const issues = [...errors]
