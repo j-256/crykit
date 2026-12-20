@@ -8,6 +8,10 @@ No account or installation is needed. Your saved builds and records stay in your
 
 Rough drafts are available on the separate [preview site](https://preview.crykit.lasers.app/). Preview records stay separate from the main site's browser data. See [preview deployment](docs/deployment.md#draft-preview) to publish a draft from a task checkout.
 
+[![Nomad crystal selected on the world map with its location and coordinates](docs/screenshots/cover.png)](https://crykit.lasers.app/#/map/base/630)
+
+[Explore this location](https://crykit.lasers.app/#/map/base/630) or [see the build planner, team view, and item reference](docs/screenshots/README.md).
+
 ## What you can do
 
 - **Plan builds:** mix classes, sub-commands, equipment, and passives, save variations, and compare them without entering everything you own.
