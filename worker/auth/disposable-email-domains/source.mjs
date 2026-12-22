@@ -24,13 +24,22 @@ export async function fetchList(revision) {
   if (licenseText(upstreamLicense.toString('utf8')) !== licenseText(localLicense)) throw new Error('Upstream license changed. Review the dedication before updating the snapshot.')
   const domains = source.toString('utf8').split('\n')
   if (domains.pop() !== '' || domains.length === 0) throw new Error('Expected a nonempty newline-terminated blocklist')
+  // Validate in source order so failures identify the original line even for nonadjacent duplicates
+  const seen = new Set()
   for (const [index, domain] of domains.entries()) {
-    if (!domain.includes('.') || domain.length > 253 || !domain.split('.').every(part => label.test(part)) || (index > 0 && domains[index - 1] >= domain)) {
-      throw new Error(`Invalid, duplicate or unsorted upstream domain on line ${index + 1}`)
+    if (!domain.includes('.') || domain.length > 253 || !domain.split('.').every(part => label.test(part))) {
+      throw new Error(`Invalid upstream domain on line ${index + 1}`)
     }
+    if (seen.has(domain)) throw new Error(`Duplicate upstream domain on line ${index + 1}`)
+    seen.add(domain)
   }
+  // ASCII labels sort deterministically without a locale. Keep the raw digest for provenance
+  // and record a separate offline integrity check only when sorting changes the bytes
+  domains.sort()
   const sourceSha256 = createHash('sha256').update(source).digest('hex')
-  return { revision, sourceSha256, domains }
+  const normalizedSha256 = createHash('sha256').update(domains.join('\n') + '\n').digest('hex')
+  if (normalizedSha256 === sourceSha256) return { revision, sourceSha256, domains }
+  return { revision, sourceSha256, normalizedSha256, domains }
 }
 
 export const serialize = data => JSON.stringify(data, null, 2) + '\n'

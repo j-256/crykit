@@ -44,6 +44,35 @@ it('accepts unrelated upstream commits and leaves the bundled list and dedicatio
   expect(await readFile(join(dir, 'LICENSE.txt'), 'utf8')).toBe(dedication)
 })
 
+it('sorts before storing, preserves the original checksum, and ignores order alone for freshness', async () => {
+  const { run, snapshot, json } = await fixture()
+  const shuffled = { BLOCKLIST: 'bravo.example\nalpha.example\n' }
+  const fresh = run(['--check-latest'], shuffled)
+  expect(fresh.status, fresh.stderr).toBe(0)
+  expect(await readFile(snapshot, 'utf8')).toBe(json)
+  const update = run([latest], shuffled)
+  expect(update.status, update.stderr).toBe(0)
+  expect(JSON.parse(await readFile(snapshot, 'utf8'))).toEqual({
+    revision: latest,
+    sourceSha256: createHash('sha256').update(shuffled.BLOCKLIST).digest('hex'),
+    normalizedSha256: createHash('sha256').update(list).digest('hex'),
+    domains: ['alpha.example', 'bravo.example'],
+  })
+  expect(run(['--check'], shuffled).status).toBe(0)
+  expect(run(['--check']).status).toBe(1)
+  expect(run(['--check-latest']).status).toBe(0)
+})
+
+it('reports original line numbers for nonadjacent duplicates and malformed domains before sorting', async () => {
+  const { run, snapshot, json } = await fixture()
+  for (const [domain, reason] of [['bravo.example', 'Duplicate'], ['-bad.example', 'Invalid']]) {
+    const result = run([latest], { BLOCKLIST: 'bravo.example\nalpha.example\n' + domain + '\n' })
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(reason + ' upstream domain on line 3')
+    expect(await readFile(snapshot, 'utf8')).toBe(json)
+  }
+})
+
 it('reports additions and upstream reversions until a reviewed revision is explicitly refreshed', async () => {
   const { run, snapshot, json } = await fixture(), updated = list + 'charlie.example\n'
   const drift = run(['--check-latest'], { BLOCKLIST: updated })

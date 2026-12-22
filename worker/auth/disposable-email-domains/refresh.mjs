@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { parseArgs } from 'node:util'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { fetchList, latestRevision, revisionPattern, serialize, snapshot, upstream } from './source.mjs'
 
 const command = 'node worker/auth/disposable-email-domains/refresh.mjs'
@@ -18,10 +18,13 @@ Both checks leave files untouched. Requires Node.js 22 and HTTPS access to raw.g
 --check-latest also requires Git and HTTPS access to github.com. Exit codes are 0 for success,
 1 for an upstream, verification or file error, 2 for invalid arguments and 3 for missing Git.`
 
-async function refresh(revision, check, bundledRevision = revision) {
-  const { domains, sourceSha256 } = await fetchList(revision)
-  // A branch check compares the files at one immutable upstream commit while preserving the reviewed local pin
-  const contents = serialize({ revision: bundledRevision, sourceSha256, domains })
+function report(action, { revision, domains, sourceSha256 }) {
+  console.log(`${action} ${domains.length} domains at ${revision}. Source SHA-256 ${sourceSha256}`)
+}
+
+async function refresh(revision, check) {
+  const next = await fetchList(revision)
+  const contents = serialize(next)
   if (check) {
     if (await readFile(snapshot, 'utf8') !== contents) throw new Error('The checked-in snapshot differs from the upstream revision')
   } else {
@@ -30,16 +33,24 @@ async function refresh(revision, check, bundledRevision = revision) {
     try { await writeFile(temporary, contents, { flag: 'wx' }); await rename(temporary, snapshot) }
     finally { await rm(temporary, { force: true }) }
   }
-  console.log(`${check ? 'Verified' : 'Updated'} ${domains.length} domains at ${revision}. Source SHA-256 ${sourceSha256}`)
+  report(check ? 'Verified' : 'Updated', next)
 }
 
 async function checkLatest() {
   let pin, latest
   try {
-    pin = JSON.parse(await readFile(snapshot, 'utf8')).revision
+    const bundled = JSON.parse(await readFile(snapshot, 'utf8'))
+    pin = bundled.revision
     if (typeof pin !== 'string' || !revisionPattern.test(pin)) throw new Error('The bundled snapshot has an invalid revision')
     latest = await latestRevision()
-    await refresh(latest, true, pin)
+    const next = await fetchList(latest)
+    // Only the pinned check requires identical source bytes. A reorder leaves the reviewed pin in place
+    const bundledDigest = bundled.normalizedSha256 ?? bundled.sourceSha256
+    const latestDigest = next.normalizedSha256 ?? next.sourceSha256
+    if (bundledDigest !== latestDigest || !isDeepStrictEqual(bundled.domains, next.domains)) {
+      throw new Error('The checked-in snapshot differs from the upstream revision')
+    }
+    report('Verified', next)
     return 0
   } catch (error) {
     console.error(error.message)

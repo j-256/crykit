@@ -30,9 +30,12 @@ it('rejects a single alias subdomain on Fastmail consumer domains but keeps thei
   }
 })
 
-it('reconstructs the pinned upstream source bytes for offline integrity checks', () => {
+it('verifies the sorted snapshot offline using the digest of the stored order', () => {
   expect(snapshot.revision).toMatch(/^[a-f0-9]{40}$/)
-  expect(createHash('sha256').update(snapshot.domains.join('\n') + '\n').digest('hex')).toBe(snapshot.sourceSha256)
+  expect(snapshot.sourceSha256).toMatch(/^[a-f0-9]{64}$/)
+  expect(snapshot.domains).toEqual([...new Set(snapshot.domains)].sort())
+  const { normalizedSha256, sourceSha256 }: { normalizedSha256?: string, sourceSha256: string } = snapshot
+  expect(createHash('sha256').update(snapshot.domains.join('\n') + '\n').digest('hex')).toBe(normalizedSha256 ?? sourceSha256)
 })
 
 it('rejects any plus tag on a new address and fails safely on malformed local parts or domains', () => {
