@@ -12,10 +12,11 @@ const commonProviders = [
 interface Snapshot { revision: string, sourceSha256: string, domains: string[] }
 
 export function assess(current: Snapshot, next: Snapshot, fastmail: string[]) {
-  if (current.sourceSha256 === next.sourceSha256) return
   const before = new Set(current.domains), after = new Set(next.domains)
   const added = next.domains.filter(domain => !before.has(domain))
   const removed = current.domains.filter(domain => !after.has(domain))
+  // A source reorder changes the raw checksum without changing the policy
+  if (!added.length && !removed.length) return
   const summary = `${added.length} added, ${removed.length} removed`
   // A listed parent also denies every mailbox below it, including private relay addresses
   for (const provider of [...commonProviders, ...fastmail]) {

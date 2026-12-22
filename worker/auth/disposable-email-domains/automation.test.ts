@@ -7,6 +7,7 @@ const next = (domains: string[]) => ({ domains, sourceSha256: 'new', revision: '
 
 it('ignores upstream commit churn and counts additions and removals together', () => {
   expect(assess(current, { ...current, revision: 'other' }, [])).toBeUndefined()
+  expect(assess(current, next(domains), [])).toBeUndefined()
   expect(assess(current, next([...domains.slice(1), 'other.example']), [])).toBe('1 added, 1 removed')
   expect(() => assess(current, next([...domains.slice(2), 'other.example']), [])).toThrow('limit 2')
   const many = Array.from({ length: 20_000 }, (_, i) => `mail${i}.example`)
