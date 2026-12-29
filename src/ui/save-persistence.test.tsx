@@ -4,6 +4,7 @@ import '../workspace/guest-managed-monitor.test-helpers'
 import { act, StrictMode, useLayoutEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { stubPopovers, stubScrollIntoView } from './test/popovers'
 import { createHash } from 'node:crypto'
 import { CryKitDatabase, setDatabaseForTests } from '../persistence/database'
 import { createGuestRepository } from '../workspace/guest-repository'
@@ -55,7 +56,7 @@ beforeEach(async () => {
   const rehome = (value: unknown): unknown => ArrayBuffer.isView(value) ? new Uint8Array(Array.from(value as Uint8Array)) : Object.prototype.toString.call(value) === '[object ArrayBuffer]' ? new Uint8Array(Array.from(new Uint8Array(value as ArrayBuffer))).buffer : Array.isArray(value) ? value.map(rehome) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, child]) => [key, rehome(child)])) : value
   vi.stubGlobal('structuredClone', (value: unknown) => rehome(nativeClone(value)))
   vi.spyOn(blobs, 'hashBlob').mockImplementation(async source => createHash('sha256').update(await blobs.readBlob(source, source.byteLength)).digest('hex'))
-  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
+  stubScrollIntoView()
   sessionStorage.clear(); db = new CryKitDatabase(`save-ui-${crypto.randomUUID()}`); setDatabaseForTests(db)
   let outcome: import('../workspace/owned-file-command').OwnedFileOutcome | undefined
   const row = await createSaveRepository(createGuestRepository(db), { onOutcome: value => { outcome = value } }).importFile('saved.sav', bytes)
@@ -63,7 +64,7 @@ beforeEach(async () => {
   localData = (await (await resolveOwnedFileReceipt(outcome!.receipt!)).repository.load()).localData
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
 })
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); setDatabaseForTests(undefined); db.close(); vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(HTMLElement.prototype, 'showPopover'); Reflect.deleteProperty(HTMLElement.prototype, 'hidePopover') })
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); setDatabaseForTests(undefined); db.close(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 async function wait(assertion: () => void) { await vi.waitFor(async () => { await act(async () => {}); assertion() }) }
 async function open() {
   await act(async () => root.render(strictEnabled ? <StrictMode><WorkspaceProvider><Owner/></WorkspaceProvider></StrictMode> : <WorkspaceProvider><Owner/></WorkspaceProvider>))
@@ -262,12 +263,7 @@ it.each(['composition', 'pointer'] as const)('actual Save %s input remains live 
 
 it('actual child picker and member selection survive the owned Save remount with exact unchanged bytes', async () => {
   childEnabled = true
-  const popovers = new WeakSet<HTMLElement>()
-  Object.defineProperties(HTMLElement.prototype, { showPopover: { configurable: true, value: function (this: HTMLElement) { popovers.add(this) } }, hidePopover: { configurable: true, value: function (this: HTMLElement) { popovers.delete(this) } } })
-  const matches = HTMLElement.prototype.matches
-  vi.spyOn(HTMLElement.prototype, 'matches').mockImplementation(function (this: HTMLElement, selector) { return selector === ':popover-open' ? popovers.has(this) : matches.call(this, selector) })
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(performance.now()); return 0 })
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubPopovers()
   await open()
   await act(async () => container.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1].click())
   const mainHand = () => [...container.querySelectorAll<HTMLInputElement>('input')].find(input => input.labels?.[0]?.textContent === 'Main hand')!

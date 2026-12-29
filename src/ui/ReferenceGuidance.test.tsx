@@ -2,27 +2,17 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { stubPopovers, stubScrollIntoView } from './test/popovers'
 import { CURRENT_CATALOG } from '../catalog/bundled'
 import { ReferenceDescription } from './ReferenceDescription'
 
 let container: HTMLDivElement
 let root: Root
-const prototypeMethods = ['showPopover', 'hidePopover', 'scrollIntoView'] as const
-let originalMethods: (PropertyDescriptor | undefined)[]
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  const open = new WeakSet<HTMLElement>()
-  originalMethods = prototypeMethods.map(name => Object.getOwnPropertyDescriptor(HTMLElement.prototype, name))
-  Object.defineProperties(HTMLElement.prototype, {
-    showPopover: { configurable: true, value: function (this: HTMLElement) { open.add(this) } },
-    hidePopover: { configurable: true, value: function (this: HTMLElement) { open.delete(this) } },
-    scrollIntoView: { configurable: true, value: vi.fn() },
-  })
-  const matches = HTMLElement.prototype.matches
-  vi.spyOn(HTMLElement.prototype, 'matches').mockImplementation(function (this: HTMLElement, selector) { return selector === ':popover-open' ? open.has(this) : matches.call(this, selector) })
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(performance.now()); return 0 })
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubPopovers()
+  stubScrollIntoView()
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -33,17 +23,11 @@ afterEach(async () => {
   container.remove()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  for (const [index, name] of prototypeMethods.entries()) {
-    const descriptor = originalMethods[index]
-    if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
-    else Reflect.deleteProperty(HTMLElement.prototype, name)
-  }
 })
 
 it('keeps the effect concise and opens its original field attribution and license from Sources', async () => {
   const shard = CURRENT_CATALOG.entities['base:item:22']!
   await act(async () => root.render(<ReferenceDescription catalog={CURRENT_CATALOG} entity={shard} hideGeneratedSummary/>))
-  expect(container.textContent).toContain('The roof of the Gaea Shrine')
   expect(container.textContent).not.toMatch(/CC-BY-SA|reviewed native|assumption|Applicability/)
   expect(container.textContent?.match(/The roof of the Gaea Shrine/g)).toHaveLength(1)
   const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Sources for Arrival location"]')!

@@ -1,6 +1,7 @@
 import { act, StrictMode, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubPopovers, stubScrollIntoView } from './test/popovers'
 import { asId } from '../domain'
 import { TEST_GAME_SETUP_ID, TEST_NOW } from '../domain/test-helpers'
 import type { Build, BuildId } from '../domain/types'
@@ -18,8 +19,6 @@ let container: HTMLDivElement
 let root: Root
 let frames: FrameRequestCallback[]
 let titleTarget: HTMLDivElement
-const prototypeMethods = ['showPopover', 'hidePopover', 'scrollIntoView'] as const
-let originalMethods: (PropertyDescriptor | undefined)[]
 
 function button(label: string) {
   return [...container.querySelectorAll('button')].find(button => button.textContent === label)!
@@ -63,17 +62,8 @@ async function begin(title = BUILD.title) {
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   frames = []
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback))
-  const open = new WeakSet<HTMLElement>()
-  originalMethods = prototypeMethods.map(name => Object.getOwnPropertyDescriptor(HTMLElement.prototype, name))
-  Object.defineProperties(HTMLElement.prototype, {
-    showPopover: { configurable: true, value: function (this: HTMLElement) { open.add(this) } },
-    hidePopover: { configurable: true, value: function (this: HTMLElement) { open.delete(this) } },
-    scrollIntoView: { configurable: true, value: vi.fn() },
-  })
-  const matches = HTMLElement.prototype.matches
-  vi.spyOn(HTMLElement.prototype, 'matches').mockImplementation(function (this: HTMLElement, selector) { return selector === ':popover-open' ? open.has(this) : matches.call(this, selector) })
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubPopovers(callback => frames.push(callback))
+  stubScrollIntoView()
   container = document.createElement('div')
   titleTarget = document.createElement('div')
   document.body.append(container, titleTarget)
@@ -86,11 +76,6 @@ afterEach(async () => {
   titleTarget.remove()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  for (const [index, name] of prototypeMethods.entries()) {
-    const descriptor = originalMethods[index]
-    if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
-    else Reflect.deleteProperty(HTMLElement.prototype, name)
-  }
 })
 
 describe('Build details and focus', () => {

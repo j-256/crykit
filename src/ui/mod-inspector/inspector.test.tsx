@@ -7,6 +7,7 @@ import { seedBlankManagedGuest } from '../../workspace/managed-guest.test-helper
 import { invalidateProfile } from '../../account/profile'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubPopovers, stubScrollIntoView } from '../test/popovers'
 import type { InspectorDraft } from '../../mod-inspector/types'
 import { INSPECTOR_REFERENCE_ID } from '../../mod-inspector/reference'
 import { summarizeInspectorDraft } from '../../mod-inspector/storage'
@@ -41,8 +42,6 @@ const originalText = '{"Count":1,"Values":[1]}'
 const saved: InspectorDraft = { schemaVersion: 1, id: 'synthetic', filename: 'synthetic.json', originalText, draftText: originalText, referenceId: 'synthetic', revision: 1, createdAt: '2026-01-01', updatedAt: '2026-01-01' }
 let container: HTMLDivElement
 let root: ReturnType<typeof createRoot>
-const prototypeMethods = ['showPopover', 'hidePopover', 'scrollIntoView'] as const
-let originalMethods: (PropertyDescriptor | undefined)[]
 
 beforeEach(async () => {
   vi.stubGlobal('TextEncoder', FixtureTextEncoder)
@@ -51,17 +50,8 @@ beforeEach(async () => {
   const rehome = (value: unknown): unknown => ArrayBuffer.isView(value) ? new Uint8Array(Array.from(value as Uint8Array)) : Object.prototype.toString.call(value) === '[object ArrayBuffer]' ? new Uint8Array(Array.from(new Uint8Array(value as ArrayBuffer))).buffer : Array.isArray(value) ? value.map(rehome) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, child]) => [key, rehome(child)])) : value
   vi.stubGlobal('structuredClone', (value: unknown) => rehome(nativeClone(value)))
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  const open = new WeakSet<HTMLElement>()
-  originalMethods = prototypeMethods.map(name => Object.getOwnPropertyDescriptor(HTMLElement.prototype, name))
-  Object.defineProperties(HTMLElement.prototype, {
-    showPopover: { configurable: true, value: function (this: HTMLElement) { open.add(this) } },
-    hidePopover: { configurable: true, value: function (this: HTMLElement) { open.delete(this) } },
-    scrollIntoView: { configurable: true, value: vi.fn() },
-  })
-  const matches = HTMLElement.prototype.matches
-  vi.spyOn(HTMLElement.prototype, 'matches').mockImplementation(function (this: HTMLElement, selector) { return selector === ':popover-open' ? open.has(this) : matches.call(this, selector) })
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(performance.now()); return 0 })
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubPopovers()
+  stubScrollIntoView()
   storage.list.mockResolvedValue([summarizeInspectorDraft(saved)])
   storage.get.mockResolvedValue(saved)
   storage.remove.mockResolvedValue(undefined)
@@ -80,11 +70,6 @@ afterEach(async () => {
   vi.clearAllMocks()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  for (const [index, name] of prototypeMethods.entries()) {
-    const descriptor = originalMethods[index]
-    if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
-    else Reflect.deleteProperty(HTMLElement.prototype, name)
-  }
 })
 
 async function renderInspector(onDraftChange?: (dirty: boolean, actions?: DraftActions) => void) {
