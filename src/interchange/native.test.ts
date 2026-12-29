@@ -128,6 +128,29 @@ function selectedPlaythroughRecord(localData: Record<string, unknown>): Record<s
   return playthroughs[String(selectedPlaythroughId)]!
 }
 
+function personalItem(id: string, name: string, timestamp = '2026-01-02T03:04:05.000Z') {
+  return {
+    id, name, kind: 'item', revision: 0, aliases: [], fields: {}, sources: [],
+    createdAt: timestamp, updatedAt: timestamp,
+  }
+}
+
+function revisedItem(id: string, name: string, timestamp?: string) {
+  return {
+    ...personalItem(id, name, timestamp),
+    revision: 1,
+    baseRef: { kind: 'personal', definitionId: 'original' },
+    previousRevision: { kind: 'personal', definitionId: 'original' },
+  }
+}
+
+function personalLineage() {
+  return {
+    original: personalItem('original', 'Original'),
+    revised: revisedItem('revised', 'Revised', '2026-01-03T03:04:05.000Z'),
+  }
+}
+
 function nativeFixture(options: {
   readonly storeBundle?: boolean
   readonly version?: string
@@ -297,37 +320,7 @@ describe('native backup validation', () => {
   })
 
   it('retains immutable personal definition lineage while accepting old standalone definitions', async () => {
-    const archive = nativeFixture({
-      mutateLocalData: (localData) => {
-        localData.personalDefinitions = {
-          original: {
-            id: 'original',
-            revision: 0,
-            kind: 'item',
-            name: 'Original',
-            aliases: [],
-            fields: {},
-            sources: [],
-            createdAt: '2026-01-02T03:04:05.000Z',
-            updatedAt: '2026-01-02T03:04:05.000Z',
-          },
-          revised: {
-            id: 'revised',
-            revision: 1,
-            baseRef: { kind: 'personal', definitionId: 'original' },
-            previousRevision: { kind: 'personal', definitionId: 'original' },
-            kind: 'item',
-            name: 'Revised',
-            aliases: [],
-            fields: {},
-            sources: [],
-            createdAt: '2026-01-03T03:04:05.000Z',
-            updatedAt: '2026-01-03T03:04:05.000Z',
-          },
-        }
-      },
-    })
-
+    const archive = nativeFixture({ mutateLocalData: data => { data.personalDefinitions = personalLineage() } })
     await expect(previewNativeBackup(archive, 'lineage.zip')).resolves.toMatchObject({
       proposed: {
         localData: {
@@ -346,25 +339,10 @@ describe('native backup validation', () => {
   it('rejects branched personal definition lineage', async () => {
     const archive = nativeFixture({
       mutateLocalData: (localData) => {
-        const definition = (id: string, name: string, previousRevision?: string) => ({
-          id,
-          revision: previousRevision ? 1 : 0,
-          ...(previousRevision ? {
-            baseRef: { kind: 'personal', definitionId: 'original' },
-            previousRevision: { kind: 'personal', definitionId: previousRevision },
-          } : {}),
-          kind: 'item',
-          name,
-          aliases: [],
-          fields: {},
-          sources: [],
-          createdAt: '2026-01-02T03:04:05.000Z',
-          updatedAt: '2026-01-02T03:04:05.000Z',
-        })
         localData.personalDefinitions = {
-          original: definition('original', 'Original'),
-          first: definition('first', 'First', 'original'),
-          second: definition('second', 'Second', 'original'),
+          original: personalItem('original', 'Original'),
+          first: revisedItem('first', 'First'),
+          second: revisedItem('second', 'Second'),
         }
       },
     })
@@ -373,52 +351,15 @@ describe('native backup validation', () => {
   })
 
   it.each([
-    ['a personal base without a predecessor', (definitions: Record<string, Record<string, unknown>>) => {
-      definitions.revised = {
-        ...definitions.revised,
-        previousRevision: undefined,
-      }
-    }],
-    ['a changed predecessor kind', (definitions: Record<string, Record<string, unknown>>) => {
-      definitions.revised = {
-        ...definitions.revised,
-        kind: 'class',
-      }
-    }],
-  ])('rejects %s in personal definition lineage', async (_label, mutate) => {
+    ['a personal base without a predecessor', { previousRevision: undefined }],
+    ['a changed predecessor kind', { kind: 'class' }],
+  ] as const)('rejects %s in personal definition lineage', async (_label, change) => {
     const archive = nativeFixture({
-      mutateLocalData: (localData) => {
-        const definitions = {
-          original: {
-            id: 'original',
-            revision: 0,
-            kind: 'item',
-            name: 'Original',
-            aliases: [],
-            fields: {},
-            sources: [],
-            createdAt: '2026-01-02T03:04:05.000Z',
-            updatedAt: '2026-01-02T03:04:05.000Z',
-          },
-          revised: {
-            id: 'revised',
-            revision: 1,
-            baseRef: { kind: 'personal', definitionId: 'original' },
-            previousRevision: { kind: 'personal', definitionId: 'original' },
-            kind: 'item',
-            name: 'Revised',
-            aliases: [],
-            fields: {},
-            sources: [],
-            createdAt: '2026-01-03T03:04:05.000Z',
-            updatedAt: '2026-01-03T03:04:05.000Z',
-          },
-        }
-        mutate(definitions)
-        localData.personalDefinitions = definitions
+      mutateLocalData: localData => {
+        const { original, revised } = personalLineage()
+        localData.personalDefinitions = { original, revised: { ...revised, ...change } }
       },
     })
-
     await expect(previewNativeBackup(archive, 'invalid-lineage.zip')).rejects.toMatchObject({ code: 'schema-mismatch' })
   })
 
@@ -427,7 +368,8 @@ describe('native backup validation', () => {
       mutateLocalData: (localData) => {
         localData.personalDefinitions = {
           override: {
-            id: 'override',
+            ...personalItem('override', 'Invalid class override'),
+            kind: 'class',
             revision: 1,
             baseRef: {
               kind: 'catalog',
@@ -435,13 +377,6 @@ describe('native backup validation', () => {
               catalogRevisionId: 'revision-1',
               entityId: 'sword',
             },
-            kind: 'class',
-            name: 'Invalid class override',
-            aliases: [],
-            fields: {},
-            sources: [],
-            createdAt: '2026-01-02T03:04:05.000Z',
-            updatedAt: '2026-01-02T03:04:05.000Z',
           },
         }
       },
@@ -477,19 +412,8 @@ describe('native backup validation', () => {
       localData.createdAt = '2025-02-30T00:00:00.000Z'
     }],
     ['a control character in an ID', (localData: Record<string, unknown>) => {
-      localData.personalDefinitions = {
-        'bad\u0000id': {
-          id: 'bad\u0000id',
-          revision: 0,
-          kind: 'item',
-          name: 'Fixture',
-          aliases: [],
-          fields: {},
-          sources: [],
-          createdAt: '2026-01-02T03:04:05.000Z',
-          updatedAt: '2026-01-02T03:04:05.000Z',
-        },
-      }
+      const id = 'bad\u0000id'
+      localData.personalDefinitions = { [id]: personalItem(id, 'Fixture') }
     }],
     ['an invalid inventory quantity', (localData: Record<string, unknown>) => {
       selectedPlaythroughRecord(localData).inventory = {
@@ -508,19 +432,7 @@ describe('native backup validation', () => {
       }
     }],
     ['a nonstring personal definition name', (localData: Record<string, unknown>) => {
-      localData.personalDefinitions = {
-        bad: {
-          id: 'bad',
-          revision: 0,
-          kind: 'item',
-          name: 42,
-          aliases: [],
-          fields: {},
-          sources: [],
-          createdAt: '2026-01-02T03:04:05.000Z',
-          updatedAt: '2026-01-02T03:04:05.000Z',
-        },
-      }
+      localData.personalDefinitions = { bad: { ...personalItem('bad', 'Fixture'), name: 42 } }
     }],
     ['a character missing its class progress map', (localData: Record<string, unknown>) => {
       selectedPlaythroughRecord(localData).characters = {

@@ -8,12 +8,12 @@ import Dexie from 'dexie'
 import { WORKSPACE_BACKUP_LIMITS } from '../interchange/workspace-backup-schema'
 import { inheritedSnapshotSetDigest } from '../interchange/identity'
 import type { CipherRecord, CipherRef } from './account-database'
-import { accountLocalId, cipherRef, stageAccountBytes } from '../workspace/account-cache'
+import { accountLocalId, cipherRef, readAccountBytes, stageAccountBytes, stageAccountJson } from '../workspace/account-cache'
 import { AccountDatabase } from './account-database'
-import { editorClosureFixture, syntheticCatalog } from '../workspace/test-helpers'
+import { editorClosureFixture, multiPageMetadataText, syntheticCatalog } from '../workspace/test-helpers'
 import { inheritWorkspaceSnapshot } from '../interchange/workspace-backup'
-import { capturedBackupEvidence, readBackupMetadata, attachBackupBodies, historicalMetadataIdentity, metadataSource, type SnapshotMetadataV1 } from '../interchange/workspace-backup-evidence'
-import { disposeWorkspaceSnapshot, validateWorkspaceSnapshotV1, type WorkspaceSnapshotV1 } from '../workspace/snapshot'
+import { capturedBackupEvidence, joinWorkspaceSnapshotEvidence, readBackupMetadata, attachBackupBodies, historicalMetadataIdentity, metadataSource, type InheritedSnapshotSources, type SnapshotMetadataV1 } from '../interchange/workspace-backup-evidence'
+import { disposeWorkspaceSnapshot, ownWorkspaceSnapshot, snapshotMetadata, validateWorkspaceSnapshotV1, type WorkspaceSnapshotV1, type WorkspaceSnapshotV2 } from '../workspace/snapshot'
 import { hashBlob, memoryBlob, blobIdentity, readBlob } from '../workspace/blobs'
 import * as evidence from '../workspace/account-evidence-snapshots'
 import { createAccountCleanupCoordinator } from '../workspace/account-cleanup-attempt'
@@ -29,7 +29,6 @@ vi.mock('../interchange/workspace-backup-schema', async importOriginal => {
 })
 const limits = WORKSPACE_BACKUP_LIMITS as { frames: number; bytes: number; depth: number; payload: number }
 const defaultLimits = { ...limits }
-const MULTIPAGE_DRAFT_REPEATS = 400_000
 const databases: AccountDatabase[] = []
 afterEach(async () => {
   Object.assign(limits, defaultLimits); vi.restoreAllMocks(); invalidateProfile()
@@ -49,18 +48,17 @@ async function pages(source: import('../workspace/documents').BlobSource) {
   for await (const page of source.open()) result.push(page.slice())
   return result
 }
-async function original(long = false): Promise<WorkspaceSnapshotV1> {
+async function original(text = 'private-C'): Promise<WorkspaceSnapshotV1> {
   const fixture = await editorClosureFixture()
   const content = memoryBlob(new TextEncoder().encode('synthetic-private-native-C-marker'))
   const sha256 = await hashBlob(content)
   const aliases = ['zz-alias', 'aa-alias'].map(documentId => ({ ref: { documentId, revisionId: 'same-bytes', encoding: 'bytes' as const, byteLength: content.byteLength, sha256 }, content }))
-  const file = { ...fixture.file, unfinished: { ...fixture.file.unfinished, fieldState: { zeta: long ? 'private-C\ud800'.repeat(MULTIPAGE_DRAFT_REPEATS) : 'private-C', alpha: 'last' } } }
+  const file = { ...fixture.file, unfinished: { ...fixture.file.unfinished, fieldState: { zeta: text, alpha: 'last' } } }
   return { dataGeneration: LAUNCH_DATA_GENERATION, version: 1, snapshotId: 'synthetic-C-history', capturedAt: '2026-10-12', revisionVector: {}, state: { ...fixture.state, editorDocuments: [file], blobs: [...aliases, ...fixture.state.blobs] } }
 }
 
 it('independently reopens exact original token pages and native subset order under the destination account', async () => {
-  expect(typeof evidence.createAccountInheritedEvidencePreparation).toBe('function')
-  const { database, token, key } = account(), historical = await original(true)
+  const { database, token, key } = account(), historical = await original(multiPageMetadataText('private-C\ud800'))
   const current = await original()
   const snapshot = await inheritWorkspaceSnapshot({ ...current, state: { ...current.state, blobs: current.state.blobs.slice(2) } }, [historical])
   const captured = capturedBackupEvidence(snapshot), expected = await pages([...captured.historical.values()][0])
@@ -108,7 +106,6 @@ it('creates explicit empty evidence and rejects structural authority, foreign ba
   sameName.close()
   const source = await inheritWorkspaceSnapshot(await original(), [])
   await expect(evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [{ ...source }] })).rejects.toThrow(/owned/)
-  const { ownWorkspaceSnapshot } = await import('../workspace/snapshot')
   const fake = ownWorkspaceSnapshot({ ...source }, { async check() {}, async dispose() {} })
   await expect(evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [fake] })).rejects.toThrow(/captured/)
   await disposeWorkspaceSnapshot(source)
@@ -180,7 +177,6 @@ it('retains installed originals without allocating ciphertext and stages only an
 
 it('revokes only the disposed handle, rejects busy adoption and reauthenticates through the parent', async () => {
   const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
   const { openAccountSource } = await import('../workspace/account-streams')
   const { database, token } = account(), source = await original()
   const snapshot = await inheritWorkspaceSnapshot(source, [source])
@@ -214,7 +210,6 @@ it('revokes only the disposed handle, rejects busy adoption and reauthenticates 
 
 it('retains retryable cleanup after prepare rejects before returning any authority', async () => {
   const streams = await import('../workspace/account-streams')
-  const { stageAccountBytes } = await import('../workspace/account-cache')
   const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const { IDBObjectStore } = await import('fake-indexeddb')
   const { database, token } = account(), source = await original()
@@ -264,7 +259,6 @@ it('rejects repeated preparation and abandonment before preparation without allo
 type Wire = { version: number; kind: string; entries?: Record<string, unknown>[]; children?: CipherRef[]; members?: CipherRef; blobs?: CipherRef; pages?: CipherRef; byteLength?: number; digest?: string; setDigest?: string; [key: string]: unknown }
 const keyOf = (ref: CipherRef) => JSON.stringify([ref.documentId, ref.revisionId])
 async function rewrite(prepared: evidence.PreparedAccountInheritedEvidence, database: AccountDatabase, token: import('../account/profile').ProfileToken, mutate: (value: Wire, dependencies: CipherRef[]) => void): Promise<CipherRef> {
-  const { readAccountBytes, cipherRef, stageAccountJson } = await import('../workspace/account-cache')
   const refs = new Map<string, CipherRef>()
   const replace = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(replace)
@@ -298,7 +292,6 @@ it.each(['root', 'body', 'metadata', 'descriptor', 'missing'] as const)('reauthe
   const { database, token, snapshot, prepared } = await installedFixture()
   let record = role === 'root' || role === 'descriptor' || role === 'missing' ? prepared.records.at(-1)! : prepared.records[0]
   if (role === 'metadata') {
-    const { readAccountBytes, cipherRef } = await import('../workspace/account-cache')
     for (const candidate of prepared.records.filter(record => record.descriptor.dependencies.length)) {
       const bytes = await readAccountBytes(database, token, cipherRef(candidate))
       try {
@@ -360,7 +353,6 @@ it('unions independently installed archives while retaining base subset bindings
   const { prepareAccountEvidenceUnion } = await import('../workspace/account-evidence-union')
   const union = await prepareAccountEvidenceUnion(database, token, prepared.root, other.root)
   expect(union.prepared.records.length).toBeLessThanOrEqual(3)
-  const { readAccountBytes } = await import('../workspace/account-cache')
   const read = async (ref: CipherRef) => {
     const bytes = await readAccountBytes(database, token, ref, undefined, union.prepared.owner)
     try { return JSON.parse(new TextDecoder().decode(bytes)) } finally { bytes.fill(0) }
@@ -378,24 +370,58 @@ it('unions independently installed archives while retaining base subset bindings
   await reopened.dispose(); await disposeWorkspaceSnapshot(snapshot); await disposeWorkspaceSnapshot(addition)
 })
 
+// Keep valid token boundaries while varying the physical layout independently of payload size
+// The destination-account reopen test exercises actual rollover at the writer's byte limit
+async function pagedMember(value: WorkspaceSnapshotV1, layout: 'shared-suffix' | 'single-token') {
+  const tokens = (await pages(metadataSource(snapshotMetadata(value)))).flatMap(bytes => JSON.parse(new TextDecoder().decode(bytes)) as unknown[])
+  const split = Math.floor(tokens.length / 2)
+  const groups = layout === 'shared-suffix' ? [tokens.slice(0, split), tokens.slice(split)] : tokens.map(token => [token])
+  const parts = groups.map(group => new TextEncoder().encode(JSON.stringify(group)))
+  const metadata = { byteLength: parts.reduce((sum, part) => sum + part.length, 0), async *open() { for (const part of parts) yield part.slice() } }
+  const id = (await historicalMetadataIdentity(metadata)).id
+  return { member: { id, metadata, subset: value.state.blobs.map(body => body.ref) }, count: parts.length }
+}
+
+function joinPagedHistory(value: WorkspaceSnapshotV1, members: InheritedSnapshotSources['members']) {
+  const current = ownWorkspaceSnapshot(value, { async check() {}, async dispose() {} })
+  return joinWorkspaceSnapshotEvidence(current, { members, bodies: value.state.blobs })
+}
+
+function archiveRecords(database: AccountDatabase, token: ProfileToken) {
+  return {
+    async read(ref: CipherRef) {
+      const bytes = await readAccountBytes(database, token, ref)
+      try { return JSON.parse(new TextDecoder().decode(bytes)) } finally { bytes.fill(0) }
+    },
+    stage: (value: unknown, dependencies: readonly CipherRef[]) => putJson(database, token, value, dependencies),
+  }
+}
+
+async function expectArchiveOriginals(handle: evidence.AccountInheritedEvidence, snapshots: readonly WorkspaceSnapshotV2[]) {
+  const originals = new Map(snapshots.flatMap(snapshot => [...capturedBackupEvidence(snapshot).historical]))
+  expect(handle.members.map(member => member.id)).toEqual([...originals.keys()].sort())
+  const sources = await evidence.accountInheritedSources(handle)
+  for (const member of sources.members) {
+    assertBytePagesEqual(await pages(member.metadata), await pages(originals.get(member.id)!))
+    const snapshot = snapshots.find(value => value.historicalEvidence.snapshots[0].id === member.id)!
+    expect(member.subset).toEqual(snapshot.state.blobs.map(body => body.ref))
+  }
+  return sources
+}
+
 it.each(['subset-root', 'subset-child', 'metadata-page', 'metadata-segment', 'body-registry'] as const)('unions independently valid archives sharing a physical %s without aliasing the result', async overlap => {
-  const { database, token } = account(), first = await original(overlap.startsWith('metadata'))
+  const { database, token } = account()
+  const shareMetadata = overlap.startsWith('metadata')
+  const first = await original(shareMetadata ? 'private-C\ud800' : undefined)
   const second = { ...first, capturedAt: '2026-10-13', state: overlap === 'body-registry' ? { ...first.state, blobs: first.state.blobs.map((body, index) => index ? body : { ...body, ref: { ...body.ref, documentId: 'yy-distinct-alias' } }) } : first.state }
-  const snapshots = await Promise.all([first, second].map(value => inheritWorkspaceSnapshot(value, [value])))
+  const snapshots = await Promise.all([first, second].map(async value => shareMetadata
+    ? joinPagedHistory(value, [(await pagedMember(value, 'shared-suffix')).member])
+    : inheritWorkspaceSnapshot(value, [value])))
   const prepared = [] as evidence.PreparedAccountInheritedEvidence[]
   const opened = [] as evidence.AccountInheritedEvidence[]
-  const { readAccountBytes, stageAccountJson, cipherRef } = await import('../workspace/account-cache')
+  const { read, stage } = archiveRecords(database, token)
   const { prepareAccountEvidenceUnion } = await import('../workspace/account-evidence-union')
   let union: Awaited<ReturnType<typeof prepareAccountEvidenceUnion>> | undefined
-  const read = async (ref: CipherRef) => {
-    const bytes = await readAccountBytes(database, token, ref)
-    try { return JSON.parse(new TextDecoder().decode(bytes)) } finally { bytes.fill(0) }
-  }
-  const stage = async (value: unknown, dependencies: CipherRef[]) => {
-    const record = await stageAccountJson(database, token, value, dependencies)
-    await database.encryptedRevisions.add(record)
-    return cipherRef(record)
-  }
   try {
     for (const snapshot of snapshots) {
       const value = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [snapshot] })
@@ -425,8 +451,10 @@ it.each(['subset-root', 'subset-child', 'metadata-page', 'metadata-segment', 'bo
       const streams = await Promise.all(members.map(value => read(value.metadata)))
       const metadataPages = await Promise.all(streams.map(value => read(value.pages)))
       const segments = metadataPages.map(value => value.entries as { ordinal: number; sha256: string; content: CipherRef }[])
-      const common = segments[0].findIndex((segment, index) => segment.sha256 === segments[1][index]?.sha256)
-      expect(common).toBeGreaterThanOrEqual(0)
+      const common = segments[0].length - 1
+      expect(common).toBeGreaterThan(0)
+      expect(segments[0][0].sha256).not.toBe(segments[1][0].sha256)
+      expect(segments[0][common].sha256).toBe(segments[1][common].sha256)
       segments[1][common] = { ...segments[1][common], content: segments[0][common].content }
       let sharedPage: CipherRef | undefined
       if (overlap === 'metadata-page') sharedPage = await stage({ ...metadataPages[0], entries: [segments[0][common]] }, [segments[0][common].content])
@@ -448,22 +476,16 @@ it.each(['subset-root', 'subset-child', 'metadata-page', 'metadata-segment', 'bo
       inputRoots.push(root)
       opened.push(await evidence.openAccountInheritedEvidence(database, token, root))
     }
-    expect(opened.map(value => value.members.length)).toEqual([1, 1])
-    const originals = new Map(snapshots.flatMap(snapshot => [...capturedBackupEvidence(snapshot).historical]))
-    for (const handle of opened) for (const member of (await evidence.accountInheritedSources(handle)).members) assertBytePagesEqual(await pages(member.metadata), await pages(originals.get(member.id)!))
+    expect(opened.map(handle => handle.members.length)).toEqual([1, 1])
+    expect(opened[0].members[0].id).not.toBe(opened[1].members[0].id)
+    for (const [index, handle] of opened.entries()) await expectArchiveOriginals(handle, [snapshots[index]])
     union = await prepareAccountEvidenceUnion(database, token, inputRoots[0], inputRoots[1])
     const copiedLeaves = union.prepared.records.filter(record => record.descriptor.dependencies.length === 0)
     expect(copiedLeaves).toHaveLength(overlap.startsWith('subset') ? 0 : 1)
     await database.encryptedRevisions.bulkAdd([...union.prepared.records])
     const result = await evidence.openAccountInheritedEvidence(database, token, union.prepared.root)
     opened.push(result)
-    expect(result.members.map(value => value.id)).toEqual([...originals.keys()].sort())
-    const output = await evidence.accountInheritedSources(result)
-    for (const member of output.members) {
-      assertBytePagesEqual(await pages(member.metadata), await pages(originals.get(member.id)!))
-      const original = snapshots.find(snapshot => snapshot.historicalEvidence.snapshots[0].id === member.id)!
-      expect(member.subset).toEqual(original.state.blobs.map(body => body.ref))
-    }
+    await expectArchiveOriginals(result, snapshots)
     const outputRoot = await read(union.prepared.root), outputMembers = (await read(outputRoot.members)).entries
     if (overlap === 'body-registry') {
       const entries = (await read(outputRoot.blobs)).entries as { source: { documentId: string }; content: CipherRef }[]
@@ -487,18 +509,9 @@ it.each(['subset-root', 'subset-child', 'metadata-page', 'metadata-segment'] as 
   const snapshots = [await inheritWorkspaceSnapshot(first, [first])]
   const prepared: evidence.PreparedAccountInheritedEvidence[] = []
   const opened: evidence.AccountInheritedEvidence[] = []
-  const { readAccountBytes, stageAccountJson, cipherRef } = await import('../workspace/account-cache')
+  const { read, stage } = archiveRecords(database, token)
   const { prepareAccountEvidenceUnion } = await import('../workspace/account-evidence-union')
   let union: Awaited<ReturnType<typeof prepareAccountEvidenceUnion>> | undefined
-  const read = async (ref: CipherRef) => {
-    const bytes = await readAccountBytes(database, token, ref)
-    try { return JSON.parse(new TextDecoder().decode(bytes)) } finally { bytes.fill(0) }
-  }
-  const stage = async (value: unknown, dependencies: CipherRef[]) => {
-    const record = await stageAccountJson(database, token, value, dependencies)
-    await database.encryptedRevisions.add(record)
-    return cipherRef(record)
-  }
   try {
     const left = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [snapshots[0]] })
     prepared.push(left)
@@ -542,19 +555,12 @@ it.each(['subset-root', 'subset-child', 'metadata-page', 'metadata-segment'] as 
     for (const ref of [leftRef, rightRef]) opened.push(await evidence.openAccountInheritedEvidence(database, token, ref))
     expect(opened.map(handle => handle.members.length)).toEqual([1, 1])
     expect(opened[0].members[0].id).not.toBe(opened[1].members[0].id)
-    const originals = new Map(snapshots.flatMap(snapshot => [...capturedBackupEvidence(snapshot).historical]))
-    for (const handle of opened) for (const member of (await evidence.accountInheritedSources(handle)).members) assertBytePagesEqual(await pages(member.metadata), await pages(originals.get(member.id)!))
+    for (const [index, handle] of opened.entries()) await expectArchiveOriginals(handle, [snapshots[index]])
     union = await prepareAccountEvidenceUnion(database, token, leftRef, rightRef)
     await database.encryptedRevisions.bulkAdd([...union.prepared.records])
     const result = await evidence.openAccountInheritedEvidence(database, token, union.prepared.root)
     opened.push(result)
-    expect(result.members.map(member => member.id)).toEqual([...originals.keys()].sort())
-    const sources = await evidence.accountInheritedSources(result)
-    for (const member of sources.members) {
-      assertBytePagesEqual(await pages(member.metadata), await pages(originals.get(member.id)!))
-      const snapshot = snapshots.find(value => value.historicalEvidence.snapshots[0].id === member.id)!
-      expect(member.subset).toEqual(snapshot.state.blobs.map(body => body.ref))
-    }
+    const sources = await expectArchiveOriginals(result, snapshots)
     for (const body of sources.bodies) expect(await readBlob(body.content, body.ref.byteLength)).toEqual(await readBlob(second.state.blobs.find(original => blobIdentity(original.ref) === blobIdentity(body.ref))!.content, body.ref.byteLength))
     const root = await read(union.prepared.root), entries = (await read(root.blobs)).entries
     expect(entries.find((entry: { source: { documentId: string } }) => entry.source.documentId === native.ref.documentId).content).toEqual(shared)
@@ -571,7 +577,6 @@ it.each(['subset-root', 'subset-child', 'metadata-page', 'metadata-segment'] as 
 
 it('returns the installed root unchanged when valid legacy member pages use a different grouping', async () => {
   const { database, token, snapshot, prepared } = await installedFixture()
-  const { readAccountBytes, stageAccountJson, cipherRef } = await import('../workspace/account-cache')
   const bytes = await readAccountBytes(database, token, prepared.root)
   const root = JSON.parse(new TextDecoder().decode(bytes))
   bytes.fill(0)
@@ -667,8 +672,7 @@ it('rejects later raw body corruption on complete lazy consumption and clears de
   await handle.dispose(); await prepared.dispose(); await disposeWorkspaceSnapshot(snapshot)
 })
 
-async function putJson(database: AccountDatabase, token: import('../account/profile').ProfileToken, value: unknown, dependencies: readonly CipherRef[]): Promise<CipherRef> {
-  const { stageAccountJson, cipherRef } = await import('../workspace/account-cache')
+async function putJson(database: AccountDatabase, token: ProfileToken, value: unknown, dependencies: readonly CipherRef[]): Promise<CipherRef> {
   const record = await stageAccountJson(database, token, value, dependencies)
   await database.encryptedRevisions.add(record)
   return cipherRef(record)
@@ -877,18 +881,11 @@ it('enforces cumulative declared and reread byte budgets on both preparation and
 })
 
 it('bounds many small original token pages across members without losing their boundaries', async () => {
-  const { historicalMetadataIdentity, metadataSource, joinWorkspaceSnapshotEvidence } = await import('../interchange/workspace-backup-evidence')
-  const { ownWorkspaceSnapshot, snapshotMetadata } = await import('../workspace/snapshot')
   const { database, token } = account(), source = await original()
-  const tiny = async (value: WorkspaceSnapshotV1) => {
-    const tokens = (await pages(metadataSource(snapshotMetadata(value)))).flatMap(bytes => JSON.parse(new TextDecoder().decode(bytes)) as unknown[])
-    const parts = tokens.map(token => new TextEncoder().encode(JSON.stringify([token])))
-    const metadata = { byteLength: parts.reduce((sum, part) => sum + part.length, 0), async *open() { for (const part of parts) yield part.slice() } }
-    return { id: (await historicalMetadataIdentity(metadata)).id, metadata, subset: value.state.blobs.map(body => body.ref) }
-  }
-  const members = [await tiny(source), await tiny({ ...source, snapshotId: 'second-small-page-original' })]
-  const current = ownWorkspaceSnapshot(source, { async check() {}, async dispose() {} })
-  const snapshot = await joinWorkspaceSnapshotEvidence(current, { members, bodies: source.state.blobs })
+  const { member: first } = await pagedMember(source, 'single-token')
+  const { member: second } = await pagedMember({ ...source, snapshotId: 'second-small-page-original' }, 'single-token')
+  const members = [first, second]
+  const snapshot = await joinPagedHistory(source, members)
   const prepared = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [snapshot] })
   await database.encryptedRevisions.bulkAdd([...prepared.records])
   const reopened = await evidence.openAccountInheritedEvidence(database, token, prepared.root)
@@ -941,7 +938,6 @@ it('settles abandonment during a blocked source read without a late result or se
 
 it('managed C abandonment closes its reserved owner before a private reader return settles', async () => {
   const streams = await import('../workspace/account-streams')
-  const { cipherRef } = await import('../workspace/account-cache')
   const { database, token } = account(), native = await original()
   const snapshot = await inheritWorkspaceSnapshot(native, [native])
   const historical = capturedBackupEvidence(snapshot).historical as Map<string, import('../workspace/documents').BlobSource>
@@ -1109,7 +1105,6 @@ it('managed C retires its local ciphertext before rejecting a foreign nested cle
 
 it('managed C retains a failed native deletion until explicit same-owner retry', async () => {
   const { IDBObjectStore } = await import('fake-indexeddb')
-  const { stageAccountBytes } = await import('../workspace/account-cache')
   const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const { readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account(), native = await original()
@@ -1540,7 +1535,6 @@ it('managed C returns its first carrier when a late group re-observes the same f
 it.each([false, true])('managed C cleanup after D adoption leaves the transferred parent and its reader live (nonempty=%s)', async nonempty => {
   const inactive = await import('../workspace/account-inactive-graph')
   const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
   const { openAccountSource } = await import('../workspace/account-streams')
   const { database, token } = account(), native = await original()
   const snapshot = await inheritWorkspaceSnapshot(native, [native])
@@ -1696,7 +1690,6 @@ it('rejects contradictory same-ID originals and byte-identical full-ref changes 
 
 it('rejects an orphan body and unsorted members with authenticated exact descriptor edges', async () => {
   const { database, token, snapshot, prepared } = await installedFixture()
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
   const native = new Uint8Array([1]), extra = await stageAccountBytes(database, token, native, [])
   await database.encryptedRevisions.add(extra)
   const source = { documentId: 'zzzz-orphan', revisionId: 'native', encoding: 'bytes', byteLength: 1, sha256: await hashBlob(memoryBlob(native)) }
@@ -1712,7 +1705,6 @@ it('rejects an orphan body and unsorted members with authenticated exact descrip
 
 it('rejects an oversized declared page before reading or allocating its plaintext', async () => {
   const { database, token } = account()
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
   const record = await stageAccountBytes(database, token, new Uint8Array(256 * 1024 + 1), [])
   await database.encryptedRevisions.add(record)
   const get = vi.spyOn(database.stagedCipherChunks, 'get')
@@ -1794,7 +1786,6 @@ it('rejects a missing late native chunk and zeroes the early lazy plaintext', as
 }, 30_000)
 
 it.each(['typed root', 'raw segment', 'lazy native body'])('pins the captured descriptor before decrypting a replacement %s', async role => {
-  const { readAccountBytes, cipherRef } = await import('../workspace/account-cache')
   const { withAccountKey } = await import('../account/profile')
   const { encryptRevision } = await import('../account/crypto/revisions')
   const { database, token, snapshot, prepared } = await installedFixture()
@@ -1835,36 +1826,36 @@ it.each(['typed root', 'raw segment', 'lazy native body'])('pins the captured de
 })
 
 it.each(['base', 'addition'])('reserves original pages cumulatively before decoding an addition after a %s', async firstKind => {
-  const { historicalMetadataIdentity, metadataSource, joinWorkspaceSnapshotEvidence } = await import('../interchange/workspace-backup-evidence')
-  const { ownWorkspaceSnapshot, snapshotMetadata } = await import('../workspace/snapshot')
   const { database, token } = account(), source = await original()
   const make = async (snapshotId: string) => {
     const value = { ...source, snapshotId }
-    const tokens = (await pages(metadataSource(snapshotMetadata(value)))).flatMap(bytes => JSON.parse(new TextDecoder().decode(bytes)) as unknown[])
-    const parts = tokens.map(token => new TextEncoder().encode(JSON.stringify([token])))
-    const metadata = { byteLength: parts.reduce((sum, part) => sum + part.length, 0), async *open() { for (const part of parts) yield part.slice() } }
-    const id = (await historicalMetadataIdentity(metadata)).id
-    const snapshot = await joinWorkspaceSnapshotEvidence(ownWorkspaceSnapshot(value, { async check() {}, async dispose() {} }), { members: [{ id, metadata, subset: source.state.blobs.map(body => body.ref) }], bodies: source.state.blobs })
-    return { snapshot, count: parts.length }
+    const { member, count } = await pagedMember(value, 'single-token')
+    return { snapshot: await joinPagedHistory(value, [member]), count }
   }
   const first = await make('first-budget-member'), second = await make('second-budget-member')
-  const prepared = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [first.snapshot] })
-  limits.frames = prepared.records.length + 10
-  const copy = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ base: prepared.handle, additions: [first.snapshot, first.snapshot] })
-  await copy.dispose()
+  const prepare = (input: evidence.PrepareAccountInheritedEvidenceInput) => evidence.createAccountInheritedEvidencePreparation(database, token).prepare(input)
+  const base = firstKind === 'base' ? await prepare({ additions: [first.snapshot] }) : undefined
+  if (base) {
+    // Repeated originals must fit alongside their prepared base without a second reservation
+    const frameHeadroom = 10
+    limits.frames = base.records.length + frameHeadroom
+    const copy = await prepare({ base: base.handle, additions: [first.snapshot, first.snapshot] })
+    await copy.dispose()
+  }
   let delivered = 0
   const captured = capturedBackupEvidence(second.snapshot)
   for (const [id, metadata] of captured.historical) (captured.historical as Map<string, typeof metadata>).set(id, { byteLength: metadata.byteLength, async *open() {
     for await (const bytes of metadata.open()) { delivered++; yield bytes }
   } })
-  limits.frames = first.count + 20
-  await expect(evidence.createAccountInheritedEvidencePreparation(database, token).prepare(firstKind === 'base'
-    ? { base: prepared.handle, additions: [second.snapshot] }
+  const remainingPages = 20
+  limits.frames = first.count + remainingPages
+  await expect(prepare(base
+    ? { base: base.handle, additions: [second.snapshot] }
     : { additions: [first.snapshot, second.snapshot] })).rejects.toThrow(/resource limit/)
   expect(delivered).toBeGreaterThan(0)
-  expect(delivered).toBeLessThanOrEqual(21)
+  expect(delivered).toBeLessThanOrEqual(remainingPages + 1)
   Object.assign(limits, defaultLimits)
-  await prepared.dispose(); await disposeWorkspaceSnapshot(first.snapshot); await disposeWorkspaceSnapshot(second.snapshot)
+  await base?.dispose(); await disposeWorkspaceSnapshot(first.snapshot); await disposeWorkspaceSnapshot(second.snapshot)
 }, 30_000)
 
 it.each([false, true])('rejects physical authentication admission after lifetime retirement (installed=%s)', async installed => {
@@ -2052,7 +2043,6 @@ it.each(['body', 'metadata'] as const)('openedEvidenceProfileCallbackJoinsItsMan
 it('managed C child cleanup failure leaves a separate staged parent and held plaintext available', async () => {
   const streams = await import('../workspace/account-streams')
   const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
   const { createAccountCleanupCoordinator, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account(), native = await original()
   const snapshot = await inheritWorkspaceSnapshot(native, [native])
