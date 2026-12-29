@@ -2,25 +2,19 @@ import { loadAccountUpdate } from './workspace-updates'
 import { finishAccountSignin } from './signin-helpers'
 import { readManagedGuestWorkspace } from '../guest-planner-reader'
 import { readEditorContent } from '../../src/workspace/editor-document'
-import { prepareAccountProofCache } from './network-fixture'
-import { expect, test } from './test-fixture'
+import { registerVerifiedAccount } from './registration'
+import { expect, test, type Page } from './test-fixture'
 
+const GUEST_COPY_TIMEOUT_MS = 120_000
 const MAX_SYNC_FAILURE_DIAGNOSTICS = 8
 
 // Independent synthetic cases retain the real limiter within each journey
 test.beforeEach(async ({ request }) => { expect((await request.post('/__accounts/control/reset-rate-counters', { data: {} })).ok()).toBe(true) })
 
-test('signInNeverUploadsGuestData and explicit saved-draft copy keeps guest originals', async ({ page }, testInfo) => {
-  test.setTimeout(120_000)
+async function signInWithGuestDraft(page: Page) {
   const username = `copy_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
-  const email = `${username}@example.org`, password = 'synthetic guest copy account password'
-  await page.goto('/__accounts-proof/')
-  await prepareAccountProofCache(page)
-  await expect(page.locator('#status')).toHaveText('Browser worker and offline cache ready')
-  await page.evaluate(input => (window as unknown as { accountAuth: typeof import('../../src/account/auth-client') }).accountAuth.registerAccount(input), { email, username, password, remember: false })
-  await page.request.post('/__accounts/jobs')
-  const emails = await (await page.request.get('/__accounts/emails')).json() as { recipient: string; capability: string }[]
-  await page.evaluate(capability => fetch('/api/v1/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capability }) }), emails.find(row => row.recipient === email)!.capability)
+  const password = 'synthetic guest copy account password'
+  const email = await registerVerifiedAccount(page, { username, password, remember: false })
   const original = { id: 'copy-browser-editor', filename: 'Private local draft.json', originalText: '{"private":"local"}', draftText: '\ud800unfinished local text' }
   await page.goto('/__accounts-proof/account-workspace.html#/settings/account')
   await page.getByRole('button', { name: 'Continue using this device', exact: true }).click()
@@ -37,6 +31,12 @@ test('signInNeverUploadsGuestData and explicit saved-draft copy keeps guest orig
   // Baseline account publication is allowed; the private guest draft is not selected before review
   expect(await guestEditorContent(page)).toEqual(guestBefore)
   await finishAccountSignin(page)
+  return { username, original, guestBefore }
+}
+
+test('signInNeverUploadsGuestData and explicit saved-draft copy keeps guest originals', async ({ page }, testInfo) => {
+  test.setTimeout(GUEST_COPY_TIMEOUT_MS)
+  const { username, original, guestBefore } = await signInWithGuestDraft(page)
   await page.getByRole('link', { name: 'Account', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: `Signed in as ${username}`, exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Copy local work', exact: true }).click()
@@ -91,7 +91,7 @@ test('signInNeverUploadsGuestData and explicit saved-draft copy keeps guest orig
   }
 })
 
-async function guestEditorContent(page: import('@playwright/test').Page) {
+async function guestEditorContent(page: Page) {
   let content: Awaited<ReturnType<typeof readEditorContent>> | undefined
   await readManagedGuestWorkspace(page, async state => {
     const file = state.editorDocuments[0]
@@ -103,32 +103,8 @@ async function guestEditorContent(page: import('@playwright/test').Page) {
 }
 
 test('Copy local work opens when account details arrive during a stationary press', async ({ page }, testInfo) => {
-  test.setTimeout(120_000)
-  const username = `copy_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
-  const email = `${username}@example.org`, password = 'synthetic guest copy account password'
-  await page.goto('/__accounts-proof/')
-  await prepareAccountProofCache(page)
-  await expect(page.locator('#status')).toHaveText('Browser worker and offline cache ready')
-  await page.evaluate(input => (window as unknown as { accountAuth: typeof import('../../src/account/auth-client') }).accountAuth.registerAccount(input), { email, username, password, remember: false })
-  await page.request.post('/__accounts/jobs')
-  const emails = await (await page.request.get('/__accounts/emails')).json() as { recipient: string; capability: string }[]
-  await page.evaluate(capability => fetch('/api/v1/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capability }) }), emails.find(row => row.recipient === email)!.capability)
-  const original = { id: 'copy-browser-editor', filename: 'Private local draft.json', originalText: '{"private":"local"}', draftText: '\ud800unfinished local text' }
-  await page.goto('/__accounts-proof/account-workspace.html#/settings/account')
-  await page.getByRole('button', { name: 'Continue using this device', exact: true }).click()
-  await page.waitForFunction(() => !!(window as unknown as { workspaceProof?: unknown }).workspaceProof)
-  await page.evaluate(input => (window as unknown as { workspaceProof: { seedGuestEditor(input: typeof original): Promise<void> } }).workspaceProof.seedGuestEditor(input), original)
-  await page.reload()
-  await page.waitForFunction(() => !!(window as unknown as { workspaceProof?: unknown }).workspaceProof)
-  const guestBefore = await guestEditorContent(page)
-  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
-  await page.getByLabel('Email', { exact: true }).fill(email)
-  await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Choose what to keep', exact: true })).toBeVisible({ timeout: 60_000 })
-  // Baseline account publication is allowed; the private guest draft is not selected before review
-  expect(await guestEditorContent(page)).toEqual(guestBefore)
-  await finishAccountSignin(page)
+  test.setTimeout(GUEST_COPY_TIMEOUT_MS)
+  const { username } = await signInWithGuestDraft(page)
 
   const region = page.getByRole('region', { name: 'Copy local work' })
   const copy = region.getByRole('button', { name: 'Copy local work', exact: true })
