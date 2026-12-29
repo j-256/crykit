@@ -5,12 +5,33 @@ import 'fake-indexeddb/auto'
 // A boolean assertion also avoids constructing a multi-megabyte diagnostic diff on failure
 import { isDeepStrictEqual } from 'node:util'
 import { expect, it, vi } from 'vitest'
-import { installProfile, invalidateProfile } from '../account/profile'
-import { createBlankLocalData } from '../domain/local-data'
+import { installProfile, invalidateProfile, withAccountKey } from '../account/profile'
+import { createBlankLocalData, createPersonalDefinition } from '../domain/local-data'
 import { AccountDatabase, activateLocalAccountCommit } from './account-database'
-import { accountLocalId } from '../workspace/account-cache'
-import { prepareAccountWorkspace, openAccountWorkspace } from '../workspace/account-graph'
+import { accountLocalId, AccountProjectionSchema, cipherRef, openAccountJson, readAccountBytes, stageAccountBytes, stageAccountJson } from '../workspace/account-cache'
+import { prepareAccountWorkspace, openAccountWorkspace, AccountWorkspaceRootV1Schema, AccountWorkspaceRootV2Schema, authenticateAccountWorkspaceSubtree } from '../workspace/account-graph'
 import type { WorkspaceState } from '../workspace/documents'
+import { encryptRevision } from '../account/crypto/revisions'
+import { sha256 } from '../interchange/util'
+import { inheritWorkspaceSnapshot } from '../interchange/workspace-backup'
+import * as cache from '../workspace/account-cache'
+import { accountCleanupOnlyFailure, accountPreparationFailure, createAccountCleanupCoordinator, readAccountCleanupOnlyFailure, readAccountPreparationFailure } from '../workspace/account-cleanup-attempt'
+import * as evidenceApi from '../workspace/account-evidence-snapshots'
+import { accountInheritedSources, createAccountInheritedEvidencePreparation, openAccountInheritedEvidence } from '../workspace/account-evidence-snapshots'
+import * as graph from '../workspace/account-graph'
+import { AccountWorkspaceGraphReader } from '../workspace/account-graph-reader'
+import * as inactive from '../workspace/account-inactive-graph'
+import { createAccountPreparationOwner, runAccountStage } from '../workspace/account-prepared-records'
+import * as streams from '../workspace/account-streams'
+import { openAccountSource, stageAccountSource } from '../workspace/account-streams'
+import { hashBlob, memoryBlob, readBlob } from '../workspace/blobs'
+import { INDEX_PAGE_BYTES } from '../workspace/directory'
+import { disposeWorkspaceSnapshot } from '../workspace/snapshot'
+import { editorClosureFixture, multiPageMetadataText } from '../workspace/test-helpers'
+import { completeInactiveCandidate, exactAccountTables, metadataPages as pages } from './account-inactive-test-helpers'
+import { historyEntry } from './local-data'
+import { IDBObjectStore } from 'fake-indexeddb'
+import { z } from 'zod'
 
 it('stages separate encrypted records, reopens the complete graph and reuses unchanged identities', async () => {
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
@@ -34,7 +55,6 @@ it('stages separate encrypted records, reopens the complete graph and reuses unc
 })
 
 it('maps real disjoint domain edits without a shared bookkeeping head', async () => {
-  const { createPersonalDefinition } = await import('../domain/local-data')
   const { mappedChanges } = await import('../workspace/account-intents')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
   const database = new AccountDatabase(token.accountId)
@@ -71,7 +91,6 @@ it('maps activates and reopens more exact per-record retaining edges than a desc
     // Width is the subject; small complete sources isolate retaining-edge pagination
     const catalogs = await Promise.all(Array.from({ length: 257 }, async (_, i) => (await previewCrystalEdit(new TextEncoder().encode(JSON.stringify({ ID: `wide-${i}`, EditorVersion: 34, Items: [] })), 'wide.json')).proposed.catalogs[0]!))
     const state: WorkspaceState = { planner: { localData, lineage: { rootLocalDataId: localData.id }, catalogs, evidence: [], sources: [], history: [] }, editorDocuments: [], saveDocuments: [], assets: [], conflicts: [], retainedContent: [], blobs: [], libraryDefaults: { version: 1, layers: catalogs.map(c => ({ catalogId: c.id, catalogRevisionId: c.revisionId, enabled: true })) } }
-    const { memoryBlob, hashBlob, readBlob } = await import('../workspace/blobs')
     const content = memoryBlob(new Uint8Array([0, 255, 17]))
     const body = { documentId: 'wide-save-original', revisionId: 'wide-save-original:1', encoding: 'bytes' as const, byteLength: content.byteLength, sha256: await hashBlob(content) }
     const complete: WorkspaceState = { ...state, blobs: [{ ref: body, content }], saveDocuments: [{ version: 1, id: 'wide-save', revision: 0, filename: 'wide.sav', original: body, working: body, pendingForm: { inert: 'typed' }, requirements: catalogs.map(c => ({ catalogId: c.id, catalogRevisionId: c.revisionId, checksum: c.checksum, contentFingerprint: (c.legacy as Record<string, string>).contentFingerprint!, title: c.id })), coverage: { status: 'unsupported', diagnostics: ['Exact required catalogs retained'] }, createdAt: '2026-01-01', updatedAt: '2026-01-01', exportedRevision: null }] }
@@ -134,11 +153,6 @@ it('maps activates and reopens more exact per-record retaining edges than a desc
 })
 
 it('authenticates a prepared v2 workspace subtree without installing descriptors or selecting it', async () => {
-  const graph = await import('../workspace/account-graph')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { createAccountInheritedEvidencePreparation } = await import('../workspace/account-evidence-snapshots')
-  expect(typeof graph.stageAccountWorkspaceGraph).toBe('function')
-  expect(typeof graph.authenticateAccountWorkspaceSubtree).toBe('function')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
   const database = new AccountDatabase(token.accountId)
   const owner = createAccountPreparationOwner(database, token)
@@ -164,10 +178,6 @@ it('authenticates a prepared v2 workspace subtree without installing descriptors
 })
 
 async function subtreeFixture(installed = false, sourceState?: WorkspaceState) {
-  const graph = await import('../workspace/account-graph')
-  const cache = await import('../workspace/account-cache')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { createAccountInheritedEvidencePreparation } = await import('../workspace/account-evidence-snapshots')
   const key = crypto.getRandomValues(new Uint8Array(32)), token = installProfile(accountLocalId(), key.slice())
   const database = new AccountDatabase(token.accountId), owner = createAccountPreparationOwner(database, token)
   const inherited = await createAccountInheritedEvidencePreparation(database, token).prepare({})
@@ -190,7 +200,6 @@ async function subtreeFixture(installed = false, sourceState?: WorkspaceState) {
 it.each([false, true])('checks genuinely encrypted root and page edges with installed=%s', async installed => {
   const f = await subtreeFixture(installed)
   try {
-    const { z } = await import('zod')
     const page = await f.cache.openAccountJson(f.database, f.token, f.root.index, z.any(), f.readOwner)
     const badIndex = await f.write(page, [])
     const root = { ...f.root, index: badIndex }
@@ -218,7 +227,7 @@ it('pins consumed source-context absence through return and lazy reads', async (
     await f.database.syncState.add({ id: `source-context:${f.staged.head.revisionId}`, ref: f.staged.head })
     await expect(opened.recheck()).rejects.toThrow(/association/)
     await expect(opened.workspace.readCaptured(f.staged.entries[0].ref)).rejects.toThrow(/association/)
-    await expect((await import('../workspace/blobs')).hashBlob(opened.workspace.payloads.get(f.staged.entries[0].key)!)).rejects.toThrow(/association/)
+    await expect(hashBlob(opened.workspace.payloads.get(f.staged.entries[0].key)!)).rejects.toThrow(/association/)
     await opened.dispose()
   } finally { await f.dispose() }
 })
@@ -226,10 +235,6 @@ it('pins consumed source-context absence through return and lazy reads', async (
 it.each([false, true])('rejects authentically unprotected descendant pages with installed=%s', async installed => {
   const f = await subtreeFixture(installed)
   try {
-    const { z } = await import('zod')
-    const { encryptRevision } = await import('../account/crypto/revisions')
-    const { withAccountKey } = await import('../account/profile')
-    const { runAccountStage } = await import('../workspace/account-prepared-records')
     const page = await f.cache.openAccountJson(f.database, f.token, f.root.allocations, z.any(), f.readOwner)
     const bytes = new TextEncoder().encode(JSON.stringify(page)), payloadId = accountLocalId()
     const bad = await runAccountStage(f.database, f.token, payloadId, f.owner, async lease => {
@@ -245,7 +250,6 @@ it.each([false, true])('rejects authentically unprotected descendant pages with 
 it.each([false, true])('bounds deep and wide page trees cumulatively before scheduling children with installed=%s', async installed => {
   const f = await subtreeFixture(installed)
   try {
-    const { z } = await import('zod')
     const leaf = await f.cache.openAccountJson(f.database, f.token, f.root.allocations, z.any(), f.readOwner)
     const nested = await f.write({ version: 1, entries: [], children: [f.root.allocations] }, [f.root.allocations])
     const top = await f.write({ version: 1, entries: [], children: [nested] }, [nested])
@@ -265,7 +269,6 @@ it.each([false, true])('bounds deep and wide page trees cumulatively before sche
 it('pins same-ref replacement before initial decryption and each lazy frame read', async () => {
   const f = await subtreeFixture(true)
   try {
-    const streams = await import('../workspace/account-streams')
     const original = streams.openAccountSource
     let changed = false
     const target = f.staged.entries[0].ref
@@ -283,7 +286,7 @@ it('pins same-ref replacement before initial decryption and each lazy frame read
     await f.database.encryptedRevisions.put(f.staged.records.find(record => record.revisionId === target.revisionId)!)
     const opened = await f.graph.authenticateAccountWorkspaceSubtree(f.database, f.token, f.staged.head, { version: 2 })
     await f.database.encryptedRevisions.put({ ...f.staged.records.find(record => record.revisionId === target.revisionId)!, payloadId: accountLocalId() })
-    await expect((await import('../workspace/blobs')).hashBlob(opened.workspace.payloads.get(f.staged.entries[0].key)!)).rejects.toThrow(/descriptor changed/)
+    await expect(hashBlob(opened.workspace.payloads.get(f.staged.entries[0].key)!)).rejects.toThrow(/descriptor changed/)
     await opened.dispose()
   } finally { await f.dispose() }
 })
@@ -312,7 +315,7 @@ it('records only the effective context key when an unmarked v1 source follows a 
 it('rejects source-row appearance during final authenticated wrapper recheck', async () => {
   const f = await subtreeFixture(true)
   try {
-    const streams = await import('../workspace/account-streams'), original = streams.openAccountSource
+    const original = streams.openAccountSource
     let rootReads = 0
     vi.spyOn(streams, 'openAccountSource').mockImplementation(async (...args) => {
       const source = await original(...args)
@@ -326,8 +329,6 @@ it('rejects source-row appearance during final authenticated wrapper recheck', a
 })
 
 it('authenticates retained checkpoint predecessor frames that are absent from the current state', async () => {
-  const { createPersonalDefinition } = await import('../domain/local-data')
-  const { historyEntry } = await import('./local-data')
   const f = await subtreeFixture()
   try {
     const previousState = { ...f.state, planner: { ...f.state.planner, localData: createPersonalDefinition(f.state.planner.localData, { name: 'Private removed predecessor', kind: 'item', now: '2026-01-01T00:00:00.000Z' }) } }
@@ -347,8 +348,6 @@ it('authenticates retained checkpoint predecessor frames that are absent from th
 })
 
 it.each([false, true])('validates journal checkpoint edges with and without a predecessor with installed=%s', async installed => {
-  const { historyEntry } = await import('./local-data')
-  const { z } = await import('zod')
   const f = await subtreeFixture(installed)
   try {
     const after = { ...f.state.planner.localData, revision: 1 }
@@ -424,8 +423,6 @@ it.each([false, true])('charges aggregate descriptors once and every physical re
 })
 
 it.each([false, true])('reads native frame bodies through the owner and authenticates finality with installed=%s', async installed => {
-  const { editorClosureFixture } = await import('../workspace/test-helpers')
-  const { readBlob } = await import('../workspace/blobs')
   const original = await editorClosureFixture(), f = await subtreeFixture(installed, original.state)
   try {
     const opened = await f.graph.authenticateAccountWorkspaceSubtree(f.database, f.token, f.staged.head, { version: 2, owner: f.readOwner })
@@ -460,9 +457,6 @@ it('rejects cancellation, stale profile and conflicting prepared/installed recor
 })
 
 async function syntheticRecord(f: Awaited<ReturnType<typeof subtreeFixture>>, bytes: Uint8Array, dependencies: readonly import('./account-database').CipherRef[], ref = { documentId: accountLocalId(), revisionId: accountLocalId() }, protectedRecord = true) {
-  const { encryptRevision } = await import('../account/crypto/revisions')
-  const { withAccountKey } = await import('../account/profile')
-  const { runAccountStage } = await import('../workspace/account-prepared-records')
   const payloadId = accountLocalId()
   const record = await runAccountStage(f.database, f.token, payloadId, f.owner, async lease => {
     const encrypted = await withAccountKey(f.token, key => encryptRevision(key, { format: 1, accountId: f.token.accountId, ...ref, parents: [], dependencies, protected: protectedRecord, plainBytes: bytes.length }, accountLocalId(), (async function* () { yield bytes })(), { id: payloadId, write: (index, value) => lease.write(index, value) }))
@@ -473,9 +467,6 @@ async function syntheticRecord(f: Awaited<ReturnType<typeof subtreeFixture>>, by
 }
 
 it.each([false, true])('rejects authentically unprotected semantic frames with installed=%s', async installed => {
-  const { z } = await import('zod')
-  const { readBlob } = await import('../workspace/blobs')
-  const { openAccountSource } = await import('../workspace/account-streams')
   const f = await subtreeFixture(installed)
   try {
     const entry = f.staged.entries[0], record = f.owner.prepared(entry.ref)!
@@ -518,7 +509,6 @@ it('pins present source-context index ciphertext before lazy reads', async () =>
 })
 
 it('bounds domain depth even when child records were already validated as index entries', async () => {
-  const { editorClosureFixture } = await import('../workspace/test-helpers')
   const f = await subtreeFixture(false, (await editorClosureFixture()).state)
   try {
     await expect(f.graph.authenticateAccountWorkspaceSubtree(f.database, f.token, f.staged.head, { version: 2, owner: f.owner, limits: { depth: 1 } })).rejects.toThrow(/resource limit/)
@@ -586,9 +576,6 @@ it.each([false, true])('keeps version and unknown-field admission strict in encr
 })
 
 it.each([false, true])('authenticates retaining page edges and depth through prepared semantic frames with installed=%s', async installed => {
-  const { z } = await import('zod')
-  const { readBlob } = await import('../workspace/blobs')
-  const { openAccountSource } = await import('../workspace/account-streams')
   const f = await subtreeFixture(installed)
   try {
     const entry = f.staged.entries[0], record = f.owner.prepared(entry.ref)!
@@ -629,7 +616,6 @@ it.each([false, true])('uses the same depth budget for index, bookkeeping and jo
 it.each([false, true])('authenticates recorded-party source bookkeeping and rejects a foreign captured owner with installed=%s', async installed => {
   const { createTestLocalData, addTestTeam, addTestBuild, TEST_GAME_SETUP_REVISION_ID, TEST_PLAYTHROUGH_ID } = await import('../domain/test-helpers')
   const { createScenario } = await import('../domain')
-  const { z } = await import('zod')
   const { sourceBookkeepingRefs } = await import('../workspace/source-bookkeeping')
   const team = addTestTeam(createTestLocalData()), built = addTestBuild(team.localData, 'synthetic-baseline-build', team.memberIds[0], {})
   const localData = createScenario(built, { label: 'Synthetic recorded party', memberIds: team.memberIds, baseline: { kind: 'recordedParty', playthroughRevision: built.playthroughs[TEST_PLAYTHROUGH_ID].revision, assignments: { [team.memberIds[0]]: Object.values(built.buildRevisions)[0].id } }, gameSetupRevisionId: TEST_GAME_SETUP_REVISION_ID })
@@ -650,12 +636,10 @@ it.each([false, true])('authenticates recorded-party source bookkeeping and reje
 })
 
 it('returns defensive record observations that cannot authorize a copied subtree under another owner', async () => {
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const f = await subtreeFixture()
   const unrelated = createAccountPreparationOwner(f.database, f.token)
   try {
     const opened = await f.graph.authenticateAccountWorkspaceSubtree(f.database, f.token, f.staged.head, { version: 2, owner: f.owner })
-    expect(typeof opened.recordObservations).toBe('function')
     const records = opened.recordObservations()
     expect(records).toContainEqual(f.owner.prepared(f.staged.head))
     const mutable = records[0] as { payloadId: string }
@@ -695,7 +679,6 @@ it('waits for an in-flight wrapper recheck before disposal permits owner transfe
 })
 
 it('preserves authentication and reader cleanup failures together', async () => {
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
   const f = await subtreeFixture()
   try {
     const head = await f.write(f.root, [])
@@ -705,9 +688,6 @@ it('preserves authentication and reader cleanup failures together', async () => 
 })
 
 it('keeps native journal checkpoint limits distinct from index page limits', async () => {
-  const { createPersonalDefinition } = await import('../domain/local-data')
-  const { historyEntry } = await import('./local-data')
-  const { INDEX_PAGE_BYTES } = await import('../workspace/directory')
   const f = await subtreeFixture()
   try {
     let before = f.state.planner.localData
@@ -737,7 +717,6 @@ it('rejects changed wrapper payload identity even when the stable row still decr
     await f.database.stagedCipherChunks.bulkAdd(chunks.map(chunk => ({ ...chunk, payloadId })))
     await f.database.encryptedRevisions.put({ ...record, payloadId })
     expect(await f.database.syncState.get(row.id)).toEqual(row)
-    const { z } = await import('zod')
     expect(await f.cache.openAccountJson(f.database, f.token, wrapper, z.any())).toEqual(value)
     expect(opened.recordObservations()).toContainEqual(record)
     await expect(opened.recheck()).rejects.toThrow(/descriptor changed/)
@@ -748,9 +727,6 @@ it('rejects changed wrapper payload identity even when the stable row still decr
 
 async function checkpointAncestryFixture(installed: boolean) {
   const f = await subtreeFixture(installed)
-  const { historyEntry } = await import('./local-data')
-  const { stageAccountSource } = await import('../workspace/account-streams')
-  const { memoryBlob } = await import('../workspace/blobs')
   const after = { ...f.state.planner.localData, revision: 1 }
   const checkpoint = historyEntry(f.state.planner.localData, after, 'synthetic checkpoint ancestry', after.updatedAt)
   async function makeRoot(parents: readonly import('./account-database').CipherRef[], journal = true, version: 1 | 2 = 2) {
@@ -789,7 +765,6 @@ it.each([false, true])('checks single-parent ancestry depth before reading prede
   const f = await checkpointAncestryFixture(installed)
   try {
     const branch = await f.makeRoot([f.staged.head]), head = await f.makeRoot([branch])
-    const streams = await import('../workspace/account-streams')
     const reads = vi.spyOn(streams, 'openAccountSource')
     await expect(f.graph.authenticateAccountWorkspaceSubtree(f.database, f.token, head, { version: 2, owner: f.readOwner, limits: { depth: 1 } })).rejects.toThrow(/resource limit/)
     expect(reads.mock.calls.filter(([, , ref]) => ref.revisionId === f.staged.head.revisionId)).toEqual([])
@@ -797,9 +772,6 @@ it.each([false, true])('checks single-parent ancestry depth before reading prede
 })
 
 it('binds complete inactive v2 evidence through blank bootstrap and parent adoption', async () => {
-  const inactive = await import('../workspace/account-inactive-graph')
-  const { createAccountInheritedEvidencePreparation } = await import('../workspace/account-evidence-snapshots')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
   const database = new AccountDatabase(token.accountId)
   const bootstrap = inactive.createBlankInactiveAccountWorkspacePreparation(database, token)
@@ -829,8 +801,6 @@ it('binds complete inactive v2 evidence through blank bootstrap and parent adopt
 })
 
 async function inactiveFixture() {
-  const inactive = await import('../workspace/account-inactive-graph')
-  const { createAccountInheritedEvidencePreparation } = await import('../workspace/account-evidence-snapshots')
   const key = crypto.getRandomValues(new Uint8Array(32)), token = installProfile(accountLocalId(), key.slice())
   const database = new AccountDatabase(token.accountId)
   const operation = inactive.createBlankInactiveAccountWorkspacePreparation(database, token)
@@ -853,8 +823,6 @@ it('pins the explicit evidence root in a complete inactive binding', async () =>
 
 it('rejects copied inactive origins and tracks transaction-time source absence without activation', async () => {
   const f = await inactiveFixture()
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { stageAccountJson, cipherRef } = await import('../workspace/account-cache')
   const copyOwner = createAccountPreparationOwner(f.database, f.token)
   try {
     await expect(f.inactive.prepareInactiveAccountWorkspace(f.database, f.token, f.blank.opened.workspace.state, { owner: copyOwner, sourceOrigin: { ...f.blank.opened }, rootFormat: 'preserve' })).rejects.toThrow()
@@ -872,16 +840,12 @@ it('rejects copied inactive origins and tracks transaction-time source absence w
 
 it.each([false, true])('authenticates a legacy projection without mapping or selecting it (installed=%s)', async installed => {
   const f = await inactiveFixture()
-  const { AccountProjectionSchema, stageAccountJson, stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
-  const { sha256 } = await import('../interchange/util')
-  const { readBlob } = await import('../workspace/blobs')
   try {
     const bytes = new TextEncoder().encode('private-D2-projection-native')
     const source = await stageAccountBytes(f.database, f.token, bytes, [], undefined, f.blank.owner)
     const projection = AccountProjectionSchema.parse({ version: 1, kind: 'local-planner-cache', localData: f.blank.opened.workspace.state.planner.localData, lineage: f.blank.opened.workspace.state.planner.lineage, catalogs: [], bundledCatalogs: [], evidence: [], sources: [{ id: 'projection-original', mediaType: 'text/plain', format: 'crystal-edit-json-1', importedAt: '2026-10-13T00:00:00.000Z', filename: 'synthetic.txt', digest: await sha256(bytes), original: cipherRef(source) }] })
     const root = await stageAccountJson(f.database, f.token, projection, [cipherRef(source)], undefined, f.blank.owner)
     if (installed) await f.database.encryptedRevisions.bulkAdd([source, root])
-    const { exactAccountTables } = await import('./account-inactive-test-helpers')
     const before = await exactAccountTables(f.database)
     for (const inputFormat of ['workspace-graph', 'legacy-local-graph'] as const) await expect(f.inactive.openInactiveAccountWorkspace(f.database, f.token, cipherRef(root), { owner: installed ? undefined : f.blank.owner, inputFormat })).rejects.toThrow()
     expect(isDeepStrictEqual(await exactAccountTables(f.database), before), 'Exact binary data and metadata').toBe(true)
@@ -897,11 +861,7 @@ it.each([false, true])('authenticates a legacy projection without mapping or sel
 
 it('reopens complete inactive nonempty history from immutable ciphertext after all original owners retire', async () => {
   const f = await inactiveFixture()
-  const { editorClosureFixture, multiPageMetadataText } = await import('../workspace/test-helpers')
-  const { inheritWorkspaceSnapshot } = await import('../interchange/workspace-backup')
   const { capturedBackupEvidence } = await import('../interchange/workspace-backup-evidence')
-  const { disposeWorkspaceSnapshot } = await import('../workspace/snapshot')
-  const { memoryBlob, hashBlob, readBlob } = await import('../workspace/blobs')
   const fixture = await editorClosureFixture()
   const native = new TextEncoder().encode('private-D2-historical-only-native')
   const content = memoryBlob(native), sha256 = await hashBlob(content)
@@ -909,7 +869,6 @@ it('reopens complete inactive nonempty history from immutable ciphertext after a
   const historical = { dataGeneration: LAUNCH_DATA_GENERATION, version: 1 as const, snapshotId: 'D2-historical', capturedAt: '2026-10-13', revisionVector: {}, state: { ...fixture.state, blobs: [...aliases, ...fixture.state.blobs], editorDocuments: [{ ...fixture.file, unfinished: { ...fixture.file.unfinished, fieldState: { original: multiPageMetadataText('D2-private\ud800') } } }] } }
   const current = { dataGeneration: LAUNCH_DATA_GENERATION, version: 1 as const, snapshotId: 'D2-current', capturedAt: '2026-10-13', revisionVector: {}, state: f.blank.opened.workspace.state }
   const snapshot = await inheritWorkspaceSnapshot(current, [historical])
-  async function pages(source: import('../workspace/documents').BlobSource) { const result: Uint8Array[] = []; for await (const page of source.open()) result.push(page.slice()); return result }
   let fresh: AccountDatabase | undefined
   try {
     const originals = await pages([...capturedBackupEvidence(snapshot).historical.values()][0])
@@ -944,10 +903,6 @@ it('reopens complete inactive nonempty history from immutable ciphertext after a
 
 it.each(['omitted', 'copied', 'disposed', 'erased', 'downgrade'] as const)('rejects %s evidence in an inactive v2 successor', async mode => {
   const f = await inactiveFixture()
-  const { editorClosureFixture } = await import('../workspace/test-helpers')
-  const { inheritWorkspaceSnapshot } = await import('../interchange/workspace-backup')
-  const { disposeWorkspaceSnapshot } = await import('../workspace/snapshot')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const fixture = await editorClosureFixture()
   const current = { dataGeneration: LAUNCH_DATA_GENERATION, version: 1 as const, snapshotId: 'membership-current', capturedAt: '2026-10-13', revisionVector: {}, state: f.blank.opened.workspace.state }
   const snapshot = await inheritWorkspaceSnapshot(current, [{ ...current, snapshotId: 'membership-history', state: fixture.state }])
@@ -980,9 +935,6 @@ it('treats the legacy input-format hint only as a strict decoding constraint', a
 
 it('keeps a large legacy projection on its explicit archive-bound path', async () => {
   const f = await inactiveFixture()
-  const { AccountProjectionSchema, stageAccountJson, cipherRef, openAccountJson } = await import('../workspace/account-cache')
-  const { AccountWorkspaceRootV1Schema } = await import('../workspace/account-graph')
-  const { INDEX_PAGE_BYTES } = await import('../workspace/directory')
   try {
     const localData = { ...f.blank.opened.workspace.state.planner.localData, referenceLibrary: { version: 1, excludedMods: Array.from({ length: 3000 }, (_, index) => `synthetic-large-projection-${index}-${'x'.repeat(70)}`) } }
     const projection = AccountProjectionSchema.parse({ version: 1, kind: 'local-planner-cache', localData, lineage: f.blank.opened.workspace.state.planner.lineage, catalogs: [], bundledCatalogs: [], sources: [], evidence: [] })
@@ -1001,8 +953,6 @@ it('keeps a large legacy projection on its explicit archive-bound path', async (
 
 it('preserves effective-view context association through inactive preparation and parent reopen', async () => {
   const f = await subtreeFixture(true)
-  const inactive = await import('../workspace/account-inactive-graph')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const owner = createAccountPreparationOwner(f.database, f.token), parent = createAccountPreparationOwner(f.database, f.token)
   try {
     const marked = { ...f.root, version: 1, inheritedEvidence: undefined }
@@ -1034,7 +984,6 @@ it('preserves effective-view context association through inactive preparation an
 
 it.each(['database', 'profile', 'fence', 'disposed', 'cancelled'] as const)('rejects a stale inactive origin after %s changes', async mode => {
   const f = await inactiveFixture()
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const foreign = new AccountDatabase(f.token.accountId)
   const owner = createAccountPreparationOwner(f.database, f.token)
   try {
@@ -1049,8 +998,6 @@ it.each(['database', 'profile', 'fence', 'disposed', 'cancelled'] as const)('rej
 })
 
 it('retains retryable blank-operation cleanup after staging and cleanup both fail', async () => {
-  const inactive = await import('../workspace/account-inactive-graph')
-  const graph = await import('../workspace/account-graph')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)
   const operation = inactive.createBlankInactiveAccountWorkspacePreparation(database, token)
   const original = graph.stageAccountWorkspaceGraph
@@ -1076,8 +1023,6 @@ it('retains retryable blank-operation cleanup after staging and cleanup both fai
 })
 
 it('cleans blank bootstrap when a selector appears during encryption', async () => {
-  const inactive = await import('../workspace/account-inactive-graph')
-  const graph = await import('../workspace/account-graph')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)
   const operation = inactive.createBlankInactiveAccountWorkspacePreparation(database, token)
   const original = graph.stageAccountWorkspaceGraph
@@ -1100,7 +1045,6 @@ it('cleans blank bootstrap when a selector appears during encryption', async () 
 
 it.each([false, true])('rejects corrupt C ciphertext behind an otherwise valid inactive workspace (installed=%s)', async installed => {
   const f = await subtreeFixture(installed)
-  const inactive = await import('../workspace/account-inactive-graph')
   try {
     const record = f.owner.prepared(f.root.inheritedEvidence)!
     const chunk = await f.database.stagedCipherChunks.get([record.payloadId, 0])
@@ -1114,9 +1058,6 @@ it.each([false, true])('rejects corrupt C ciphertext behind an otherwise valid i
 
 it('rejects a replaced legacy native source before returning an inactive projection origin', async () => {
   const f = await inactiveFixture()
-  const cache = await import('../workspace/account-cache')
-  const streams = await import('../workspace/account-streams')
-  const { sha256 } = await import('../interchange/util')
   const realOpen = streams.openAccountSource
   try {
     const bytes = new TextEncoder().encode('projection replacement marker')
@@ -1168,7 +1109,6 @@ it('rejects source-association rebinding to a different full workspace root', as
 
 it('rechecks source rows after the final borrowed C handle check', async () => {
   const f = await inactiveFixture()
-  const evidenceApi = await import('../workspace/account-evidence-snapshots')
   try {
     const evidence = await f.createAccountInheritedEvidencePreparation(f.database, f.token).prepare({})
     const inherited = await f.inactive.adoptInactiveAccountEvidence(f.database, f.token, evidence, f.blank.owner, f.blank.opened)
@@ -1188,10 +1128,6 @@ it('rechecks source rows after the final borrowed C handle check', async () => {
 
 it.each(['owner', 'signal'] as const)('rejects same-root reopen when its target %s retires during the final source check', async mode => {
   const f = await inactiveFixture()
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { openAccountJson } = await import('../workspace/account-cache')
-  const { AccountWorkspaceRootV1Schema } = await import('../workspace/account-graph')
   const target = createAccountPreparationOwner(f.database, f.token), controller = new AbortController()
   try {
     await f.database.encryptedRevisions.bulkAdd([...f.blank.records])
@@ -1217,8 +1153,6 @@ it.each(['owner', 'signal'] as const)('rejects same-root reopen when its target 
 
 it('rejects C adoption when the distinct target parent retires during the final source check', async () => {
   const f = await inactiveFixture()
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
   const parent = createAccountPreparationOwner(f.database, f.token)
   const evidence = await f.createAccountInheritedEvidencePreparation(f.database, f.token).prepare({})
   try {
@@ -1244,11 +1178,6 @@ it('rejects C adoption when the distinct target parent retires during the final 
 
 it('transfers nonempty C and D twice while preserving borrowed ciphertext and an independent parent stream', async () => {
   const f = await inactiveFixture()
-  const { completeInactiveCandidate } = await import('./account-inactive-test-helpers')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
-  const { openAccountSource } = await import('../workspace/account-streams')
-  const { openAccountInheritedEvidence, accountInheritedSources } = await import('../workspace/account-evidence-snapshots')
   const parent = createAccountPreparationOwner(f.database, f.token)
   await f.database.encryptedRevisions.bulkAdd([...f.blank.records])
   const candidate = await completeInactiveCandidate(f.database, f.token, f.blank.opened, true, { segmentedMetadata: true })
@@ -1293,8 +1222,6 @@ it('transfers nonempty C and D twice while preserving borrowed ciphertext and an
 
 it('rejects transferring a reused installed C root without adopting or deleting borrowed records', async () => {
   const f = await inactiveFixture()
-  const { completeInactiveCandidate, exactAccountTables } = await import('./account-inactive-test-helpers')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const parent = createAccountPreparationOwner(f.database, f.token)
   await f.database.encryptedRevisions.bulkAdd([...f.blank.records])
   const candidate = await completeInactiveCandidate(f.database, f.token, f.blank.opened, true)
@@ -1320,14 +1247,6 @@ it('rejects transferring a reused installed C root without adopting or deleting 
 it.each(['C-root', 'C-descendant', 'C-final', 'D-root', 'D-descendant', 'D-C-root', 'D-C-descendant', 'D-final'] as const)(
   'abandons transferred allocations after real %s authentication failure and retains cleanup retry', async phase => {
     const f = await inactiveFixture()
-    const { completeInactiveCandidate, exactAccountTables } = await import('./account-inactive-test-helpers')
-    const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-    const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-    const streams = await import('../workspace/account-streams')
-    const graph = await import('../workspace/account-graph')
-    const evidenceApi = await import('../workspace/account-evidence-snapshots')
-    const { inheritWorkspaceSnapshot } = await import('../interchange/workspace-backup')
-    const { disposeWorkspaceSnapshot } = await import('../workspace/snapshot')
     const parent = createAccountPreparationOwner(f.database, f.token)
     await f.database.encryptedRevisions.bulkAdd([...f.blank.records])
     const candidate = await completeInactiveCandidate(f.database, f.token, f.blank.opened, true)
@@ -1410,7 +1329,6 @@ it.each(['C-root', 'C-descendant', 'C-final', 'D-root', 'D-descendant', 'D-C-roo
 
 async function inactiveAssociationFixture(view: boolean, present: boolean) {
   const f = await subtreeFixture(true)
-  const inactive = await import('../workspace/account-inactive-graph')
   const effective = await f.write({ ...f.root, version: 1, inheritedEvidence: undefined }, [])
   const original = await f.write({ ...f.root, version: 1, inheritedEvidence: undefined, sourceEvidenceVersion: undefined }, [])
   const viewValue = { version: 1, kind: 'local-source-view', source: original, view: effective }
@@ -1428,8 +1346,6 @@ async function inactiveAssociationFixture(view: boolean, present: boolean) {
   async function replaceIdentity(ref: import('./account-database').CipherRef, value: unknown, reencrypt: boolean) {
     const record = (await f.database.encryptedRevisions.get(ref.revisionId))!, payloadId = accountLocalId()
     if (reencrypt) {
-      const { encryptRevision } = await import('../account/crypto/revisions')
-      const { withAccountKey } = await import('../account/profile')
       const bytes = new TextEncoder().encode(JSON.stringify(value))
       const encrypted = await withAccountKey(f.token, key => encryptRevision(key, { format: 1, accountId: f.token.accountId, ...ref, parents: [], dependencies: record.descriptor.dependencies, protected: true, plainBytes: bytes.length }, accountLocalId(), (async function* () { yield bytes })(), { id: payloadId, write: async (index, bytes) => { await f.database.stagedCipherChunks.add({ payloadId, index, bytes }) } }))
       await f.database.encryptedRevisions.put({ revisionId: ref.revisionId, payloadId, descriptor: encrypted.descriptor })
@@ -1438,7 +1354,6 @@ async function inactiveAssociationFixture(view: boolean, present: boolean) {
       await f.database.stagedCipherChunks.bulkAdd(chunks.map(chunk => ({ ...chunk, payloadId })))
       await f.database.encryptedRevisions.put({ ...record, payloadId })
     }
-    const { z } = await import('zod')
     expect(await f.cache.openAccountJson(f.database, f.token, ref, z.any())).toEqual(value)
   }
   async function mutate(change: string) {
@@ -1460,10 +1375,6 @@ async function inactiveAssociationFixture(view: boolean, present: boolean) {
 const associationCases = [false, true].flatMap(view => ['context-appearance', 'context-removal', 'context-replacement', 'context-payload', 'context-descriptor', 'index-payload', 'index-descriptor', 'fence', ...(view ? ['view-removal', 'view-replacement', 'view-payload', 'view-descriptor'] : ['view-appearance'])].flatMap(change => ['capture', 'C-transfer', 'D-transfer', 'workspace-final', 'C-final', 'lazy-first', 'lazy-next', 'transaction'].map(phase => ({ view, change, phase }))))
 it.each(associationCases)('preserves original source snapshot: view=$view, $change at $phase', async ({ view, change, phase }) => {
   const f = await inactiveAssociationFixture(view, change !== 'context-appearance')
-  const { completeInactiveCandidate, exactAccountTables } = await import('./account-inactive-test-helpers')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const graph = await import('../workspace/account-graph')
-  const evidenceApi = await import('../workspace/account-evidence-snapshots')
   const parent = createAccountPreparationOwner(f.database, f.token)
   let candidate: Awaited<ReturnType<typeof completeInactiveCandidate>> | undefined
   let rebound: import('../workspace/account-inactive-graph').InactiveAccountWorkspace | undefined
@@ -1525,8 +1436,6 @@ it.each(associationCases)('preserves original source snapshot: view=$view, $chan
 
 it.each([false, true].flatMap(view => [false, true].map(present => ({ view, present }))))('retains stable source associations through both transfers and native equality (view=$view, present=$present)', async ({ view, present }) => {
   const f = await inactiveAssociationFixture(view, present)
-  const { completeInactiveCandidate } = await import('./account-inactive-test-helpers')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const parent = createAccountPreparationOwner(f.database, f.token)
   const candidate = await completeInactiveCandidate(f.database, f.token, f.origin, true)
   try {
@@ -1547,10 +1456,7 @@ it.each([false, true].flatMap(view => [false, true].map(present => ({ view, pres
 })
 
 it.each([false, true])('races distinct blank native selectors and awaits loser cleanup before winner reopen (cleanupFailure=%s)', async cleanupFailure => {
-  const inactive = await import('../workspace/account-inactive-graph')
-  const { exactAccountTables } = await import('./account-inactive-test-helpers')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32))), database = new AccountDatabase(token.accountId)
-  const { stageAccountBytes, cipherRef, readAccountBytes } = await import('../workspace/account-cache')
   const borrowed = await stageAccountBytes(database, token, new Uint8Array([19, 23]), [])
   await database.encryptedRevisions.add(borrowed)
   const operations = [inactive.createBlankInactiveAccountWorkspacePreparation(database, token), inactive.createBlankInactiveAccountWorkspacePreparation(database, token)]
@@ -1610,11 +1516,6 @@ it.each([false, true])('races distinct blank native selectors and awaits loser c
 
 it('C adoption settles only its handle and preserves independent child and continuing-parent readers', async () => {
   const f = await inactiveFixture()
-  const { completeInactiveCandidate } = await import('./account-inactive-test-helpers')
-  const { openAccountInheritedEvidence, accountInheritedSources } = await import('../workspace/account-evidence-snapshots')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
-  const { openAccountSource } = await import('../workspace/account-streams')
   await f.database.encryptedRevisions.bulkAdd([...f.blank.records])
   const candidate = await completeInactiveCandidate(f.database, f.token, f.blank.opened, true, { segmentedMetadata: true })
   const parent = createAccountPreparationOwner(f.database, f.token)
@@ -1643,10 +1544,6 @@ it('C adoption settles only its handle and preserves independent child and conti
 
 it.each(['signal', 'profile'].flatMap(mode => ['workspace', 'C', 'final'].map(phase => ({ mode, phase }))))('rejects $mode retirement during parent $phase authentication', async ({ mode, phase }) => {
   const f = await inactiveFixture()
-  const { completeInactiveCandidate } = await import('./account-inactive-test-helpers')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const graph = await import('../workspace/account-graph')
-  const evidence = await import('../workspace/account-evidence-snapshots')
   await f.database.encryptedRevisions.bulkAdd([...f.blank.records])
   const candidate = await completeInactiveCandidate(f.database, f.token, f.blank.opened, true)
   const parent = createAccountPreparationOwner(f.database, f.token), controller = new AbortController()
@@ -1659,8 +1556,8 @@ it.each(['signal', 'profile'].flatMap(mode => ['workspace', 'C', 'final'].map(ph
   const chunks = (await f.database.stagedCipherChunks.toArray()).filter(chunk => payloads.has(chunk.payloadId))
   try {
     if (phase === 'C') {
-      const open = evidence.openAccountInheritedEvidence
-      vi.spyOn(evidence, 'openAccountInheritedEvidence').mockImplementation(async (...args) => { const result = await open(...args); if (args[3] === parent) retire(); return result })
+      const open = evidenceApi.openAccountInheritedEvidence
+      vi.spyOn(evidenceApi, 'openAccountInheritedEvidence').mockImplementation(async (...args) => { const result = await open(...args); if (args[3] === parent) retire(); return result })
     } else {
       const authenticate = graph.authenticateAccountWorkspaceSubtree
       vi.spyOn(graph, 'authenticateAccountWorkspaceSubtree').mockImplementation(async (...args) => {
@@ -1679,11 +1576,7 @@ it.each(['signal', 'profile'].flatMap(mode => ['workspace', 'C', 'final'].map(ph
 })
 
 it.each(['first', 'next'] as const)('guards native workspace body %s reads against the original source after both transfers', async phase => {
-  const { editorClosureFixture } = await import('../workspace/test-helpers')
   const fixture = await editorClosureFixture(), f = await subtreeFixture(true, fixture.state)
-  const inactive = await import('../workspace/account-inactive-graph')
-  const { completeInactiveCandidate } = await import('./account-inactive-test-helpers')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const origin = await inactive.openInactiveAccountWorkspace(f.database, f.token, f.staged.head)
   const candidate = await completeInactiveCandidate(f.database, f.token, origin, false)
   const parent = createAccountPreparationOwner(f.database, f.token)
@@ -1701,9 +1594,6 @@ it.each(['first', 'next'] as const)('guards native workspace body %s reads again
 
 it.each([false, true])('legacy-local dispatch denies valid inactive v2 with nonempty evidence=%s', async nonempty => {
   const f = await inactiveFixture()
-  const { completeInactiveCandidate, exactAccountTables } = await import('./account-inactive-test-helpers')
-  const { openAccountJson, stageAccountJson, cipherRef } = await import('../workspace/account-cache')
-  const { AccountWorkspaceRootV2Schema } = await import('../workspace/account-graph')
   await f.database.encryptedRevisions.bulkAdd([...f.blank.records])
   const candidate = await completeInactiveCandidate(f.database, f.token, f.blank.opened, nonempty, { segmentedMetadata: true })
   try {
@@ -1727,24 +1617,17 @@ function cleanupBarrier() {
 
 it.each(['subtree', 'evidence', 'new-projection'] as const)('lateDOrCEvidenceHandleRegistersBeforeExposure (%s)', async phase => {
   const f = await inactiveFixture()
-  const graph = await import('../workspace/account-graph')
-  const evidence = await import('../workspace/account-evidence-snapshots')
-  const streams = await import('../workspace/account-streams')
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { createAccountCleanupCoordinator, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
-  const { exactAccountTables } = await import('./account-inactive-test-helpers')
   const reached = cleanupBarrier(), resume = cleanupBarrier()
   let head = f.blank.head
-  let inherited: Awaited<ReturnType<typeof evidence.openAccountInheritedEvidence>> | undefined
+  let inherited: Awaited<ReturnType<typeof evidenceApi.openAccountInheritedEvidence>> | undefined
   let prepared: Awaited<ReturnType<typeof f.inactive.prepareInactiveAccountWorkspace>> | undefined
   try {
     if (phase === 'evidence') {
-      const historical = await evidence.createAccountInheritedEvidencePreparation(f.database, f.token).prepare({})
+      const historical = await evidenceApi.createAccountInheritedEvidencePreparation(f.database, f.token).prepare({})
       inherited = await f.inactive.adoptInactiveAccountEvidence(f.database, f.token, historical, f.blank.owner, f.blank.opened)
       prepared = await f.inactive.prepareInactiveAccountWorkspace(f.database, f.token, f.blank.opened.workspace.state, { owner: f.blank.owner, sourceOrigin: f.blank.opened, inheritedEvidence: inherited, rootFormat: 'upgrade-v2' })
       head = prepared.head
     } else if (phase === 'new-projection') {
-      const { stageAccountJson, cipherRef } = await import('../workspace/account-cache')
       const root = await stageAccountJson(f.database, f.token, { version: 1, kind: 'local-planner-cache', localData: f.blank.opened.workspace.state.planner.localData, lineage: f.blank.opened.workspace.state.planner.lineage, catalogs: [], bundledCatalogs: [], evidence: [], sources: [] }, [], undefined, f.blank.owner)
       head = cipherRef(root)
     }
@@ -1782,8 +1665,8 @@ it.each(['subtree', 'evidence', 'new-projection'] as const)('lateDOrCEvidenceHan
       const real = graph.authenticateAccountWorkspaceSubtree
       vi.spyOn(graph, 'authenticateAccountWorkspaceSubtree').mockImplementation(async (...args) => { const result = await real(...args); reached.resolve(); await resume.promise; return result })
     } else if (phase === 'evidence') {
-      const real = evidence.openAccountInheritedEvidence
-      vi.spyOn(evidence, 'openAccountInheritedEvidence').mockImplementation(async (...args) => { const result = await real(...args); reached.resolve(); await resume.promise; return result })
+      const real = evidenceApi.openAccountInheritedEvidence
+      vi.spyOn(evidenceApi, 'openAccountInheritedEvidence').mockImplementation(async (...args) => { const result = await real(...args); reached.resolve(); await resume.promise; return result })
     } else {
       const get = f.database.profileMeta.get.bind(f.database.profileMeta)
       const { default: Dexie } = await import('dexie')
@@ -1815,9 +1698,6 @@ it.each(['subtree', 'evidence', 'new-projection'] as const)('lateDOrCEvidenceHan
 
 it('managed D final source await denies a separately retired target and preserves the borrowed source', async () => {
   const f = await inactiveFixture()
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { createAccountCleanupCoordinator } = await import('../workspace/account-cleanup-attempt')
-  const { exactAccountTables } = await import('./account-inactive-test-helpers')
   const reached = cleanupBarrier(), resume = cleanupBarrier()
   try {
     const real = AccountWorkspaceGraphReader.prototype.recheck
@@ -1844,11 +1724,6 @@ it('managed D final source await denies a separately retired target and preserve
 
 it('managed D settles its pending checks and every real stream cleanup once without retiring the owner', async () => {
   const f = await inactiveFixture()
-  const { editorClosureFixture } = await import('../workspace/test-helpers')
-  const streams = await import('../workspace/account-streams')
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { createAccountCleanupCoordinator, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
-  const { exactAccountTables } = await import('./account-inactive-test-helpers')
   const reached = cleanupBarrier(), resume = cleanupBarrier()
   let prepared: Awaited<ReturnType<typeof f.inactive.prepareInactiveAccountWorkspace>> | undefined
   let reading: Promise<unknown> | undefined, disposal: Promise<unknown> | undefined
@@ -1919,9 +1794,6 @@ it('managed D settles its pending checks and every real stream cleanup once with
 
 it('managed direct subtree facade joins a failed disposal after natural stream return', async () => {
   const f = await subtreeFixture(true)
-  const streams = await import('../workspace/account-streams')
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { createAccountCleanupCoordinator, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
   let input: AsyncIterator<Uint8Array> | undefined
   try {
     const { cleanup } = createAccountCleanupCoordinator(f.database, f.token, async () => {})
@@ -1965,10 +1837,6 @@ it('managed direct subtree facade joins a failed disposal after natural stream r
 
 it('managed D reports a normal dispatch cleanup failure without inventing an opening primary', async () => {
   const f = await inactiveFixture()
-  const streams = await import('../workspace/account-streams')
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { createAccountCleanupCoordinator, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
-  const { exactAccountTables } = await import('./account-inactive-test-helpers')
   const before = await exactAccountTables(f.database)
   const { cleanup } = createAccountCleanupCoordinator(f.database, f.token, async () => {})
   const cleanupError = new Error('native dispatch return'), json = AccountWorkspaceGraphReader.prototype.json
@@ -2030,9 +1898,6 @@ it('managed D reports a normal dispatch cleanup failure without inventing an ope
 
 it.each(['cleanup-only', 'primary-undefined', 'literal-undefined'] as const)('A managed authentication distinguishes a nested cleanup failure from undefined primary (%s)', async kind => {
   const f = await subtreeFixture(true)
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { accountCleanupOnlyFailure, accountPreparationFailure, createAccountCleanupCoordinator, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
-  const { exactAccountTables } = await import('./account-inactive-test-helpers')
   const before = await exactAccountTables(f.database)
   const { cleanup } = createAccountCleanupCoordinator(f.database, f.token, async () => {})
   const nestedError = new Error('nested cleanup'), nested = cleanup.reader({ async dispose() { throw nestedError } })
@@ -2070,10 +1935,6 @@ it.each(['cleanup-only', 'primary-undefined', 'literal-undefined'] as const)('A 
 
 it.each((['projection', 'subtree'] as const).flatMap(route => [{ route, localFailure: false, historicalRetry: false }, { route, localFailure: true, historicalRetry: false }, { route, localFailure: false, historicalRetry: true }, { route, localFailure: true, historicalRetry: true }]))('D managed catch preserves nested cleanup-only errors without a false primary (%j)', async ({ route, localFailure, historicalRetry }) => {
   const f = await inactiveFixture()
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { stageAccountJson, cipherRef } = await import('../workspace/account-cache')
-  const { accountCleanupOnlyFailure, createAccountCleanupCoordinator, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
-  const { exactAccountTables } = await import('./account-inactive-test-helpers')
   const coordinator = createAccountCleanupCoordinator(f.database, f.token, async () => {}), { cleanup } = coordinator
   const original = new Error('same message'), distinct = new Error('same message')
   let nestedAttempts = 0
@@ -2135,13 +1996,6 @@ it.each((['projection', 'subtree'] as const).flatMap(route => [{ route, localFai
 
 it('D retains an aborted native deletion after retry beside a later physical stream-return failure', async () => {
   const f = await inactiveFixture()
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const streams = await import('../workspace/account-streams')
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { stageAccountBytes } = await import('../workspace/account-cache')
-  const { accountCleanupOnlyFailure, createAccountCleanupCoordinator, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
-  const { exactAccountTables } = await import('./account-inactive-test-helpers')
   const owner = createAccountPreparationOwner(f.database, f.token)
   const owned = await stageAccountBytes(f.database, f.token, new Uint8Array([89, 90]), [], undefined, owner)
   const coordinator = createAccountCleanupCoordinator(f.database, f.token, async () => {}), { cleanup } = coordinator
@@ -2211,8 +2065,6 @@ it('D retains an aborted native deletion after retry beside a later physical str
 
 it.each([false, true])('A managed authentication retains distinct failed cleanup history after retry (historical=%s)', async historicalRetry => {
   const f = await subtreeFixture(true)
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { accountCleanupOnlyFailure, createAccountCleanupCoordinator, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
   const coordinator = createAccountCleanupCoordinator(f.database, f.token, async () => {}), { cleanup } = coordinator
   const nestedError = new Error('same message'), localError = new Error('same message')
   let nestedAttempts = 0
@@ -2256,9 +2108,6 @@ it.each([false, true])('A managed authentication retains distinct failed cleanup
 
 it.each(['projection', 'subtree'] as const)('D managed %s opening keeps literal undefined as an operation primary', async route => {
   const f = await inactiveFixture()
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { stageAccountJson, cipherRef } = await import('../workspace/account-cache')
-  const { createAccountCleanupCoordinator } = await import('../workspace/account-cleanup-attempt')
   const { cleanup } = createAccountCleanupCoordinator(f.database, f.token, async () => {})
   let head = f.blank.head
   if (route === 'projection') {
@@ -2283,9 +2132,6 @@ it.each(['projection', 'subtree'] as const)('D managed %s opening keeps literal 
 
 it('A rejects a foreign cleanup-only join after disposing its local reader', async () => {
   const f = await inactiveFixture()
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { authenticateAccountWorkspaceSubtree } = await import('../workspace/account-graph')
-  const { createAccountCleanupCoordinator, accountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const local = createAccountCleanupCoordinator(f.database, f.token, async () => {}).cleanup
   const foreign = createAccountCleanupCoordinator(f.database, f.token, async () => {}).cleanup
   const foreignJoin = foreign.reader({ async dispose() { throw new Error('foreign cleanup') } })
@@ -2313,9 +2159,6 @@ it('A rejects a foreign cleanup-only join after disposing its local reader', asy
 
 it('D rejects a foreign cleanup-only join after disposing its local readers', async () => {
   const f = await inactiveFixture()
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { stageAccountJson, cipherRef } = await import('../workspace/account-cache')
-  const { accountCleanupOnlyFailure, createAccountCleanupCoordinator } = await import('../workspace/account-cleanup-attempt')
   const local = createAccountCleanupCoordinator(f.database, f.token, async () => {}).cleanup
   const foreign = createAccountCleanupCoordinator(f.database, f.token, async () => {}).cleanup
   const foreignJoin = foreign.reader({ async dispose() { throw new Error('foreign cleanup') } })
@@ -2348,10 +2191,6 @@ it('D rejects a foreign cleanup-only join after disposing its local readers', as
 
 it('managed D preparation preserves the first native cleanup failure until explicit retry', async () => {
   const f = await inactiveFixture()
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { stageAccountBytes } = await import('../workspace/account-cache')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { createAccountCleanupCoordinator, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
   const owner = createAccountPreparationOwner(f.database, f.token)
   const owned = await stageAccountBytes(f.database, f.token, new Uint8Array([71, 72]), [], undefined, owner)
   const coordinator = createAccountCleanupCoordinator(f.database, f.token, async () => {})
@@ -2382,13 +2221,6 @@ it('managed D preparation preserves the first native cleanup failure until expli
 })
 
 it.each([false, true])('managed blank abandonment revokes its private owner before cleanup settles (nativeFailure=%s)', async nativeFailure => {
-  const inactive = await import('../workspace/account-inactive-graph')
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { createAccountCleanupCoordinator, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
-  const { openAccountSource } = await import('../workspace/account-streams')
-  const { AccountDatabase } = await import('./account-database')
-  const { installProfile, invalidateProfile } = await import('../account/profile')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
   const database = new AccountDatabase(token.accountId)
   const coordinator = createAccountCleanupCoordinator(database, token, async () => {})
@@ -2431,11 +2263,6 @@ it.each([false, true])('managed blank abandonment revokes its private owner befo
 })
 
 it('managed blank abandonment waits its inner producer without exposing a late handle', async () => {
-  const inactive = await import('../workspace/account-inactive-graph')
-  const graph = await import('../workspace/account-graph')
-  const { createAccountCleanupCoordinator } = await import('../workspace/account-cleanup-attempt')
-  const { AccountDatabase } = await import('./account-database')
-  const { installProfile, invalidateProfile } = await import('../account/profile')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
   const database = new AccountDatabase(token.accountId)
   const { cleanup } = createAccountCleanupCoordinator(database, token, async () => {})
@@ -2469,10 +2296,6 @@ it('managed blank abandonment waits its inner producer without exposing a late h
 })
 
 it('managed blank abandonment reports its failed first attempt after a lower-level retry', async () => {
-  const inactive = await import('../workspace/account-inactive-graph')
-  const graph = await import('../workspace/account-graph')
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { createAccountCleanupCoordinator, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
   const database = new AccountDatabase(token.accountId)
   const coordinator = createAccountCleanupCoordinator(database, token, async () => {})
@@ -2512,14 +2335,6 @@ it('managed blank abandonment reports its failed first attempt after a lower-lev
 })
 
 it('managed blank abandonment retains the first native failure when a late reader also fails', async () => {
-  const inactive = await import('../workspace/account-inactive-graph')
-  const graph = await import('../workspace/account-graph')
-  const streams = await import('../workspace/account-streams')
-  const { AccountWorkspaceGraphReader } = await import('../workspace/account-graph-reader')
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { createAccountCleanupCoordinator, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
   const token = installProfile(accountLocalId(), crypto.getRandomValues(new Uint8Array(32)))
   const database = new AccountDatabase(token.accountId)
   const coordinator = createAccountCleanupCoordinator(database, token, async () => {})
@@ -2595,13 +2410,6 @@ it('managed blank abandonment retains the first native failure when a late reade
 
 it.each(['C-adoption', 'D-rebind'] as const)('managed %s retains the first post-transfer native cleanup failure', async route => {
   const f = await inactiveFixture()
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { createAccountCleanupCoordinator, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
-  const { stageAccountBytes } = await import('../workspace/account-cache')
-  const { completeInactiveCandidate } = await import('./account-inactive-test-helpers')
-  const evidence = await import('../workspace/account-evidence-snapshots')
-  const graph = await import('../workspace/account-graph')
   const parent = createAccountPreparationOwner(f.database, f.token)
   const own = await stageAccountBytes(f.database, f.token, new Uint8Array([91, 92]), [], undefined, parent)
   const coordinator = createAccountCleanupCoordinator(f.database, f.token, async () => {})
@@ -2618,8 +2426,8 @@ it.each(['C-adoption', 'D-rebind'] as const)('managed %s retains the first post-
   try {
     if (route === 'C-adoption') {
       child = await f.createAccountInheritedEvidencePreparation(f.database, f.token).prepare({})
-      const open = evidence.openAccountInheritedEvidence
-      vi.spyOn(evidence, 'openAccountInheritedEvidence').mockImplementation(async (...args) => {
+      const open = evidenceApi.openAccountInheritedEvidence
+      vi.spyOn(evidenceApi, 'openAccountInheritedEvidence').mockImplementation(async (...args) => {
         const handle = await open(...args)
         if (args[3] === parent) { await handle.check(); throw primary }
         return handle
@@ -2655,11 +2463,6 @@ it.each(['C-adoption', 'D-rebind'] as const)('managed %s retains the first post-
 
 it.each(['C-adoption', 'D-rebind'] as const)('managed %s leaves a busy child and staged parent separate before transfer', async route => {
   const f = await inactiveFixture()
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { createAccountCleanupCoordinator } = await import('../workspace/account-cleanup-attempt')
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
-  const { stageAccountSource, openAccountSource } = await import('../workspace/account-streams')
-  const { completeInactiveCandidate } = await import('./account-inactive-test-helpers')
   const parent = createAccountPreparationOwner(f.database, f.token)
   const parentRecord = await stageAccountBytes(f.database, f.token, new Uint8Array([101, 102]), [], undefined, parent)
   const parentIterator = (await openAccountSource(f.database, f.token, cipherRef(parentRecord), parent)).open()[Symbol.asyncIterator]()
@@ -2698,12 +2501,6 @@ it.each(['C-adoption', 'D-rebind'] as const)('managed %s leaves a busy child and
 
 it('managed C adoption propagates a real child reader cleanup failure before parent transfer', async () => {
   const f = await inactiveFixture()
-  const { completeInactiveCandidate } = await import('./account-inactive-test-helpers')
-  const evidence = await import('../workspace/account-evidence-snapshots')
-  const streams = await import('../workspace/account-streams')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { createAccountCleanupCoordinator, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
-  const { stageAccountBytes, cipherRef } = await import('../workspace/account-cache')
   await f.database.encryptedRevisions.bulkAdd([...f.blank.records])
   const candidate = await completeInactiveCandidate(f.database, f.token, f.blank.opened, true)
   const parent = createAccountPreparationOwner(f.database, f.token)
@@ -2718,11 +2515,11 @@ it('managed C adoption propagates a real child reader cleanup failure before par
   try {
     child = await f.createAccountInheritedEvidencePreparation(f.database, f.token).prepare({ base: candidate.inherited })
     await child.handle.dispose()
-    const opened = await evidence.openAccountInheritedEvidence(f.database, f.token, child.root, child.owner, { ...cleanup, reader(raw) {
+    const opened = await evidenceApi.openAccountInheritedEvidence(f.database, f.token, child.root, child.owner, { ...cleanup, reader(raw) {
       join = cleanup.reader(raw)
       return join
     } })
-    const sources = await evidence.accountInheritedSources(opened)
+    const sources = await evidenceApi.accountInheritedSources(opened)
     const real = streams.openAccountSource
     let failedReturns = 0
     vi.spyOn(streams, 'openAccountSource').mockImplementation(async (...args) => {
@@ -2757,11 +2554,6 @@ it('managed C adoption propagates a real child reader cleanup failure before par
 
 it('managed D preparation retains a late authenticated reader after the first failed retirement', async () => {
   const f = await inactiveFixture()
-  const graph = await import('../workspace/account-graph')
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { createAccountCleanupCoordinator, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
-  const { stageAccountBytes } = await import('../workspace/account-cache')
   const owner = createAccountPreparationOwner(f.database, f.token)
   const marker = await stageAccountBytes(f.database, f.token, new Uint8Array([121]), [], undefined, owner)
   const { cleanup } = createAccountCleanupCoordinator(f.database, f.token, async () => {})
