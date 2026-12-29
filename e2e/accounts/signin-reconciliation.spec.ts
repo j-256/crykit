@@ -1,5 +1,5 @@
 import { uploadBatchPath } from '../../src/account/upload-batch-protocol'
-import { prepareAccountProofCache } from './network-fixture'
+import { registerVerifiedAccount } from './registration'
 import { holdSigninInstallationReply, holdSigninWorkerReply, readSigninInstallation } from './signin-merge-faults'
 import { ACCOUNT_PREPARATION_TIMEOUT_MS, beginSeededAccount, finishAccountSignin, mountSeededAccount } from './signin-helpers'
 import { expect, test, type Page } from './test-fixture'
@@ -28,15 +28,8 @@ async function guestProgress(page: Page, label: string, accountEmail?: string) {
   await page.getByRole('link', { name: 'Account', exact: true }).first().click()
 }
 async function register(page: Page) {
-  await page.goto('/__accounts-proof/')
-  await prepareAccountProofCache(page)
-  await expect(page.locator('#status')).toHaveText('Browser worker and offline cache ready')
-  const username = `entry_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`, email = `${username}@example.org`
-  await page.evaluate(input => (window as any).accountAuth.registerAccount(input), { email, username, password, remember: false })
-  await page.request.post('/__accounts/jobs')
-  const emails = await (await page.request.get('/__accounts/emails')).json()
-  await page.evaluate(capability => fetch('/api/v1/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capability }) }), emails.find((value: { recipient: string }) => value.recipient === email).capability)
-  return email
+  const username = `entry_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
+  return registerVerifiedAccount(page, { username, password, remember: false })
 }
 
 test('concurrent first Builds with a shared catalog open on both devices and a fresh device', async ({ page, browser, accountOrigin }) => {

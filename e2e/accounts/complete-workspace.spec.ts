@@ -1,7 +1,8 @@
 import { beginSeededAccount, mountSeededAccount, finishAccountSignin } from './signin-helpers'
 import 'fake-indexeddb/auto'
 import { completeWorkspaceFixture } from './workspace-fixture'
-import { accountConnectivity, prepareAccountProofCache } from './network-fixture'
+import { accountConnectivity } from './network-fixture'
+import { registerVerifiedAccount } from './registration'
 import { WORKSPACE_STARTUP_MARK } from '../../src/diagnostics/workspace-startup'
 import { WORKSPACE_BACKUP_MARK } from '../../src/diagnostics/workspace-backup'
 import { assertAccountStorageRecovery } from './storage-recovery'
@@ -154,19 +155,13 @@ test('twoDevicesRestoreCompleteWorkspaceWithoutLeakingToViewerOrAdmin', async ({
     }).observe({ entryTypes: ['mark'] })
   }, { mark: WORKSPACE_STARTUP_MARK, prefix: STARTUP_CONSOLE_PREFIX })
   const backup = await fixture(), expected = await privateContent(backup)
-  const username = `full_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`, email = `${username}@example.org`, password = 'synthetic complete workspace password'
+  const username = `full_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`, password = 'synthetic complete workspace password'
   const statuses: Record<string, number> = {}, started = Date.now()
   const runtimeBefore = await (await owner.request.get('/__accounts/measurement')).json()
   owner.on('response', response => { if (response.url().includes('/api/v1/sync/')) { const key = `${new URL(response.url()).pathname.replace(/(\/uploads|\/mutations)\/[^/]+/g, '$1/:id')}:${response.status()}`; statuses[key] = (statuses[key] ?? 0) + 1 } })
   try {
     for (const page of [owner, second]) await page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }) })
-    await owner.goto('/__accounts-proof/')
-    await prepareAccountProofCache(owner)
-    await expect(owner.locator('#status')).toHaveText('Browser worker and offline cache ready')
-    await owner.evaluate(input => (window as unknown as { accountAuth: typeof import('../../src/account/auth-client') }).accountAuth.registerAccount(input), { email, username, password, remember: false })
-    await owner.request.post('/__accounts/jobs')
-    const emails = await (await owner.request.get('/__accounts/emails')).json() as { recipient: string; capability: string }[]
-    await owner.evaluate(capability => fetch('/api/v1/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capability }) }), emails.find(row => row.recipient === email)!.capability)
+    const email = await registerVerifiedAccount(owner, { username, password, remember: false })
     await signIn(owner, email, password, true)
     const status = owner.getByRole('complementary', { name: 'Account sync' }).getByRole('status')
     await expect(status).toHaveText('Synced', { timeout: 60_000 })

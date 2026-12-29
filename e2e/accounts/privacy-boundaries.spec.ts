@@ -1,4 +1,4 @@
-import { prepareAccountProofCache } from './network-fixture'
+import { registerVerifiedAccount } from './registration'
 import { writeFile } from 'node:fs/promises'
 import { expect, test } from './test-fixture'
 
@@ -50,14 +50,8 @@ test('backForwardReturnCannotReuseThePreviousProfileKey', async ({ browser, base
   try {
     const page = await context.newPage()
     await page.addInitScript(() => { addEventListener('pageshow', event => Object.assign(window, { returnedFromBFCache: event.persisted })) })
-    await page.goto('/__accounts-proof/')
-    await prepareAccountProofCache(page)
-    await expect(page.locator('#status')).toHaveText('Browser worker and offline cache ready')
-    const username = `cache_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`, email = `${username}@example.org`, password = 'synthetic BFCache password'
-    await page.evaluate(input => (window as unknown as { accountAuth: typeof import('../../src/account/auth-client') }).accountAuth.registerAccount(input), { email, username, password, remember: false })
-    await page.request.post('/__accounts/jobs')
-    const mail = await (await page.request.get('/__accounts/emails')).json() as { recipient: string; capability: string }[]
-    await page.evaluate(capability => fetch('/api/v1/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capability }) }), mail.find(message => message.recipient === email)!.capability)
+    const username = `cache_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`, password = 'synthetic BFCache password'
+    const email = await registerVerifiedAccount(page, { username, password, remember: false })
     const originalToken = await page.evaluate(async input => {
       const w = window as unknown as { accountLifecycle: typeof import('../../src/account/lifecycle'); savedToken: import('../../src/account/profile').ProfileToken }
       w.savedToken = await w.accountLifecycle.signInProfile(input)

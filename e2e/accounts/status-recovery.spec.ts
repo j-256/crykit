@@ -1,12 +1,12 @@
 import { finishAccountSignin } from './signin-helpers'
 import { CHROMIUM_STATUS_COMPLETION_TAG } from '../test-tags'
 import { WORKSPACE_STARTUP_MARK } from '../../src/diagnostics/workspace-startup'
-import { accountConnectivity, prepareAccountProofCache } from './network-fixture'
+import { accountConnectivity } from './network-fixture'
+import { registerVerifiedAccount } from './registration'
 import { expect, test, type Page, type BrowserContext } from './test-fixture'
 import { writeFile } from 'node:fs/promises'
 import { assertAccountStorageRecovery } from './storage-recovery'
 import { waitForPlannerReady } from '../local-data-helpers'
-import type * as auth from '../../src/account/auth-client'
 
 const password = 'synthetic status recovery password'
 const STATUS_RECOVERY_PHASE_TIMEOUT_MS = 120_000
@@ -129,14 +129,8 @@ test(SETUP_RECOVERY_TITLE, async () => {
     }
   }, { startupMark: WORKSPACE_STARTUP_MARK })
   await page.request.post('/__accounts/control/reset-rate-counters', { data: {} })
-  await page.goto('/__accounts-proof/')
-  await prepareAccountProofCache(page)
-  await expect(page.locator('#status')).toHaveText('Browser worker and offline cache ready')
-  const username = `status_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`, email = `${username}@example.org`
-  await page.evaluate(input => (window as unknown as { accountAuth: typeof auth }).accountAuth.registerAccount(input), { email, username, password, remember: true })
-  await page.request.post('/__accounts/jobs')
-  const emails = await (await page.request.get('/__accounts/emails')).json() as { recipient: string; capability: string }[]
-  await page.evaluate(capability => fetch('/api/v1/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capability }) }), emails.find(message => message.recipient === email)!.capability)
+  const username = `status_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`
+  const email = await registerVerifiedAccount(page, { username, password, remember: true })
   await page.goto('/__accounts-proof/account-workspace.html#/settings/account')
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)

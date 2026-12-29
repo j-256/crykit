@@ -1,6 +1,7 @@
 import { finishAccountSignin, waitForAccountSync } from './signin-helpers'
 import { expect, test as accountTest, type Page } from './test-fixture'
-import { accountConnectivity, prepareAccountProofCache } from './network-fixture'
+import { accountConnectivity } from './network-fixture'
+import { openAccountProof, registerVerifiedAccount } from './registration'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { readCompleteBackup } from '../workspace-backup'
@@ -70,17 +71,10 @@ async function downloadOriginal(page: Page): Promise<Buffer> {
 test('account mod source reopens locally and reaches a second device with its choices', async ({ browser, page, baseURL, network, ignoreHTTPSErrors }) => {
   test.setTimeout(240_000)
   const username = `mod_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`
-  const email = `${username}@example.org`
   const password = 'synthetic account mod browser password'
   const source = Buffer.from('{"ID":"browser-account-owned","Title":"Browser account mod","Version":"1","EditorVersion":34,"Items":[{"ID":9,"Name":"Owned item"}]}\r\n')
   const firstCatalogRequests = qualifySharedVanilla ? observeVanillaCatalogRequests(page) : undefined
-  await page.goto('/__accounts-proof/')
-  await prepareAccountProofCache(page)
-  await expect(page.locator('#status')).toHaveText('Browser worker and offline cache ready')
-  await page.evaluate(input => (window as unknown as { accountAuth: typeof import('../../src/account/auth-client') }).accountAuth.registerAccount(input), { email, username, password, remember: false })
-  await page.request.post('/__accounts/jobs')
-  const emails = await (await page.request.get('/__accounts/emails')).json() as { recipient: string; capability: string }[]
-  await page.evaluate(capability => fetch('/api/v1/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capability }) }), emails.find(message => message.recipient === email)!.capability)
+  const email = await registerVerifiedAccount(page, { username, password, remember: false })
 
   await page.goto('/__accounts-proof/account-workspace.html#/settings/account')
   await page.getByLabel('Email', { exact: true }).fill(email)
@@ -135,9 +129,7 @@ test('account mod source reopens locally and reaches a second device with its ch
     const second = await secondContext.newPage()
     const secondCatalogRequests = qualifySharedVanilla ? observeVanillaCatalogRequests(second) : undefined
     await second.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }) })
-    await second.goto('/__accounts-proof/')
-    await prepareAccountProofCache(second)
-    await expect(second.locator('#status')).toHaveText('Browser worker and offline cache ready')
+    await openAccountProof(second)
     await second.goto('/__accounts-proof/account-workspace.html#/settings/account')
     await second.getByLabel('Email', { exact: true }).fill(email)
     await second.getByLabel('Password', { exact: true }).fill(password)
