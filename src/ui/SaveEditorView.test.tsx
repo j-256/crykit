@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubPopovers, stubScrollIntoView } from './test/popovers'
 import { BUNDLED_MOD_LIBRARY } from '../catalog/mod-library-metadata'
 import * as bundledLibrary from '../catalog/mod-library'
 import { DEFAULT_CATALOG } from '../catalog/bundled'
@@ -20,7 +21,6 @@ vi.mock('./model', async importOriginal => ({ ...await importOriginal<typeof imp
 let container: HTMLDivElement
 let root: Root
 let onDraftChange: ReturnType<typeof vi.fn<(dirty: boolean, actions?: DraftActions) => void>>
-const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
 const scrollIntoView = vi.fn()
 const CHEAT_PASSIVES = BUNDLED_MOD_LIBRARY[0]!
 const CHEAT_PASSIVES_FIXTURE = { ...SYNTHETIC_SAVE_MOD, id: 'synthetic-bundled-save-mod', title: 'Synthetic Bundled Save Mod' }
@@ -45,7 +45,7 @@ beforeEach(() => {
   document.body.append(container)
   root = createRoot(container)
   onDraftChange = vi.fn<(dirty: boolean, actions?: DraftActions) => void>()
-  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
+  stubScrollIntoView(scrollIntoView)
   scrollIntoView.mockClear()
   vi.stubGlobal('confirm', vi.fn(() => true))
   vi.mocked(downloadBytes).mockReset()
@@ -56,11 +56,7 @@ afterEach(async () => {
   container.remove()
   vi.useRealTimers()
   vi.restoreAllMocks()
-  Reflect.deleteProperty(HTMLElement.prototype, 'showPopover')
-  Reflect.deleteProperty(HTMLElement.prototype, 'hidePopover')
   vi.unstubAllGlobals()
-  if (originalScrollIntoView) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView)
-  else delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
 })
 
 function button(label: string) {
@@ -164,12 +160,7 @@ describe('save editor session', () => {
   })
 
   it('retains the open loadout picker query across a pending navigation save', async () => {
-    const popovers = new WeakSet<HTMLElement>()
-    Object.defineProperties(HTMLElement.prototype, { showPopover: { configurable: true, value: function (this: HTMLElement) { popovers.add(this) } }, hidePopover: { configurable: true, value: function (this: HTMLElement) { popovers.delete(this) } } })
-    const matches = HTMLElement.prototype.matches
-    vi.spyOn(HTMLElement.prototype, 'matches').mockImplementation(function (this: HTMLElement, selector) { return selector === ':popover-open' ? popovers.has(this) : matches.call(this, selector) })
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(performance.now()); return 0 })
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    stubPopovers()
     const localData = createSampleLocalData(DEFAULT_CATALOG, '2026-01-01T00:00:00.000Z')
     await act(async () => root.render(<DefinitionProvider catalogs={[DEFAULT_CATALOG]} localData={localData} onSaveDefinition={async () => { throw new Error('Not used') }}><SaveEditorView localData={localData} onDraftChange={onDraftChange}/></DefinitionProvider>))
     await choose(file(encodeCrystalSave(createSaveEditorFixture())))
