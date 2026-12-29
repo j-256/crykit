@@ -3,7 +3,7 @@ import { LAUNCH_DATA_GENERATION } from '../domain/data-generation'
 import { SYNTHETIC_RETAINED_CATALOG } from '../domain/retained-catalog.test-helpers'
 import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
-import { installProfile, invalidateProfile, type ProfileToken } from '../account/profile'
+import { installProfile, invalidateProfile, withAccountKey, type ProfileToken } from '../account/profile'
 import Dexie from 'dexie'
 import { WORKSPACE_BACKUP_LIMITS } from '../interchange/workspace-backup-schema'
 import { inheritedSnapshotSetDigest } from '../interchange/identity'
@@ -16,12 +16,20 @@ import { capturedBackupEvidence, joinWorkspaceSnapshotEvidence, readBackupMetada
 import { disposeWorkspaceSnapshot, ownWorkspaceSnapshot, snapshotMetadata, validateWorkspaceSnapshotV1, type WorkspaceSnapshotV1, type WorkspaceSnapshotV2 } from '../workspace/snapshot'
 import { hashBlob, memoryBlob, blobIdentity, readBlob } from '../workspace/blobs'
 import * as evidence from '../workspace/account-evidence-snapshots'
-import { createAccountCleanupCoordinator } from '../workspace/account-cleanup-attempt'
+import { createAccountCleanupCoordinator, accountCleanupOnlyFailure, accountPreparationFailure, readAccountCleanupOnlyFailure, readAccountPreparationFailure } from '../workspace/account-cleanup-attempt'
 import { prepareAccountWorkspace } from '../workspace/account-graph'
 import { createAccountPreparationOwner } from '../workspace/account-prepared-records'
 import { captureAccountSnapshot } from '../workspace/account-snapshot'
 import { compactCatalogEvidenceFixture } from '../workspace/catalog-evidence.test-helpers'
 import { emptyPlannerEvidence, guestEvidenceFromSnapshot } from '../workspace/guest-evidence'
+import { encryptRevision } from '../account/crypto/revisions'
+import * as profile from '../account/profile'
+import * as cache from '../workspace/account-cache'
+import { prepareAccountEvidenceUnion } from '../workspace/account-evidence-union'
+import * as streams from '../workspace/account-streams'
+import { openAccountSource } from '../workspace/account-streams'
+import { metadataPages as pages } from './account-inactive-test-helpers'
+import { IDBObjectStore } from 'fake-indexeddb'
 
 vi.mock('../interchange/workspace-backup-schema', async importOriginal => {
   const actual = await importOriginal<typeof import('../interchange/workspace-backup-schema')>()
@@ -42,11 +50,6 @@ function account() {
   const token = installProfile(accountId, key.slice()), database = new AccountDatabase(accountId)
   databases.push(database)
   return { database, token, key }
-}
-async function pages(source: import('../workspace/documents').BlobSource) {
-  const result: Uint8Array[] = []
-  for await (const page of source.open()) result.push(page.slice())
-  return result
 }
 async function original(text = 'private-C'): Promise<WorkspaceSnapshotV1> {
   const fixture = await editorClosureFixture()
@@ -176,8 +179,6 @@ it('retains installed originals without allocating ciphertext and stages only an
 })
 
 it('revokes only the disposed handle, rejects busy adoption and reauthenticates through the parent', async () => {
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { openAccountSource } = await import('../workspace/account-streams')
   const { database, token } = account(), source = await original()
   const snapshot = await inheritWorkspaceSnapshot(source, [source])
   const prepared = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [snapshot] })
@@ -209,9 +210,6 @@ it('revokes only the disposed handle, rejects busy adoption and reauthenticates 
 })
 
 it('retains retryable cleanup after prepare rejects before returning any authority', async () => {
-  const streams = await import('../workspace/account-streams')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { IDBObjectStore } = await import('fake-indexeddb')
   const { database, token } = account(), source = await original()
   const snapshot = await inheritWorkspaceSnapshot(source, [source])
   const input = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({})
@@ -317,7 +315,6 @@ it.each(['root', 'body', 'metadata', 'descriptor', 'missing'] as const)('reauthe
 
 it('collects transaction observations only for the registered admission reader', async () => {
   const { database, token, snapshot, prepared } = await installedFixture()
-  const streams = await import('../workspace/account-streams')
   const open = vi.spyOn(streams, 'openAccountSource')
   const handle = await evidence.openAccountInheritedEvidence(database, token, prepared.root)
   expect(open.mock.calls.length).toBeGreaterThan(0)
@@ -350,7 +347,6 @@ it('unions independently installed archives while retaining base subset bindings
   const addition = await inheritWorkspaceSnapshot(later, [later])
   const other = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [addition] })
   await database.encryptedRevisions.bulkAdd([...other.records])
-  const { prepareAccountEvidenceUnion } = await import('../workspace/account-evidence-union')
   const union = await prepareAccountEvidenceUnion(database, token, prepared.root, other.root)
   expect(union.prepared.records.length).toBeLessThanOrEqual(3)
   const read = async (ref: CipherRef) => {
@@ -420,7 +416,6 @@ it.each(['subset-root', 'subset-child', 'metadata-page', 'metadata-segment', 'bo
   const prepared = [] as evidence.PreparedAccountInheritedEvidence[]
   const opened = [] as evidence.AccountInheritedEvidence[]
   const { read, stage } = archiveRecords(database, token)
-  const { prepareAccountEvidenceUnion } = await import('../workspace/account-evidence-union')
   let union: Awaited<ReturnType<typeof prepareAccountEvidenceUnion>> | undefined
   try {
     for (const snapshot of snapshots) {
@@ -510,7 +505,6 @@ it.each(['subset-root', 'subset-child', 'metadata-page', 'metadata-segment'] as 
   const prepared: evidence.PreparedAccountInheritedEvidence[] = []
   const opened: evidence.AccountInheritedEvidence[] = []
   const { read, stage } = archiveRecords(database, token)
-  const { prepareAccountEvidenceUnion } = await import('../workspace/account-evidence-union')
   let union: Awaited<ReturnType<typeof prepareAccountEvidenceUnion>> | undefined
   try {
     const left = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [snapshots[0]] })
@@ -842,8 +836,6 @@ it('rejects repeated and cyclic pages, and bounds cycle-free wide and deep trees
   const shared = await leaf(), repeated = await emptyRoot(database, token, await node([shared, shared]))
   await expect(evidence.openAccountInheritedEvidence(database, token, repeated)).rejects.toThrow(/Repeated/)
 
-  const { encryptRevision } = await import('../account/crypto/revisions')
-  const { withAccountKey } = await import('../account/profile')
   const self = { documentId: accountLocalId(), revisionId: accountLocalId() }, payloadId = accountLocalId()
   const bytes = new TextEncoder().encode(JSON.stringify({ version: 1, kind: 'evidence-member-page', entries: [], children: [self] }))
   const encrypted = await withAccountKey(token, key => encryptRevision(key, { format: 1, accountId: token.accountId, ...self, parents: [], dependencies: [self], protected: true, plainBytes: bytes.length }, accountLocalId(), memoryBlob(bytes).open(), { id: payloadId, async write(index, chunk) { await database.stagedCipherChunks.add({ payloadId, index, bytes: chunk }) } }))
@@ -937,7 +929,6 @@ it('settles abandonment during a blocked source read without a late result or se
 })
 
 it('managed C abandonment closes its reserved owner before a private reader return settles', async () => {
-  const streams = await import('../workspace/account-streams')
   const { database, token } = account(), native = await original()
   const snapshot = await inheritWorkspaceSnapshot(native, [native])
   const historical = capturedBackupEvidence(snapshot).historical as Map<string, import('../workspace/documents').BlobSource>
@@ -986,9 +977,6 @@ it('managed C abandonment closes its reserved owner before a private reader retu
 }, 30_000)
 
 it('managed C retains incoming cleanup history when a distinct owner throws the same error object', async () => {
-  const profile = await import('../account/profile')
-  const streams = await import('../workspace/account-streams')
-  const { accountCleanupOnlyFailure, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   const coordinator = createAccountCleanupCoordinator(database, token, async () => {})
   const shared = new Error('shared cleanup object')
@@ -1027,8 +1015,6 @@ it('managed C retains incoming cleanup history when a distinct owner throws the 
 }, 30_000)
 
 it.each([false, true])('managed C preserves a retried nested failure when later local cleanup fails (group=%s)', async grouped => {
-  const cache = await import('../workspace/account-cache')
-  const { accountCleanupOnlyFailure, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   const coordinator = createAccountCleanupCoordinator(database, token, async () => {})
   const nestedError = new Error('historical nested cleanup')
@@ -1061,8 +1047,6 @@ it.each([false, true])('managed C preserves a retried nested failure when later 
 }, 30_000)
 
 it('managed C preserves literal undefined as a primary when cleanup succeeds', async () => {
-  const profile = await import('../account/profile')
-  const streams = await import('../workspace/account-streams')
   const { database, token } = account()
   const coordinator = createAccountCleanupCoordinator(database, token, async () => {})
   let armed = false, injected = false
@@ -1086,8 +1070,6 @@ it('managed C preserves literal undefined as a primary when cleanup succeeds', a
 }, 30_000)
 
 it('managed C retires its local ciphertext before rejecting a foreign nested cleanup join', async () => {
-  const cache = await import('../workspace/account-cache')
-  const { accountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   const local = createAccountCleanupCoordinator(database, token, async () => {})
   const foreign = createAccountCleanupCoordinator(database, token, async () => {})
@@ -1104,9 +1086,6 @@ it('managed C retires its local ciphertext before rejecting a foreign nested cle
 }, 30_000)
 
 it('managed C retains a failed native deletion until explicit same-owner retry', async () => {
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account(), native = await original()
   const snapshot = await inheritWorkspaceSnapshot(native, [native])
   let settled = false
@@ -1144,10 +1123,6 @@ it('managed C retains a failed native deletion until explicit same-owner retry',
 }, 30_000)
 
 it.each(['signal', 'profile'] as const)('managed C %s callback retains native failure until retry after preparation settles', async mode => {
-  const cache = await import('../workspace/account-cache')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
-  const { IDBObjectStore } = await import('fake-indexeddb')
   const { database, token } = account()
   let wrote!: () => void, release!: () => void
   const staged = new Promise<void>(resolve => { wrote = resolve })
@@ -1223,9 +1198,6 @@ it.each(['signal', 'profile'] as const)('managed C %s callback retains native fa
 }, 30_000)
 
 it('managed C explicit retry waits for the captured inner preparation after failed native cleanup', async () => {
-  const cache = await import('../workspace/account-cache')
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   let staged!: () => void, release!: () => void, entered!: () => void
   const wrote = new Promise<void>(resolve => { staged = resolve })
@@ -1280,10 +1252,6 @@ it('managed C explicit retry waits for the captured inner preparation after fail
 }, 30_000)
 
 it('managed C composes a late nested failure after local failure while explicit retry waits', async () => {
-  const cache = await import('../workspace/account-cache')
-  const streams = await import('../workspace/account-streams')
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { accountCleanupOnlyFailure, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   let reached!: () => void, rejectOpening!: (error: Error) => void, entered!: () => void
   const opening = new Promise<void>(resolve => { reached = resolve })
@@ -1344,10 +1312,6 @@ it('managed C composes a late nested failure after local failure while explicit 
 }, 30_000)
 
 it.each([{ grouped: false, retried: false }, { grouped: true, retried: false }, { grouped: true, retried: true }])('managed C composes a nested failure after a direct cleanup request already failed locally (group=$grouped retry=$retried)', async ({ grouped, retried }) => {
-  const cache = await import('../workspace/account-cache')
-  const streams = await import('../workspace/account-streams')
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { accountCleanupOnlyFailure, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   let reached!: () => void, rejectOpening!: (error: Error) => void
   const opening = new Promise<void>(resolve => { reached = resolve })
@@ -1396,8 +1360,6 @@ it.each([{ grouped: false, retried: false }, { grouped: true, retried: false }, 
 }, 30_000)
 
 it('managed C retains a partly retried group history beside a distinct local failure', async () => {
-  const streams = await import('../workspace/account-streams')
-  const { accountCleanupOnlyFailure, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   const coordinator = createAccountCleanupCoordinator(database, token, async () => {})
   const historicalA = new Error('historical A'), historicalB = new Error('historical B'), local = new Error('factory local owner failure')
@@ -1441,8 +1403,6 @@ it('managed C retains a partly retried group history beside a distinct local fai
 }, 30_000)
 
 it('managed C forwards the actual P3 opener composition group without restarting its readers', async () => {
-  const streams = await import('../workspace/account-streams')
-  const { accountCleanupOnlyFailure, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   const coordinator = createAccountCleanupCoordinator(database, token, async () => {})
   const nestedError = new Error('nested reader failure'), openerError = new Error('opener reader failure'), ownerError = new Error('factory owner failure')
@@ -1487,9 +1447,6 @@ it('managed C forwards the actual P3 opener composition group without restarting
 }, 30_000)
 
 it('managed C returns its first carrier when a late group re-observes the same failed owner', async () => {
-  const cache = await import('../workspace/account-cache')
-  const { IDBObjectStore } = await import('fake-indexeddb')
-  const { accountCleanupOnlyFailure, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   let reached!: () => void, release!: () => void
   const written = new Promise<void>(resolve => { reached = resolve })
@@ -1534,8 +1491,6 @@ it('managed C returns its first carrier when a late group re-observes the same f
 
 it.each([false, true])('managed C cleanup after D adoption leaves the transferred parent and its reader live (nonempty=%s)', async nonempty => {
   const inactive = await import('../workspace/account-inactive-graph')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { openAccountSource } = await import('../workspace/account-streams')
   const { database, token } = account(), native = await original()
   const snapshot = await inheritWorkspaceSnapshot(native, [native])
   const blank = await inactive.createBlankInactiveAccountWorkspacePreparation(database, token).prepare()
@@ -1566,7 +1521,6 @@ it.each([false, true])('managed C cleanup after D adoption leaves the transferre
 }, 30_000)
 
 it('waits for a pending write and prevents late success when abandoned', async () => {
-  const cache = await import('../workspace/account-cache')
   const { database, token } = account()
   let release!: () => void, started!: () => void
   const began = new Promise<void>(resolve => { started = resolve }), blocked = new Promise<void>(resolve => { release = resolve })
@@ -1608,8 +1562,7 @@ it('cancels a blocked source through the abort signal and leaves the caller-owne
 })
 
 it.each(['source', 'quota', 'profile', 'overlay', 'freshness'] as const)('isolates allocations and caller state on %s failure', async kind => {
-  const cache = await import('../workspace/account-cache'), snapshots = await import('../workspace/snapshot'), closure = await import('../workspace/closure')
-  const { IDBObjectStore } = await import('fake-indexeddb')
+  const snapshots = await import('../workspace/snapshot'), closure = await import('../workspace/closure')
   const { database, token } = account(), source = await original()
   const snapshot = await inheritWorkspaceSnapshot(source, [source])
   const retained = await cache.stageAccountBytes(database, token, new Uint8Array([91]), [])
@@ -1716,7 +1669,6 @@ it('clears lazy metadata buffers on profile invalidation and leaves adopted allo
   const { database, token } = account(), source = await original()
   const snapshot = await inheritWorkspaceSnapshot(source, [source])
   const prepared = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [snapshot] })
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
   const parent = createAccountPreparationOwner(database, token)
   await prepared.handle.dispose(); await parent.adopt(prepared.owner)
   const opened = await evidence.openAccountInheritedEvidence(database, token, prepared.root, parent)
@@ -1786,8 +1738,6 @@ it('rejects a missing late native chunk and zeroes the early lazy plaintext', as
 }, 30_000)
 
 it.each(['typed root', 'raw segment', 'lazy native body'])('pins the captured descriptor before decrypting a replacement %s', async role => {
-  const { withAccountKey } = await import('../account/profile')
-  const { encryptRevision } = await import('../account/crypto/revisions')
   const { database, token, snapshot, prepared } = await installedFixture()
   const handle = role === 'lazy native body' ? await evidence.openAccountInheritedEvidence(database, token, prepared.root) : undefined
   const sources = handle ? await evidence.accountInheritedSources(handle) : undefined
@@ -1859,9 +1809,6 @@ it.each(['base', 'addition'])('reserves original pages cumulatively before decod
 }, 30_000)
 
 it.each([false, true])('rejects physical authentication admission after lifetime retirement (installed=%s)', async installed => {
-  const profile = await import('../account/profile')
-  const streams = await import('../workspace/account-streams')
-  const { createAccountCleanupCoordinator } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   const prepared = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({})
   if (installed) await database.encryptedRevisions.bulkAdd([...prepared.records])
@@ -1914,8 +1861,6 @@ it.each([false, true])('rejects physical authentication admission after lifetime
 })
 
 it.each([{ installed: false, profile: false, failing: true }, { installed: true, profile: false, failing: true }, { installed: true, profile: true, failing: true }, { installed: true, profile: false, failing: false }])('managed C owns pre-return physical streams (%j)', async ({ installed, profile, failing }) => {
-  const streams = await import('../workspace/account-streams')
-  const { createAccountCleanupCoordinator, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account(), native = await original()
   const snapshot = await inheritWorkspaceSnapshot(native, [native])
   const prepared = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [snapshot] })
@@ -1973,8 +1918,6 @@ it.each([{ installed: false, profile: false, failing: true }, { installed: true,
 })
 
 it.each(['body', 'metadata'] as const)('openedEvidenceProfileCallbackJoinsItsManagedDisposer (%s)', async kind => {
-  const streams = await import('../workspace/account-streams')
-  const { createAccountCleanupCoordinator, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account(), native = await original()
   const snapshot = await inheritWorkspaceSnapshot(native, [native])
   const prepared = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [snapshot] })
@@ -2041,9 +1984,6 @@ it.each(['body', 'metadata'] as const)('openedEvidenceProfileCallbackJoinsItsMan
 })
 
 it('managed C child cleanup failure leaves a separate staged parent and held plaintext available', async () => {
-  const streams = await import('../workspace/account-streams')
-  const { createAccountPreparationOwner } = await import('../workspace/account-prepared-records')
-  const { createAccountCleanupCoordinator, readAccountCleanupOnlyFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account(), native = await original()
   const snapshot = await inheritWorkspaceSnapshot(native, [native])
   const prepared = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({ additions: [snapshot] })
@@ -2116,9 +2056,6 @@ it('managed C child cleanup failure leaves a separate staged parent and held pla
 })
 
 it.each(['cleanup-only', 'historical-retry', 'historical-retry-local-failure', 'two-cleanups', 'foreign-cleanup', 'primary-undefined', 'literal-undefined'] as const)('C managed authentication distinguishes a nested cleanup failure from undefined primary (%s)', async kind => {
-  const profile = await import('../account/profile')
-  const streams = await import('../workspace/account-streams')
-  const { accountCleanupOnlyFailure, accountPreparationFailure, createAccountCleanupCoordinator, readAccountCleanupOnlyFailure, readAccountPreparationFailure } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   const prepared = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({})
   const before = await Promise.all(database.tables.map(table => table.toArray()))
@@ -2200,9 +2137,6 @@ it.each(['cleanup-only', 'historical-retry', 'historical-retry-local-failure', '
 })
 
 it.each([false, true])('preserves authentication primary when natural iterator return also fails (managed=%s)', async managed => {
-  const profile = await import('../account/profile')
-  const streams = await import('../workspace/account-streams')
-  const { createAccountCleanupCoordinator } = await import('../workspace/account-cleanup-attempt')
   const { database, token } = account()
   const prepared = await evidence.createAccountInheritedEvidencePreparation(database, token).prepare({})
   const primary = new Error('authentication primary'), cleanupError = new Error('natural return cleanup')
