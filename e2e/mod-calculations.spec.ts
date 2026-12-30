@@ -1,13 +1,11 @@
+import { exportLocalData, openDataSettings } from './planner-backup'
 import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { openBuildShare } from './planning-header-helpers'
 import { previewImport } from '../src/interchange/import'
 import { openStatBreakdown } from './calculation-presentation-helpers'
 import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync } from 'fflate'
 import { NATIVE_GAME_DATA } from '../src/catalog/native-game'
 import { NATIVE_DATA } from '../src/domain/calculation-rules'
-import type { LocalData } from '../src/domain/types'
 import { skipInitialModSetup, openBuildGameSetup, openCurrentGameSetup, openGameSetupSection, saveAndApplyGameSetup } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
@@ -18,8 +16,7 @@ test.describe.configure({ mode: 'default' })
 const MOD_CALCULATION_JOURNEY_TIMEOUT_MS = 90_000
 
 async function settings(page: Page, section: string) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
+  const panel = await openDataSettings(page)
   if (section === 'Game Setup') await openCurrentGameSetup(panel)
   else await panel.getByRole('button', { name: section, exact: true }).click()
   return panel
@@ -129,17 +126,11 @@ test('mod profiles and explained rules affect saved stats and shared previews of
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
   await expect(page.getByText('Saved locally', { exact: true })).toBeAttached()
   const previewStats = await totals.locator('th, td').allTextContents()
-  const exporting = await settings(page, 'Import & Backup')
-  const download = page.waitForEvent('download')
-  if (!await exporting.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await exporting.getByText("What's included in a backup?", { exact: true }).click()
-  await exporting.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const files = unzipSync(await readFile((await (await download).path())!))
-  const { localData } = JSON.parse(strFromU8(files['bundle.json']!)) as { localData: LocalData }
+  const localData = await exportLocalData(page)
   const build = Object.values(localData.builds).find(build => build.title === 'Synthetic mod calculation')!
   const revision = localData.buildRevisions[build.latestRevisionId!]!
   expect(revision.content.calculation?.genderSelection).toEqual({ version: 1, id: 8 })
   expect(localData.gameSetups[revision.gameSetupRevisionId]!.modComposition?.version).toBe(3)
-  await exporting.getByRole('link', { name: 'Back to previous page', exact: true }).click()
   await openBuildShare(page)
   const shareUrl = await page.getByRole('dialog', { name: 'Share build', exact: true }).getByLabel('Portable URL', { exact: true }).inputValue()
   await page.goto(shareUrl)
@@ -230,19 +221,13 @@ test('mod automatic statuses and ability cost overrides survive checkpoints, bac
   await page.reload()
   await expect(hp).toHaveText('1,344')
   const previewStats = await totals.locator('th, td').allTextContents()
-  const exporting = await settings(page, 'Import & Backup')
-  const download = page.waitForEvent('download')
-  if (!await exporting.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await exporting.getByText("What's included in a backup?", { exact: true }).click()
-  await exporting.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const files = unzipSync(await readFile((await (await download).path())!))
-  const { localData } = JSON.parse(strFromU8(files['bundle.json']!)) as { localData: LocalData }
+  const localData = await exportLocalData(page)
   const build = Object.values(localData.builds).find(build => build.title === 'Synthetic mod battle calculation')!
   const revision = localData.buildRevisions[build.latestRevisionId!]!
   expect(revision.content.calculation?.battle).toMatchObject({ version: 1, automaticStatuses: true, turnCount: 0, targetTurnCount: 0, statuses: [] })
   const composition = localData.gameSetups[revision.gameSetupRevisionId]!.modComposition!
   expect(composition.version).toBe(3)
   expect(composition.identityMappings).toEqual(expect.arrayContaining(['Abilities', 'Passives', 'Statuses'].map(family => ({ projectId: catalog.id, family, originalId: addedId, effectiveId: addedId }))))
-  await exporting.getByRole('link', { name: 'Back to previous page', exact: true }).click()
   await openBuildShare(page)
   const shareUrl = await page.getByRole('dialog', { name: 'Share build', exact: true }).getByLabel('Portable URL', { exact: true }).inputValue()
   await page.goto(shareUrl)

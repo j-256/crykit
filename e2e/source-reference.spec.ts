@@ -1,10 +1,9 @@
+import { readPlannerArchive } from './planner-backup'
 import { DEFAULT_CATALOG } from '../src/catalog/bundled'
 import type { LocalData } from '../src/domain/types'
 import { createSampleLocalData } from '../src/domain/sample-data'
 import { waitForPlannerReady } from './local-data-helpers'
 import { expect, test } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { unzipSync } from 'fflate'
 import { CURRENT_NATIVE_LABEL, referencePath } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { openCustomDefinition, openSavedCatalogVersion } from './definition-fixtures'
@@ -72,13 +71,7 @@ test('prelaunch correction metadata remains untouched while a fresh workspace ex
   await waitForPlannerReady(page)
   await expect(page.getByRole('heading', { name: 'Artisan Rapier', exact: true })).toBeVisible()
   await page.goto('/#/settings/data')
-  const download = page.waitForEvent('download')
-  if (!await page.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await page.getByText("What's included in a backup?", { exact: true }).click()
-  await page.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const file = await (await download).path()
-  if (!file) throw new Error('The planner backup download did not finish')
-  const archive = unzipSync(await readFile(file))
-  const payload = JSON.parse(new TextDecoder().decode(archive['bundle.json']))
+  const { payload } = await readPlannerArchive(page.getByRole('region', { name: 'Data & Settings', exact: true }))
   expect(payload).not.toHaveProperty('corrections')
   expect(payload).toHaveProperty('localData.personalDefinitions')
   expect(payload).toHaveProperty('localData.playthroughs')

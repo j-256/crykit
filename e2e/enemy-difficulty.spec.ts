@@ -132,7 +132,6 @@ test('saved personal versions scale their recorded inputs without changing the s
   const facts = page.getByRole('region', { name: 'Definition facts', exact: true })
   const mode = page.getByRole('combobox', { name: 'Game mode', exact: true })
   await openSavedCatalogVersion(page, 'base:monster:316', 'Synthetic difficulty quintar', { fields: { HP: { state: 'known', value: 17 } } })
-  await expect(page.getByRole('heading', { name: 'Synthetic difficulty quintar', exact: true })).toBeVisible()
   await page.getByRole('combobox', { name: 'Difficulty', exact: true }).selectOption({ label: 'Hard' })
   await expect(page.locator('.enemy-metric--hp dd')).toHaveText('20')
   const savedPersonalUrl = page.url()

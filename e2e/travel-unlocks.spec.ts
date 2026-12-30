@@ -1,31 +1,10 @@
+import { exportLocalData, openDataSettings } from './planner-backup'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 import { CURRENT_NATIVE_SOURCE_LABEL } from './reference-helpers'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync } from 'fflate'
-import { expect, test, type Page } from '@playwright/test'
-import { createBlankPlaythrough, selectedPlaythrough } from './local-data-helpers'
-import type { LocalData } from '../src/domain'
+import { expect, test } from '@playwright/test'
+import { createBlankPlaythrough, selectedPlaythrough, readLocalData } from './local-data-helpers'
 import { TRAVEL_UNLOCK_GROUPS } from '../src/catalog/travel-unlock-groups'
-
-async function openSettings(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  return page.getByRole('region', { name: 'Data & Settings', exact: true })
-}
-
-async function exportLocalData(page: Page): Promise<LocalData> {
-  const panel = await openSettings(page)
-  await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const downloading = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const path = await (await downloading).path()
-  if (!path) throw new Error('The backup download is unavailable')
-  const files = unzipSync(await readFile(path))
-  const localData = (JSON.parse(strFromU8(files['bundle.json']!)) as { localData: LocalData }).localData
-  await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  return localData
-}
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/#/progress')
@@ -88,7 +67,7 @@ test('tracks mount instruments, shrine stones, and capability items independentl
   await expect(page.getByRole('checkbox', { name: 'Ibek Bell: acquired', exact: true })).not.toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Gaea Stone: acquired', exact: true })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Treasure Finder: acquired', exact: true })).toBeChecked()
-  const localData = await exportLocalData(page)
+  const localData = await readLocalData(page)
   expect(Object.values(selectedPlaythrough(localData).progress)).toHaveLength(3)
   expect(Object.values(selectedPlaythrough(localData).inventory)).toHaveLength(0)
   expect(Object.values(selectedPlaythrough(localData).characters)).toHaveLength(0)
@@ -160,12 +139,12 @@ test('retains a failed acquisition and retries one record before continuing', as
   await expect(toggle).toBeEnabled()
   await page.reload()
   await expect(toggle).toBeChecked()
-  const localData = await exportLocalData(page)
+  const localData = await readLocalData(page)
   expect(Object.values(selectedPlaythrough(localData).progress)).toHaveLength(1)
 })
 
 test('records and reads unlocks offline and starts a second Playthrough blank', async ({ page, context }) => {
-  const panel = await openSettings(page)
+  const panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await panel.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
   await expectOfflineReady(panel)

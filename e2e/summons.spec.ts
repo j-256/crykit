@@ -1,35 +1,13 @@
+import { exportLocalData, exportPlannerBackup, openDataSettings } from './planner-backup'
 import { MOBILE_TEST_TAG } from './test-tags'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync } from 'fflate'
 import { expect, test, type Page } from '@playwright/test'
 import { SUMMONS } from '../src/catalog/summons'
-import type { LocalData } from '../src/domain'
 import { createBlankPlaythrough, replacePlannerData, selectedPlaythrough, waitForPlannerReady } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
 import { observedOfflineTest } from './offline-observation'
 import { currentReferencePath } from './reference-helpers'
 
 const SUMMON_QUEUE_DRAIN_TIMEOUT_MS = 15_000
-
-async function openSettings(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  return page.getByRole('region', { name: 'Data & Settings', exact: true })
-}
-
-async function exportBackup(page: Page) {
-  const panel = await openSettings(page)
-  await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const downloading = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const path = await (await downloading).path()
-  if (!path) throw new Error('The backup download is unavailable')
-  const bytes = await readFile(path)
-  const files = unzipSync(bytes)
-  const localData = (JSON.parse(strFromU8(files['bundle.json']!)) as { localData: LocalData }).localData
-  await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  return { bytes, localData }
-}
 
 const summonTile = (page: Page, name: string) => page.locator('.summon-tile').filter({ has: page.getByRole('button', { name: new RegExp(`^${name}, Deity of`) }) })
 
@@ -92,7 +70,7 @@ test('opens skill and deity Reference pages without changing unlock progress', a
   await expect(page.locator('.reference-detail--enemy')).toBeVisible()
   await page.goBack()
   await expect(summonTile(page, 'Shaku')).toHaveAttribute('data-unlocked', 'false')
-  const { localData } = await exportBackup(page)
+  const localData = await exportLocalData(page)
   expect(selectedPlaythrough(localData).progress).toEqual({})
 })
 
@@ -125,7 +103,7 @@ test('rapid odd and even clicks preserve the final request and keep neighboring 
   await waitForPlannerReady(page)
   await expect(summonTile(page, 'Shaku')).toHaveAttribute('data-unlocked', 'true')
   await expect(summonTile(page, 'Pamoa')).toHaveAttribute('data-unlocked', 'false')
-  const { localData } = await exportBackup(page)
+  const localData = await exportLocalData(page)
   const playthrough = selectedPlaythrough(localData)
   expect(Object.values(playthrough.progress).map(record => [record.displayName, record.unlocked])).toEqual([
     ['Shaku, Deity of Fire', { state: 'known', value: true }],
@@ -180,16 +158,16 @@ test('keeps marks separate between Playthroughs and restores them from a backup'
   const shaku = summonTile(page, 'Shaku')
   await shaku.getByRole('button').click()
   await expect(shaku.getByRole('button')).not.toHaveAttribute('aria-busy', 'true')
-  const backup = await exportBackup(page)
-  const first = selectedPlaythrough(backup.localData)
+  const backup = await exportPlannerBackup(page)
+  const first = selectedPlaythrough(backup.payload.localData)
   await createBlankPlaythrough(page)
   await expect(page.locator('.summon-tile[data-unlocked="false"]')).toHaveCount(SUMMONS.filter(summon => !summon.starting).length)
   await expect(summonTile(page, 'Pinga')).toHaveAttribute('data-unlocked', 'true')
   await expect(summonTile(page, 'Pinga').getByRole('button')).toBeDisabled()
-  const second = await exportBackup(page)
-  expect(selectedPlaythrough(second.localData).progress).toEqual({})
-  expect(second.localData.playthroughs[first.id]?.progress).toEqual(first.progress)
-  const panel = await openSettings(page)
+  const second = await exportPlannerBackup(page)
+  expect(selectedPlaythrough(second.payload.localData).progress).toEqual({})
+  expect(second.payload.localData.playthroughs[first.id]?.progress).toEqual(first.progress)
+  const panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
   await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-summons.zip', mimeType: 'application/zip', buffer: backup.bytes })
   await replacePlannerData(panel)
@@ -200,12 +178,12 @@ test('keeps marks separate between Playthroughs and restores them from a backup'
   await page.getByRole('dialog', { name: 'Choose playthrough', exact: true }).getByRole('button').filter({ has: page.getByText(first.label, { exact: true }) }).click()
   await page.getByRole('navigation', { name: 'Progress guides', exact: true }).getByRole('link', { name: 'Summons', exact: true }).click()
   await expect(shaku).toHaveAttribute('data-unlocked', 'true')
-  const restored = await exportBackup(page)
-  expect(selectedPlaythrough(restored.localData).progress).toEqual(first.progress)
+  const restored = await exportPlannerBackup(page)
+  expect(selectedPlaythrough(restored.payload.localData).progress).toEqual(first.progress)
 })
 
 observedOfflineTest('records summon unlocks and reads their artwork offline', { tag: MOBILE_TEST_TAG }, async ({ page, context }) => {
-  const panel = await openSettings(page)
+  const panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await panel.getByRole('checkbox', { name: 'Artwork', exact: true }).check()
   await panel.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()

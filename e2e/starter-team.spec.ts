@@ -1,31 +1,13 @@
+import { exportLocalData, openDataSettings } from './planner-backup'
 import { CURRENT_NATIVE_LABEL, CURRENT_GAME_VERSION } from './reference-helpers'
 import { checkpointBuildView } from '../src/domain/team-checkpoints'
 import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { skipInitialModSetup, openCurrentGameSetup, saveAndApplyGameSetup, selectedPlaythrough, chooseFourTeamMembers, createBlankPlaythrough, openGameSetupSection, readLocalData } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
-import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync } from 'fflate'
-import type { LocalData } from '../src/domain/types'
+import { expect, test } from '@playwright/test'
 
 const SAMPLE_BUILD_TITLES = ['Mira', 'Rowan', 'Sol', 'Tavi']
-
-async function openData(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  return page.getByRole('region', { name: 'Data & Settings', exact: true })
-}
-
-async function exportLocalData(page: Page): Promise<LocalData> {
-  const panel = await openData(page)
-  await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const download = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const archive = unzipSync(await readFile((await (await download).path())!))
-  await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  return (JSON.parse(strFromU8(archive['bundle.json']!)) as { localData: LocalData }).localData
-}
 
 test('a fresh guest can explore and edit the sample team, then reopen it offline without duplicates', { tag: MOBILE_TEST_TAG }, async ({ page, context, baseURL }, testInfo) => {
   const errors: string[] = []
@@ -37,7 +19,7 @@ test('a fresh guest can explore and edit the sample team, then reopen it offline
   await expect(page.getByRole('heading', { name: 'Builds', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Inventory', exact: true }).filter({ visible: true }).click()
   await expect(page.getByText('Short Sword', { exact: true })).toBeVisible()
-  const original = await exportLocalData(page)
+  const original = await readLocalData(page)
   expect(selectedPlaythrough(original).label).toBe('Sample playthrough')
   expect(Object.values(selectedPlaythrough(original).characters).map(character => character.name).sort()).toEqual(['Mira', 'Rowan', 'Sol', 'Tavi'])
   expect(Object.values(original.builds).map(build => build.title).sort()).toEqual(SAMPLE_BUILD_TITLES)
@@ -76,13 +58,13 @@ test('a fresh guest can explore and edit the sample team, then reopen it offline
   await picker.getByRole('option').filter({ hasText: CURRENT_NATIVE_LABEL }).filter({ has: page.locator('strong', { hasText: /^Rapier$/ }) }).click()
   await page.getByRole('button', { name: 'Save new revision', exact: true }).click()
   await expect(page.getByText('Saved locally', { exact: true })).toBeAttached()
-  const saved = await exportLocalData(page)
+  const saved = await readLocalData(page)
   expect(saved.builds[build.id]!.latestRevisionId).not.toBe(build.latestRevisionId)
   expect(selectedPlaythrough(saved).characters).toEqual(selectedPlaythrough(original).characters)
   expect(selectedPlaythrough(saved).scenarios).toEqual(selectedPlaythrough(original).scenarios)
   expect(selectedPlaythrough(saved).inventory).toEqual(selectedPlaythrough(original).inventory)
 
-  const settings = await openData(page)
+  const settings = await openDataSettings(page)
   await settings.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   const prepare = settings.getByRole('button', { name: 'Prepare for offline use', exact: true })
   if (await prepare.isVisible()) await prepare.click()
@@ -104,7 +86,7 @@ test('an explicitly created blank playthrough keeps its records empty while shar
   await expect(page.getByRole('region', { name: 'Build Library', exact: true }).locator('.build-card')).toHaveCount(SAMPLE_BUILD_TITLES.length)
   await page.getByRole('link', { name: 'Characters', exact: true }).filter({ visible: true }).click()
   await expect(page.getByRole('heading', { name: 'Your roster is blank', exact: true })).toBeVisible()
-  const localData = await exportLocalData(page)
+  const localData = await readLocalData(page)
   for (const key of ['characters', 'inventory', 'scenarios'] as const) expect(selectedPlaythrough(localData)[key]).toEqual({})
   expect(Object.values(localData.builds).map(build => build.title).sort()).toEqual(SAMPLE_BUILD_TITLES)
 })
@@ -192,7 +174,7 @@ test('sample team uncertainty uses plain language and targeted actions', async (
   await expect(panel.getByText('Saved equipment layout', { exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Apply planner defaults', exact: true })).toHaveCount(0)
   await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  const saved = await exportLocalData(page)
+  const saved = await readLocalData(page)
   const savedTeam = Object.values(selectedPlaythrough(saved).scenarios).find(scenario => scenario.label === 'Sample starter team')!
   expect(saved.gameSetups[savedTeam.gameSetupRevisionId]!.slots.every(slot => slot.provenance === 'suggested')).toBe(true)
 

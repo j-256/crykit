@@ -1,3 +1,4 @@
+import { exportLocalData, openDataSettings } from './planner-backup'
 import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { importSyntheticLibrary, SYNTHETIC_LIBRARY_ROOTS } from './mod-library-fixtures'
 import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
@@ -5,9 +6,6 @@ import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
 import { checkpointFromUrl, skipInitialModSetup, selectedPlaythrough, createBlankPlaythrough } from './local-data-helpers'
 import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync } from 'fflate'
-import type { LocalData } from '../src/domain/types'
 
 const OFFLINE_BUILD_JOURNEY_TIMEOUT_MS = 120_000
 
@@ -31,18 +29,6 @@ async function choose(page: Page, label: string, name: string, options: { readon
     await expect(dialog).toHaveCount(0)
   }
   await expect(page.getByRole('combobox', { name: label, exact: true })).toHaveValue(name)
-}
-
-async function exportLocalData(page: Page): Promise<LocalData> {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
-  await settings.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const download = page.waitForEvent('download')
-  if (!await settings.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await settings.getByText("What's included in a backup?", { exact: true }).click()
-  await settings.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const archive = unzipSync(await readFile((await (await download).path())!))
-  await settings.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  return (JSON.parse(strFromU8(archive['bundle.json']!)) as { localData: LocalData }).localData
 }
 
 test.beforeEach(async ({ page }) => {
@@ -122,8 +108,7 @@ test('a blank playthrough can plan unowned gear directly and reopen it offline',
   for (const key of ['inventory', 'inventoryEvents', 'characters', 'scenarios', 'progress'] as const) expect(selectedPlaythrough(before)[key]).toEqual({})
   expect(before.personalDefinitions).toEqual({})
   expect(before.gameSetups[before.planningGameSetupRevisionId!]!.mods.state).toBe('unknown')
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
+  const settings = await openDataSettings(page)
   await settings.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await settings.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
   await expectOfflineReady(settings)

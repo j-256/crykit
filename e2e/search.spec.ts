@@ -1,3 +1,4 @@
+import { exportPlannerBackup, openDataSettings } from './planner-backup'
 import { openSavedCatalogVersion, readPlannerData } from './definition-fixtures'
 import { CURRENT_NATIVE_LABEL, currentReferencePath, referenceUrlPattern } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
@@ -8,31 +9,15 @@ import { CURRENT_CATALOG } from '../src/catalog/bundled'
 import { saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, createBlankPlaythrough, openGameSetupSection, replacePlannerFixture, replacePlannerData, waitForPlannerReady, readLocalData, choosePlaythrough } from './local-data-helpers'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync } from 'fflate'
-import type { CatalogSnapshot, LocalData } from '../src/domain/types'
+import { strFromU8 } from 'fflate'
 import { createSaveEditorFixture } from '../src/domain/save-editor.fixture'
 import { encodeCrystalSave } from '../src/interchange/crystal-save'
 import { blockGuestSavePublication } from './save-write-failure'
 
 const CATALOG_BACKUP_JOURNEY_TIMEOUT_MS = 90_000
 
-async function openData(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  return page.getByRole('region', { name: 'Data & Settings', exact: true })
-}
-
-async function exportLocalData(page: Page) {
-  const panel = await openData(page)
-  await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const downloaded = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const path = await (await downloaded).path()
-  if (!path) throw new Error('Expected a completed backup download')
-  const bytes = await readFile(path)
-  const entries = unzipSync(bytes)
-  const bundle = JSON.parse(strFromU8(entries['bundle.json']!)) as { localData: LocalData; catalogs: readonly CatalogSnapshot[] }
-  await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
+async function exportSearchBackup(page: Page) {
+  const { bytes, files: entries, payload: bundle } = await exportPlannerBackup(page)
   expect(JSON.parse(strFromU8(entries['manifest.json']!))).toMatchObject({ formatVersion: '3.0.0', dataGeneration: LAUNCH_DATA_GENERATION })
   expect(bundle).not.toHaveProperty('bundledCatalogs')
   return { ...bundle, bytes }
@@ -244,7 +229,7 @@ test('starter picklists and universal search work without importing or inventing
   page.on('request', (request) => {
     if (new URL(request.url()).origin !== appOrigin) externalRequests.push(request.url())
   })
-  const blank = await exportLocalData(page)
+  const blank = await exportSearchBackup(page)
   expect(selectedPlaythrough(blank.localData).inventory).toEqual({})
   expect(selectedPlaythrough(blank.localData).characters).toEqual({})
   expect(selectedPlaythrough(blank.localData).progress).toEqual({})
@@ -289,7 +274,7 @@ test('starter picklists and universal search work without importing or inventing
   await palette.locator('[data-universal-result="true"]').click()
   await expect(page.getByRole('dialog', { name: 'Edit inventory observation', exact: true })).toBeVisible()
   await page.getByRole('dialog', { name: 'Edit inventory observation', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click()
-  const saved = await exportLocalData(page)
+  const saved = await exportSearchBackup(page)
   expect(Object.values(selectedPlaythrough(saved.localData).inventory)).toHaveLength(1)
   expect(Object.values(selectedPlaythrough(saved.localData).inventory)[0]?.observedName).toBe('Potion')
   expect(Object.values(selectedPlaythrough(saved.localData).inventory)[0]?.quantity).toEqual({ kind: 'exact', value: 3 })
@@ -313,7 +298,7 @@ test('inventory display names remain optional and preserve the selected item acr
   await displayName.fill('Synthetic travel flask')
   await form.getByRole('button', { name: 'Add item', exact: true }).click()
   await expect(form).not.toBeVisible()
-  const created = await exportLocalData(page)
+  const created = await exportSearchBackup(page)
   const position = Object.values(selectedPlaythrough(created.localData).inventory)[0]!
   expect(position.observedName).toBe('Synthetic travel flask')
   expect(position.ref.kind).toBe('catalog')
@@ -333,7 +318,7 @@ test('inventory display names remain optional and preserve the selected item acr
   await editor.getByRole('textbox', { name: 'Display name', exact: true }).fill('')
   await editor.getByRole('button', { name: 'Save observation', exact: true }).click()
   await expect(editor).not.toBeVisible()
-  const restoredName = await exportLocalData(page)
+  const restoredName = await exportSearchBackup(page)
   expect(selectedPlaythrough(restoredName.localData).inventory[position.id]).toMatchObject({ id: position.id, ref: position.ref, observedName: 'Potion', possession: position.possession, quantity: position.quantity })
 
   await page.getByRole('button', { name: 'Edit Potion', exact: true }).click()
@@ -350,7 +335,7 @@ test('inventory display names remain optional and preserve the selected item acr
   await expect(editor.getByRole('textbox', { name: 'Display name', exact: true })).not.toBeVisible()
   await editor.getByRole('button', { name: 'Save observation', exact: true }).click()
   await expect(editor).not.toBeVisible()
-  const changedItem = await exportLocalData(page)
+  const changedItem = await exportSearchBackup(page)
   expect(Object.values(selectedPlaythrough(changedItem.localData).inventory)).toHaveLength(1)
   expect(selectedPlaythrough(changedItem.localData).inventory[position.id]?.observedName).toBe('Ether')
   expect(selectedPlaythrough(changedItem.localData).inventory[position.id]?.ref).not.toEqual(position.ref)
@@ -401,7 +386,7 @@ test('nested definition creation preserves the observation and universal search 
   await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).not.toBeVisible()
   await form.getByRole('button', { name: 'Discard draft', exact: true }).click()
 
-  const backup = await exportLocalData(page)
+  const backup = await exportSearchBackup(page)
   expect(selectedPlaythrough(backup.localData).inventory).toEqual({})
   expect(Object.values(backup.localData.personalDefinitions).map((definition) => definition.name)).toEqual(['Synthetic glass lantern'])
   await search(page, 'Synthetic beacon')
@@ -455,7 +440,7 @@ test('blocked deep search results reveal local recovery repeatedly and return to
 test('saved catalog versions preserve stock and checkpoints and can be collected into an inactive Game Setup revision', async ({ page }) => {
   // Keep the export and restore assertions after the catalog and checkpoint workflow
   test.setTimeout(CATALOG_BACKUP_JOURNEY_TIMEOUT_MS)
-  const settings = await openData(page)
+  const settings = await openDataSettings(page)
   await openCurrentGameSetup(settings)
   await settings.getByLabel('Game Setup label').fill('Synthetic base rules')
   await settings.getByRole('combobox', { name: 'Difficulty', exact: true }).selectOption('0')
@@ -529,13 +514,13 @@ test('saved catalog versions preserve stock and checkpoints and can be collected
   await page.getByRole('group', { name: 'Inventory category filters', exact: true }).getByRole('button', { name: 'Synthetic weapons (1)', exact: true }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Edit Synthetic tempered sword', exact: true })).toBeVisible()
-  const linked = await exportLocalData(page)
+  const linked = await exportSearchBackup(page)
   expect(Object.values(selectedPlaythrough(linked.localData).inventory)).toHaveLength(1)
   expect(Object.values(selectedPlaythrough(linked.localData).inventory)[0]?.quantity).toEqual({ kind: 'exact', value: 2 })
   expect(Object.values(selectedPlaythrough(linked.localData).inventory)[0]?.ref).toEqual({ kind: 'personal', definitionId: override.id })
   expect(linked.localData.buildRevisions).toEqual(before.buildRevisions)
 
-  const restore = await openData(page)
+  const restore = await openDataSettings(page)
   await restore.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-overrides.zip', mimeType: 'application/zip', buffer: linked.bytes })
   await replacePlannerData(restore)
   await expect(restore).not.toBeVisible()

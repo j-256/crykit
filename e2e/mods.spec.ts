@@ -1,13 +1,12 @@
+import { exportLocalData, openDataSettings, readPlannerArchive, plannerFixtureZip } from './planner-backup'
 import { CURRENT_GAME_VERSION } from './reference-helpers'
 import { syntheticCatalog } from '../src/workspace/test-helpers'
-import { LAUNCH_DATA_GENERATION } from '../src/domain/data-generation'
 import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { skipInitialModSetup, applySavedGameSetup, saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, openGameSetupSection, openSwitchModPacks, replacePlannerData, choosePlaythrough, waitForPlannerReady } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
 import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync, zipSync } from 'fflate'
+import { strFromU8, unzipSync } from 'fflate'
 import { DEFAULT_CATALOG, BUNDLED_CATALOGS } from '../src/catalog/bundled'
 import { MOONLIGHT_PROJECT_MOD, CONFIRMED_SWITCH_MOD_SETUP, SWITCH_MOD_PACKS } from '../src/catalog/mods'
 import { asId, captureCharacter, createCharacter, setPlaythroughGameSetup, updateGameSetupRevision } from '../src/domain'
@@ -27,28 +26,11 @@ const SHIELD: CatalogRef = { kind: 'catalog', catalogId: OBSERVATIONS.id, catalo
 const BACKBREAKER: CatalogRef = { kind: 'catalog', catalogId: OBSERVATIONS.id, catalogRevisionId: OBSERVATIONS.revisionId, entityId: asId<EntityId>('blade') }
 
 function backup(localData: LocalData): Uint8Array {
-  const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
-  return zipSync({ 'manifest.json': encode({ format: 'crykit-backup', formatVersion: '3.0.0', dataGeneration: LAUNCH_DATA_GENERATION, exportedAt: TEST_NOW, payload: 'bundle.json', sources: [] }), 'bundle.json': encode({ localData: { ...localData, changes: [] }, lineage: { rootLocalDataId: localData.id }, catalogs: [...BUNDLED_CATALOGS, OBSERVATIONS], evidence: [], history: [] }) })
-}
-
-async function dataPanel(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  return page.getByRole('region', { name: 'Data & Settings', exact: true })
-}
-
-async function exportLocalData(page: Page): Promise<LocalData> {
-  const panel = await dataPanel(page)
-  await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const downloaded = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const bytes = await readFile((await (await downloaded).path())!)
-  await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  return (JSON.parse(strFromU8(unzipSync(bytes)['bundle.json'])) as { localData: LocalData }).localData
+  return plannerFixtureZip({ localData: { ...localData, changes: [] }, catalogs: [...BUNDLED_CATALOGS, OBSERVATIONS], exportedAt: TEST_NOW })
 }
 
 async function importBackup(page: Page, bytes: Uint8Array, playthroughLabel: string) {
-  const panel = await dataPanel(page)
+  const panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
   await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-mods.zip', mimeType: 'application/zip', buffer: Buffer.from(bytes) })
   const manifest = JSON.parse(strFromU8(unzipSync(bytes)['manifest.json']!)) as { formatVersion: string }
@@ -125,7 +107,7 @@ test('Reference and pickers retain non-enabled mods at the bottom while recorded
   palette = await search(page, 'Heavy Edge')
   await expect(palette.locator('.universal-search__result')).toHaveCount(1)
   await page.keyboard.press('Escape')
-  const settings = await dataPanel(page)
+  const settings = await openDataSettings(page)
   await openCurrentGameSetup(settings)
   await openSwitchModPacks(settings)
   await expect(settings.getByRole('combobox', { name: 'Doge Shield', exact: true })).toHaveValue('enabled')
@@ -192,13 +174,9 @@ test('Reference and pickers retain non-enabled mods at the bottom while recorded
   await page.getByLabel('Show unchanged fields', { exact: true }).check()
   await expect(page.getByRole('region', { name: 'Hand', exact: true }).locator('[data-mod-badge="Doge Shield"][data-mod-state="enabled"]')).toHaveCount(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const panel = await dataPanel(page)
+  const panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const downloaded = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const bytes = await readFile((await (await downloaded).path())!)
-  const saved = (JSON.parse(strFromU8(unzipSync(bytes)['bundle.json'])) as { localData: LocalData }).localData
+  const { bytes, payload: { localData: saved } } = await readPlannerArchive(panel)
   expect(selectedPlaythrough(saved).characters).toEqual(selectedPlaythrough(localData).characters)
   expect(saved.gameSetups[saved.planningGameSetupRevisionId!].disabledMods).toEqual(known(['Doge Shield']))
   expect(saved.gameSetups[localData.planningGameSetupRevisionId!].mods).toEqual(known(['Doge Shield']))
@@ -232,7 +210,7 @@ test('fixed Switch choices start unknown, apply the confirmed setup, and recover
   page.on('request', request => { if (new URL(request.url()).origin !== appOrigin) externalRequests.push(request.url()) })
   await page.goto('/')
   await skipInitialModSetup(page)
-  let panel = await dataPanel(page)
+  let panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   const prepare = panel.getByRole('button', { name: 'Prepare for offline use', exact: true })
   if (await prepare.isVisible()) await prepare.click()
@@ -299,14 +277,14 @@ test('fixed Switch choices start unknown, apply the confirmed setup, and recover
   await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
   await page.getByRole('button', { name: 'Retry save', exact: true }).click()
   await expect(page.getByText('Saved locally', { exact: true })).toBeAttached()
-  panel = await dataPanel(page)
+  panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Saved Setups', exact: true }).click()
   await panel.locator('.game-setup-library__item').filter({ has: page.getByRole('heading', { name: 'Synthetic Switch choices', exact: true }) }).getByRole('button', { name: 'Edit setup', exact: true }).click()
   await applySavedGameSetup(panel)
   await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
   await page.reload()
   await waitForPlannerReady(page)
-  panel = await dataPanel(page)
+  panel = await openDataSettings(page)
   await openCurrentGameSetup(panel)
   await openSwitchModPacks(panel)
   await expect(panel.getByRole('combobox', { name: 'Doge Shield', exact: true })).toHaveValue('disabled')
@@ -330,7 +308,7 @@ test('Switch selections retain other imported names and unrelated conflicting cl
   await page.goto('/')
   await skipInitialModSetup(page)
   await importBackup(page, backup(localData), selectedPlaythrough(localData).label)
-  const panel = await dataPanel(page)
+  const panel = await openDataSettings(page)
   await openCurrentGameSetup(panel)
   await openSwitchModPacks(panel)
   await expect(panel.getByRole('combobox', { name: 'Doge Shield', exact: true })).toHaveValue('conflicting')

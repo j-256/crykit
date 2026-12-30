@@ -1,3 +1,4 @@
+import { exportPlannerBackup, openDataSettings } from './planner-backup'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { modContentFingerprint } from '../src/interchange/mod-content'
 import { previewResearchJson } from '../src/interchange/research'
@@ -9,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
-import { unzipSync, strFromU8 } from 'fflate'
+import { strFromU8 } from 'fflate'
 
 const SYNTHETIC_RESEARCH = {
   schema_version: '1.1.0',
@@ -22,11 +23,6 @@ const SYNTHETIC_RESEARCH = {
     { id: 'synthetic:patience', name: 'Patience', pp_cost: null },
     { id: 'synthetic:focus', name: 'Focus', pp_cost: 2 },
   ],
-}
-
-async function openData(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  return page.getByRole('region', { name: 'Data & Settings', exact: true })
 }
 
 async function closeData(page: Page) {
@@ -76,23 +72,6 @@ async function addItem(page: Page, name: string, count?: number) {
   await dialog.getByRole('button', { name: 'Add item', exact: true }).click()
   await expect(dialog).not.toBeVisible()
   await expect(page.getByText('Saved locally', { exact: true })).toBeVisible()
-}
-
-async function exportPayload(page: Page) {
-  const panel = await openData(page)
-  await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const downloadPromise = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const download = await downloadPromise
-  expect(download.suggestedFilename()).toMatch(/\.zip$/)
-  const path = await download.path()
-  if (!path) throw new Error('The local backup download was unavailable')
-  const bytes = await readFile(path)
-  const files = unzipSync(bytes)
-  const payload = JSON.parse(strFromU8(files['bundle.json']!))
-  await closeData(page)
-  return { bytes, payload }
 }
 
 // Observation journeys create their empty Playthrough explicitly; settings and replacing imports do not need one
@@ -145,7 +124,7 @@ test('manual observations preserve unknowns and survive reload without horizonta
   await page.reload()
   await expect(page.getByText('Unknown keepsake', { exact: true })).toBeVisible()
   await expect(page.getByText('Known keepsake', { exact: true })).toBeVisible()
-  const { payload } = await exportPayload(page)
+  const { payload } = await exportPlannerBackup(page)
   const inventory = Object.values(selectedPlaythrough(payload.localData).inventory) as { observedName: string; possession: string; quantity: unknown }[]
   expect(inventory.find((item) => item.observedName === 'Unknown keepsake')).toMatchObject({ possession: 'unknown', quantity: { kind: 'unknown' } })
   expect(inventory.find((item) => item.observedName === 'Known keepsake')).toMatchObject({ possession: 'owned', quantity: { kind: 'exact', value: 2 } })
@@ -158,7 +137,7 @@ test('manual observations preserve unknowns and survive reload without horizonta
 test('empty and oversized imports reject before reading file bytes', async ({ page }) => {
   await createBlankPlaythrough(page)
   await addItem(page, 'Retained notebook', 1)
-  const panel = await openData(page)
+  const panel = await openDataSettings(page)
   await page.evaluate(() => {
     const state = window as Window & { importFileReads?: number }
     state.importFileReads = 0
@@ -181,7 +160,7 @@ test('empty and oversized imports reject before reading file bytes', async ({ pa
 })
 
 test('import previews before writing and native restore keeps original source bytes', { tag: MOBILE_TEST_TAG }, async ({ page }) => {
-  const panel = await openData(page)
+  const panel = await openDataSettings(page)
   await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-research.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SYNTHETIC_RESEARCH)) })
   await expect(panel.getByText('Import preview', { exact: true })).toBeVisible()
   await expect(panel.locator('[aria-label="Records in this file"]')).toContainText('Reference records')
@@ -206,21 +185,20 @@ test('import previews before writing and native restore keeps original source by
   await expect(page.getByLabel('Search reference', { exact: true })).toHaveValue('Paper Shield')
   await expect(paperShield).toBeVisible()
   await page.getByRole('link', { name: 'Inventory', exact: true }).click()
-  const { bytes, payload } = await exportPayload(page)
-  const importedCatalog = payload.catalogs.find((catalog: { entities: Record<string, unknown> }) => catalog.entities['synthetic:reed-staff'])
-  expect(importedCatalog.entities['synthetic:reed-staff'].name).toBe('Reed Staff')
+  const { bytes, files, payload } = await exportPlannerBackup(page)
+  const importedCatalog = payload.catalogs.find(catalog => catalog.entities['synthetic:reed-staff'])!
+  expect(importedCatalog.entities['synthetic:reed-staff']!.name).toBe('Reed Staff')
   expect(selectedPlaythrough(payload.localData).inventory).toEqual({})
   expect(selectedPlaythrough(payload.localData).characters).toEqual({})
-  const files = unzipSync(bytes)
   const manifest = JSON.parse(strFromU8(files['manifest.json']!))
   expect(manifest.sources.some((source: { path: string }) => strFromU8(files[source.path]!) === JSON.stringify(SYNTHETIC_RESEARCH))).toBe(true)
-  const restore = await openData(page)
+  const restore = await openDataSettings(page)
   await restore.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-backup.zip', mimeType: 'application/zip', buffer: bytes })
   await restore.getByText('File details and source notices', { exact: true }).click()
   await expect(restore.getByText('native-backup-3.0.0', { exact: true })).toBeVisible()
   await replacePlannerData(restore)
   await expect(restore).not.toBeVisible()
-  const restored = await exportPayload(page)
+  const restored = await exportPlannerBackup(page)
   expect(restored.payload.localData.id).toBe(payload.localData.id)
   expect(restored.payload.catalogs).toEqual(payload.catalogs)
   expect(selectedPlaythrough(restored.payload.localData).inventory).toEqual({})
@@ -238,7 +216,7 @@ test('an exported gear count restores exact, absent and unchecked stock in a fre
   await expect(sheet).not.toBeVisible()
   const saved = await readLocalData(page)
   const counted = selectedPlaythrough(saved)
-  const { bytes } = await exportPayload(page)
+  const { bytes } = await exportPlannerBackup(page)
 
   // A second page in the original context could satisfy the check from
   // IndexedDB even if the exported archive lost the observations
@@ -249,7 +227,7 @@ test('an exported gear count restores exact, absent and unchecked stock in a fre
     await waitForPlannerReady(fresh)
     const original = await readLocalData(fresh)
     expect(original.playthroughs[counted.id]).toBeUndefined()
-    const restore = await openData(fresh)
+    const restore = await openDataSettings(fresh)
     await restore.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-gear.zip', mimeType: 'application/zip', buffer: bytes })
     await expect(restore.getByText('Import preview', { exact: true })).toBeVisible()
     expect(await readLocalData(fresh)).toEqual(original)
@@ -272,7 +250,7 @@ test('an exported gear count restores exact, absent and unchecked stock in a fre
 })
 
 test('an imported Game Setup preserves unknown rules while difficulty remains editable', async ({ page }) => {
-  const panel = await openData(page)
+  const panel = await openDataSettings(page)
   const research = { ...SYNTHETIC_RESEARCH, player_context: { platform: 'Nintendo Switch' } }
   await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-game-setup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(research)) })
   await panel.getByRole('combobox', { name: /^Import action/ }).selectOption('replace')
@@ -280,7 +258,7 @@ test('an imported Game Setup preserves unknown rules while difficulty remains ed
   await expect(panel).not.toBeVisible()
 
   await choosePlaythrough(page, 'Imported playthrough')
-  const settings = await openData(page)
+  const settings = await openDataSettings(page)
   await openCurrentGameSetup(settings)
   await openGameSetupSection(settings, 'Rules from game data')
   await expect(settings.getByLabel('Build PP limit', { exact: true })).toHaveCount(0)
@@ -289,8 +267,8 @@ test('an imported Game Setup preserves unknown rules while difficulty remains ed
   await saveAndApplyGameSetup(settings)
   await expect(page.getByText('Saved locally', { exact: true })).toBeAttached()
   await closeData(page)
-  const { payload } = await exportPayload(page)
-  const setup = payload.localData.gameSetups[payload.localData.planningGameSetupRevisionId]
+  const { payload } = await exportPlannerBackup(page)
+  const setup = payload.localData.gameSetups[payload.localData.planningGameSetupRevisionId!]!
   expect(setup.ppLimit).toMatchObject({ state: 'unknown' })
   expect(setup.difficulty).toEqual({ version: 1, selection: { state: 'known', value: 2 } })
 })
@@ -305,7 +283,7 @@ test('large previews bound warning and facet elements while keeping every facet 
     })),
     passives: Array.from({ length: 250 }, (_, index) => ({ id: `synthetic:unnamed-${index}` })),
   }
-  const panel = await openData(page)
+  const panel = await openDataSettings(page)
   await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-large-facets.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(reference)) })
   await expect(panel.getByText('Import preview', { exact: true })).toBeVisible()
   await expect(panel.getByText('Additional warnings omitted', { exact: true })).toBeVisible()
@@ -328,7 +306,7 @@ test('large previews bound warning and facet elements while keeping every facet 
 })
 
 test('replacement confirmation belongs to one import preview', async ({ page }) => {
-  const panel = await openData(page)
+  const panel = await openDataSettings(page)
   await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-first-preview.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SYNTHETIC_RESEARCH)) })
   const action = panel.getByRole('combobox', { name: /^Import action/ })
   await action.selectOption('replace')
@@ -344,7 +322,7 @@ test('replacement confirmation belongs to one import preview', async ({ page }) 
 test('Playthrough switching isolates records and undo restores the previous observation', async ({ page }) => {
   await createBlankPlaythrough(page)
   await addItem(page, 'First Playthrough keepsake', 1)
-  const panel = await openData(page)
+  const panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Playthrough', exact: true }).click()
   const playthroughs = panel.getByRole('combobox', { name: 'Active Playthrough', exact: true })
   const original = await playthroughs.inputValue()
@@ -355,14 +333,14 @@ test('Playthrough switching isolates records and undo restores the previous obse
   await closeData(page)
   await expect(page.getByText('First Playthrough keepsake', { exact: true })).not.toBeVisible()
   await addItem(page, 'Second Playthrough keepsake', 2)
-  const settings = await openData(page)
+  const settings = await openDataSettings(page)
   await settings.getByRole('button', { name: 'History', exact: true }).click()
   await settings.getByRole('checkbox', { name: /Restore the previous saved planner state/ }).check()
   await settings.getByRole('button', { name: 'Undo latest', exact: true }).click()
   await expect(settings.getByRole('checkbox', { name: /Restore the previous saved planner state/ })).not.toBeChecked()
   await closeData(page)
   await expect(page.getByText('Second Playthrough keepsake', { exact: true })).not.toBeVisible()
-  const switcher = await openData(page)
+  const switcher = await openDataSettings(page)
   await switcher.getByRole('button', { name: 'Playthrough', exact: true }).click()
   await switcher.getByRole('combobox', { name: 'Active Playthrough', exact: true }).selectOption(original)
   await expect(switcher).toBeVisible()
@@ -373,7 +351,7 @@ test('Playthrough switching isolates records and undo restores the previous obse
 })
 
 test('reference facets combine alternatives and keep unknown numeric values as possible matches', { tag: MOBILE_TEST_TAG }, async ({ page, isMobile }) => {
-  const panel = await openData(page)
+  const panel = await openDataSettings(page)
   const file = { name: 'synthetic-facets.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SYNTHETIC_RESEARCH)) }
   await panel.getByLabel('Choose import file', { exact: true }).setInputFiles(file)
   await expect(panel.getByText('Import preview', { exact: true })).toBeVisible()
@@ -420,7 +398,7 @@ test('reference facets combine alternatives and keep unknown numeric values as p
 })
 
 test('inventory facets and search survive browser back navigation', async ({ page }) => {
-  const panel = await openData(page)
+  const panel = await openDataSettings(page)
   await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-inventory.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SYNTHETIC_RESEARCH)) })
   await replacePlannerData(panel)
   await expect(panel).not.toBeVisible()
@@ -457,7 +435,7 @@ test('inventory facets and search survive browser back navigation', async ({ pag
 test('a production shell reloads and exports after going offline', { tag: MOBILE_TEST_TAG }, async ({ page, context }) => {
   await createBlankPlaythrough(page)
   await addItem(page, 'Offline keepsake', 1)
-  const panel = await openData(page)
+  const panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   const prepare = panel.getByRole('button', { name: 'Prepare for offline use', exact: true })
   if (await prepare.isVisible()) await prepare.click()
@@ -468,13 +446,13 @@ test('a production shell reloads and exports after going offline', { tag: MOBILE
   await waitForPlannerReady(page)
   await expect(page.getByText('Offline keepsake', { exact: true })).toBeVisible()
   await addItem(page, 'Recorded offline')
-  const { payload } = await exportPayload(page)
+  const { payload } = await exportPlannerBackup(page)
   expect(Object.values(selectedPlaythrough(payload.localData).inventory)).toEqual(expect.arrayContaining([expect.objectContaining({ observedName: 'Recorded offline', possession: 'unknown' })]))
   await context.setOffline(false)
 })
 
 test('offline preparation repairs missing cached assets before reporting ready', async ({ page, context }) => {
-  let panel = await openData(page)
+  let panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await panel.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
   await expectOfflineReady(panel)
@@ -486,7 +464,7 @@ test('offline preparation repairs missing cached assets before reporting ready',
       for (const request of await cache.keys()) if (request.url.endsWith('.css')) await cache.delete(request)
     }
   })
-  panel = await openData(page)
+  panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await expect(panel.getByText('Not ready', { exact: true })).toBeVisible()
   await panel.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
@@ -516,9 +494,9 @@ test('stale tabs cannot overwrite saved planner data and can export their recove
   await expect(stale.getByText('Local save failed', { exact: true }).first()).toBeAttached()
   await expect(dialog.getByLabel('Item name')).toHaveValue('Unsaved in stale tab')
   await dialog.getByRole('button', { name: 'Close form', exact: true }).click()
-  const recovery = await exportPayload(stale)
+  const recovery = await exportPlannerBackup(stale)
   expect(Object.values(selectedPlaythrough(recovery.payload.localData).inventory)).toEqual(expect.arrayContaining([expect.objectContaining({ observedName: 'Unsaved in stale tab' })]))
-  const stored = await exportPayload(page)
+  const stored = await exportPlannerBackup(page)
   expect(Object.values(selectedPlaythrough(stored.payload.localData).inventory)).not.toEqual(expect.arrayContaining([expect.objectContaining({ observedName: 'Unsaved in stale tab' })]))
   await stale.close()
 })
@@ -541,9 +519,9 @@ test('a quota failure keeps the draft exportable and leaves persisted observatio
   await expect(page.getByText('Local save failed', { exact: true }).first()).toBeAttached()
   await expect(dialog.getByLabel('Item name')).toHaveValue('Recovery-only observation')
   await dialog.getByRole('button', { name: 'Close form', exact: true }).click()
-  const recovery = await exportPayload(page)
+  const recovery = await exportPlannerBackup(page)
   expect(Object.values(selectedPlaythrough(recovery.payload.localData).inventory)).toEqual(expect.arrayContaining([expect.objectContaining({ observedName: 'Recovery-only observation' })]))
-  const storage = await openData(page)
+  const storage = await openDataSettings(page)
   await storage.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await expect(storage.getByRole('button', { name: 'Refresh app', exact: true })).toBeDisabled()
   await closeData(page)
@@ -576,7 +554,7 @@ test('retry persists one retained observation after a transient storage failure'
   await expect(form).not.toBeVisible()
   await expect(page.getByText('Saved locally', { exact: true })).toBeVisible()
   await page.reload()
-  const { payload } = await exportPayload(page)
+  const { payload } = await exportPlannerBackup(page)
   expect(Object.values(selectedPlaythrough(payload.localData).inventory)).toHaveLength(1)
   expect(Object.values(payload.localData.personalDefinitions)).toHaveLength(1)
   expect(Object.values(selectedPlaythrough(payload.localData).inventory)[0]).toMatchObject({ observedName: 'Retry once keepsake', possession: 'unknown' })
@@ -615,7 +593,7 @@ test('subpath installation stages updates without reloading an open draft', asyn
   try {
     await page.goto(`http://127.0.0.1:${address.port}/journal/#/inventory`)
     await addItem(page, 'Portable origin observation', 1)
-    const panel = await openData(page)
+    const panel = await openDataSettings(page)
     await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
     await panel.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
     await expectOfflineReady(panel)
@@ -634,7 +612,7 @@ test('subpath installation stages updates without reloading an open draft', asyn
     await stageServiceWorkerUpdate(page)
     await expect(entry.getByLabel('Item name')).toHaveValue('Keep this unsaved form')
     await entry.getByRole('button', { name: 'Discard draft', exact: true }).click()
-    const update = await openData(page)
+    const update = await openDataSettings(page)
     await update.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
     await expect(update.getByRole('button', { name: 'Apply app update', exact: true })).toBeVisible()
     // Activation reloads the page before the settings dialog is restored
@@ -657,7 +635,7 @@ test('subpath installation stages updates without reloading an open draft', asyn
     await context.setOffline(false)
     generation = 3
     await stageServiceWorkerUpdate(page)
-    const thirdUpdate = await openData(page)
+    const thirdUpdate = await openDataSettings(page)
     await thirdUpdate.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
     await Promise.all([
       page.waitForEvent('load'),
