@@ -1,18 +1,15 @@
+import { exportLocalData, openDataSettings } from './planner-backup'
 import { syntheticCatalog } from '../src/workspace/test-helpers'
 import { CONFIRMED_SKILL_MAPS } from '../src/catalog/skill-maps'
 import { skillTreeShape } from '../src/domain/skill-trees'
-import { replacePlannerFixture, readLocalData as storedData } from './local-data-helpers'
-import { LAUNCH_DATA_GENERATION } from '../src/domain/data-generation'
 import { MOBILE_TEST_TAG } from './test-tags'
-import { skipInitialModSetup, saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, openSwitchModPacks, replacePlannerData, choosePlaythrough } from './local-data-helpers'
+import { replacePlannerFixture, skipInitialModSetup, saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, openSwitchModPacks, importCharacterFixture, readLocalData, waitForPlannerReady } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
 import { CLASS_MAP_FIXTURES, observedSkillMapCatalogFixture } from '../src/catalog/skill-maps.test-helpers'
 import { resolveDefinition } from '../src/domain/definitions'
 import { CURRENT_CATALOG } from '../src/catalog/bundled'
 import { CONFIRMED_SWITCH_MOD_SETUP } from '../src/catalog/mods'
 import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync, zipSync } from 'fflate'
 import { screenshotTestLocalData, CHARACTER } from '../src/domain/skill-trees.test-helpers'
 import { addTestDefinition, TEST_NOW } from '../src/domain/test-helpers'
 import type { LocalData } from '../src/domain/types'
@@ -21,27 +18,20 @@ import type { LocalData } from '../src/domain/types'
 const OBSERVED_ENTITIES = observedSkillMapCatalogFixture({ ...CURRENT_CATALOG, entities: {}, claims: [] }).entities
 const DEFAULT_CATALOG = syntheticCatalog('reviewed-screenshot-observations', undefined, Object.fromEntries(Object.entries(OBSERVED_ENTITIES).map(([id, entity]) => [id, { ...entity, name: entity.kind === 'class' ? `Lab ${entity.name}` : entity.name }])))
 
-async function dataPanel(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  return page.getByRole('region', { name: 'Data & Settings', exact: true })
-}
-
 async function loadFixture(page: Page, localData: LocalData = { ...screenshotTestLocalData(), changes: [] }) {
   const setupId = localData.planningGameSetupRevisionId!
   localData = { ...localData, gameSetups: { ...localData.gameSetups, [setupId]: { ...localData.gameSetups[setupId]!, catalogLock: { [DEFAULT_CATALOG.id]: DEFAULT_CATALOG.revisionId } } } }
   await page.goto('/')
   await skipInitialModSetup(page)
-  const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
-  const archive = zipSync({ 'manifest.json': encode({ format: 'crykit-backup', formatVersion: '3.0.0', dataGeneration: LAUNCH_DATA_GENERATION, exportedAt: TEST_NOW, payload: 'bundle.json', sources: [] }), 'bundle.json': encode({ localData, lineage: { rootLocalDataId: localData.id }, catalogs: [DEFAULT_CATALOG], evidence: [], history: [] }) })
-  const panel = await dataPanel(page)
-  await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-learning.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
-  await panel.getByText('File details and source notices', { exact: true }).click()
-  await expect(panel.getByText('native-backup-3.0.0', { exact: true })).toBeVisible()
-  await replacePlannerData(panel)
-  await expect(panel).not.toBeVisible()
-  await choosePlaythrough(page, selectedPlaythrough(localData).label)
+  await importCharacterFixture(page, 'synthetic-learning.zip', { localData, catalogs: [DEFAULT_CATALOG], exportedAt: TEST_NOW })
   await page.goto(`/#/characters/${CHARACTER}/current`)
   return localData
+}
+
+async function reloadSavedData(page: Page) {
+  await page.reload()
+  await waitForPlannerReady(page)
+  return readLocalData(page)
 }
 
 async function syntheticScreenshot(page: Page, menu = 'Learn', name = 'Rowan', layout = 'practice', classText?: string): Promise<Buffer> {
@@ -107,19 +97,8 @@ async function mapSquares(page: Page) {
   await dialog.getByLabel('I reviewed this character, class, square states, and assigned names', { exact: true }).check()
 }
 
-async function exportLocalData(page: Page): Promise<LocalData> {
-  const panel = await dataPanel(page)
-  const download = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const path = await (await download).path()
-  const payload = JSON.parse(strFromU8(unzipSync(await readFile(path!))['bundle.json'])) as { localData: LocalData }
-  await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  return payload.localData
-}
-
 async function useConfirmedSwitchSetup(page: Page) {
-  const panel = await dataPanel(page)
+  const panel = await openDataSettings(page)
   await openCurrentGameSetup(panel)
   await panel.getByRole('combobox', { name: 'Platform', exact: true }).selectOption('Nintendo Switch')
   await openSwitchModPacks(panel)
@@ -130,7 +109,7 @@ async function useConfirmedSwitchSetup(page: Page) {
   await saveAndApplyGameSetup(panel)
   await expect(page.getByText('Saved locally', { exact: true })).toBeAttached()
   await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  const localData = await storedData(page)
+  const localData = await readLocalData(page)
   // These mappings model explicit user review for this synthetic imported source
   // Historical built-in maps retain their original pin and cannot authorize a new source by name
   const sourceRef = (ref: typeof CONFIRMED_SKILL_MAPS[number]['classRef']) => ({ ...ref, catalogId: DEFAULT_CATALOG.id, catalogRevisionId: DEFAULT_CATALOG.revisionId })
@@ -173,8 +152,7 @@ for (const ambiguous of [false, true]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await dialog.getByRole('button', { name: 'Save reviewed screenshots', exact: true }).click()
     await expect(dialog).not.toBeVisible()
-    await page.reload()
-    const saved = await exportLocalData(page)
+    const saved = await reloadSavedData(page)
     const learned = Object.values(selectedPlaythrough(saved).characters[CHARACTER].learnedNodes).filter(node => node.learned.state === 'known' && node.learned.value)
     expect(learned.map(node => resolveDefinition(saved, [DEFAULT_CATALOG], node.ref)?.name)).toEqual(['Utsusemi', 'Dual Wield'])
   })
@@ -184,7 +162,7 @@ test('screenshots compile reviewed names offline, skip duplicates, and preserve 
   const original = await loadFixture(page)
   const pixels = await syntheticScreenshot(page)
   const wrong = await syntheticScreenshot(page, 'Equip')
-  const panel = await dataPanel(page)
+  const panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await panel.getByRole('checkbox', { name: 'Screenshot recognition', exact: true }).check()
   await panel.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
@@ -243,8 +221,7 @@ test('failed screenshot writes retain review and recover through Retry save', as
   await dialog.getByRole('button', { name: 'Close review', exact: true }).click()
   await page.getByRole('button', { name: 'Retry save', exact: true }).click()
   await expect(page.getByText('Saved locally', { exact: true })).toBeVisible()
-  await page.reload()
-  const saved = await exportLocalData(page)
+  const saved = await reloadSavedData(page)
   expect(Object.values(selectedPlaythrough(saved).characters[CHARACTER].learnedNodes)).toHaveLength(3)
   expect(Object.values(selectedPlaythrough(saved).skillTreeCaptures!)).toHaveLength(1)
 })
@@ -285,8 +262,7 @@ for (const fixture of [
     await dialog.getByLabel('I reviewed this character, class, square states, and assigned names', { exact: true }).check()
     await dialog.getByRole('button', { name: 'Save reviewed screenshots', exact: true }).click()
     await expect(dialog).not.toBeVisible()
-    await page.reload()
-    const saved = await exportLocalData(page)
+    const saved = await reloadSavedData(page)
     const learned = Object.values(selectedPlaythrough(saved).characters[CHARACTER].learnedNodes).filter(node => node.learned.state === 'known' && node.learned.value)
     expect(learned.map(node => [resolveDefinition(saved, [DEFAULT_CATALOG], node.ref)?.name, node.kind])).toEqual(fixture.learned)
     expect(Object.values(saved.skillTreeLayouts!).find(layout => resolveDefinition(saved, [DEFAULT_CATALOG], layout.classRef)?.name === `Lab ${fixture.className}`)?.mappings).toHaveLength(fixture.mappedCount)

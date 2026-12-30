@@ -1,6 +1,5 @@
-import { LAUNCH_DATA_GENERATION } from '../src/domain/data-generation'
+import { openDataSettings, plannerFixtureZip } from './planner-backup'
 import { expect, test, type Page } from '@playwright/test'
-import { zipSync } from 'fflate'
 import { DEFAULT_CATALOG } from '../src/catalog/bundled'
 import { createBuild, createGameSetupRevision, saveBuildRevision, setPlaythroughGameSetup } from '../src/domain'
 import { DEFAULT_GAME_VERSION } from '../src/domain/local-data'
@@ -47,13 +46,8 @@ function compatibilityFixture(includePersonalBuild = false): LocalData {
 async function loadFixture(page: Page, localData = compatibilityFixture()): Promise<void> {
   await page.goto('/')
   await skipInitialModSetup(page)
-  const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
-  const archive = zipSync({
-    'manifest.json': encode({ format: 'crykit-backup', formatVersion: '3.0.0', dataGeneration: LAUNCH_DATA_GENERATION, exportedAt: TEST_NOW, payload: 'bundle.json', sources: [] }),
-    'bundle.json': encode({ localData, lineage: { rootLocalDataId: localData.id }, catalogs: [DEFAULT_CATALOG], evidence: [], history: [] }),
-  })
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
+  const archive = plannerFixtureZip({ localData, catalogs: [DEFAULT_CATALOG], exportedAt: TEST_NOW })
+  const panel = await openDataSettings(page)
   await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-build-compatibility.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
   await replacePlannerData(panel)
   await expect(panel).not.toBeVisible()

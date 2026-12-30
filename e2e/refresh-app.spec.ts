@@ -1,8 +1,8 @@
+import { openDataSettings, readPlannerArchive } from './planner-backup'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
-import { strFromU8, unzipSync } from 'fflate'
 import { createBlankPlaythrough } from './local-data-helpers'
 import { expectOfflineReady } from './offline-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
@@ -53,8 +53,7 @@ async function startInstallation() {
 }
 
 async function openStorage(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
+  const panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   return panel
 }
@@ -68,12 +67,9 @@ async function downloadText(page: Page, button: string) {
 async function exportLocalData(page: Page): Promise<LocalData> {
   const panel = await openStorage(page)
   await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const download = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const files = unzipSync(await readFile((await (await download).path())!))
+  const { payload } = await readPlannerArchive(panel)
   await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  return JSON.parse(strFromU8(files['bundle.json']!)).localData
+  return payload.localData
 }
 
 async function saveObservation(page: Page) {

@@ -7,33 +7,11 @@ import { referenceGuidance } from '../src/catalog/reference-guidance'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { selectedPlaythrough, createBlankPlaythrough, waitForPlannerReady, readLocalData, replacePlannerFixture } from './local-data-helpers'
 import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync } from 'fflate'
-import type { LocalData } from '../src/domain/types'
 
 const COMPACT_REFERENCE_VIEWPORT_HEIGHT_PX = 480
 
 async function navigate(page: Page, destination: string) {
   await page.getByRole(destination === 'Progress' ? 'button' : 'link', { name: new RegExp(`^${destination}$`) }).filter({ visible: true }).click()
-}
-
-async function openData(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  return page.getByRole('region', { name: 'Data & Settings', exact: true })
-}
-
-async function exportLocalData(page: Page): Promise<LocalData> {
-  const panel = await openData(page)
-  await panel.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const downloaded = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const path = await (await downloaded).path()
-  if (!path) throw new Error('Expected a completed backup download')
-  const entries = unzipSync(await readFile(path))
-  const bundle = JSON.parse(strFromU8(entries['bundle.json']!)) as { localData: LocalData }
-  await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  return bundle.localData
 }
 
 async function setHash(page: Page, hash: string) {
@@ -79,7 +57,7 @@ test.beforeEach(async ({ page }) => {
 test('inventory edit routes hydrate exact records and reject missing identities', async ({ page }) => {
   await addInventoryItem(page, 'Synthetic inventory alpha')
   await addInventoryItem(page, 'Synthetic inventory beta')
-  const initial = await exportLocalData(page)
+  const initial = await readLocalData(page)
   const alpha = Object.values(selectedPlaythrough(initial).inventory).find((entry) => entry.observedName === 'Synthetic inventory alpha')!
   const beta = Object.values(selectedPlaythrough(initial).inventory).find((entry) => entry.observedName === 'Synthetic inventory beta')!
 
@@ -107,7 +85,7 @@ test('inventory edit routes hydrate exact records and reject missing identities'
   await editor.getByRole('button', { name: 'Save observation', exact: true }).click()
   await expect(editor).not.toBeVisible()
 
-  const saved = await exportLocalData(page)
+  const saved = await readLocalData(page)
   expect(selectedPlaythrough(saved).inventory[alpha.id]?.observedName).toBe('Synthetic inventory alpha')
   expect(selectedPlaythrough(saved).inventory[beta.id]?.observedName).toBe('Synthetic inventory beta updated')
 
@@ -121,7 +99,7 @@ test('progress edit routes hydrate exact records and reject missing identities',
   await page.locator('.rail').getByRole('link', { name: 'Class seals', exact: true }).click()
   await addProgressRecord(page, 'Synthetic progress alpha')
   await addProgressRecord(page, 'Synthetic progress beta')
-  const initial = await exportLocalData(page)
+  const initial = await readLocalData(page)
   const alpha = Object.values(selectedPlaythrough(initial).progress).find((entry) => entry.displayName === 'Synthetic progress alpha')!
   const beta = Object.values(selectedPlaythrough(initial).progress).find((entry) => entry.displayName === 'Synthetic progress beta')!
 
@@ -136,7 +114,7 @@ test('progress edit routes hydrate exact records and reject missing identities',
   await editor.getByRole('button', { name: 'Save changes', exact: true }).click()
   await expect(editor).not.toBeVisible()
 
-  const saved = await exportLocalData(page)
+  const saved = await readLocalData(page)
   expect(selectedPlaythrough(saved).progress[alpha.id]?.displayName).toBe('Synthetic progress alpha')
   expect(selectedPlaythrough(saved).progress[beta.id]?.displayName).toBe('Synthetic progress beta updated')
 

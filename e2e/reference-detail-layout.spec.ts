@@ -1,6 +1,6 @@
 import { STARTER_CATALOG_REVISION_ID } from '../src/catalog/catalog-ids'
 import { REFERENCE_EVIDENCE_CATALOG, REFERENCE_EVIDENCE_ENTITIES, evidenceReferencePath, installReferenceEvidence } from './reference-evidence-fixtures'
-import { openSavedSourceVersion } from './definition-fixtures'
+import { openSavedCatalogVersion } from './definition-fixtures'
 import { CURRENT_NATIVE_LABEL, referencePath } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
@@ -126,8 +126,7 @@ test('a directly opened item stays reachable after following its Reference link'
 test('uses the same wide tables and clean headings for personal definitions', { tag: MOBILE_TEST_TAG }, async ({ page }, testInfo) => {
   await installReferenceEvidence(page)
   await page.goto(TABLE_CLASS)
-  await openSavedSourceVersion(page, REFERENCE_EVIDENCE_CATALOG, REFERENCE_EVIDENCE_ENTITIES.wide.id, 'Synthetic wide Warrior')
-  await expect(page.getByRole('heading', { name: 'Synthetic wide Warrior', exact: true })).toBeVisible()
+  await openSavedCatalogVersion(page, REFERENCE_EVIDENCE_ENTITIES.wide.id, 'Synthetic wide Warrior', { catalog: REFERENCE_EVIDENCE_CATALOG })
   await checkDetailLayout(page, testInfo.project.name === 'desktop', testInfo, 'Synthetic wide Warrior')
 })
 

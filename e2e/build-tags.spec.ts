@@ -1,11 +1,9 @@
+import { openDataSettings, readPlannerArchive } from './planner-backup'
 import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { closeBuildActions, clickBuildAction, openBuildActions, openBuildComparison } from './planning-header-helpers'
 import { waitForPlannerReady, readLocalData as storedData } from './local-data-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync } from 'fflate'
-import type { LocalData } from '../src/domain/types'
 import { previewNativeBackup } from '../src/interchange/native'
 import { createPublicSnapshot } from '../src/interchange/public-share'
 import { readManagedGuestPlanner } from './guest-planner-reader'
@@ -83,14 +81,9 @@ test('optional tags persist independently, round-trip in backups, and match both
   expect(snapshot).not.toHaveProperty('records')
   expect(JSON.stringify(snapshot)).not.toContain(TAG)
 
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  const settings = page.getByRole('region', { name: 'Data & Settings', exact: true })
+  const settings = await openDataSettings(page)
   await settings.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const download = page.waitForEvent('download')
-  if (!await settings.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await settings.getByText("What's included in a backup?", { exact: true }).click()
-  await settings.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const bytes = await readFile((await (await download).path())!)
-  const backup = JSON.parse(strFromU8(unzipSync(bytes)['bundle.json']!)) as { localData: LocalData }
+  const { bytes, payload: backup } = await readPlannerArchive(settings)
   expect(backup.localData.builds).toEqual(after.builds)
   expect((await previewNativeBackup(bytes, 'synthetic-tags.zip')).proposed.localData.builds).toEqual(after.builds)
   await settings.getByRole('link', { name: 'Back to previous page', exact: true }).click()

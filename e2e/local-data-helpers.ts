@@ -1,6 +1,6 @@
 import { recordId } from '../src/ui/navigation/segments'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync, zipSync } from 'fflate'
+import { openDataSettings, plannerFixtureZip, readPlannerArchive, type EmbeddedPlannerFixture } from './planner-backup'
+import { zipSync } from 'fflate'
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { CatalogSnapshot, LocalData, Playthrough } from '../src/domain'
 import { readManagedGuestPlanner } from './guest-planner-reader'
@@ -80,8 +80,7 @@ export async function createBlankPlaythrough(page: Page): Promise<void> {
   // The first-run mod chooser opens only on the landing route and can cover Data & Settings
   const hash = new URL(page.url()).hash
   if (!hash || hash === '#/' || await page.getByRole('dialog', { name: 'Choose your mods', exact: true }).isVisible()) await skipInitialModSetup(page)
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
+  const panel = await openDataSettings(page)
   await panel.getByRole('button', { name: 'Playthrough', exact: true }).click()
   await panel.locator('.playthrough-create > summary').click()
   await panel.getByLabel('New blank Playthrough').fill('Blank test playthrough')
@@ -97,24 +96,38 @@ export async function replacePlannerData(panel: Locator): Promise<void> {
   await panel.getByRole('button', { name: 'Importing...', exact: true }).waitFor({ state: 'hidden' })
 }
 
-// Use the supported native import boundary instead of writing a retired planner database
+export async function importCharacterFixture(page: Page, filename: string, fixture: EmbeddedPlannerFixture) {
+  const archive = plannerFixtureZip(fixture)
+  const panel = await openDataSettings(page)
+  await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: filename, mimeType: 'application/zip', buffer: Buffer.from(archive) })
+  await panel.getByText('File details and source notices', { exact: true }).click()
+  await expect(panel.getByText('native-backup-3.0.0', { exact: true })).toBeVisible()
+  await replacePlannerData(panel)
+  await expect(panel).not.toBeVisible()
+  await choosePlaythrough(page, selectedPlaythrough(fixture.localData).label)
+}
+
+export async function importPlannerFixture(
+  page: Page,
+  localData: LocalData,
+  filename: string,
+  selectCatalogs: (exported: readonly CatalogSnapshot[]) => readonly CatalogSnapshot[],
+) {
+  await page.goto('/#/settings/data')
+  const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
+  const { files, payload: bundle } = await readPlannerArchive(panel)
+  // Keep the exported source receipts and let the native import record its own command
+  const catalogs = selectCatalogs(bundle.catalogs)
+  files['bundle.json'] = new TextEncoder().encode(JSON.stringify({ ...bundle, catalogs, localData: { ...localData, changes: [] }, history: [] }))
+  await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: filename, mimeType: 'application/zip', buffer: Buffer.from(zipSync(files)) })
+  await replacePlannerData(panel)
+  await expect(panel).not.toBeVisible()
+}
+
 export async function replacePlannerFixture(page: Page, localData: LocalData, additionalCatalogs: readonly CatalogSnapshot[] = []): Promise<LocalData> {
   await waitForPlannerReady(page)
   const previousUrl = page.url()
-  await page.goto('/#/settings/data')
-  const panel = page.getByRole('region', { name: 'Data & Settings', exact: true })
-  const download = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const path = await (await download).path()
-  if (!path) throw new Error('The fixture backup download did not finish')
-  const files = unzipSync(await readFile(path))
-  const bundle = JSON.parse(strFromU8(files['bundle.json']!))
-  // Preserve exact exported catalog/source receipts; the import records its own native command
-  files['bundle.json'] = new TextEncoder().encode(JSON.stringify({ ...bundle, catalogs: [...bundle.catalogs, ...additionalCatalogs], localData: { ...localData, changes: [] }, history: [] }))
-  await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-planner-fixture.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync(files)) })
-  await replacePlannerData(panel)
-  await expect(panel).not.toBeVisible()
+  await importPlannerFixture(page, localData, 'synthetic-planner-fixture.zip', exported => [...exported, ...additionalCatalogs])
   await page.goto(previousUrl)
   await waitForPlannerReady(page)
   return readLocalData(page)

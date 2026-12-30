@@ -1,3 +1,4 @@
+import { readPlannerArchive } from './planner-backup'
 import { CURRENT_NATIVE_LABEL } from './reference-helpers'
 import { recordKey } from '../src/ui/navigation/segments'
 import { importSyntheticLibrary, SYNTHETIC_INNATE_ROOT, SYNTHETIC_LIBRARY_ROOTS } from './mod-library-fixtures'
@@ -5,9 +6,6 @@ import { buildPickerPanel, openBuildPickerFilters } from './build-picker-helpers
 import { MOBILE_TEST_TAG } from './test-tags'
 import { checkpointFromUrl, skipInitialModSetup, openBuildGameSetup, saveAndApplyGameSetup, openCurrentGameSetup, selectedPlaythrough, chooseFourTeamMembers, createBlankPlaythrough, openGameSetupSection, waitForPlannerReady } from './local-data-helpers'
 import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync } from 'fflate'
-import type { LocalData } from '../src/domain/types'
 
 const MAX_MOBILE_EVIDENCE_GAP_PX = 30
 const MAX_INLINE_BADGE_CENTER_OFFSET_PX = 6
@@ -345,11 +343,7 @@ test('readiness creates a team pinned to the saved build when the current Game S
   await expect(page).toHaveURL(buildUrl)
   await navigate(page, /^(Data & Settings|Open data and settings)$/)
   await settings.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const download = page.waitForEvent('download')
-  if (!await settings.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await settings.getByText("What's included in a backup?", { exact: true }).click()
-  await settings.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const archive = unzipSync(await readFile((await (await download).path())!))
-  const localData = (JSON.parse(strFromU8(archive['bundle.json']!)) as { localData: LocalData }).localData
+  const { payload: { localData } } = await readPlannerArchive(settings)
   const buildId = checkpointFromUrl(localData, buildUrl).buildId
   const revision = Object.values(localData.buildRevisions).find(candidate => candidate.buildId === buildId)!
   const team = Object.values(selectedPlaythrough(localData).scenarios).find(candidate => candidate.label === 'Synthetic pinned readiness')!

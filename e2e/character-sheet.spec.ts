@@ -1,14 +1,12 @@
+import { exportLocalData, openDataSettings } from './planner-backup'
 import { CURRENT_GAME_VERSION } from './reference-helpers'
 import { BUNDLED_CATALOGS } from '../src/catalog/bundled'
-import { LAUNCH_DATA_GENERATION } from '../src/domain/data-generation'
 import { openClassGrowth, openStatBreakdown } from './calculation-presentation-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
-import { skipInitialModSetup, selectedPlaythrough, replacePlannerData, choosePlaythrough, waitForPlannerReady } from './local-data-helpers'
+import { skipInitialModSetup, selectedPlaythrough, importCharacterFixture, waitForPlannerReady, readLocalData } from './local-data-helpers'
 import { selectWithSeparateEvents } from './select-helpers'
 import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync, zipSync } from 'fflate'
 import { addGameSetupRevision, asId, captureCharacter, createCharacter, createPersonalDefinition, createScenario, setPlaythroughGameSetup, upsertCharacterClassProgress } from '../src/domain'
 import { addTestBuild, addTestDefinition, createTestLocalData, HAND_SLOT, PASSIVE_SLOT, known, personalRef, TEST_NOW, TEST_GAME_SETUP_REVISION_ID } from '../src/domain/test-helpers'
 import type { BuildRevisionId, CharacterId, CharacterSnapshotId, LocalData, GameSetupRevisionId } from '../src/domain/types'
@@ -50,43 +48,14 @@ function syntheticLocalData(changedContext = false, nativeCalculations = false):
   return { ...localData, changes: [] }
 }
 
-async function dataPanel(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  return page.getByRole('region', { name: 'Data & Settings', exact: true })
-}
-
 async function loadFixture(page: Page, changedContext = false, nativeCalculations = false) {
   await page.goto('/')
   await skipInitialModSetup(page)
   const localData = syntheticLocalData(changedContext, nativeCalculations)
-  const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
-  const archive = zipSync({
-    'manifest.json': encode({ format: 'crykit-backup', formatVersion: '3.0.0', dataGeneration: LAUNCH_DATA_GENERATION, exportedAt: TEST_NOW, payload: 'bundle.json', sources: [] }),
-    'bundle.json': encode({ localData, lineage: { rootLocalDataId: localData.id }, catalogs: BUNDLED_CATALOGS, evidence: [], history: [] }),
-  })
-  const panel = await dataPanel(page)
-  await panel.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-sheet.zip', mimeType: 'application/zip', buffer: Buffer.from(archive) })
-  await panel.getByText('File details and source notices', { exact: true }).click()
-  await expect(panel.getByText('native-backup-3.0.0', { exact: true })).toBeVisible()
-  await replacePlannerData(panel)
-  await expect(panel).not.toBeVisible()
-  await choosePlaythrough(page, selectedPlaythrough(localData).label)
+  await importCharacterFixture(page, 'synthetic-sheet.zip', { localData, catalogs: BUNDLED_CATALOGS, exportedAt: TEST_NOW })
   await page.goto(`/#/characters/${CHARACTER_ID}/current`)
   await expect(page.getByRole('heading', { name: 'Synthetic Rowan', exact: true })).toBeVisible()
   return localData
-}
-
-async function exportLocalData(page: Page): Promise<LocalData> {
-  const panel = await dataPanel(page)
-  const download = page.waitForEvent('download')
-  if (!await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await panel.getByText("What's included in a backup?", { exact: true }).click()
-  await panel.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const path = await (await download).path()
-  if (!path) throw new Error('Backup download failed')
-  const archive = unzipSync(await readFile(path))
-  const payload = JSON.parse(strFromU8(archive['bundle.json']!)) as { localData: LocalData }
-  await panel.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  return payload.localData
 }
 
 test('character growth calculations save separately from observed level and displayed totals', { tag: MOBILE_TEST_TAG }, async ({ page }, testInfo) => {
@@ -128,7 +97,7 @@ test('character growth calculations save separately from observed level and disp
   await expect(page.getByLabel('Calculation gender', { exact: true })).toHaveValue('female')
   await expect(hp.getByRole('cell', { name: '777', exact: true })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('character-calculated-stats.png'), fullPage: true })
-  const saved = await exportLocalData(page)
+  const saved = await readLocalData(page)
   const character = selectedPlaythrough(saved).characters[CHARACTER_ID]!
   const snapshot = character.snapshots[character.currentSnapshotId!]!
   expect(snapshot.level).toEqual(known(24))
@@ -192,10 +161,10 @@ test('recorded sheets inspect and compare exact snapshots without changing obser
   await expect(hp).toContainText('+80')
   await page.getByRole('combobox', { name: 'Snapshot A', exact: true }).selectOption(AFTER_ID)
   await expect(page.getByText('Same snapshot selected', { exact: true })).toBeVisible()
-  const exported = await exportLocalData(page)
-  expect(selectedPlaythrough(exported).characters).toEqual(selectedPlaythrough(original).characters)
-  expect(exported.buildRevisions).toEqual(original.buildRevisions)
-  expect(selectedPlaythrough(exported).inventory).toEqual({})
+  const saved = await readLocalData(page)
+  expect(selectedPlaythrough(saved).characters).toEqual(selectedPlaythrough(original).characters)
+  expect(saved.buildRevisions).toEqual(original.buildRevisions)
+  expect(selectedPlaythrough(saved).inventory).toEqual({})
 })
 
 test('member details stay pinned during pointer transit and follow deliberate focus', async ({ page, isMobile }) => {
@@ -222,7 +191,7 @@ test('member details stay pinned during pointer transit and follow deliberate fo
 
 test('direct slot editing protects a draft and saves a new observation offline', { tag: MOBILE_TEST_TAG }, async ({ page, context }) => {
   const original = await loadFixture(page)
-  const storage = await dataPanel(page)
+  const storage = await openDataSettings(page)
   await storage.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await storage.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
   await expectOfflineReady(storage)
@@ -295,7 +264,8 @@ test('legacy and missing snapshots keep explicit context and never fall back to 
   await expect(form.getByText('Record equipment again', { exact: true })).toBeVisible()
   await expect(form.getByRole('button', { name: 'Choose Revised Hand', exact: true })).toContainText('Unknown')
   await form.getByRole('button', { name: 'Save snapshot', exact: true }).click()
-  const saved = await exportLocalData(page)
+  await expect(form).not.toBeVisible()
+  const saved = await readLocalData(page)
   const character = selectedPlaythrough(saved).characters[CHARACTER_ID]!
   expect(character.snapshots[character.currentSnapshotId!]!.gameSetupRevisionId).toBe('revised-gameSetup')
   expect(character.snapshots[character.currentSnapshotId!]!.equipment).toEqual({})
@@ -326,7 +296,7 @@ test('snapshot save failure retains entered fields and retries a single observat
   await expect(page.getByText('Saved locally', { exact: true })).toBeVisible()
   await page.reload()
   await waitForPlannerReady(page)
-  const localData = await exportLocalData(page)
+  const localData = await readLocalData(page)
   const snapshots = Object.values(selectedPlaythrough(localData).characters[CHARACTER_ID]!.snapshots)
   expect(snapshots.filter((snapshot) => snapshot.note === 'Synthetic retained observation')).toHaveLength(1)
   expect(snapshots).toHaveLength(3)
@@ -344,7 +314,7 @@ test('recording a proposal retains its Game Setup and requires in-game confirmat
   await recording.getByRole('checkbox', { name: /I made these changes in game/ }).check()
   await recording.getByRole('button', { name: /^Record on / }).click()
   await expect(recording).not.toBeVisible()
-  const saved = await exportLocalData(page)
+  const saved = await readLocalData(page)
   const character = selectedPlaythrough(saved).characters[CHARACTER_ID]!
   const snapshot = character.snapshots[character.currentSnapshotId!]!
   expect(saved.planningGameSetupRevisionId).toBe('revised-gameSetup')
@@ -378,7 +348,7 @@ test('member picker links preserve unknown and empty selections and guard the in
   await expect(page.getByRole('button', { name: 'Capture snapshot', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await expect(page.getByLabel('Snapshot note', { exact: true })).toHaveCount(0)
-  const saved = await exportLocalData(page)
+  const saved = await readLocalData(page)
   const member = selectedPlaythrough(saved).characters[CHARACTER_ID]!
   const recorded = member.snapshots[member.currentSnapshotId!]!
   expect(recorded.equipment).not.toHaveProperty(HAND_SLOT)
@@ -417,7 +387,7 @@ for (const retryAction of ['Retry member save', 'Retry save']) {
     await page.reload()
     await waitForPlannerReady(page)
     await expect(page.getByRole('button', { name: 'Choose Hand', exact: true })).toContainText('Empty')
-    const saved = await exportLocalData(page)
+    const saved = await readLocalData(page)
     const member = selectedPlaythrough(saved).characters[CHARACTER_ID]!
     expect(Object.values(member.snapshots)).toHaveLength(Object.keys(selectedPlaythrough(original).characters[CHARACTER_ID]!.snapshots).length + 1)
     expect(Object.values(member.snapshots).filter(snapshot => snapshot.note === 'Synthetic inline recovery')).toHaveLength(1)

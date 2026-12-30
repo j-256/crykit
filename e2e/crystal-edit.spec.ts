@@ -1,33 +1,15 @@
+import { openDataSettings } from './planner-backup'
 import { openSavedCatalogVersion, readPlannerData } from './definition-fixtures'
 import { CURRENT_NATIVE_LABEL, CURRENT_NATIVE_SOURCE_ID, CURRENT_NATIVE_SOURCE_LABEL, referencePath } from './reference-helpers'
 import { MOBILE_TEST_TAG } from './test-tags'
 import { expectOfflineReady } from './offline-helpers'
-import { skipInitialModSetup, openBuildGameSetup, selectedPlaythrough } from './local-data-helpers'
+import { skipInitialModSetup, openBuildGameSetup, selectedPlaythrough, readLocalData } from './local-data-helpers'
 import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { strFromU8, unzipSync } from 'fflate'
 import { syntheticCrystalEdit, syntheticPrerequisiteCrystalEdit } from '../src/interchange/crystal-edit.test-helpers'
-import type { LocalData } from '../src/domain/types'
 import { DEFAULT_CATALOG } from '../src/catalog/bundled'
 import { nativeSourceRecord } from '../src/domain/native-game'
 
 const WARRIOR_PATH = referencePath('base:job:0')
-
-async function openData(page: Page) {
-  await page.getByRole('link', { name: /^(Data & Settings|Open data and settings)$/ }).filter({ visible: true }).click()
-  return page.getByRole('region', { name: 'Data & Settings', exact: true })
-}
-
-async function exportLocalData(page: Page): Promise<LocalData> {
-  const settings = await openData(page)
-  await settings.getByRole('button', { name: 'Import & Backup', exact: true }).click()
-  const download = page.waitForEvent('download')
-  if (!await settings.getByRole('button', { name: 'Export planner ZIP', exact: true }).isVisible()) await settings.getByText("What's included in a backup?", { exact: true }).click()
-  await settings.getByRole('button', { name: 'Export planner ZIP', exact: true }).click()
-  const entries = unzipSync(await readFile((await (await download).path())!))
-  await settings.getByRole('link', { name: 'Back to previous page', exact: true }).click()
-  return (JSON.parse(strFromU8(entries['bundle.json']!)) as { localData: LocalData }).localData
-}
 
 async function expectClassFacts(page: Page) {
   const facts = page.getByRole('region', { name: 'Definition facts', exact: true })
@@ -97,7 +79,7 @@ test('bundled class calculations respond to explicit mixed growth and work offli
   expect(connectorBounds!.height).toBeCloseTo(treeBounds!.height, 1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
   await page.screenshot({ path: testInfo.outputPath('class-growth-and-tree.png'), fullPage: true })
-  const settings = await openData(page)
+  const settings = await openDataSettings(page)
   await settings.getByRole('button', { name: 'Offline & Storage', exact: true }).click()
   await settings.getByRole('button', { name: 'Prepare for offline use', exact: true }).click()
   await expectOfflineReady(settings)
@@ -120,15 +102,15 @@ test('bundled class calculations respond to explicit mixed growth and work offli
 test('custom class imports preserve the playthrough and supply tree names and command selections', async ({ page }, testInfo) => {
   await page.goto('/')
   await skipInitialModSetup(page)
-  const before = await exportLocalData(page)
-  const settings = await openData(page)
+  const before = await readLocalData(page)
+  const settings = await openDataSettings(page)
   await settings.getByRole('button', { name: 'Import & Backup', exact: true }).click()
   await settings.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-mod.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(syntheticCrystalEdit())) })
   await expect(settings.getByRole('combobox', { name: /^Import action/ })).toHaveValue('add-reference')
   await expect(settings.getByText(/referenced ability or passive definitions are absent/)).toBeVisible()
   await settings.getByRole('button', { name: 'Add references', exact: true }).click()
   await expect(settings).not.toBeVisible()
-  const after = await exportLocalData(page)
+  const after = await readLocalData(page)
   expect(after.id).toBe(before.id)
   expect(selectedPlaythrough(after).characters).toEqual(selectedPlaythrough(before).characters)
   expect(selectedPlaythrough(after).inventory).toEqual(selectedPlaythrough(before).inventory)
@@ -194,7 +176,7 @@ test('native class trees retain named skills and exact links in the native catal
 test('draws every simultaneous prerequisite into its skill and keeps arrows aligned after resizing', { tag: MOBILE_TEST_TAG }, async ({ page }, testInfo) => {
   await page.goto('/')
   await skipInitialModSetup(page)
-  const settings = await openData(page)
+  const settings = await openDataSettings(page)
   await settings.getByRole('button', { name: 'Import & Backup', exact: true }).click()
   await settings.getByLabel('Choose import file', { exact: true }).setInputFiles({ name: 'synthetic-prerequisites.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(syntheticPrerequisiteCrystalEdit())) })
   await settings.getByRole('button', { name: 'Add references', exact: true }).click()
@@ -259,7 +241,6 @@ test('native learn trees resolve game names and draw simultaneous incoming arrow
 test('native personal class versions retain exact source provenance through history', async ({ page }) => {
   await page.goto(WARRIOR_PATH)
   const saved = await openSavedCatalogVersion(page, 'base:job:0', 'Synthetic personal Warrior')
-  await expect(page.getByRole('heading', { name: 'Synthetic personal Warrior', exact: true })).toBeVisible()
   await expectClassFacts(page)
   const trigger = page.getByRole('button', { name: 'Sources for Synthetic personal Warrior', exact: true })
   const sources = page.getByRole('dialog', { name: 'Sources for Synthetic personal Warrior', exact: true })
