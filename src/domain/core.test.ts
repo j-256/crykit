@@ -11,8 +11,7 @@ import {
   normalizePossessionQuantity,
 } from './index'
 import { TEST_NOW } from './test-helpers'
-import type { CatalogId, CatalogRevisionId, EntityId, LocalDataId } from './types'
-import type { SlotId } from './types'
+import type { CatalogId, CatalogRevisionId, EntityId, LocalDataId, SlotId } from './types'
 
 function catalogRef(catalogId: string, revisionId: string, entityId: string) {
   return {
@@ -43,6 +42,18 @@ describe('domain identity and bounds', () => {
     expect(() =>
       normalizePossessionQuantity('owned', { kind: 'exact', value: Number.MAX_SAFE_INTEGER + 1 }),
     ).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }))
+  })
+
+  it('requires a positive minimum for owned stock', () => {
+    expect(() => normalizePossessionQuantity('owned', { kind: 'atLeast', value: 0 }))
+      .toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }))
+    expect(normalizePossessionQuantity('owned', { kind: 'atLeast', value: 1 }).quantity).toEqual({ kind: 'atLeast', value: 1 })
+  })
+
+  it('allows protecting all copies up to the exact stock count', () => {
+    const stock = { kind: 'exact', value: 1 } as const
+    expect(normalizePossessionQuantity('owned', stock, 1).protectedQuantity).toBe(1)
+    expect(() => normalizePossessionQuantity('owned', stock, 2)).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }))
   })
 
   it('accepts valid observation dates and UTC timestamps without normalizing them', () => {
