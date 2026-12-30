@@ -29,6 +29,7 @@ import {
   personalRef,
 } from './test-helpers'
 import type {
+  BuildRevisionContent,
   BuildRevisionId,
   CatalogEntity,
   CatalogId,
@@ -39,10 +40,13 @@ import type {
   EntityId,
   EntityRef,
   InventoryPositionId,
+  Knowledge,
   PersonalDefinitionId,
   LocalData,
   ScenarioId,
 } from './types'
+
+const scenarioId = asId<ScenarioId>('scenario')
 
 function observe(
   localData: LocalData,
@@ -65,8 +69,39 @@ function assignment(character: string, build: string): Readonly<Record<string, B
   return { [character]: asId<BuildRevisionId>(`${build}-revision`) }
 }
 
-function hasIssue(localData: LocalData, scenario = 'scenario', code: string): boolean {
-  return validateScenario(localData, asId<ScenarioId>(scenario)).issues.some((issue) => issue.code === code)
+function inHand(item: string) {
+  return { [HAND_SLOT]: { ref: personalRef(item) } }
+}
+
+function equipCharacter(
+  localData: LocalData,
+  equipment: BuildRevisionContent['equipment'],
+  options?: Partial<Pick<BuildRevisionContent, 'primaryClass' | 'passives'>>,
+): LocalData {
+  const built = addTestBuild(localData, 'build', 'character', equipment, options)
+  return addTestScenario(built, assignment('character', 'build'))
+}
+
+function recordedParty(
+  localData: LocalData,
+  label: string,
+  baseline: Readonly<Record<string, BuildRevisionId>>,
+  assignments?: Readonly<Record<string, BuildRevisionId>>,
+): LocalData {
+  const team = addTestTeam(localData, Object.keys(baseline))
+  return createScenario(team.localData, {
+    id: scenarioId,
+    label,
+    memberIds: team.memberIds,
+    baseline: {
+      kind: 'recordedParty',
+      playthroughRevision: requirePlaythrough(team.localData).revision,
+      assignments: baseline,
+    },
+    ...(assignments && { assignments }),
+    gameSetupRevisionId: TEST_GAME_SETUP_REVISION_ID,
+    now: TEST_NOW,
+  })
 }
 
 function withCatalogLock(localData: LocalData, revision = 'revision-a'): LocalData {
@@ -99,99 +134,60 @@ function catalogSnapshot(revision: string, applicability: CatalogSnapshot['appli
 
 describe('scenario stock semantics', () => {
   it('does not reserve stock for alternative library builds', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'item')
     localData = observe(localData, 'item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'first-build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestBuild(localData, 'second-build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
+    localData = addTestBuild(localData, 'first-build', 'character', inHand('item'))
+    localData = addTestBuild(localData, 'second-build', 'character', inHand('item'))
     localData = addTestScenario(localData, assignment('character', 'first-build'))
 
-    expect(validateScenario(localData, asId<ScenarioId>('scenario')).dimensions.inventory.status).toBe('valid')
+    expect(validateScenario(localData, scenarioId).dimensions.inventory.status).toBe('valid')
   })
 
-  it('reports one confirmed copy assigned to two simultaneous characters', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'first-character')
-    localData = addTestCharacter(localData, 'second-character')
-    localData = addTestDefinition(localData, 'item')
-    localData = observe(localData, 'item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'first-build', 'first-character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestBuild(localData, 'second-build', 'second-character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestScenario(localData, {
-      ...assignment('first-character', 'first-build'),
-      ...assignment('second-character', 'second-build'),
-    })
+  for (const { name, quantity, status } of [
+    { name: 'reports one confirmed copy assigned to two simultaneous characters', quantity: { kind: 'exact', value: 1 }, status: 'invalid' },
+    { name: 'confirms sufficiency when an at-least bound covers demand', quantity: { kind: 'atLeast', value: 2 }, status: 'valid' },
+    { name: 'keeps supply undetermined when demand exceeds only the known lower bound', quantity: { kind: 'atLeast', value: 1 }, status: 'undetermined' },
+  ] as const) {
+    it(name, () => {
+      let localData = addTestCharacter(createTestLocalData(), 'first-character')
+      localData = addTestCharacter(localData, 'second-character')
+      localData = addTestDefinition(localData, 'item')
+      localData = observe(localData, 'item', quantity)
+      localData = addTestBuild(localData, 'first-build', 'first-character', inHand('item'))
+      localData = addTestBuild(localData, 'second-build', 'second-character', inHand('item'))
+      localData = addTestScenario(localData, {
+        ...assignment('first-character', 'first-build'),
+        ...assignment('second-character', 'second-build'),
+      })
 
-    const report = validateScenario(localData, asId<ScenarioId>('scenario'))
-    expect(report.dimensions.inventory.status).toBe('invalid')
-    expect(report.issues.some((issue) => issue.code === 'STOCK_SHORTAGE')).toBe(true)
-  })
+      const report = validateScenario(localData, scenarioId)
+      expect(report.dimensions.inventory.status).toBe(status)
+      expect(report.issues.some(issue => issue.code === 'STOCK_SHORTAGE')).toBe(status === 'invalid')
+    })
+  }
 
   it('replaces a recorded baseline assignment instead of layering the override', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'item')
     localData = observe(localData, 'item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'recorded-build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestBuild(localData, 'replacement-build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    const team = addTestTeam(localData, ['character'])
-    localData = team.localData
-    localData = createScenario(localData, {
-      id: asId<ScenarioId>('scenario'),
-      label: 'Replacement',
-      memberIds: team.memberIds,
-      baseline: {
-        kind: 'recordedParty',
-        playthroughRevision: requirePlaythrough(localData).revision,
-        assignments: assignment('character', 'recorded-build'),
-      },
-      assignments: assignment('character', 'replacement-build'),
-      gameSetupRevisionId: TEST_GAME_SETUP_REVISION_ID,
-      now: TEST_NOW,
-    })
+    localData = addTestBuild(localData, 'recorded-build', 'character', inHand('item'))
+    localData = addTestBuild(localData, 'replacement-build', 'character', inHand('item'))
+    localData = recordedParty(localData, 'Replacement', assignment('character', 'recorded-build'), assignment('character', 'replacement-build'))
 
     expect(effectiveScenarioAssignments(requirePlaythrough(localData).scenarios.scenario!)).toEqual({
       character: { kind: 'build', revisionId: 'replacement-build-revision' },
     })
-    expect(validateScenario(localData, asId<ScenarioId>('scenario')).dimensions.inventory.status).toBe('valid')
+    expect(validateScenario(localData, scenarioId).dimensions.inventory.status).toBe('valid')
   })
 
   it('can explicitly remove a baseline character assignment', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'item')
-    localData = addTestBuild(localData, 'recorded-build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    const team = addTestTeam(localData, ['character'])
-    localData = team.localData
-    localData = createScenario(localData, {
-      id: asId<ScenarioId>('scenario'),
-      label: 'Removal',
-      memberIds: team.memberIds,
-      baseline: {
-        kind: 'recordedParty',
-        playthroughRevision: requirePlaythrough(localData).revision,
-        assignments: assignment('character', 'recorded-build'),
-      },
-      gameSetupRevisionId: TEST_GAME_SETUP_REVISION_ID,
-      now: TEST_NOW,
-    })
+    localData = addTestBuild(localData, 'recorded-build', 'character', inHand('item'))
+    localData = recordedParty(localData, 'Removal', assignment('character', 'recorded-build'))
     localData = replaceScenarioBuild(localData, {
-      scenarioId: asId<ScenarioId>('scenario'),
+      scenarioId,
       characterId: asId<CharacterId>('character'),
       buildRevisionId: null,
       now: TEST_NOW,
@@ -200,72 +196,25 @@ describe('scenario stock semantics', () => {
     expect(effectiveScenarioAssignments(requirePlaythrough(localData).scenarios.scenario!)).toEqual({})
   })
 
-  it('confirms sufficiency when an at-least bound covers demand', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'first-character')
-    localData = addTestCharacter(localData, 'second-character')
-    localData = addTestDefinition(localData, 'item')
-    localData = observe(localData, 'item', { kind: 'atLeast', value: 2 })
-    localData = addTestBuild(localData, 'first-build', 'first-character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestBuild(localData, 'second-build', 'second-character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestScenario(localData, {
-      ...assignment('first-character', 'first-build'),
-      ...assignment('second-character', 'second-build'),
-    })
-
-    expect(validateScenario(localData, asId<ScenarioId>('scenario')).dimensions.inventory.status).toBe('valid')
-  })
-
-  it('keeps supply undetermined when demand exceeds only the known lower bound', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'first-character')
-    localData = addTestCharacter(localData, 'second-character')
-    localData = addTestDefinition(localData, 'item')
-    localData = observe(localData, 'item', { kind: 'atLeast', value: 1 })
-    localData = addTestBuild(localData, 'first-build', 'first-character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestBuild(localData, 'second-build', 'second-character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestScenario(localData, {
-      ...assignment('first-character', 'first-build'),
-      ...assignment('second-character', 'second-build'),
-    })
-
-    expect(validateScenario(localData, asId<ScenarioId>('scenario')).dimensions.inventory.status).toBe('undetermined')
-  })
-
   it('does not turn unknown current possession into a hard shortage', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'item')
     localData = observe(localData, 'item', { kind: 'unknown' }, 'unknown')
-    localData = addTestBuild(localData, 'build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestScenario(localData, assignment('character', 'build'))
+    localData = equipCharacter(localData, inHand('item'))
 
-    const report = validateScenario(localData, asId<ScenarioId>('scenario'))
+    const report = validateScenario(localData, scenarioId)
     expect(report.dimensions.inventory.status).toBe('undetermined')
     expect(report.issues.some((issue) => issue.code === 'STOCK_SHORTAGE')).toBe(false)
   })
 
   it('does not enforce stock when the scenario disables stock checks', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'item')
-    localData = addTestBuild(localData, 'build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
+    localData = addTestBuild(localData, 'build', 'character', inHand('item'))
     const team = addTestTeam(localData, ['character'])
     localData = team.localData
     localData = createScenario(localData, {
-      id: asId<ScenarioId>('scenario'),
+      id: scenarioId,
       label: 'Informational scenario',
       memberIds: team.memberIds,
       assignments: assignment('character', 'build'),
@@ -274,57 +223,34 @@ describe('scenario stock semantics', () => {
       now: TEST_NOW,
     })
 
-    const report = validateScenario(localData, asId<ScenarioId>('scenario'))
+    const report = validateScenario(localData, scenarioId)
     expect(report.dimensions.inventory.status).toBe('notApplicable')
     expect(report.gear.items).toMatchObject([{ required: 1, stock: { kind: 'unchecked' } }])
     expect(report.issues.some((entry) => entry.code.startsWith('STOCK_'))).toBe(false)
   })
 
   it('does not manufacture stock from a protected quantity', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'item')
     localData = observe(localData, 'item', { kind: 'atLeast', value: 1 }, 'owned', 2)
-    localData = addTestBuild(localData, 'build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestScenario(localData, assignment('character', 'build'))
+    localData = equipCharacter(localData, inHand('item'))
 
     expect(requirePlaythrough(localData).inventory['item-position']?.quantity).toEqual({ kind: 'atLeast', value: 1 })
-    expect(validateScenario(localData, asId<ScenarioId>('scenario')).dimensions.inventory.status).toBe('undetermined')
+    expect(validateScenario(localData, scenarioId).dimensions.inventory.status).toBe('undetermined')
   })
 
   it('retains unchanged recorded-party members when another assignment is replaced', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'first-character')
+    let localData = addTestCharacter(createTestLocalData(), 'first-character')
     localData = addTestCharacter(localData, 'second-character')
     localData = addTestDefinition(localData, 'first-item')
     localData = addTestDefinition(localData, 'second-item')
-    localData = addTestBuild(localData, 'first-recorded', 'first-character', {
-      [HAND_SLOT]: { ref: personalRef('first-item') },
-    })
+    localData = addTestBuild(localData, 'first-recorded', 'first-character', inHand('first-item'))
     localData = addTestBuild(localData, 'first-replacement', 'first-character', {})
-    localData = addTestBuild(localData, 'second-recorded', 'second-character', {
-      [HAND_SLOT]: { ref: personalRef('second-item') },
-    })
-    const team = addTestTeam(localData, ['first-character', 'second-character'])
-    localData = team.localData
-    localData = createScenario(localData, {
-      id: asId<ScenarioId>('scenario'),
-      label: 'Partial replacement',
-      memberIds: team.memberIds,
-      baseline: {
-        kind: 'recordedParty',
-        playthroughRevision: requirePlaythrough(localData).revision,
-        assignments: {
-          ...assignment('first-character', 'first-recorded'),
-          ...assignment('second-character', 'second-recorded'),
-        },
-      },
-      assignments: assignment('first-character', 'first-replacement'),
-      gameSetupRevisionId: TEST_GAME_SETUP_REVISION_ID,
-      now: TEST_NOW,
-    })
+    localData = addTestBuild(localData, 'second-recorded', 'second-character', inHand('second-item'))
+    localData = recordedParty(localData, 'Partial replacement', {
+      ...assignment('first-character', 'first-recorded'),
+      ...assignment('second-character', 'second-recorded'),
+    }, assignment('first-character', 'first-replacement'))
 
     expect(effectiveScenarioAssignments(requirePlaythrough(localData).scenarios.scenario!)).toEqual({
       'first-character': { kind: 'build', revisionId: 'first-replacement-revision' },
@@ -335,8 +261,7 @@ describe('scenario stock semantics', () => {
 
 describe('PP bounds and character readiness', () => {
   it('uses an unlocked class as a character-local permission source', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'class', { kind: 'class', grants: known(['special-use']) })
     localData = addTestDefinition(localData, 'requiring-item', {
       requirements: known([{ kind: 'permission', permission: 'special-use' }]),
@@ -348,19 +273,15 @@ describe('PP bounds and character readiness', () => {
       now: TEST_NOW,
     })
     localData = observe(localData, 'requiring-item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('requiring-item') },
-    }, { primaryClass: personalRef('class') })
-    localData = addTestScenario(localData, assignment('character', 'build'))
+    localData = equipCharacter(localData, inHand('requiring-item'), { primaryClass: personalRef('class') })
 
-    const report = validateScenario(localData, asId<ScenarioId>('scenario'))
+    const report = validateScenario(localData, scenarioId)
     expect(report.issues.some((entry) => entry.code.startsWith('REQUIRED_PERMISSION'))).toBe(false)
     expect(report.issues.some((entry) => entry.code === 'UNSUPPORTED_PERMISSION_CYCLE')).toBe(false)
   })
 
   it('does not bootstrap a permission from a class with unresolved requirements', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'class', {
       kind: 'class',
       requirements: { state: 'unknown' },
@@ -381,103 +302,66 @@ describe('PP bounds and character readiness', () => {
     })
     localData = observe(localData, 'invalid-grant', { kind: 'exact', value: 1 })
     localData = observe(localData, 'requiring-item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'build', 'character', {
+    localData = equipCharacter(localData, {
       [HAND_SLOT]: { ref: personalRef('invalid-grant') },
       [SECOND_HAND_SLOT]: { ref: personalRef('requiring-item') },
     }, { primaryClass: personalRef('class') })
-    localData = addTestScenario(localData, assignment('character', 'build'))
 
-    const report = validateScenario(localData, asId<ScenarioId>('scenario'))
+    const report = validateScenario(localData, scenarioId)
     expect(report.issues.some((entry) => entry.code === 'PERMISSION_GRANT_UNKNOWN' && entry.status === 'undetermined')).toBe(true)
     expect(report.issues.some((entry) => entry.code === 'REQUIRED_PERMISSION_SOURCE_INVALID')).toBe(false)
   })
 
   it('rejects a non-class definition used as a class selection', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'item')
-    localData = addTestBuild(localData, 'build', 'character', {}, {
+    localData = equipCharacter(localData, {}, {
       primaryClass: personalRef('item'),
     })
-    localData = addTestScenario(localData, assignment('character', 'build'))
 
-    expect(hasIssue(localData, 'scenario', 'CLASS_ENTITY_KIND_INVALID')).toBe(true)
-    expect(validateScenario(localData, asId<ScenarioId>('scenario')).dimensions.characterReadiness.status).toBe('invalid')
+    const report = validateScenario(localData, scenarioId)
+    expect(report.issues).toContainEqual(expect.objectContaining({ code: 'CLASS_ENTITY_KIND_INVALID' }))
+    expect(report.dimensions.characterReadiness.status).toBe('invalid')
   })
 
-  it('proves PP invalidity from an over-cap subtotal only under a nonnegative-cost rule', () => {
-    let localData = createTestLocalData(known(true), known(5))
-    localData = addTestCharacter(localData, 'character')
-    localData = addTestDefinition(localData, 'known-passive', { kind: 'passive', ppCost: known(6) })
+  function passiveReport(knownCost: number, nonnegativeCosts: Knowledge<boolean>) {
+    let localData = addTestCharacter(createTestLocalData(nonnegativeCosts, known(5)), 'character')
+    localData = addTestDefinition(localData, 'known-passive', { kind: 'passive', ppCost: known(knownCost) })
     localData = addTestDefinition(localData, 'unknown-passive', { kind: 'passive', ppCost: { state: 'unknown' } })
-    localData = upsertLearnedNode(localData, {
-      characterId: asId<CharacterId>('character'),
-      ref: personalRef('known-passive'),
-      kind: 'passive',
-      learned: known(true),
-      now: TEST_NOW,
-    })
-    localData = upsertLearnedNode(localData, {
-      characterId: asId<CharacterId>('character'),
-      ref: personalRef('unknown-passive'),
-      kind: 'passive',
-      learned: known(true),
-      now: TEST_NOW,
-    })
-    localData = addTestBuild(localData, 'build', 'character', {}, { passives: [{ ref: personalRef('known-passive') }, { ref: personalRef('unknown-passive') }] })
-    localData = addTestScenario(localData, assignment('character', 'build'))
+    const passives = ['known-passive', 'unknown-passive'].map(item => ({ ref: personalRef(item) }))
+    for (const { ref } of passives) {
+      localData = upsertLearnedNode(localData, {
+        characterId: asId<CharacterId>('character'),
+        ref,
+        kind: 'passive',
+        learned: known(true),
+        now: TEST_NOW,
+      })
+    }
+    return validateScenario(equipCharacter(localData, {}, { passives }), scenarioId)
+  }
 
-    const report = validateScenario(localData, asId<ScenarioId>('scenario'))
+  it('proves PP invalidity from an over-cap subtotal only under a nonnegative-cost rule', () => {
+    const report = passiveReport(6, known(true))
     expect(report.issues).toContainEqual(expect.objectContaining({ code: 'PP_LIMIT_EXCEEDED', inputs: { limit: 5, knownSubtotal: 6 } }))
   })
 
   it('keeps PP unresolved when an unknown cost could exceed the remaining budget', () => {
-    let localData = createTestLocalData(known(true), known(5))
-    localData = addTestCharacter(localData, 'character')
-    localData = addTestDefinition(localData, 'known-passive', { kind: 'passive', ppCost: known(4) })
-    localData = addTestDefinition(localData, 'unknown-passive', { kind: 'passive', ppCost: { state: 'unknown' } })
-    for (const definition of ['known-passive', 'unknown-passive']) {
-      localData = upsertLearnedNode(localData, {
-        characterId: asId<CharacterId>('character'),
-        ref: personalRef(definition),
-        kind: 'passive',
-        learned: known(true),
-        now: TEST_NOW,
-      })
-    }
-    localData = addTestBuild(localData, 'build', 'character', {}, { passives: [{ ref: personalRef('known-passive') }, { ref: personalRef('unknown-passive') }] })
-    localData = addTestScenario(localData, assignment('character', 'build'))
-
-    expect(validateScenario(localData, asId<ScenarioId>('scenario')).dimensions.passives.status).toBe('undetermined')
-    expect(hasIssue(localData, 'scenario', 'PP_COST_UNKNOWN')).toBe(true)
+    const report = passiveReport(4, known(true))
+    expect(report.dimensions.passives.status).toBe('undetermined')
+    expect(report.issues).toContainEqual(expect.objectContaining({ code: 'PP_COST_UNKNOWN' }))
   })
 
   it('does not prove an over-cap subtotal when unknown costs may be negative', () => {
-    let localData = createTestLocalData({ state: 'unknown' }, known(5))
-    localData = addTestCharacter(localData, 'character')
-    localData = addTestDefinition(localData, 'known-passive', { kind: 'passive', ppCost: known(6) })
-    localData = addTestDefinition(localData, 'unknown-passive', { kind: 'passive', ppCost: { state: 'unknown' } })
-    for (const definition of ['known-passive', 'unknown-passive']) {
-      localData = upsertLearnedNode(localData, {
-        characterId: asId<CharacterId>('character'),
-        ref: personalRef(definition),
-        kind: 'passive',
-        learned: known(true),
-        now: TEST_NOW,
-      })
-    }
-    localData = addTestBuild(localData, 'build', 'character', {}, { passives: [{ ref: personalRef('known-passive') }, { ref: personalRef('unknown-passive') }] })
-    localData = addTestScenario(localData, assignment('character', 'build'))
-
-    expect(hasIssue(localData, 'scenario', 'PP_LIMIT_EXCEEDED')).toBe(false)
-    expect(hasIssue(localData, 'scenario', 'PP_COST_UNKNOWN')).toBe(true)
+    const report = passiveReport(6, { state: 'unknown' })
+    expect(report.issues).not.toContainEqual(expect.objectContaining({ code: 'PP_LIMIT_EXCEEDED' }))
+    expect(report.issues).toContainEqual(expect.objectContaining({ code: 'PP_COST_UNKNOWN' }))
   })
 })
 
 describe('slot, allocation, and permission checks', () => {
   it('treats missing slot and permission fields as unknown rather than unrestricted', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = createPersonalDefinition(localData, {
       id: asId<PersonalDefinitionId>('item'),
       kind: 'item',
@@ -485,19 +369,16 @@ describe('slot, allocation, and permission checks', () => {
       now: TEST_NOW,
     })
     localData = observe(localData, 'item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestScenario(localData, assignment('character', 'build'))
+    localData = equipCharacter(localData, inHand('item'))
 
-    expect(validateScenario(localData, asId<ScenarioId>('scenario')).dimensions.equipment.status).toBe('undetermined')
-    expect(hasIssue(localData, 'scenario', 'ENTITY_SLOT_UNKNOWN')).toBe(true)
-    expect(hasIssue(localData, 'scenario', 'PERMISSION_REQUIREMENTS_UNKNOWN')).toBe(true)
+    const report = validateScenario(localData, scenarioId)
+    expect(report.dimensions.equipment.status).toBe('undetermined')
+    expect(report.issues).toContainEqual(expect.objectContaining({ code: 'ENTITY_SLOT_UNKNOWN' }))
+    expect(report.issues).toContainEqual(expect.objectContaining({ code: 'PERMISSION_REQUIREMENTS_UNKNOWN' }))
   })
 
   it('keeps conflicting handedness unresolved', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'item', {
       slotKinds: {
         state: 'conflicting',
@@ -508,63 +389,51 @@ describe('slot, allocation, and permission checks', () => {
       },
     })
     localData = observe(localData, 'item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('item') },
-    })
-    localData = addTestScenario(localData, assignment('character', 'build'))
+    localData = equipCharacter(localData, inHand('item'))
 
-    expect(hasIssue(localData, 'scenario', 'ENTITY_SLOT_UNKNOWN')).toBe(true)
+    expect(validateScenario(localData, scenarioId).issues).toContainEqual(expect.objectContaining({ code: 'ENTITY_SLOT_UNKNOWN' }))
   })
 
   it('uses one copy for a shared allocation group', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'shared-item')
     localData = observe(localData, 'shared-item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'build', 'character', {
+    localData = equipCharacter(localData, {
       [HAND_SLOT]: { ref: personalRef('shared-item'), allocationId: 'same-copy' },
       [SECOND_HAND_SLOT]: { ref: personalRef('shared-item'), allocationId: 'same-copy' },
     })
-    localData = addTestScenario(localData, assignment('character', 'build'))
 
-    expect(validateScenario(localData, asId<ScenarioId>('scenario')).dimensions.inventory.status).toBe('valid')
+    expect(validateScenario(localData, scenarioId).dimensions.inventory.status).toBe('valid')
   })
 
   it('rejects an allocation ID reused for different definitions', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'first-item')
     localData = addTestDefinition(localData, 'second-item')
     localData = observe(localData, 'first-item', { kind: 'exact', value: 1 })
     localData = observe(localData, 'second-item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'build', 'character', {
+    localData = equipCharacter(localData, {
       [HAND_SLOT]: { ref: personalRef('first-item'), allocationId: 'reused' },
       [SECOND_HAND_SLOT]: { ref: personalRef('second-item'), allocationId: 'reused' },
     })
-    localData = addTestScenario(localData, assignment('character', 'build'))
 
-    expect(hasIssue(localData, 'scenario', 'ALLOCATION_GROUP_MIXED_REFERENCES')).toBe(true)
+    expect(validateScenario(localData, scenarioId).issues).toContainEqual(expect.objectContaining({ code: 'ALLOCATION_GROUP_MIXED_REFERENCES' }))
   })
 
   it('does not let a selection grant its own required permission', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'self-enabling-item', {
       requirements: known([{ kind: 'permission', permission: 'special-use' }]),
       grants: known(['special-use']),
     })
     localData = observe(localData, 'self-enabling-item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('self-enabling-item') },
-    })
-    localData = addTestScenario(localData, assignment('character', 'build'))
+    localData = equipCharacter(localData, inHand('self-enabling-item'))
 
-    expect(hasIssue(localData, 'scenario', 'UNSUPPORTED_PERMISSION_CYCLE')).toBe(true)
+    expect(validateScenario(localData, scenarioId).issues).toContainEqual(expect.objectContaining({ code: 'UNSUPPORTED_PERMISSION_CYCLE' }))
   })
 
   it('does not share equipment permissions across characters', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'granting-character')
+    let localData = addTestCharacter(createTestLocalData(), 'granting-character')
     localData = addTestCharacter(localData, 'requiring-character')
     localData = addTestDefinition(localData, 'granting-item', { grants: known(['special-use']) })
     localData = addTestDefinition(localData, 'requiring-item', {
@@ -572,23 +441,18 @@ describe('slot, allocation, and permission checks', () => {
     })
     localData = observe(localData, 'granting-item', { kind: 'exact', value: 1 })
     localData = observe(localData, 'requiring-item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'granting-build', 'granting-character', {
-      [HAND_SLOT]: { ref: personalRef('granting-item') },
-    })
-    localData = addTestBuild(localData, 'requiring-build', 'requiring-character', {
-      [HAND_SLOT]: { ref: personalRef('requiring-item') },
-    })
+    localData = addTestBuild(localData, 'granting-build', 'granting-character', inHand('granting-item'))
+    localData = addTestBuild(localData, 'requiring-build', 'requiring-character', inHand('requiring-item'))
     localData = addTestScenario(localData, {
       ...assignment('granting-character', 'granting-build'),
       ...assignment('requiring-character', 'requiring-build'),
     })
 
-    expect(hasIssue(localData, 'scenario', 'REQUIRED_PERMISSION_MISSING')).toBe(true)
+    expect(validateScenario(localData, scenarioId).issues).toContainEqual(expect.objectContaining({ code: 'REQUIRED_PERMISSION_MISSING' }))
   })
 
   it('does not use a mechanically invalid selection as a permission source', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestDefinition(localData, 'invalid-grant', {
       slotKinds: known([SECOND_HAND_SLOT]),
       grants: known(['special-use']),
@@ -598,70 +462,46 @@ describe('slot, allocation, and permission checks', () => {
     })
     localData = observe(localData, 'invalid-grant', { kind: 'exact', value: 1 })
     localData = observe(localData, 'requiring-item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'build', 'character', {
+    localData = equipCharacter(localData, {
       [HAND_SLOT]: { ref: personalRef('invalid-grant') },
       [SECOND_HAND_SLOT]: { ref: personalRef('requiring-item') },
     })
-    localData = addTestScenario(localData, assignment('character', 'build'))
 
-    expect(hasIssue(localData, 'scenario', 'REQUIRED_PERMISSION_SOURCE_INVALID')).toBe(true)
+    expect(validateScenario(localData, scenarioId).issues).toContainEqual(expect.objectContaining({ code: 'REQUIRED_PERMISSION_SOURCE_INVALID' }))
   })
 
-  it('does not let two selected requirements validate each other circularly', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
-    localData = addTestDefinition(localData, 'first-item')
-    localData = addTestDefinition(localData, 'second-item')
-    localData = {
-      ...localData,
-      personalDefinitions: {
-        ...localData.personalDefinitions,
-        'first-item': { ...localData.personalDefinitions['first-item']!, requirements: known([{ kind: 'selected', ref: personalRef('second-item') }]) },
-        'second-item': { ...localData.personalDefinitions['second-item']!, requirements: known([{ kind: 'selected', ref: personalRef('first-item') }]) },
-      },
-    }
-    localData = observe(localData, 'first-item', { kind: 'exact', value: 1 })
-    localData = observe(localData, 'second-item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('first-item') },
-      [SECOND_HAND_SLOT]: { ref: personalRef('second-item') },
-    })
-    localData = addTestScenario(localData, assignment('character', 'build'))
-
-    expect(hasIssue(localData, 'scenario', 'REQUIRED_SELECTION_CYCLE')).toBe(true)
-  })
-
-  it('keeps a definitely missing requirement invalid beside an unresolved cycle', () => {
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
-    localData = addTestDefinition(localData, 'first-item')
-    localData = addTestDefinition(localData, 'second-item')
-    localData = {
-      ...localData,
-      personalDefinitions: {
-        ...localData.personalDefinitions,
-        'first-item': {
-          ...localData.personalDefinitions['first-item']!,
-          requirements: known([
-            { kind: 'selected', ref: personalRef('missing-item') },
-            { kind: 'selected', ref: personalRef('second-item') },
-          ]),
+  for (const { name, missing, code } of [
+    { name: 'does not let two selected requirements validate each other circularly', missing: false, code: 'REQUIRED_SELECTION_CYCLE' },
+    { name: 'keeps a definitely missing requirement invalid beside an unresolved cycle', missing: true, code: 'REQUIRED_SELECTION_MISSING' },
+  ]) {
+    it(name, () => {
+      let localData = addTestCharacter(createTestLocalData(), 'character')
+      localData = addTestDefinition(localData, 'first-item')
+      localData = addTestDefinition(localData, 'second-item')
+      const selected = (item: string) => ({ kind: 'selected' as const, ref: personalRef(item) })
+      const requirements = [selected('second-item')]
+      if (missing) requirements.unshift(selected('missing-item'))
+      // Install the circular references only after both definitions exist
+      localData = {
+        ...localData,
+        personalDefinitions: {
+          ...localData.personalDefinitions,
+          'first-item': { ...localData.personalDefinitions['first-item']!, requirements: known(requirements) },
+          'second-item': { ...localData.personalDefinitions['second-item']!, requirements: known([selected('first-item')]) },
         },
-        'second-item': { ...localData.personalDefinitions['second-item']!, requirements: known([{ kind: 'selected', ref: personalRef('first-item') }]) },
-      },
-    }
-    localData = observe(localData, 'first-item', { kind: 'exact', value: 1 })
-    localData = observe(localData, 'second-item', { kind: 'exact', value: 1 })
-    localData = addTestBuild(localData, 'build', 'character', {
-      [HAND_SLOT]: { ref: personalRef('first-item') },
-      [SECOND_HAND_SLOT]: { ref: personalRef('second-item') },
-    })
-    localData = addTestScenario(localData, assignment('character', 'build'))
+      }
+      localData = observe(localData, 'first-item', { kind: 'exact', value: 1 })
+      localData = observe(localData, 'second-item', { kind: 'exact', value: 1 })
+      localData = equipCharacter(localData, {
+        [HAND_SLOT]: { ref: personalRef('first-item') },
+        [SECOND_HAND_SLOT]: { ref: personalRef('second-item') },
+      })
 
-    const report = validateScenario(localData, asId<ScenarioId>('scenario'))
-    expect(report.issues.some((entry) => entry.code === 'REQUIRED_SELECTION_MISSING')).toBe(true)
-    expect(report.dimensions.equipment.status).toBe('invalid')
-  })
+      const report = validateScenario(localData, scenarioId)
+      expect(report.issues).toContainEqual(expect.objectContaining({ code }))
+      if (missing) expect(report.dimensions.equipment.status).toBe('invalid')
+    })
+  }
 })
 
 describe('catalog revision identity', () => {
@@ -688,11 +528,10 @@ describe('catalog revision identity', () => {
     }
   }
 
-  it('matches current stock to an old pinned build by stable catalog entity identity', () => {
+  function pinnedInventory() {
     const oldRef = catalogRef('old')
     const newRef = catalogRef('new')
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = observeInventory(localData, {
       positionId: asId<InventoryPositionId>('position'),
       ref: newRef,
@@ -703,10 +542,14 @@ describe('catalog revision identity', () => {
     localData = addTestBuild(localData, 'build', 'character', {
       [HAND_SLOT]: { ref: oldRef },
     }, { catalogLock: { catalog: asId<CatalogRevisionId>('old') } })
+    return { localData, oldRef, newRef }
+  }
+
+  it('matches current stock to an old pinned build by stable catalog entity identity', () => {
+    const { localData, oldRef } = pinnedInventory()
     const team = addTestTeam(localData, ['character'])
-    localData = team.localData
-    localData = createScenario(localData, {
-      id: asId<ScenarioId>('scenario'),
+    const pinned = createScenario(team.localData, {
+      id: scenarioId,
       label: 'Pinned',
       memberIds: team.memberIds,
       assignments: assignment('character', 'build'),
@@ -718,30 +561,17 @@ describe('catalog revision identity', () => {
       entitiesByRef: { [entityDefinitionKey(oldRef)]: catalogEntity('Old definition') },
     }
 
-    expect(validateScenario(localData, asId<ScenarioId>('scenario'), catalogs).dimensions.inventory.status).toBe('valid')
+    expect(validateScenario(pinned, scenarioId, catalogs).dimensions.inventory.status).toBe('valid')
   })
 
   it('does not substitute a same-identity newer definition for a missing pinned revision', () => {
-    const oldRef = catalogRef('old')
-    const newRef = catalogRef('new')
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
-    localData = observeInventory(localData, {
-      positionId: asId<InventoryPositionId>('position'),
-      ref: newRef,
-      possession: 'owned',
-      quantity: { kind: 'exact', value: 1 },
-      now: TEST_NOW,
-    })
-    localData = addTestBuild(localData, 'build', 'character', {
-      [HAND_SLOT]: { ref: oldRef },
-    }, { catalogLock: { catalog: asId<CatalogRevisionId>('old') } })
-    localData = addTestScenario(localData, assignment('character', 'build'))
+    const { localData, newRef } = pinnedInventory()
+    const pinned = addTestScenario(localData, assignment('character', 'build'))
     const catalogs: CatalogIndex = {
       snapshots: {},
       entitiesByRef: { [entityDefinitionKey(newRef)]: catalogEntity('Replacement with same name') },
     }
-    const report = validateScenario(localData, asId<ScenarioId>('scenario'), catalogs)
+    const report = validateScenario(pinned, scenarioId, catalogs)
 
     expect(report.issues.some((issue) => issue.code === 'DEFINITION_UNAVAILABLE')).toBe(true)
     expect(report.dimensions.inventory.status).toBe('valid')
@@ -759,10 +589,9 @@ describe('catalog revision identity', () => {
       quantity: { kind: 'exact', value: 1 },
       now: TEST_NOW,
     })
-    localData = addTestBuild(localData, 'build', 'character', {
+    localData = equipCharacter(localData, {
       [HAND_SLOT]: { ref: lockedRef },
     })
-    localData = addTestScenario(localData, assignment('character', 'build'))
     const revision = localData.buildRevisions['build-revision']!
     localData = {
       ...localData,
@@ -779,7 +608,7 @@ describe('catalog revision identity', () => {
       entitiesByRef: { [entityDefinitionKey(selectedRef)]: catalogEntity('Wrong revision') },
     }
 
-    const report = validateScenario(localData, asId<ScenarioId>('scenario'), catalogs)
+    const report = validateScenario(localData, scenarioId, catalogs)
     expect(report.issues.some((entry) => entry.code === 'CATALOG_REFERENCE_REVISION_MISMATCH')).toBe(true)
     expect(report.dimensions.gameSetupCertainty.status).toBe('invalid')
   })
@@ -788,13 +617,12 @@ describe('catalog revision identity', () => {
 describe('scenario revision locks', () => {
   it('rejects a scenario lock that differs from its gameSetup even when its build agrees', () => {
     const lock = { catalog: asId<CatalogRevisionId>('arbitrary') }
-    let localData = createTestLocalData()
-    localData = addTestCharacter(localData, 'character')
+    let localData = addTestCharacter(createTestLocalData(), 'character')
     localData = addTestBuild(localData, 'build', 'character', {}, { catalogLock: lock })
     const team = addTestTeam(localData, ['character'])
     localData = team.localData
     localData = createScenario(localData, {
-      id: asId<ScenarioId>('scenario'),
+      id: scenarioId,
       label: 'Mismatched lock',
       memberIds: team.memberIds,
       assignments: assignment('character', 'build'),
@@ -803,16 +631,15 @@ describe('scenario revision locks', () => {
       now: TEST_NOW,
     })
 
-    expect(hasIssue(localData, 'scenario', 'SCENARIO_CATALOG_LOCK_MISMATCH')).toBe(true)
+    expect(validateScenario(localData, scenarioId).issues).toContainEqual(expect.objectContaining({ code: 'SCENARIO_CATALOG_LOCK_MISMATCH' }))
   })
 
   it('reports a missing pinned catalog snapshot even for an all-personal build', () => {
     let localData = withCatalogLock(createTestLocalData())
     localData = addTestCharacter(localData, 'character')
-    localData = addTestBuild(localData, 'build', 'character', {})
-    localData = addTestScenario(localData, assignment('character', 'build'))
+    localData = equipCharacter(localData, {})
 
-    expect(hasIssue(localData, 'scenario', 'CATALOG_SNAPSHOT_UNAVAILABLE')).toBe(true)
+    expect(validateScenario(localData, scenarioId).issues).toContainEqual(expect.objectContaining({ code: 'CATALOG_SNAPSHOT_UNAVAILABLE' }))
   })
 
   it.each([
@@ -823,7 +650,7 @@ describe('scenario revision locks', () => {
     const team = addTestTeam(localData)
     localData = team.localData
     localData = createScenario(localData, {
-      id: asId<ScenarioId>('scenario'),
+      id: scenarioId,
       label: 'Catalog applicability',
       memberIds: team.memberIds,
       gameSetupRevisionId: TEST_GAME_SETUP_REVISION_ID,
@@ -834,7 +661,7 @@ describe('scenario revision locks', () => {
       entitiesByRef: {},
     }
 
-    const report = validateScenario(localData, asId<ScenarioId>('scenario'), catalogs)
+    const report = validateScenario(localData, scenarioId, catalogs)
     expect(report.issues.some((entry) => entry.code === code)).toBe(true)
     expect(report.dimensions.gameSetupCertainty.status).toBe(status)
   })
@@ -876,7 +703,7 @@ describe('scenario revision locks', () => {
     })).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }))
 
     localData = createScenario(localData, {
-      id: asId<ScenarioId>('scenario'),
+      id: scenarioId,
       label: 'Valid baseline',
       memberIds: team.memberIds,
       baseline: { kind: 'recordedParty', playthroughRevision: requirePlaythrough(localData).revision, assignments: {} },
@@ -902,6 +729,6 @@ describe('scenario revision locks', () => {
       },
     }
 
-    expect(hasIssue(localData, 'scenario', 'SCENARIO_BASELINE_REVISION_INVALID')).toBe(true)
+    expect(validateScenario(localData, scenarioId).issues).toContainEqual(expect.objectContaining({ code: 'SCENARIO_BASELINE_REVISION_INVALID' }))
   })
 })
