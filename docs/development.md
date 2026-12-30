@@ -194,7 +194,7 @@ The first pending copy and fresh-device originals test records `originalsTiming`
 
 For complete ciphertext tables and segmented byte pages, use Node's `isDeepStrictEqual` and assert its boolean result. It checks every byte, page boundary and metadata field without generic typed-array key enumeration; asserting the boolean also avoids constructing an enormous diagnostic diff on failure. Preserve the original fixture sizes and all surrounding lifecycle assertions.
 
-The [verification coverage map](verification-coverage.md) assigns expensive composed journeys and payload-size boundaries to explicit owners. Consolidate repeated setup and cross-products only when a retained test proves the same invariant; preserve browser-specific storage, security and lifecycle checks.
+Before consolidating tests, review the [2026-12-30 test suite size assessment](verification-coverage.md#test-suite-size-assessment-2026-12-30) and [criteria for removing a case](verification-coverage.md#when-to-consolidate).
 
 Browser tests use the production build. The desktop project runs every scenario; the mobile project selects tests tagged with `MOBILE_TEST_TAG` from `e2e/test-tags.ts`. Mobile coverage exercises responsive layouts, touch controls, queued tile boards, and representative editing, import, sharing, and offline journeys. Detailed data, validation, calculation, persistence, and recovery combinations run on desktop alongside their unit and component coverage.
 
